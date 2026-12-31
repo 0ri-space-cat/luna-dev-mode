@@ -8,4 +8,4 @@ void vertex(){
 	view.z-=.018;
 	POSITION=PROJECTION_MATRIX*view;
 }
-void fragment(){ALBEDO=vec3(.20,.13,.17);}
+void fragment(){ALBEDO=vec3(.28,.15,.13);}

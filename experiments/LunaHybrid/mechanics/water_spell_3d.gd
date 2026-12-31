@@ -4,6 +4,7 @@ extends Node3D
 ## another body, a teleport or a replacement for its parameter record.
 const Fox=preload("res://mechanics/fox_body.gd")
 const WaterShader=preload("res://mechanics/water_surface_3d.gdshader")
+const BubbleShader=preload("res://mechanics/water_bubble_cel_3d.gdshader")
 const SPEED:=8.4
 const RADIUS:=.145
 const BUBBLE_TIME:=4.0
@@ -22,11 +23,13 @@ var stream_age:=0.
 var stream_t:=0.
 var stream_stage:=0
 var sphere:SphereMesh
+var bubble_sphere:SphereMesh
 var jet:ImmediateMesh
 var ball_shape:SphereShape3D
 func setup(owner:Node):
 	game=owner
 	sphere=SphereMesh.new();sphere.radius=1.;sphere.height=2.;sphere.radial_segments=40;sphere.rings=20
+	bubble_sphere=SphereMesh.new();bubble_sphere.radius=1.;bubble_sphere.height=2.;bubble_sphere.radial_segments=64;bubble_sphere.rings=32
 	ball_shape=SphereShape3D.new();ball_shape.radius=RADIUS
 	jet=_make_jet()
 func active()->bool:return not shots.is_empty() or not bubbles.is_empty() or is_instance_valid(stream)
@@ -38,23 +41,34 @@ func _surface(parent:Node3D,mesh:Mesh,density:float,current:=false)->MeshInstanc
 	part.material_override=mat;part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part);return part
 func _make_jet()->ImmediateMesh:
-	# Several wide sections form one connected taper, rather than a chain
-	# of disconnected blobs. The rippling silhouette is still true geometry.
+	# Round connected sections with a soft hemispherical leading cap.
+	# Highlights follow the real cylinder surface in depth. No flat strip,
+	# pointed lance or orbiting ribbon.
 	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array[PackedVector3Array]=[]
-	for i in 25:
-		var t:=float(i)/24.
-		var r:=lerpf(.30,1.,smoothstep(0.,.26,t))*lerpf(1.,.04,smoothstep(.91,1.,t))
-		r*=1.+.085*sin(t*TAU*4.)
+	const ALONG:=40
+	const AROUND:=24
+	for i in ALONG+1:
+		var t:=float(i)/ALONG
+		var grow:=lerpf(.29,1.,smoothstep(0.,.13,t))
+		var cap:=sqrt(maxf(.0004,1.-pow(maxf(0.,(t-.91)/.09),2.)))
+		var r:=grow*cap*(1.+.025*sin(t*TAU*3.+.4)+.018*sin(t*TAU*5.2))
 		var ring:=PackedVector3Array()
-		for j in 16:
-			var a:=TAU*float(j)/16.;ring.append(Vector3(cos(a)*r,sin(a)*r,t))
+		for j in AROUND:
+			var a:=TAU*float(j)/AROUND;ring.append(Vector3(cos(a)*r,sin(a)*r,t))
 		rings.append(ring)
-	for i in 24:
-		for j in 16:
-			var k:=(j+1)%16
+	for i in ALONG:
+		for j in AROUND:
+			var k:=(j+1)%AROUND
 			for p:Vector3 in [rings[i][j],rings[i+1][j],rings[i+1][k],rings[i][j],rings[i+1][k],rings[i][k]]:
 				m.surface_set_normal(Vector3(p.x,p.y,0.).normalized());m.surface_add_vertex(p)
+	# Fully closed, rounded ends rather than a pipe opening.
+	for j in AROUND:
+		var k:=(j+1)%AROUND
+		for p:Vector3 in [Vector3.ZERO,rings[0][j],rings[0][k]]:
+			m.surface_set_normal(Vector3.FORWARD);m.surface_add_vertex(p)
+		for p:Vector3 in [Vector3.BACK,rings[ALONG][k],rings[ALONG][j]]:
+			m.surface_set_normal(Vector3.BACK);m.surface_add_vertex(p)
 	m.surface_end();return m
 func _signal(part:MeshInstance3D,age:float,presence:=1.):
 	part.material_override.set_shader_parameter("water_time",age)
@@ -74,11 +88,16 @@ func _new_splash(at:Vector3,axis:Vector3):
 	splashes.append({"root":root,"drops":drops,"age":0.})
 func short(start:Vector3,axis:Vector3,reach:float):
 	if not start.is_finite() or not axis.is_finite() or axis.length_squared()<.5 or not is_finite(reach) or reach<=0. or shots.size()>=MAX_SHOTS:return
-	var root:=Node3D.new();root.name="WaterOrb";add_child(root);root.global_position=start;root.global_basis=Basis(Quaternion(Vector3.BACK,axis.normalized()))
-	var head:=_surface(root,sphere,.57);head.scale=Vector3(RADIUS,RADIUS,RADIUS*1.17)
+	var root:=Node3D.new();root.name="WaterOrb";add_child(root);root.global_position=start
+	# One rounded water orb: same bright drawn rim as the real bubble,
+	# with a denser blue interior. Its visible radius matches the swept
+	# collision sphere; there is no elongated head or rocket-like tail.
+	var head:=MeshInstance3D.new();head.mesh=bubble_sphere;head.scale=Vector3.ONE*RADIUS
+	var material:=ShaderMaterial.new();material.shader=BubbleShader
+	material.set_shader_parameter("fill_alpha",.87)
+	material.set_shader_parameter("fill_tint",Vector3(.34,.79,.96))
+	head.material_override=material;head.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;root.add_child(head)
 	var tail:Array[MeshInstance3D]=[]
-	for i in 3:
-		var m:=_surface(root,sphere,.45);var r:=.065-float(i)*.013;m.scale=Vector3(r,r,r*1.28);tail.append(m)
 	shots.append({"root":root,"head":head,"tail":tail,"pos":start,"axis":axis.normalized(),"left":minf(8.,reach),"age":0.,"stage":_stage()})
 func _sweep(start:Vector3,delta:Vector3)->Dictionary:
 	var space:=get_world_3d().direct_space_state
@@ -99,47 +118,96 @@ func _sweep(start:Vector3,delta:Vector3)->Dictionary:
 	return {"collider":null if hits.is_empty() else hits[0].collider,"position":start+delta*distances[0]}
 func _eligible(b:Node)->bool:
 	return is_instance_valid(b) and b is Fox and not b.is_queued_for_deletion() and not b.stored and not b.held and not b.hand_carried and not b.portal_pending() and not b.in_stasis() and not b.freeze and b.frozen<=0. and b.hp>0 and bool(b.get_parameter("alive")) and b.is_visible_in_tree()
-func _fit(b:Node3D)->Dictionary:
-	# Fit the actual mesh parts in species-model space. A full diagonal
-	# sphere makes the tail look like three fox widths of empty water from
-	# the front. A gently rounded ellipsoid encloses the same complete body.
-	var found:=false;var bounds:=AABB()
-	var points:=PackedVector3Array()
+func _geometry(b:Node3D)->Array[Dictionary]:
+	# Actual sculpt vertices, not the diagonal of an oversized box.
+	# Meshes are authored part geometry and jaw/tail/feet can move later.
+	var result:Array[Dictionary]=[]
 	var stack:Array[Node]=[b.model]
 	while not stack.is_empty():
 		var n:Node=stack.pop_back()
 		for c in n.get_children():stack.append(c)
-		if not n is MeshInstance3D or not n.is_visible_in_tree() or n.mesh==null:continue
-		var local:Transform3D=b.model.global_transform.affine_inverse()*n.global_transform
-		for i in 8:
-			var p:Vector3=local*n.mesh.get_aabb().get_endpoint(i);points.append(p)
-			if not found:bounds=AABB(p,Vector3.ZERO);found=true
-			else:bounds=bounds.expand(p)
-	if not found:bounds=AABB(Vector3(-.32,0,-.32),Vector3(.64,.74,.64))
-	bounds=bounds.grow(.062)
-	var center:=bounds.get_center()
-	var half:Vector3=(bounds.size*.5).max(Vector3.ONE*.10)
-	var fit:=1.
-	for p in points:fit=maxf(fit,((p-center)/half).length())
-	half*=fit+.07
-	# Preserve a naturally rounded water volume instead of a tight pill.
-	var roundness:=maxf(half.x,half.y)*.87
-	half.x=maxf(half.x,roundness);half.y=maxf(half.y,roundness)
-	half.z=maxf(half.z,maxf(half.x,half.y)*.87)
-	return {"center":center,"half":half}
+		if not n is MeshInstance3D or n.mesh==null:continue
+		var points:=PackedVector3Array()
+		for i in n.mesh.get_surface_count():
+			var a:Array=n.mesh.surface_get_arrays(i)
+			if not a.is_empty() and a[Mesh.ARRAY_VERTEX] is PackedVector3Array:points.append_array(a[Mesh.ARRAY_VERTEX])
+		if points.is_empty():
+			for i in 8:points.append(n.mesh.get_aabb().get_endpoint(i))
+		result.append({"node":n,"points":points,"box":n.mesh.get_aabb()})
+	return result
+func _fit(b:Node3D,geometry:Array[Dictionary])->Dictionary:
+	# Ritter's bounded enclosing sphere from real posed vertices. A
+	# second exact pass ensures no sampled point is outside; there is no
+	# oval scale, including when the fox turns sideways under the camera.
+	var all:=PackedVector3Array()
+	var inv:Transform3D=b.model.global_transform.affine_inverse()
+	for part in geometry:
+		var n:MeshInstance3D=part.node
+		if not is_instance_valid(n) or not n.is_visible_in_tree():continue
+		var t:Transform3D=inv*n.global_transform
+		for p:Vector3 in part.points:all.append(t*p)
+	if all.is_empty():
+		for i in 8:all.append(AABB(Vector3(-.32,0,-.32),Vector3(.64,.74,.64)).get_endpoint(i))
+	var a:Vector3=all[0];var far:=a;var dist:=0.
+	for p in all:
+		var d:=p.distance_squared_to(a)
+		if d>dist:dist=d;far=p
+	a=far;dist=0.
+	for p in all:
+		var d:=p.distance_squared_to(a)
+		if d>dist:dist=d;far=p
+	var center:Vector3=(a+far)*.5
+	var radius:float=sqrt(dist)*.5
+	for p in all:
+		var d:=center.distance_to(p)
+		if d>radius:
+			var extra:=(d-radius)*.5
+			center+=(p-center)*(extra/maxf(d,.0001))
+			radius+=extra
+	for p in all:radius=maxf(radius,center.distance_to(p))
+	return {"center":center,"radius":radius}
+func _required_radius(b:Node3D,geometry:Array[Dictionary],center:Vector3,seed:float)->float:
+	# Per-frame articulated-pose check. Fast reject each part's posed box
+	# when inside the sphere; only boundary parts need their real vertex
+	# scan. Radius is always enough for all visible geometry.
+	var inv:Transform3D=b.model.global_transform.affine_inverse()
+	var r:=seed
+	for part in geometry:
+		var n:MeshInstance3D=part.node
+		if not is_instance_valid(n) or not n.is_visible_in_tree():continue
+		var t:Transform3D=inv*n.global_transform
+		var upper:=0.
+		for i in 8:upper=maxf(upper,center.distance_to(t*part.box.get_endpoint(i)))
+		if upper<=r:continue
+		if part.has("last_transform") and t.is_equal_approx(part.last_transform):
+			r=maxf(r,float(part.last_radius));continue
+		var actual:=0.
+		for p:Vector3 in part.points:actual=maxf(actual,center.distance_to(t*p))
+		part.last_transform=t;part.last_radius=actual
+		r=maxf(r,actual)
+	return r
+func _bubble_scale(b:Node3D)->float:
+	return maxf(b.model.global_basis.x.length(),maxf(b.model.global_basis.y.length(),b.model.global_basis.z.length()))
+func _bubble_visual(entry:Dictionary):
+	var b:Node3D=entry.body
+	var radius:float=entry.radius*_bubble_scale(b)+.045*b.size_current
+	entry.node.global_transform=Transform3D(Basis.IDENTITY,b.model.to_global(entry.center))
+	entry.mesh.scale=Vector3.ONE*radius
 func _capture(b:Node)->bool:
 	if not _eligible(b) or bubbles.has(b.get_instance_id()) or bubbles.size()>=MAX_BUBBLES:return false
 	# Keep the real capsule clear along upward travel; if there isn't room
 	# even for the first rise, water splashes instead of locking the victim.
 	if not b.can_place(b.global_position+Vector3.UP*.18,b.size_current):return false
-	var envelope:=_fit(b)
+	var geometry:=_geometry(b)
+	var envelope:=_fit(b,geometry)
 	var visual:=Node3D.new();visual.name="WaterBubble";add_child(visual)
-	var mesh:=_surface(visual,sphere,.135)
-	visual.global_transform=Transform3D(b.model.global_basis,b.model.to_global(envelope.center))
-	mesh.scale=envelope.half
+	var mesh:=MeshInstance3D.new();mesh.mesh=bubble_sphere
+	var material:=ShaderMaterial.new();material.shader=BubbleShader
+	mesh.material_override=material;mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;visual.add_child(mesh)
 	b.set_meta("water_bubble",true)
 	var target_y:float=b.global_position.y+clampf(.78*b.size_current,.45,1.10)
-	bubbles[b.get_instance_id()]={"body":b,"node":visual,"mesh":mesh,"age":0.,"damage":DAMAGE_INTERVAL,"epoch":b.local_history_epoch,"stage":_stage(),"height":target_y,"origin":b.global_position,"center":envelope.center,"half":envelope.half}
+	bubbles[b.get_instance_id()]={"body":b,"node":visual,"mesh":mesh,"age":0.,"damage":DAMAGE_INTERVAL,"epoch":b.local_history_epoch,"stage":_stage(),"height":target_y,"origin":b.global_position,"center":envelope.center,"radius":envelope.radius,"geometry":geometry,"model":b.model}
+	_bubble_visual(bubbles[b.get_instance_id()])
 	game.last_spell_contact=b.entity_id
 	return true
 func _drop(id:int):
@@ -169,14 +237,18 @@ func _step_bubble(id:int,dt:float):
 	while e.damage<=0.:
 		e.damage+=DAMAGE_INTERVAL;b.damage(1)
 	if not _eligible(b):_drop(id);return
-	e.node.global_transform=Transform3D(b.model.global_basis,b.model.to_global(e.center))
-	var reveal:=lerpf(.84,1.,smoothstep(0.,.18,float(e.age)))
-	var wobble:=sin(float(e.age)*7.)*.025
-	e.mesh.scale=Vector3(1.+wobble,1.-wobble*.55,1.+wobble)*e.half*reveal
-	_signal(e.mesh,e.age,smoothstep(0.,.15,float(e.age))*smoothstep(0.,.22,BUBBLE_TIME-float(e.age)))
+	# A live size edit changes the radius uniformly. Changes of body
+	# sculpt or animated pose are rechecked against real mesh vertices.
+	if e.model!=b.model:
+		e.model=b.model;e.geometry=_geometry(b)
+		var fit:=_fit(b,e.geometry);e.center=fit.center;e.radius=fit.radius
+	e.radius=_required_radius(b,e.geometry,e.center,maxf(.02,float(e.radius)-dt*.18))
+	_bubble_visual(e)
+	_signal(e.mesh,e.age,smoothstep(0.,.12,float(e.age))*smoothstep(0.,.16,BUBBLE_TIME-float(e.age)))
+
 func _begin_stream():
 	stream=Node3D.new();stream.name="WaterCurrent";add_child(stream)
-	stream_mesh=_surface(stream,jet,.81,true);stream_stage=_stage();stream_age=0.;stream_t=0.
+	stream_mesh=_surface(stream,jet,.78,true);stream_stage=_stage();stream_age=0.;stream_t=0.
 	beads.clear()
 	for i in 20:
 		var m:=_surface(stream,sphere,.64);beads.append(m)
@@ -187,11 +259,17 @@ func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,puls
 	var normal:=axis.normalized();var length:=maxf(.015,start.distance_to(end))
 	stream.global_position=start;stream.global_basis=Basis(Quaternion(Vector3.BACK,normal))
 	stream_age+=dt;stream_t+=dt*2.7
-	var width:=.155*lerpf(.4,1.,smoothstep(0.,.12,stream_age))
-	stream_mesh.scale=Vector3(width,width,length)
+	var width:=.172*lerpf(.4,1.,smoothstep(0.,.12,stream_age))
+	# A tiny free droplet at the front stays inside the actual reach.
+	stream_mesh.scale=Vector3(width,width,length*.952)
 	_signal(stream_mesh,stream_t)
 	for i in beads.size():
-		var m:=beads[i];var t:=fposmod(float(i)/beads.size()+stream_t,1.)
+		var m:=beads[i]
+		if i==0:
+			var tip_radius:=minf(.060,length*.020)
+			m.position=Vector3(width*.10*sin(stream_t*3.1),width*.08*cos(stream_t*4.2),length*.979)
+			m.scale=Vector3.ONE*maxf(.004,tip_radius);_signal(m,stream_t,.90);continue
+		var t:=fposmod(float(i)/beads.size()+stream_t*(.73+.13*float(i%5)),1.)*.95
 		var angle:=float(i)*2.399
 		var offset:=width*(.72+1.05*t)*(.95+.22*sin(float(i)*2.399+stream_t*.9))
 		m.position=Vector3(cos(angle)*offset,sin(angle)*offset,t*length)

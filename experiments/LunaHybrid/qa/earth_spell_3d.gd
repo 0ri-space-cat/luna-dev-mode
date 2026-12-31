@@ -44,7 +44,11 @@ func _test():
 	await prep(origin+Vector3(1.38,-.07,-.60))
 	select_earth_fixture();var at:Vector2=await aim(fox.global_position+Vector3.UP*.43)
 	var hp:int=fox.hp;var mana:float=g.mana;var releases:int=g.releases
-	button(at,true);button(at,false);await frames(3);assert(g.releases==releases+1 and earth.shots.size()==1)
+	button(at,true);button(at,false)
+	for i in hz:
+		await physics_frame
+		if g.releases==releases+1 and earth.shots.size()==1:break
+	assert(g.releases==releases+1 and earth.shots.size()==1,str([g.releases,releases,earth.shots.size(),g.pending_spell]))
 	assert(g.mana<mana);await shot("01-airborne-stone")
 	key(KEY_SHIFT,false);await frames(ceili(.70*hz))
 	print("earth short ",hp," -> ",fox.hp," target ",earth.last_target)
@@ -57,6 +61,8 @@ func _test():
 	print("earth ground aim ",g.spell_aim(at)," rocks ",earth.rocks.size())
 	assert(g.cast_channel and not earth.rocks.is_empty())
 	var rock:Dictionary=earth.rocks[0];assert(rock.body is StaticBody3D and rock.collider.shape is ConvexPolygonShape3D and not rock.collider.disabled)
+	assert(rock.colliders.size()==4 and rock.parts.size()==4)
+	for part in rock.colliders.size():assert(rock.colliders[part].shape.points==earth._scaled_points(rock.parts[part],rock.growth))
 	var query:=PhysicsRayQueryParameters3D.create(rock.position+Vector3.UP*2.,rock.position,1|8)
 	var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(query)
 	assert(hit.collider==rock.body and hit.position.y>rock.position.y+.10)
@@ -74,6 +80,8 @@ func _test():
 	var old_count:int=g.foxes.size();g.copy_entity(id);assert(g.foxes.size()==old_count)
 	var prison:Dictionary=earth.prisons[id]
 	assert(prison.body is StaticBody3D and prison.collider.shape is ConvexPolygonShape3D)
+	assert(prison.colliders.size()==4 and prison.parts.size()==4)
+	for part in prison.colliders.size():assert(prison.colliders[part].shape.points==prison.parts[part])
 	query=PhysicsRayQueryParameters3D.create(prison.body.global_position+Vector3.UP*2.,prison.body.global_position,1|8)
 	hit=w.get_world_3d().direct_space_state.intersect_ray(query)
 	assert(hit.collider==prison.body)

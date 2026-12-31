@@ -46,6 +46,8 @@ func _test():
  var p:=aim(w.player.global_position+Vector3(-2.2,.76,-.22))
  await fire(p);await frames(ceili(.08*hz))
  assert(water.shots.size()==1)
+ var orb:Dictionary=water.shots[0]
+ assert(orb.head.scale.is_equal_approx(Vector3.ONE*water.RADIUS) and orb.tail.is_empty() and orb.root.get_child_count()==1)
  await shot("01-short-water-orb")
  await frames(hz);assert(water.shots.is_empty() and water.bubbles.is_empty())
  var at:Vector3=g.floor_point(w.player.global_position+Vector3(-1.75,0.,-.4))
@@ -89,7 +91,12 @@ func _test():
  await frames(ceili(.53*hz));assert(g.cast_channel and is_instance_valid(water.stream))
  var extent:float=water.stream_mesh.scale.z
  assert(extent>3.5 and water.stream.global_position.distance_to(g._muzzle(g.tool_aim))<.08)
+ assert(is_equal_approx(water.stream_mesh.scale.x,water.stream_mesh.scale.y) and water.beads[0].position.z>extent)
+ var before_phase:float=water.stream_mesh.material_override.get_shader_parameter("water_time")
  await shot("04-held-water-current")
+ await frames(ceili(.19*hz))
+ assert(float(water.stream_mesh.material_override.get_shader_parameter("water_time"))>before_phase+.10)
+ await shot("04b-current-flow-phase")
  var near:=aim(w.player.global_position+Vector3(-.72,.76,-.08));motion(near);await frames(ceili(.20*hz))
  assert(absf(water.stream_mesh.scale.z-extent)<.55 and water.stream.global_basis.z.normalized().dot(g.wand_axis(g.tool_aim))>.98)
  await shot("05-near-cursor-fixed-current")

@@ -10,7 +10,7 @@ const RISE:=.24
 const MAX_ROCKS:=8
 const MAX_SHOTS:=6
 const MASK:=1|2|4|8
-const BROWNS=[Color("#b7977f"),Color("#caba97"),Color("#a98575"),Color("#967264"),Color("#d3b99a")]
+const SAND=[Color("#f3ba54"),Color("#ffdb91"),Color("#dd8b2f"),Color("#b85b29"),Color("#eba03b"),Color("#944928")]
 var game:Node
 var shots:Array[Dictionary]=[]
 var rocks:Array[Dictionary]=[]
@@ -33,67 +33,186 @@ func _query(shape:Shape3D,at:Vector3,exclude:Array[RID],mask:=MASK)->PhysicsShap
 	var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.transform=Transform3D(Basis.IDENTITY,at);q.margin=.003;q.exclude=exclude;q.collision_mask=mask;return q
 func _solid_clear(points:PackedVector3Array,at:Vector3,exclude:Array[RID])->bool:
 	return _space().intersect_shape(_query(_shape(points),at,exclude),1).is_empty()
-func _rings(extent:Vector3,kind:int,seed:int)->Array[PackedVector3Array]:
-	var n:=7 if kind!=2 else 8
-	var output:Array[PackedVector3Array]=[]
-	var profile:Array=[.76,1.,.86,.34] if kind==1 else [.72,1.,.89,.57] if kind==0 else [.88,1.,1.,.88]
-	var heights:Array=[0.,.20,.70,1.] if kind!=0 else [-.48,-.19,.25,.50]
-	for j in 4:
-		var ring:=PackedVector3Array()
-		for i in n:
-			var angle:=TAU*float(i)/n+float(seed%31)*.027
-			var irregular:=1.+.075*sin(i*2.399+seed*.83)
-			var crown:float=.045*sin(float(i)*2.1+float(seed)) if j==3 else 0.
-			ring.append(Vector3(cos(angle)*extent.x*profile[j]*irregular,(float(heights[j])+crown)*extent.y,sin(angle)*extent.z*profile[j]*irregular))
-		output.append(ring)
-	return output
-func _tri(mesh:ImmediateMesh,a:Vector3,b:Vector3,c:Vector3,center:Vector3,tint:Color,outline:ImmediateMesh):
-	var normal:Vector3=(c-a).cross(b-a).normalized()
-	if normal.dot((a+b+c)/3.-center)<0.:
-		var swap:=b;b=c;c=swap;normal=-normal
-	for v in [a,b,c]:
+# Every visible crag is its own exact convex polyhedron. Unlike extruded
+# rings, these point sets have unequal shoulders, a slanted ridge and a
+# broad irregular foundation. They cannot read as a cylinder or an egg.
+func _points(values:Array,extent:Vector3,offset:=Vector3.ZERO,angle:=0.)->PackedVector3Array:
+	var result:=PackedVector3Array()
+	for raw:Vector3 in values:
+		result.append((raw*extent).rotated(Vector3.UP,angle)+offset)
+	return result
+func _chunk(extent:Vector3,seed:int)->PackedVector3Array:
+	var values:Array[Vector3]=[
+		Vector3(-.72,-.34,-.67),Vector3(-.88,-.22,.25),Vector3(-.28,-.48,.78),
+		Vector3(.61,-.39,.60),Vector3(.88,-.14,-.24),Vector3(.34,-.32,-.79),
+		Vector3(-.86,.13,-.30),Vector3(-.40,.43,.57),Vector3(.47,.37,.49),
+		Vector3(.78,.22,-.32),Vector3(.12,.49,-.53),Vector3(-.27,.28,-.85)]
+	return _points(values,extent,Vector3.ZERO,float(posmod(seed,5))*.17)
+func _crag(extent:Vector3,offset:Vector3,angle:float,lean:float)->PackedVector3Array:
+	var values:Array[Vector3]=[
+		Vector3(-.82,0.,-.56),Vector3(.23,0.,-.88),Vector3(.91,0.,-.21),
+		Vector3(.57,0.,.78),Vector3(-.62,0.,.66),Vector3(-.94,.39,-.30),
+		Vector3(-.12,.51,-.82),Vector3(.81,.37,-.34),Vector3(.68,.53,.44),
+		Vector3(-.45,.64,.59),
+		Vector3(-.36+lean,1.08,-.24),Vector3(.20+lean,.93,.22)]
+	return _points(values,extent,offset,angle)
+func _prison_slice(extent:Vector3,index:int)->PackedVector3Array:
+	# Three broad interlocking slabs. They deliberately overlap in X,
+	# stagger in depth and have independent oblique ridges, while each
+	# contains an entire one-third cross-section of the real creature.
+	var lean:float=[-.32,.18,.40][index]
+	var peak:float=[1.17,1.36,1.08][index]
+	var values:Array[Vector3]=[
+		Vector3(-.99,0.,-.97),Vector3(.96,0.,-.96),Vector3(1.,0.,.89),
+		Vector3(.73,0.,1.02),Vector3(-.99,0.,.99),
+		Vector3(-.99,.91,-.96),Vector3(.96,.88,-.96),
+		Vector3(1.02,.92,.89),Vector3(.74,.87,1.04),Vector3(-1.,.90,.96),
+		Vector3(lean-.18,peak,-.46),Vector3(lean+.17,peak-.11,.55),
+		Vector3(.57,peak-.19,-.66)]
+	var offset:=Vector3(float(index-1)*extent.x*.53,0.,extent.z*[.055,-.035,.10][index])
+	return _points(values,extent*Vector3(.44,1.,1.),offset)
+func _part_points(extent:Vector3,kind:int,seed:int)->Array[PackedVector3Array]:
+	var parts:Array[PackedVector3Array]=[]
+	if kind==0:parts.append(_chunk(extent,seed))
+	elif kind==1:
+		# Tall oblique crag, two visually separate front shoulders, and a
+		# broad grounded plinth. Each is a true solid with its own hull.
+		var turn:=float(posmod(seed,3)-1)*.43
+		parts.append(_crag(extent*Vector3(.77,1.,.72),Vector3.ZERO,turn,.19))
+		parts.append(_crag(extent*Vector3(.56,.70,.53),Vector3(-extent.x*.64,0.,extent.z*.32),turn+.70,-.24))
+		parts.append(_crag(extent*Vector3(.57,.53,.57),Vector3(extent.x*.64,0.,extent.z*.47),turn-.82,.20))
+		parts.append(_crag(extent*Vector3(1.02,.22,.85),Vector3(0.,0.,extent.z*.28),turn+.18,-.05))
+	else:
+		# No monolithic block behind decorative points: all three broad
+		# staggered slabs are the enclosing solids, plus one actual side
+		# crag. Their union continuously covers the creature box.
+		for index in 3:parts.append(_prison_slice(extent,index))
+		parts.append(_crag(extent*Vector3(.40,.81,.45),Vector3(extent.x*.78,0.,-extent.z*.36),-.90,.26))
+	return parts
+func _tri(mesh:ImmediateMesh,a:Vector3,b:Vector3,c:Vector3,normal:Vector3,center:Vector3,tint:Color,outline:ImmediateMesh):
+	# Godot's front face winding is clockwise. Smooth hull normals are
+	# only used on the ink, so the sandstone retains actual planar facets.
+	if (c-a).cross(b-a).dot(normal)<0.:
+		var sw:=b;b=c;c=sw
+	for v:Vector3 in [a,b,c]:
 		mesh.surface_set_normal(normal);mesh.surface_set_color(tint);mesh.surface_add_vertex(v)
-		outline.surface_set_normal(((v as Vector3)-center).normalized());outline.surface_add_vertex(v)
+		outline.surface_set_normal((v-center).normalized());outline.surface_add_vertex(v)
+func _hull_faces(points:PackedVector3Array,mesh:ImmediateMesh,outline:ImmediateMesh,creases:ImmediateMesh,seed:int,slab_tone:Color=Color.WHITE,slab_strength:=0.)->Array[Dictionary]:
+	var center:=Vector3.ZERO
+	for point in points:center+=point
+	center/=float(points.size())
+	var planes:Array[Dictionary]=[]
+	var eps:=.000025
+	# Small bounded hull (12–13 points per stone). Extract actual support
+	# planes, collect coplanar corners once, and triangulate with no gaps.
+	for i in points.size()-2:
+		for j in range(i+1,points.size()-1):
+			for k in range(j+1,points.size()):
+				var n:Vector3=(points[j]-points[i]).cross(points[k]-points[i])
+				if n.length_squared()<.000000001:continue
+				n=n.normalized()
+				var d:=n.dot(points[i]);var positive:=false;var negative:=false
+				for p in points:
+					var v:=n.dot(p)-d
+					if v>eps:positive=true
+					elif v<-eps:negative=true
+					if positive and negative:break
+				if positive and negative:continue
+				if positive:n=-n;d=-d
+				var duplicate:=false
+				for row in planes:
+					if n.dot(row.normal)>.99998 and absf(d-row.d)<eps*3.:duplicate=true;break
+				if not duplicate:planes.append({"normal":n,"d":d})
+	var edges:Dictionary={}
+	for row in planes:
+		var n:Vector3=row.normal;var vertices:Array[Vector3]=[]
+		var mean:=Vector3.ZERO
+		for point in points:
+			if absf(n.dot(point)-row.d)<=eps*3.:vertices.append(point);mean+=point
+		if vertices.size()<3:continue
+		mean/=float(vertices.size())
+		var u:Vector3=(vertices[0]-mean).normalized()
+		var v:=n.cross(u).normalized()
+		vertices.sort_custom(func(a:Vector3,b:Vector3):return atan2((a-mean).dot(v),(a-mean).dot(u))<atan2((b-mean).dot(v),(b-mean).dot(u)))
+		# Stronger terracotta side planes against warm gold and pale lifts.
+		# Angular orientation, not a random color on each triangle.
+		var lit:=n.dot(Vector3(-.84,.42,.39).normalized())
+		var tint:Color=SAND[1] if n.y>.65 else SAND[0] if lit>.58 else SAND[4] if lit>.10 else SAND[2] if lit>-.27 else SAND[3] if lit>-.62 else SAND[5]
+		if n.y<-.45:tint=SAND[5]
+		var subtle:=float(posmod(seed+roundi((n.x+n.z)*19.),3))*.11
+		tint=tint.lerp(SAND[1 if lit>.35 else 3],subtle).lerp(slab_tone,slab_strength)
+		for j in range(1,vertices.size()-1):_tri(mesh,vertices[0],vertices[j],vertices[j+1],n,center,tint,outline)
+		for j in vertices.size():
+			var a:Vector3=vertices[j];var b:Vector3=vertices[(j+1)%vertices.size()]
+			var ai:=points.find(a);var bi:=points.find(b)
+			var key:="%d:%d"%[mini(ai,bi),maxi(ai,bi)]
+			if not edges.has(key):edges[key]={"a":a,"b":b,"normals":[]}
+			edges[key].normals.append(n)
+	# A narrow crease exists only on a real shared hull edge. No painted
+	# fake scratches, UV shapes or arbitrary triangulation lines.
+	for edge in edges.values():
+		var normals:Array=edge.normals
+		if normals.size()!=2:continue
+		var n0:Vector3=normals[0];var n1:Vector3=normals[1]
+		if n0.dot(n1)>.91 or n0.y<-.65 or n1.y<-.65:continue
+		var bias:Vector3=(n0+n1).normalized()*.0025
+		creases.surface_set_color(Color("#a76027"));creases.surface_add_vertex(edge.a+bias)
+		creases.surface_set_color(Color("#a76027"));creases.surface_add_vertex(edge.b+bias)
+	return planes
 func _rock_geometry(extent:Vector3,kind:int,seed:int)->Dictionary:
-	var rings:=_rings(extent,kind,seed)
+	var parts:=_part_points(extent,kind,seed)
 	var points:=PackedVector3Array()
-	for ring in rings:points.append_array(ring)
 	var mesh:=ImmediateMesh.new();mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var outline:=ImmediateMesh.new();outline.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var center:=Vector3(0.,0. if kind==0 else extent.y*.5,0.)
-	var n:=rings[0].size()
-	for j in 3:
-		for i in n:
-			var k:=(i+1)%n
-			var shade:Color=BROWNS[posmod(i+seed+j*2,BROWNS.size())]
-			# One plane on each facet; subtler adjacent triangle variation.
-			_tri(mesh,rings[j][i],rings[j][k],rings[j+1][i],center,shade,outline)
-			_tri(mesh,rings[j][k],rings[j+1][k],rings[j+1][i],center,shade.lerp(BROWNS[0],.14),outline)
-	var top_y:=0.
-	for vertex in rings[3]:top_y+=vertex.y/float(n)
-	var top_center:=Vector3(0.,top_y,0.)
-	for i in n:
-		var k:=(i+1)%n
-		_tri(mesh,Vector3(0.,rings[0][i].y,0.),rings[0][k],rings[0][i],center,BROWNS[3],outline)
-		_tri(mesh,top_center,rings[3][i],rings[3][k],center,BROWNS[1],outline)
-	mesh.surface_end();outline.surface_end()
-	return {"mesh":mesh,"ink":outline,"points":points}
+	var creases:=ImmediateMesh.new();creases.surface_begin(Mesh.PRIMITIVE_LINES)
+	var support_planes:Array=[]
+	for i in parts.size():
+		points.append_array(parts[i])
+		var tone:Color=[SAND[2],SAND[1],SAND[3],SAND[4]][i] if kind==2 else Color.WHITE
+		var strength:float=[.22,.18,.28,.16][i] if kind==2 else 0.
+		support_planes.append(_hull_faces(parts[i],mesh,outline,creases,seed+i*7,tone,strength))
+	mesh.surface_end();outline.surface_end();creases.surface_end()
+	return {"mesh":mesh,"ink":outline,"points":points,"parts":parts,"planes":support_planes,"creases":creases}
+func _parts_clear(parts:Array,at:Vector3,exclude:Array[RID],height_factor:=1.)->bool:
+	for points:PackedVector3Array in parts:
+		if not _solid_clear(_scaled_points(points,height_factor),at,exclude):return false
+	return true
+func _covers_model_box(plane_sets:Array,box:AABB,at:Vector3)->bool:
+	# Exact union proof: each of the three convex sandstone slabs must
+	# contain every corner of its assigned continuous rectangular slice.
+	# Convexity then guarantees the entire slice (not a sparse sample)
+	# is inside it; overlapping slabs cover the whole actual model box.
+	if plane_sets.size()<3:return false
+	for i in 3:
+		var slice_box:=AABB(box.position+Vector3.RIGHT*box.size.x*float(i)/3.,Vector3(box.size.x/3.,box.size.y,box.size.z))
+		for j in 8:
+			var p:=slice_box.get_endpoint(j)-at;p.y=maxf(.001,p.y)
+			for plane in plane_sets[i]:
+				if (plane.normal as Vector3).dot(p)>float(plane.d)+.008:return false
+	return true
+func _add_colliders(body:StaticBody3D,parts:Array,growth:float)->Array[CollisionShape3D]:
+	var colliders:Array[CollisionShape3D]=[]
+	for points:PackedVector3Array in parts:
+		var collider:=CollisionShape3D.new();collider.shape=_shape(_scaled_points(points,growth));body.add_child(collider);colliders.append(collider)
+	return colliders
 func _visual(parent:Node3D,geometry:Dictionary)->MeshInstance3D:
 	var model:=MeshInstance3D.new();model.mesh=geometry.mesh
 	var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.vertex_color_use_as_albedo=true;mat.vertex_color_is_srgb=true
 	model.material_override=mat;model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(model)
 	var ink:=MeshInstance3D.new();ink.mesh=geometry.ink;var outline:=ShaderMaterial.new();outline.shader=Ink;ink.material_override=outline;ink.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;model.add_child(ink)
+	var lines:=MeshInstance3D.new();lines.mesh=geometry.creases;var crease_mat:=StandardMaterial3D.new();crease_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;crease_mat.vertex_color_use_as_albedo=true;crease_mat.vertex_color_is_srgb=true;lines.material_override=crease_mat;lines.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;model.add_child(lines)
 	return model
 func short(start:Vector3,axis:Vector3,reach:float)->bool:
 	if not start.is_finite() or not axis.is_finite() or axis.length_squared()<.001 or not is_finite(reach) or reach<=0. or shots.size()>=MAX_SHOTS:return false
 	serial+=1;var b:=Node3D.new();b.name="EarthBoulder%d"%serial;add_child(b);b.global_position=start
 	var geom:=_rock_geometry(Vector3(SHORT_RADIUS,.35,SHORT_RADIUS),0,serial)
 	_visual(b,geom)
-	var shape:=SphereShape3D.new();shape.radius=SHORT_RADIUS
+	var shape:=_shape(geom.parts[0])
 	shots.append({"node":b,"shape":shape,"position":start,"axis":axis.normalized(),"left":reach,"age":0.})
 	return true
 func _sweep(row:Dictionary,motion:Vector3)->Dictionary:
 	var query:=_query(row.shape,row.position,[game.world.player.get_rid()],1|4|8)
+	query.transform.basis=row.node.global_basis
 	# Starting overlap is a real overlap. cast_motion alone ignores it.
 	var inside:=_space().intersect_shape(query,1)
 	if not inside.is_empty():return {"fraction":0.,"collider":inside[0].collider,"position":row.position}
@@ -134,17 +253,17 @@ func _grow(hit:Dictionary)->bool:
 	for row in rocks:
 		if (row.position as Vector3).distance_to(point)<.52:return false
 	serial+=1;var variation:=float(serial%3)
-	var geom:=_rock_geometry(Vector3(.29+variation*.034,.66+variation*.11,.26+variation*.025),1,serial)
+	var geom:=_rock_geometry(Vector3(.34+variation*.038,.66+variation*.11,.29+variation*.032),1,serial)
 	# Reserve a dry, stable footprint before any collision may exist.
 	var stage:Node3D=game.world.stage
 	for p:Vector3 in geom.points:
 		var at:=point+Vector3(p.x,0.,p.z)
 		if not stage.is_walkable(at) or stage.in_water(at) or absf(stage.height_at(Vector2(at.x,at.z),-4.)-point.y)>.13:return false
-	if not _solid_clear(geom.points,point,[]):return false
+	if not _parts_clear(geom.parts,point,[]):return false
 	var solid:=StaticBody3D.new();solid.name="EarthGrowth%d"%serial;solid.collision_layer=1|8;solid.collision_mask=0;add_child(solid);solid.global_position=point
 	var model:=_visual(solid,geom);model.scale.y=.035
-	var collider:=CollisionShape3D.new();collider.shape=_shape(_scaled_points(geom.points,.035));solid.add_child(collider)
-	rocks.append({"body":solid,"mesh":model,"collider":collider,"points":geom.points,"position":point,"age":0.,"growth":.035})
+	var colliders:=_add_colliders(solid,geom.parts,.035)
+	rocks.append({"body":solid,"mesh":model,"collider":colliders[0],"colliders":colliders,"parts":geom.parts,"points":geom.points,"position":point,"age":0.,"growth":.035})
 	return true
 func _bounds(body:Node3D)->AABB:
 	var box:=AABB(body.global_position,Vector3.ZERO);var stack:Array[Node]=[body.model]
@@ -165,12 +284,13 @@ func _encase(body:Node)->bool:
 	var ext:=Vector3(maxf(body.collider.shape.radius,box.size.x*.5)*1.23+.04,maxf(body.collider.shape.height,box.size.y)*1.15+.09,maxf(body.collider.shape.radius,box.size.z*.5)*1.23+.04)
 	serial+=1
 	var geom:=_rock_geometry(ext,2,serial)
-	if not _solid_clear(geom.points,center,[body.get_rid()]):return false
+	if not _covers_model_box(geom.planes,box,center):return false
+	if not _parts_clear(geom.parts,center,[body.get_rid()]):return false
 	if not body.begin_earth_encase():return false
 	var solid:=StaticBody3D.new();solid.name="EarthPrison%d"%serial;solid.collision_layer=1|8;solid.collision_mask=0;add_child(solid);solid.global_position=center
 	var model:=_visual(solid,geom)
-	var collider:=CollisionShape3D.new();collider.shape=_shape(geom.points);solid.add_child(collider)
-	prisons[body.entity_id]={"body":solid,"target":body,"mesh":model,"collider":collider,"age":0.}
+	var colliders:=_add_colliders(solid,geom.parts,1.)
+	prisons[body.entity_id]={"body":solid,"target":body,"mesh":model,"collider":colliders[0],"colliders":colliders,"parts":geom.parts,"age":0.}
 	# Actual shell blocks other physical actors, while its target remains
 	# the same frozen original body and is the sole owner of its ID.
 	body.add_collision_exception_with(solid)
@@ -182,7 +302,9 @@ func _release(id:String):
 	if is_instance_valid(target):
 		if is_instance_valid(row.body):target.remove_collision_exception_with(row.body)
 		target.end_earth_encase()
-	if is_instance_valid(row.body):row.collider.disabled=true;row.body.queue_free()
+	if is_instance_valid(row.body):
+		for c in row.colliders:c.disabled=true
+		row.body.queue_free()
 func _show_trace(start:Vector3,end:Vector3,dt:float):
 	trace_phase=fposmod(trace_phase+maxf(0.,dt)*2.1,1.)
 	# A broken cluster of small spinning mineral grains connects wand and
@@ -226,12 +348,14 @@ func tick(sim_dt:float):
 	for i in range(rocks.size()-1,-1,-1):
 		var row:Dictionary=rocks[i];row.age+=sim_dt
 		if row.age>=ROCK_LIFE:
-			row.collider.disabled=true;row.body.queue_free();rocks.remove_at(i);continue
+			for c in row.colliders:c.disabled=true
+			row.body.queue_free();rocks.remove_at(i);continue
 		var factor:=smoothstep(0.,RISE,float(row.age))*smoothstep(0.,.24,ROCK_LIFE-float(row.age))
 		factor=maxf(.035,factor)
-		if factor>row.growth and not _solid_clear(_scaled_points(row.points,factor),row.position,[row.body.get_rid()]):factor=row.growth
+		if factor>row.growth and not _parts_clear(row.parts,row.position,[row.body.get_rid()],factor):factor=row.growth
 		if absf(factor-float(row.growth))>.0005:
-			row.growth=factor;row.mesh.scale.y=factor;row.collider.shape=_shape(_scaled_points(row.points,factor))
+			row.growth=factor;row.mesh.scale.y=factor
+			for part in row.parts.size():row.colliders[part].shape=_shape(_scaled_points(row.parts[part],factor))
 	for id:String in prisons.keys():
 		var row:Dictionary=prisons[id];row.age+=sim_dt
 		var b:Node=row.target

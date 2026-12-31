@@ -106,9 +106,15 @@ func _ready():
 	daylight=preload("res://world/daylight_3d.gd").new();add_child(daylight);daylight.setup(self)
 
 func _element_magic_landed(kind:int,at:Vector3,size_value:float):
+	if kind in [13,14,15]:
+		_triad_jump_art(kind,at,size_value,true);return
 	if kind not in [0,1,2]:return
 	var effect:=preload("res://mechanics/element_landing_3d.gd").new()
 	add_child(effect);effect.start_landing(kind,at,size_value)
+
+func _triad_jump_art(kind:int,at:Vector3,s:float,landing:bool):
+	var effect:=preload("res://mechanics/triad_jump_3d.gd").new()
+	add_child(effect);effect.start(kind,at,s,self,landing)
 
 func _wind_magic_landed(kind:int,at:Vector3,size_value:float):
 	if kind!=3:return
@@ -272,7 +278,8 @@ func _physics_process(real_dt:float):
 		if jump_queued:
 			player.velocity.y=JUMP
 			luna_jumped.emit()
-			magic_jump_kind=gameplay.spell if is_instance_valid(gameplay) and gameplay.magic_held and gameplay.active_tool=="wand" and gameplay.spell in [0,1,2,3,12] else -1
+			magic_jump_kind=gameplay.spell if is_instance_valid(gameplay) and gameplay.magic_held and gameplay.active_tool=="wand" and gameplay.spell in [0,1,2,3,12,13,14,15] else -1
+			if magic_jump_kind in [13,14,15]:_triad_jump_art(magic_jump_kind,player.global_position,physical_size,false)
 	else:
 		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.
 		player.velocity.y-=GRAVITY*g*dt
