@@ -71,7 +71,7 @@ func _test():
 	proof=OS.get_environment("LUNA_FIRE_REFERENCE_PROOF")
 	w=Meadow.instantiate();root.add_child(w);current_scene=w
 	await frames(hz/2)
-	g=w.gameplay;ui=g.hud
+	g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g);ui=g.hud
 	var body:RigidBody3D
 	for b in g.foxes.values():
 		if b.species=="fox":

@@ -4,12 +4,16 @@ extends RefCounted
 const SUPERNOVA := 10
 const HACK := 11
 const LOVE := 12 # Explicit F6-only catalogue extension; legacy IDs never move.
+const EARTH := 13
+const WATER := 14
+const FLORA := 15
+const STARTER_ELEMENTS := [EARTH,WATER,0,3]
 const HACK_EFFECT := "WAND_SIGNAL"
 const SPELLS := [
 	{"id": "FIREBALL", "name": "Огонь", "effect": "PYRO", "power": 8, "mana": 10.0, "cooldown": 1.0, "color": Color("f6a065")},
 	{"id": "FREEZE", "name": "Лёд", "effect": "ICE", "power": 7, "mana": 8.0, "cooldown": 1.0, "color": Color("a6d9fc")},
 	{"id": "LIGHTNING", "name": "Молния", "effect": "ELECTRO", "power": 8, "mana": 12.0, "cooldown": 1.5, "color": Color("f4e580")},
-	{"id": "WIND", "name": "Ветер", "effect": "WIND", "power": 16, "mana": 6.0, "cooldown": 0.8, "color": Color("b1efcf")},
+	{"id": "WIND", "name": "Воздух", "effect": "WIND", "power": 16, "mana": 6.0, "cooldown": 0.8, "color": Color("b1efcf")},
 	{"id": "BLINK", "name": "Скачок", "power": 120, "mana": 12.0, "cooldown": 3.0},
 	{"id": "SWAP", "name": "Обмен", "power": 120, "mana": 16.0, "cooldown": 4.0},
 	{"id": "TIME_ECHO", "name": "Эхо времени", "power": 10, "mana": 18.0, "cooldown": 5.0},
@@ -25,9 +29,14 @@ const POWER_LIMITS := [20, 40, 16, 24, 180, 180, 60, 5, 8, 5, 32, 1]
 const POWER_DEFAULTS := [8, 7, 8, 16, 120, 120, 10, 3, 6, 5, 20, 1]
 # The new F6 spell has no author-approved target effect yet. It has a
 # fixed visual-only payload, not a secretly damaging or persistent entity.
-const MEADOWS_SPELLS := SPELLS + [{"id":"LOVE_SPELL","name":"Love Spell","effect":"LOVE_VISUAL","power":1,"mana":8.0,"cooldown":.55,"color":Color("#ff8294")}]
-const MEADOWS_POWER_LIMITS := POWER_LIMITS + [1]
-const MEADOWS_POWER_DEFAULTS := POWER_DEFAULTS + [1]
+const MEADOWS_SPELLS := SPELLS + [
+	{"id":"LOVE_SPELL","name":"Love Spell","effect":"LOVE_VISUAL","power":1,"mana":8.0,"cooldown":.55,"color":Color("#ff8294")},
+	{"id":"EARTH","name":"Земля","effect":"EARTH","power":8,"mana":10.0,"cooldown":1.0,"color":Color("#d9b48a")},
+	{"id":"WATER","name":"Вода","effect":"WATER","power":8,"mana":10.0,"cooldown":1.0,"color":Color("#6ed8f5")},
+	{"id":"FLORA","name":"Трава","effect":"FLORA","power":8,"mana":9.0,"cooldown":1.2,"color":Color("#87d384")},
+]
+const MEADOWS_POWER_LIMITS := POWER_LIMITS + [1,20,20,20]
+const MEADOWS_POWER_DEFAULTS := POWER_DEFAULTS + [1,8,8,8]
 var meadows_catalogue:=false
 # Physical settings and selection belong to the wand. Spell recovery belongs
 # to the caster and is deliberately shared across both instances.
@@ -46,10 +55,10 @@ func _init(enable_meadows:=false)->void:
 	meadows_catalogue=enable_meadows
 	if meadows_catalogue:
 		loadouts={Pair.ORIGINAL:_defaults(true)}
-		cooldowns.append(0.0)
+		while cooldowns.size()<MEADOWS_SPELLS.size():cooldowns.append(0.0)
 
 static func _defaults(meadows:=false) -> Dictionary:
-	return {"slots":[0,1,2,3],"selected":0,"powers":(MEADOWS_POWER_DEFAULTS if meadows else POWER_DEFAULTS).duplicate()}
+	return {"slots":(STARTER_ELEMENTS if meadows else [0,1,2,3]).duplicate(),"selected":EARTH if meadows else 0,"powers":(MEADOWS_POWER_DEFAULTS if meadows else POWER_DEFAULTS).duplicate()}
 
 func catalogue()->Array:
 	return MEADOWS_SPELLS if meadows_catalogue else SPELLS
@@ -185,7 +194,7 @@ func restore(raw: Variant) -> bool:
 	var slot: Variant = raw.get("selected")
 	var times: Variant = raw.get("cooldowns")
 	var shot: Variant = raw.get("shot")
-	if not times is Array or times.size() not in ([4,10,12,13] if meadows_catalogue else [4,10,12]) or not shot is Dictionary:
+	if not times is Array or times.size() not in ([4,10,12,13,16] if meadows_catalogue else [4,10,12]) or not shot is Dictionary:
 		return false
 	var catalogue_size: int = times.size()
 	if not _integer_between(slot, -1, catalogue_size - 1) or (raw.size() == 3 and catalogue_size != 4):
@@ -207,6 +216,7 @@ func restore(raw: Variant) -> bool:
 		if slot < 0:
 			return false
 		next_loadouts[Pair.ORIGINAL] = _defaults(meadows_catalogue)
+		next_loadouts[Pair.ORIGINAL]["slots"] = [0,1,2,3]
 		next_loadouts[Pair.ORIGINAL]["selected"] = int(slot)
 	else:
 		var records: Variant = raw.get("loadouts")

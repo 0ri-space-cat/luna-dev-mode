@@ -77,7 +77,7 @@ func _test():
 	proof=OS.get_environment("LUNA_ELEMENT_PROOF")
 	w=Meadow.instantiate();root.add_child(w);current_scene=w
 	await frames(hz/2)
-	g=w.gameplay;ui=g.hud
+	g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g);ui=g.hud
 	for b in g.foxes.values():b.capture()
 	for slot in [2]:
 		await setup_spell(slot)

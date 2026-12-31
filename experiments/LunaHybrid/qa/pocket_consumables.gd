@@ -57,7 +57,7 @@ func test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_POCKET_PROOF")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
- g=w.gameplay;ui=g.hud;p=g.pockets
+ g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g);ui=g.hud;p=g.pockets
  for b in g.foxes.values():b.capture()
  var r:Dictionary=p.records["DONUT"];var rid:RID=r.body.get_rid();var model:Node3D=r.model
  assert(r.effects.is_empty() and r.portions==1 and p.slots[1]=="DONUT" and r.body.freeze and not r.body.visible)

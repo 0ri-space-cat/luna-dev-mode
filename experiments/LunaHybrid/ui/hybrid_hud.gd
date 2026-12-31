@@ -17,7 +17,7 @@ const LakeGeometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const Remote = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const LevelID = "MEADOWS"
-const SUPPORTED_SPELLS = [0,1,2,3,4,5,6,7,8,9,10,11,12]
+const SUPPORTED_SPELLS = [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
 const TOOLS: Array[String] = ["wand","remote","gravity-gun","compass","tamagotchi","prism","portal-gun","camera","laptop","hourglass","time-button","mia-lab","catalog","luna-door","tamagotchi-care","bestiary","stamp","flute","scanner"]
 const TOOL_DRAG_HOLD = 0.4
 

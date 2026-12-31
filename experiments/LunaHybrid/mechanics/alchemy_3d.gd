@@ -155,6 +155,7 @@ func _heal_glimmer(body:Node3D):
 		var tw:=star.create_tween();tw.parallel().tween_property(star,"position",star.position+Vector3.UP*.43*scale_value,.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT);tw.parallel().tween_property(star,"scale",Vector3.ONE*.05,.48).set_ease(Tween.EASE_IN)
 	get_tree().create_timer(.50,false).timeout.connect(func():if is_instance_valid(group):group.queue_free())
 func _clear(body:Node3D):
+	if is_instance_valid(gameplay.flora_spell):gameplay.flora_spell.release_body(body)
 	if body==world.player:world_haste_remaining=0.
 	var key:=body.get_instance_id()
 	if not state.has(key):return

@@ -65,7 +65,7 @@ func _test():
 	root.size=Vector2i(1280,720)
 	proof=OS.get_environment("LUNA_ELEMENT_PROOF")
 	w=Meadow.instantiate();root.add_child(w);current_scene=w
-	await frames(12);g=w.gameplay;ui=g.hud
+	await frames(12);g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g);ui=g.hud
 	for b in g.foxes.values():b.capture()
 	for slot in 4:
 		await setup_spell(slot)

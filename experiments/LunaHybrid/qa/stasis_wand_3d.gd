@@ -71,7 +71,7 @@ func _test():
 	Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
 	proof=OS.get_environment("LUNA_STASIS_PROOF")
 	w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
-	g=w.gameplay;inv=g.inventory;ws=g.wands;ui=g.hud
+	g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g);inv=g.inventory;ws=g.wands;ui=g.hud
 	var orig:Dictionary=inv.records["wand"]
 	var orig_rid:RID=orig.body.get_rid()
 	var orig_model:Node3D=orig.model

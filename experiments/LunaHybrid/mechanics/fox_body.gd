@@ -30,6 +30,15 @@ var hand_yaw:=0.
 var hp:=100
 var comic_nudge_grace:=0.
 var frozen:=0.
+var earth_encased:=false
+func begin_earth_encase()->bool:
+	if earth_encased or stored or held or portal_pending() or freeze or in_stasis() or not grounded or not bool(record.get_parameter("alive")):return false
+	earth_encased=true;local_history_epoch+=1;freeze=true;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	return true
+func end_earth_encase():
+	if not earth_encased:return
+	earth_encased=false;local_history_epoch+=1
+	if not stored and not portal_pending() and not in_stasis():freeze=false;sleeping=false;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 const WIND_SPIN_SECONDS:=.76
 var wind_spin_elapsed:=WIND_SPIN_SECONDS
 var wind_spin_base:=0.
@@ -224,6 +233,7 @@ func target_schema()->Dictionary:
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
+	if earth_encased:return false
 	if stored or portal_in_transit or hand_carried or changes.is_empty():return false
 	var normalized:Dictionary={}
 	for raw in changes:
@@ -291,14 +301,14 @@ func spell_contact(spell:int,axis:Vector3):
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:pass # Visual-only in F6; do not invent harm.
 func wind_short_contact(axis:Vector3):
-	if stored or portal_in_transit or in_stasis():return
+	if stored or portal_in_transit or in_stasis() or earth_encased:return
 	spell_contact(3,axis)
 	wind_spin_elapsed=0.
 	wind_spin_base=model.rotation.y
 	wind_spin_axis=Vector3(axis.x,0.,axis.z).normalized()
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
-	if stored or portal_in_transit or in_stasis() or hand_carried:return
+	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried:return
 	local_history_epoch+=1;stored=true
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
@@ -322,7 +332,7 @@ func release_at(point:Vector3)->bool:
 # setting position from a render frame can be reverted by Godot's solver.
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
-	if stored or portal_in_transit or in_stasis():return
+	if stored or portal_in_transit or in_stasis() or earth_encased:return
 	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -334,6 +344,7 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	# solver; never unhide at the obsolete entry position.
 	freeze=false
 func relocate_local(at:Vector3):
+	if earth_encased:return
 	_local_pending=at
 	global_position=at;previous=at;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
@@ -360,7 +371,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	_portal_pending.clear()
 
 func _physics_process(real_dt:float):
-	if not collision_ready or stored or portal_in_transit or in_stasis():
+	if not collision_ready or stored or portal_in_transit or in_stasis() or earth_encased:
 		pursuit.clear()
 		if is_instance_valid(model) and model.has_method("present_aggression"):model.present_aggression(false,"")
 		return
@@ -398,7 +409,7 @@ func _physics_process(real_dt:float):
 	var canonical:=sim_velocity()
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
-	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
@@ -424,7 +435,7 @@ func _physics_process(real_dt:float):
 		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.))
 	else:
 		pursuit.clear()
-		if (frozen>0. or bool(get_parameter("asleep"))) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
+		if (frozen>0. or bool(get_parameter("asleep")) or has_meta("flora_rooted")) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
 	if hand_carried:
 		model.rotation.y=lerp_angle(model.rotation.y,hand_yaw,1.-exp(-dt*12.))
 	elif wind_spin_elapsed<WIND_SPIN_SECONDS:

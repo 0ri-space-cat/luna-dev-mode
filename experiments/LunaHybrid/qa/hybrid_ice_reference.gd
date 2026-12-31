@@ -60,7 +60,7 @@ func _test():
 	proof=OS.get_environment("LUNA_ICE_PROOF")
 	w=Meadow.instantiate();root.add_child(w);current_scene=w
 	await frames(hz/2)
-	g=w.gameplay;ui=g.hud;fox=g.foxes.values()[0]
+	g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g);ui=g.hud;fox=g.foxes.values()[0]
 	for b in g.foxes.values():b.capture()
 	await ready_spell()
 	var target:=cursor(w.player.global_position+Vector3(-2.,.76,-.45))

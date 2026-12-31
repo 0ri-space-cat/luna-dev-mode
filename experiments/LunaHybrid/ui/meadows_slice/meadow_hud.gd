@@ -96,6 +96,9 @@ const SPELL_ART: Array[Texture2D] = [
 	preload("res://assets/meadows_slice/ui/spells/wind.svg"),
 	preload("res://assets/meadows_slice/ui/spells/signal.svg"),
 	preload("res://assets/meadows_slice/ui/spells/love.svg"),
+	preload("res://assets/meadows_slice/ui/spells/earth.svg"),
+	preload("res://assets/meadows_slice/ui/spells/water.svg"),
+	preload("res://assets/meadows_slice/ui/spells/flora.svg"),
 ]
 const SPELL_COUNT := 4
 const CLOCK_SIZE := Vector2(110.0, 34.0)
@@ -1710,14 +1713,14 @@ func draw_tools() -> void:
 			_set_tool_draw_scale(offset, _hover_scales[3 + i] * SPELL_VISUAL_SCALE)
 			var p := Vector2.ZERO
 			var spell: int=owner_view.magic.slots[i]
-			var art_index:=4 if spell==owner_view.Magic.HACK else (5 if spell==owner_view.Magic.LOVE else spell)
+			var art_index:int={11:4,12:5,13:6,14:7,15:8}.get(spell,spell)
 			if spell<0:continue
 			var chosen: bool = spell == owner_view.magic.selected
 			var cooldown: float = owner_view.magic.cooldowns[spell]
 			var shade := Vector2.ONE * (SPELL_RADIUS + 11.0)
 			draw_texture_rect(_soft_shadow, Rect2(p + Vector2(0, 2.0) - shade, shade * 2.0),
 				false, STICKER_SHADOW_TINT)
-			if spell in [0,1,2,3,owner_view.Magic.HACK,owner_view.Magic.LOVE]:
+			if spell in [0,1,2,3,owner_view.Magic.HACK,owner_view.Magic.LOVE,13,14,15]:
 				var art_size := _spell_images[art_index].get_size()
 				var icon_size := art_size * (40.0 / maxf(art_size.x, art_size.y))
 				draw_texture_rect(SmallArt.sampling_texture(_spell_images[art_index]), Rect2(p - icon_size * 0.5, icon_size),

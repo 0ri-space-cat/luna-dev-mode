@@ -55,7 +55,7 @@ func _test():
 	proof=OS.get_environment("LUNA_3D_MECH_PROOF")
 	w=Meadow.instantiate();root.add_child(w);current_scene=w
 	await frames(hz/2)
-	g=w.gameplay
+	g=w.gameplay;preload("res://qa/legacy_wand_profile_fixture.gd").install(g)
 	assert(is_instance_valid(g) and is_instance_valid(g.hud))
 	ui=g.hud
 	assert(g.foxes.values().filter(func(b):return b.species=="fox").size()==1)

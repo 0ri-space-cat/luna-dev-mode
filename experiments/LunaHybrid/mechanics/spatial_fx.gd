@@ -2,7 +2,7 @@ extends Node3D
 ## Short-lived real geometry for elemental spells and the capsule flash.
 ## The physical ray/rigid force is owned by playtest mechanics, not this effect.
 const ElementArt=preload("res://mechanics/element_art_3d.gd")
-const COLORS={0:Color("#ff9454"),1:Color("#9ce2ff"),2:Color("#d5f3ff"),3:Color("#b7f4df"),12:Color("#ff8294")}
+const COLORS={0:Color("#ff9454"),1:Color("#9ce2ff"),2:Color("#d5f3ff"),3:Color("#b7f4df"),12:Color("#ff8294"),13:Color("#d9b48a"),14:Color("#6ed8f5"),15:Color("#87d384")}
 var age:=0.
 var duration:=-1.
 var nodes:Array[MeshInstance3D]=[]

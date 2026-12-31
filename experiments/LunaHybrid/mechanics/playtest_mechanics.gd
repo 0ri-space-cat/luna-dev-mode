@@ -2,6 +2,7 @@ extends Node3D
 ## Explicit 3D adapters for the approved F6 UI. Presentation comes from
 ## HybridHUD (original source), fox state from the real shared EntityRecord,
 ## all gameplay targeting and contacts from 3D physics queries.
+const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const FoxBody=preload("res://mechanics/fox_body.gd")
 const IceGround=preload("res://mechanics/ice_ground_3d.gd")
 const IcePrison=preload("res://mechanics/ice_prison_3d.gd")
@@ -16,9 +17,9 @@ const Grip=preload("res://tools3d/tool_grip.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const PAINT_COLORS:=["#e2647b","#e99b69","#eac866","#a3c963","#69c183","#61c5b7","#8dbfff","#718ee2","#ac83e4","#e18fc5","#e2647b"]
 const GRAVITY_STRENGTHS:=[1.,.5,.25,1.5,0.,5.]
-const SPELL_COST={0:10.,1:8.,2:12.,3:6.,6:18.,7:16.,8:10.,10:24.,12:8.}
-const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,6:5.,7:6.,8:8.,10:2.,12:.55}
-const STREAM_COST={0:21.,1:18.,2:24.,3:16.,12:18.}
+const SPELL_COST={0:10.,1:8.,2:12.,3:6.,6:18.,7:16.,8:10.,10:24.,12:8.,13:10.,14:10.,15:9.}
+const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,6:5.,7:6.,8:8.,10:2.,12:.55,13:1.,14:1.,15:1.2}
+const STREAM_COST={0:21.,1:18.,2:24.,3:16.,12:18.,13:20.,14:19.,15:18.}
 const REACH:=3.1
 const SPELL_REACH:=4.0
 const BODY_MASK:=1|4|8
@@ -37,7 +38,7 @@ var serial:=0
 var fox_face_variant:=2
 var fox_body_variant:=3
 var active_tool:="wand"
-var spell:=0
+var spell:=Magic.EARTH
 var mana:=100.
 var health:=100.
 var stamina:=100.
@@ -110,9 +111,21 @@ var eye_hold:=false
 var eyes:Node
 var fx_nodes:Array[Node3D]=[]
 var hand_carry:Node3D
+var earth_spell:Node3D
+var water_spell:Node3D
+var flora_spell:Node3D
+func elemental_service(id:int)->Node3D:
+	match id:
+		Magic.EARTH:return earth_spell
+		Magic.WATER:return water_spell
+		Magic.FLORA:return flora_spell
+	return null
 func setup(owner:Node3D):
 	world=owner
 	world_clock.install()
+	earth_spell=preload("res://mechanics/earth_spell_3d.gd").new();add_child(earth_spell);earth_spell.setup(self)
+	water_spell=preload("res://mechanics/water_spell_3d.gd").new();add_child(water_spell);water_spell.setup(self)
+	flora_spell=preload("res://mechanics/flora_spell_3d.gd").new();add_child(flora_spell);flora_spell.setup(self)
 	world_history=preload("res://mechanics/world_history_3d.gd").new();add_child(world_history);world_history.setup(self)
 	time_echo=preload("res://mechanics/time_echo_3d.gd").new();add_child(time_echo);time_echo.setup(self)
 	script_recovery=preload("res://mechanics/instability_budget_3d.gd").new();add_child(script_recovery);script_recovery.setup(self)
@@ -144,7 +157,7 @@ func setup(owner:Node3D):
 		hud.compass_changed.connect(set_gravity_index)
 		hud.hud_action.connect(handle_hud_action)
 		hud.utility_artifacts.portals=portals
-		hud.set_spell_slots([0,1,2,3])
+		hud.set_spell_slots(Magic.STARTER_ELEMENTS.duplicate())
 	else:push_error("HybridHUD not installed")
 	inventory=preload("res://mechanics/artifact_custody_3d.gd").new();add_child(inventory);inventory.setup(world,self)
 	wands=preload("res://mechanics/wand_pair_3d.gd").new();add_child(wands);wands.setup(world,self)
@@ -268,7 +281,7 @@ func spell_aim(screen:Vector2)->Vector3:
 	# Ice may deliberately be aimed at visible ground, using the existing
 	# cursor (no new modifier). Upward/horizontal targeting remains intact:
 	# the lower part of Luna's projected silhouette is a natural floor zone.
-	if (cast_id if cast_button else spell)==1 and ice_ground.terrain_contact(hit):
+	if (cast_id if cast_button else spell) in [1,Magic.EARTH] and ice_ground.terrain_contact(hit):
 		var player_at:Vector3=world.player.global_position
 		var point:Vector3=hit.position
 		var low:Vector2=world.camera.unproject_position(player_at+Vector3.UP*.25*world.physical_size)
@@ -290,7 +303,7 @@ func target_fox(screen:Vector2)->RigidBody3D:
 		if _near(body):return body
 	return null
 func _near(body:Node3D)->bool:
-	if not is_instance_valid(body) or body.stored or body.portal_pending() or body.global_position.distance_to(world.player.global_position)>REACH*1.35:return false
+	if not is_instance_valid(body) or body.stored or body.earth_encased or body.portal_pending() or body.global_position.distance_to(world.player.global_position)>REACH*1.35:return false
 	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position+Vector3.UP*.40,1|8)
 	q.exclude=[world.player.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -495,6 +508,8 @@ func finish_spell():
 	cast_button=false
 	ice_paint_previous=Vector3.INF
 	if cast_channel:
+		var service:=elemental_service(cast_id)
+		if is_instance_valid(service):service.stop_channel()
 		cooldowns[cast_id]=SPELL_COOLDOWN[cast_id]
 		cast_channel=false
 		if is_instance_valid(channel_fx):
@@ -529,6 +544,8 @@ func _release_spell(id:int,locked_aim:=Vector3.INF):
 	show_tool(at)
 	var start:=_muzzle(at)
 	var axis:=wand_axis(at)
+	var service:=elemental_service(id)
+	if is_instance_valid(service):service.short(start,axis,SPELL_REACH);return
 	if id==12:
 		var love:=LoveFX.new();add_child(love);love.setup_art(world.camera)
 		love.global_position=start;love.basis=Basis(Quaternion(Vector3.BACK,axis));love.projectile(id,love_variant)
@@ -607,7 +624,9 @@ func _tick_magic(dt:float):
 			cast_button=false;pending_spell=cast_id;pending_delay=.0;pending_aim=spell_aim(mouse_pos);return
 		mana-=float(SPELL_COST[cast_id]);releases+=1;cast_channel=true
 		channel_pulse=0.
-		if cast_id==12:
+		if is_instance_valid(elemental_service(cast_id)):
+			channel_fx=null
+		elif cast_id==12:
 			channel_fx=LoveFX.new();add_child(channel_fx);channel_fx.setup_art(world.camera)
 		else:
 			channel_fx=FX.new();add_child(channel_fx)
@@ -623,6 +642,13 @@ func _tick_magic(dt:float):
 	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():end=hit.position
+	var service:=elemental_service(cast_id)
+	if is_instance_valid(service):
+		var pulse:=channel_pulse<=0.
+		if pulse:channel_pulse=.24
+		var sim_dt:float=world_clock.sim_delta(dt)
+		service.channel(start,axis,end,hit,sim_dt,pulse and sim_dt>0.)
+		return
 	# Sample the physically intersected endpoint every tick to support a
 	# smoothly drawn connected pattern. Ordinary free-space streams leave
 	# nothing underneath their volume.
@@ -917,7 +943,9 @@ func tick(dt:float):
 	if is_instance_valid(illusion_wand):illusion_wand.tick(world_clock.sim_delta(dt))
 	if is_instance_valid(spatial_wand):spatial_wand.tick()
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
-	ice_ground.advance(world_clock.sim_delta(dt))
+	var elemental_dt:float=world_clock.sim_delta(dt)
+	earth_spell.tick(elemental_dt);water_spell.tick(elemental_dt);flora_spell.tick(elemental_dt)
+	ice_ground.advance(elemental_dt)
 	_sync_ice_prisons(dt)
 	portals.tick(dt)
 	if pull_held:
