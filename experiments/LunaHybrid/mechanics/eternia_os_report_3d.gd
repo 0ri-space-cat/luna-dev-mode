@@ -29,8 +29,8 @@ func setup(cam:Camera3D):
 			label.shaded=false;label.no_depth_test=false;label.double_sided=false
 			label.alpha_cut=Label3D.ALPHA_CUT_DISCARD
 			label.alpha_scissor_threshold=.40
-			label.outline_size=2 if channel==2 else 0
-			label.outline_modulate=INK
+			label.outline_size=4 if channel==2 else 1
+			label.outline_modulate=INK if channel==2 else COLORS[channel]
 			label.modulate=COLORS[channel]
 			add_child(label);row.append(label)
 		rows.append(row)
@@ -74,7 +74,7 @@ func _layout():
 	if rect.size.x<2. or rect.size.y<2.:return
 	var unit:=camera.project_position(rect.get_center()+Vector2.DOWN,PLATE_DEPTH).distance_to(camera.project_position(rect.get_center(),PLATE_DEPTH))
 	var scale_factor:=minf(rect.size.x/1280.,rect.size.y/720.)
-	var left:=rect.position.x+rect.size.x*.063
+	var left:=rect.position.x+rect.size.x*.135
 	var top:=rect.position.y+rect.size.y*.246
 	var line_space:=35.*scale_factor
 	var header_space:=47.*scale_factor
@@ -90,7 +90,7 @@ func _layout():
 			label.visible=reveal and i<lines.size()
 			if label.font_size!=font_size:label.font_size=font_size
 			label.pixel_size=unit
-			var split:float=0. if channel==2 else (-1. if channel==0 else 1.)*(2.6+4.*intro_strength)*scale_factor
+			var split:float=0. if channel==2 else (-1. if channel==0 else 1.)*(1.8+5.*intro_strength)*scale_factor
 			var burst:float=0. if channel==2 else intro_strength*float((frame+i*7+channel*3)%5-2)*2.4*scale_factor
 			var jump:=intro_strength*float((frame+i*3)%3-1)*1.7*scale_factor
 			var screen:=Vector2(left+width*.5+split+burst+jump,y+(0. if channel==2 else (.65 if channel==0 else -.65)*scale_factor))
