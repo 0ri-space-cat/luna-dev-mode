@@ -78,33 +78,33 @@ func ball(art:Node3D,a:Vector3,b:Vector3):
 	core_radius=radius
 	var center:=b-axis*radius*1.28
 	# Keep the ball opaque. Only the thin outer field is translucent.
-	var halo:=Color("#80dfff");halo.a=.085
-	_soft_plasma(art,center,Vector3.ONE*radius*1.14,halo,time*8.)
+	var halo:=Color("#80dfff");halo.a=.22
+	_soft_plasma(art,center,Vector3.ONE*radius*1.26,halo,time*8.)
 	_sphere(art,center,radius,true)
 	# Tilted great circles carry short broken discharges. Project every kink
 	# back onto the sphere so the far half disappears behind the white core.
 	var charge:=floorf(time*18.)
-	for i in 6:
-		var az:=TAU*i/6.+time*3.2
+	for i in 5:
+		var az:=TAU*i/5.+time*4.
 		var pole:Vector3=frame.x*cos(az)+frame.y*sin(az)
 		var equator:=axis.cross(pole)
 		var meridian:=axis.rotated(equator,.48)
 		var normal:=meridian.cross(equator)
 		var phase:=time*(9.+i*.65)+i*2.4
 		var path:=PackedVector3Array()
-		for j in 12:
-			var angle:=phase+(.182 if i%2==0 else .145)*j
+		for j in 10:
+			var angle:=phase+.172*j
 			var radial:=meridian*cos(angle)+equator*sin(angle)
-			var kink:=.18*_hash(i*79.+j*23.+charge*5.)
+			var kink:=.14*_hash(i*79.+j*23.+charge*5.)
 			path.append(center+(radial+normal*kink).normalized()*radius*1.052)
-		_line(art,path,radius*(.087 if i%2==0 else .053),Color("#5344bc") if i%2==0 else Color("#267fe6"))
+		_line(art,path,radius*.057,BLUE if i%2==0 else Color("#289efb"))
 		branch_count+=1
-		for j in [3,7]:
+		for j in [3,6]:
 			var d:Vector3=(path[j]-center).normalized()
 			var sign_y:=1. if j==3 else -1.
 			var tip:Vector3=(d+normal*sign_y*.35).normalized()
 			var bend:Vector3=(d+normal*sign_y*.20+d.cross(normal)*.11).normalized()
-			_line(art,PackedVector3Array([path[j],center+bend*radius*1.065,center+tip*radius*1.04]),radius*.043,Color("#438ee8"))
+			_line(art,PackedVector3Array([path[j],center+bend*radius*1.14,center+tip*radius*1.04]),radius*.038,CYAN)
 			spark_count+=1
 
 func fan(art:Node3D,a:Vector3,b:Vector3):

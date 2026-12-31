@@ -22,6 +22,9 @@ const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,6:5.,7:6.,8:8.,10:2.,12:.55,13:1.,14:
 const STREAM_COST={0:21.,1:18.,2:24.,3:16.,12:18.,13:20.,14:19.,15:18.}
 const REACH:=3.1
 const SPELL_REACH:=4.0
+# Short free-flying elemental missiles are readable without changing
+# the held beam, critter hops, wind vortex or hidden signal timing.
+const SHORT_MISSILE_SPEED:Dictionary={0:7.,1:5.2,2:13.}
 const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
@@ -686,7 +689,7 @@ func _release_spell(id:int,locked_aim:=Vector3.INF):
 		var v:=FX.new();add_child(v);v.global_position=start;v.basis=Basis(Quaternion(Vector3.BACK,axis))
 		if id in [0,1,2]:v.setup_art(world.camera)
 		v.projectile(id)
-		projectiles.append({"node":v,"spell":id,"pos":start,"vel":axis*(8. if id==0 else 16. if id==2 else 6.),"left":SPELL_REACH})
+		projectiles.append({"node":v,"spell":id,"pos":start,"vel":axis*float(SHORT_MISSILE_SPEED.get(id,6.)),"left":SPELL_REACH,"source_stage":world.stage})
 func _spell_ray(start:Vector3,end:Vector3,id:int)->Vector3:
 	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
@@ -695,10 +698,11 @@ func _spell_ray(start:Vector3,end:Vector3,id:int)->Vector3:
 		hit.collider.spell_contact(id,start.direction_to(end))
 		last_spell_contact=hit.collider.entity_id
 	return hit.position
-# A missed ice shard can clear the physical perimeter above the walls.
-# Retire it outside its source stage, never at the held beam's range.
-func _ice_outside_stage(at:Vector3)->bool:
-	var stage:Node = world.stage
+# A missed ice shard or ball lightning can clear the physical perimeter
+# above the walls. Retire only outside its original stage, not a cursor
+# distance or beam reach. The player changing scenes cannot redefine it.
+func _missile_outside_stage(stage:Node,at:Vector3)->bool:
+	if not is_instance_valid(stage):return true
 	var ground := Vector3(at.x,0.,at.z)
 	return absf(at.y)>stage.VIEW.y*stage.UNIT or not Rect2(Vector2.ZERO,stage.VIEW).grow(96.).has_point(stage.source_point(ground))
 
@@ -706,7 +710,8 @@ func _tick_projectiles(dt:float):
 	for i in range(projectiles.size()-1,-1,-1):
 		var r:Dictionary=projectiles[i]
 		var start:Vector3=r.pos
-		var delta:Vector3=r.vel*dt if r.spell==1 else (r.vel as Vector3).limit_length(float(r.left)/maxf(dt,.00001))*dt
+		var free_flight:bool=int(r.spell) in [1,2]
+		var delta:Vector3=r.vel*dt if free_flight else (r.vel as Vector3).limit_length(float(r.left)/maxf(dt,.00001))*dt
 		if r.spell==12:delta=r.node.short_motion(dt,start,world.stage,float(r.left))-start
 		var end:=start+delta
 		if r.spell==12 and delta.length_squared()<.0000001:
@@ -716,13 +721,13 @@ func _tick_projectiles(dt:float):
 		var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
 		r.pos=end
-		if r.spell==1:
-			if hit.is_empty() and _ice_outside_stage(end):
+		if free_flight:
+			if hit.is_empty() and _missile_outside_stage(r.get("source_stage"),end):
 				r.node.queue_free()
 				projectiles.remove_at(i)
 				continue
 		else:r.left-=delta.length()
-		if not hit.is_empty() or r.left<=0.:
+		if not hit.is_empty() or (not free_flight and r.left<=0.):
 			if not hit.is_empty():
 				end=hit.position
 				if hit.collider is FoxBody:
