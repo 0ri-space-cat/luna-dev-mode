@@ -9,9 +9,11 @@ uniform bool leaf_layers=true;
 uniform vec3 crown_center=vec3(0.);
 uniform vec3 crown_radii=vec3(1.);
 uniform float crown_phase=0.;
+// CUSTOM0 carries the unmoving authored rest-space xyz on a skinned mesh.
+uniform bool frozen_rest_pattern=false;
 varying vec3 world_n;
 varying vec3 local_p;
-void vertex(){world_n=MODEL_NORMAL_MATRIX*NORMAL;local_p=VERTEX;}
+void vertex(){world_n=MODEL_NORMAL_MATRIX*NORMAL;local_p=frozen_rest_pattern?CUSTOM0.xyz:VERTEX;}
 vec3 rgb_to_hsv(vec3 c){vec4 K=vec4(0.,-1./3.,2./3.,-1.);vec4 p=mix(vec4(c.bg,K.wz),vec4(c.gb,K.xy),step(c.b,c.g));vec4 q=mix(vec4(p.xyw,c.r),vec4(c.r,p.yzx),step(p.x,c.r));float d=q.x-min(q.w,q.y);float e=1.e-10;return vec3(abs(q.z+(q.w-q.y)/(6.*d+e)),d/(q.x+e),q.x);}
 vec3 hsv_to_rgb(vec3 c){vec3 p=abs(fract(c.xxx+vec3(1.,2./3.,1./3.))*6.-3.);return c.z*mix(vec3(1.),clamp(p-1.,0.,1.),c.y);}
 vec3 repaint(vec3 col){vec3 hsv=rgb_to_hsv(col);float active=smoothstep(.0,.08,min(hue_shift,1.-hue_shift));hsv.x=fract(.30+hue_shift+(hsv.x-.30)*.22);hsv.y*=.82;return mix(col,hsv_to_rgb(hsv),active);}

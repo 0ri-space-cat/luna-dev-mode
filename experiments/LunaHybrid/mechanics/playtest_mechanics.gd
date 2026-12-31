@@ -8,6 +8,7 @@ const WorldClock=preload("res://mechanics/world_clock_3d.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const Stance=preload("res://mechanics/element_stance_3d.gd")
+const LoveFX=preload("res://mechanics/element_love_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const PortalPair=preload("res://mechanics/portal_pair_3d.gd")
 const Grip=preload("res://tools3d/tool_grip.gd")
@@ -48,6 +49,8 @@ var cast_button:=false
 var cast_age:=0.
 var cast_id:=-1
 var magic_stance:MeshInstance3D
+var love_stance:Node3D
+var love_variant:=0
 var magic_held:=false
 var pending_spell:=-1
 var pending_delay:=0.
@@ -85,6 +88,8 @@ func setup(owner:Node3D):
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	magic_stance=Stance.new();add_child(magic_stance)
+	love_stance=LoveFX.new();add_child(love_stance);love_stance.setup_art(world.camera)
+	if world.has_signal("magic_landed"):world.magic_landed.connect(love_stance.on_magic_landed)
 	ice_ground=IceGround.new();ice_ground.name="IceGroundEffects";add_child(ice_ground)
 	var source:=load("res://ui/hybrid_hud.gd")
 	if source!=null:
@@ -423,7 +428,12 @@ func _release_spell(id:int,locked_aim:=Vector3.INF):
 	show_tool(at)
 	var start:=_muzzle(at)
 	var axis:=wand_axis(at)
-	if id==3:
+	if id==12:
+		var love:=LoveFX.new();add_child(love);love.setup_art(world.camera)
+		love.global_position=start;love.basis=Basis(Quaternion(Vector3.BACK,axis));love.projectile(id,love_variant)
+		love_variant=posmod(love_variant+1,4)
+		projectiles.append({"node":love,"spell":id,"pos":start,"vel":axis*8.75,"left":SPELL_REACH})
+	elif id==3:
 		# The short wind spell is an upright, traveling miniature vortex.
 		# It uses the same fixed ray reach and collision sweep as projectiles.
 		var v:=preload("res://mechanics/element_wind_3d.gd").new()
@@ -471,6 +481,8 @@ func _tick_projectiles(dt:float):
 				add_child(swirl)
 				var target:Node3D=hit.collider if not hit.is_empty() and hit.collider is FoxBody else null
 				swirl.start_impact(end,target)
+			elif r.spell==12:
+				var love:=LoveFX.new();add_child(love);love.setup_art(world.camera);love.burst(r.spell,end,r.vel.normalized() if not hit.is_empty() else Vector3.ZERO)
 			elif not iced:
 				var v:=FX.new();add_child(v);v.burst(r.spell,end,hit.get("normal",Vector3.ZERO))
 			r.node.queue_free();projectiles.remove_at(i)
@@ -491,8 +503,12 @@ func _tick_magic(dt:float):
 			cast_button=false;pending_spell=cast_id;pending_delay=.0;pending_aim=spell_aim(mouse_pos);return
 		mana-=float(SPELL_COST[cast_id]);releases+=1;cast_channel=true
 		channel_pulse=0.
-		channel_fx=FX.new();add_child(channel_fx)
-		if cast_id in [0,1,2,3]:channel_fx.setup_art(world.camera)
+		if cast_id==12:
+			channel_fx=LoveFX.new();add_child(channel_fx);channel_fx.setup_art(world.camera);channel_fx.critter_variant=love_variant
+			love_variant=posmod(love_variant+1,4)
+		else:
+			channel_fx=FX.new();add_child(channel_fx)
+			if cast_id in [0,1,2,3]:channel_fx.setup_art(world.camera)
 	if not cast_channel:return
 	mana=maxf(0.,mana-float(STREAM_COST[cast_id])*dt)
 	if mana<=0.:finish_spell();return
@@ -646,6 +662,7 @@ func pose_tool(dt:float):
 	_ensure_held()
 	if not is_instance_valid(held_mesh):
 		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 		return
 	tool_show=maxf(0.,tool_show-dt)
 	if pull_held and is_instance_valid(pull_target):show_tool(pull_target.global_position+Vector3.UP*.4)
@@ -661,7 +678,9 @@ func pose_tool(dt:float):
 	held_mesh.visible=tool_blend>.08
 	grip.pose(world.girl,tool_aim,tool_blend)
 	var tint:Color=FX.COLORS.get(cast_id if cast_button else spell,Color.WHITE)
-	magic_stance.present(preparing,tint,dt,world.player.global_position,world.physical_size,world.camera)
+	var love_preparing:bool=preparing and (cast_id if cast_button else spell)==12
+	magic_stance.present(preparing and not love_preparing,tint,dt,world.player.global_position,world.physical_size,world.camera)
+	love_stance.present_aura(love_preparing,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 	if active_tool=="portal-gun" and held_mesh.visible:portals.emit_shot(_muzzle(tool_aim))
 func tick(dt:float):
 	physics_clock+=dt

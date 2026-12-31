@@ -53,9 +53,17 @@ func build(sculpt:ArrayMesh,form:int):
    else:
     var result:=_wood_weights(pts[i]);var ids:Array=result[0];var w:Array=result[1]
     for k in 4:bone_ids[i*4+k]=ids[k];weights[i*4+k]=w[k]
+  # Godot skins VERTEX before invoking vertex() in a spatial shader.
+  # Preserve original coordinates in an uninterpreted custom attribute;
+  # they follow each vertex through the bone deformation without being
+  # themselves transformed. The rest pigment never swims over the mesh.
+  var rest_xyz:=PackedFloat32Array();rest_xyz.resize(pts.size()*4)
+  for i in pts.size():
+   rest_xyz[i*4]=pts[i].x;rest_xyz[i*4+1]=pts[i].y;rest_xyz[i*4+2]=pts[i].z;rest_xyz[i*4+3]=1.
+  arr[Mesh.ARRAY_CUSTOM0]=rest_xyz
   arr[Mesh.ARRAY_BONES]=bone_ids;arr[Mesh.ARRAY_WEIGHTS]=weights
   arr[Mesh.ARRAY_TANGENT]=null
-  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],{},Mesh.ARRAY_CUSTOM_RGBA_FLOAT<<Mesh.ARRAY_FORMAT_CUSTOM0_SHIFT)
  _build_eyes()
 
 func _build_eyes():
@@ -140,11 +148,19 @@ func _wood_weights(v:Vector3)->Array:
  var root_mix:=maxf(0.,1.-trunk_weight-leg_mix)
  return [[root_bone,trunk_bone,selected.thigh,selected.shin],[root_mix,trunk_weight,leg_mix*(1.-ankle_mix),leg_mix*ankle_mix]]
 
+func _set_rest_pattern(instance:MeshInstance3D,value:bool):
+ for i in instance.mesh.get_surface_count():
+  var mat:=instance.get_surface_override_material(i) as ShaderMaterial
+  if is_instance_valid(mat) and mat.shader.resource_path=="res://world/maple_organic.gdshader":
+   mat.set_shader_parameter("frozen_rest_pattern",value)
+
 func attach_to(instance:MeshInstance3D):
  instance.mesh=mesh;instance.skin=skin;instance.skeleton=instance.get_path_to(skeleton)
+ _set_rest_pattern(instance,true)
 
 func restore(instance:MeshInstance3D):
  instance.skin=null;instance.mesh=source
+ _set_rest_pattern(instance,false)
 
 func update_gait(dt:float,alive:bool,speed:float,move_direction:Vector3):
  blend=move_toward(blend,1. if alive else 0.,dt*(1.85 if alive else 2.4))

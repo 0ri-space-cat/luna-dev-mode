@@ -46,6 +46,7 @@ var camera_pan:=Vector2.ZERO
 
 func _ready():
 	magic_landed.connect(_wind_magic_landed)
+	magic_landed.connect(_element_magic_landed)
 	_setup_actions()
 	camera=Camera3D.new()
 	camera.name="ReferenceCamera"
@@ -100,6 +101,11 @@ func _ready():
 	add_child(gameplay)
 	gameplay.setup(self)
 	lake=LakeRuntime.new();add_child(lake);lake.setup(self)
+
+func _element_magic_landed(kind:int,at:Vector3,size_value:float):
+	if kind not in [0,1,2]:return
+	var effect:=preload("res://mechanics/element_landing_3d.gd").new()
+	add_child(effect);effect.start_landing(kind,at,size_value)
 
 func _wind_magic_landed(kind:int,at:Vector3,size_value:float):
 	if kind!=3:return
