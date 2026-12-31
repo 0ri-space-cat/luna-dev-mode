@@ -31,59 +31,84 @@ func _params(b:RigidBody3D)->Dictionary:
 		if out[k] is Color:out[k]=(out[k] as Color).to_html()
 	return out
 # Restricted reversible status passport. No alchemy recipe, inventory
-# consumption, RNG, active flight, size, fire or tempo transaction is
-# silently rewound by this adapter. Both current and historical rows must
-# contain only these self-contained fauna leases.
+# consumption, RNG, active flight, size or tempo transaction is silently
+# rewound. Optional health leases are backward-compatible with version 1.
+const PLAYER_STATUS_KEY:="@LUNA"
+const DoseProfile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 func _status_capture()->Dictionary:
 	var rows:Dictionary={}
-	for id:String in g.foxes:
-		var b:RigidBody3D=g.foxes[id]
+	var sources:Dictionary=g.foxes.duplicate()
+	if sources.has(PLAYER_STATUS_KEY):return {}
+	sources[PLAYER_STATUS_KEY]=w.player
+	for id:String in sources:
+		var b:Node3D=sources[id];var player:bool=b==w.player
 		if not is_instance_valid(b) or b.is_queued_for_deletion():return {}
 		var a:Dictionary=g.alchemy.state.get(b.get_instance_id(),{})
 		var social:Variant=b.get_meta("alchemy_social","")
-		var music:float=b.music_sleep_remaining
+		var music:float=0. if player else b.music_sleep_remaining
 		var sleep_active:bool=b.has_meta("alchemy_sleep_active")
-		var cooldown:float=b.pursuit.social_shove_cooldown
+		var cooldown:float=0. if player else b.pursuit.social_shove_cooldown
+		var burn_active:bool=b.has_meta("alchemy_burn_active")
+		if b.has_meta("alchemy_burn_extend"):return {}
 		if not a.is_empty():
-			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining"]) or a.get("regen")!=0.:return {}
-			if not a.has("sleep_remaining") and not a.has("social_remaining"):return {}
+			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
+			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining"):return {}
 		if sleep_active!=a.has("sleep_remaining") or (sleep_active and b.get_meta("alchemy_sleep_active")!=true) or (social!="")!=a.has("social_remaining"):return {}
+		if burn_active!=a.has("burn_remaining") or (burn_active and b.get_meta("alchemy_burn_active")!=true):return {}
 		var row:Dictionary={"music":music,"sleep":a.get("sleep_remaining",0.),"social":social,"social_remaining":a.get("social_remaining",0.),"shove_cooldown":cooldown}
-		if not _valid_status(row):return {}
-		if music>0. or sleep_active or social!="":
-			if not bool(b.record.get_parameter("alive")):return {}
+		if float(a.get("regen",0.))>0.:row.regen=a.regen
+		if burn_active:row.burn=a.burn_remaining
+		if not _valid_status(row,player):return {}
+		if _has_lease(row):
+			if (g.health<=0. if player else not bool(b.record.get_parameter("alive"))):return {}
 			rows[id]=row
 	for key in g.alchemy.state:
 		var a:Dictionary=g.alchemy.state[key];var b:Node=a.get("body")
-		if not is_instance_valid(b) or b==w.player or not "entity_id" in b or g.foxes.get(b.entity_id)!=b or b.get_instance_id()!=key or not rows.has(b.entity_id):return {}
+		if not is_instance_valid(b) or b.get_instance_id()!=key:return {}
+		var id:String=PLAYER_STATUS_KEY if b==w.player else str(b.get("entity_id"))
+		if sources.get(id)!=b or not rows.has(id):return {}
 	return {"rows":rows}
-func _valid_status(row:Variant)->bool:
-	if not row is Dictionary or row.size()!=5 or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]):return false
+func _has_lease(row:Dictionary)->bool:
+	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn")
+func _valid_status(row:Variant,player:=false)->bool:
+	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn"]):return false
+	if row.has("regen") and not bound(row.regen,.000000001,DoseProfile.REGEN_LIMIT):return false
+	if row.has("burn") and not bound(row.burn,.000000001,DoseProfile.PYRO_LIMIT):return false
 	if not bound(row.music,0.,30.) or not bound(row.sleep,0.,40.) or not row.social is String or row.social not in ["","CHARM","RAGE"]:return false
+	if player and (row.music!=0. or row.sleep!=0. or row.social!=""):return false
 	if row.social=="":return row.social_remaining==0. and row.shove_cooldown==0.
 	return bound(row.social_remaining,.000001,22. if row.social=="CHARM" else 18.) and bound(row.shove_cooldown,0.,1.5 if row.social=="RAGE" else 0.)
 func _apply_statuses(rows:Dictionary):
 	# A validated plan contains no unsupported alchemy state. Restore
 	# exactly once after physical identity and persistent fields are set.
 	g.alchemy.state.clear()
-	for id:String in g.foxes:
-		var b:RigidBody3D=g.foxes[id]
-		if b.has_meta("alchemy_sleep_active"):b.remove_meta("alchemy_sleep_active")
-		if b.has_meta("alchemy_social"):b.remove_meta("alchemy_social")
-		b.music_sleep_remaining=0.;b.pursuit.social_shove_cooldown=0.;b.pursuit.social_target_id=""
-		if not rows.has(id):
-			if bool(b.get_parameter("asleep")) and b.model.has_method("present_sleep"):b.model.present_sleep()
-			continue
-		var row:Dictionary=rows[id]
-		b.music_sleep_remaining=float(row.music)
-		if float(row.sleep)>0.:
-			g.alchemy._binding(b).sleep_remaining=float(row.sleep)
-			b.set_meta("alchemy_sleep_active",true)
-		if row.social!="":
-			g.alchemy._binding(b).social_remaining=float(row.social_remaining)
-			b.set_meta("alchemy_social",row.social)
-			b.pursuit.social_shove_cooldown=float(row.shove_cooldown)
-		if bool(b.get_parameter("asleep")) and b.model.has_method("present_sleep"):b.model.present_sleep()
+	var sources:Dictionary=g.foxes.duplicate();sources[PLAYER_STATUS_KEY]=w.player
+	for id:String in sources:
+		var b:Node3D=sources[id];var player:bool=b==w.player
+		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active"]:
+			if b.has_meta(meta):b.remove_meta(meta)
+		# Discard only stale cosmetic puffs; existing visual follows the
+		# restored physical effect on the next frame, without applying damage.
+		var smoke:Node3D=g.alchemy.luna_burn_visual if player else b.burn_smoke
+		if is_instance_valid(smoke):smoke.clear_smoke()
+		if not player:
+			b.music_sleep_remaining=0.;b.pursuit.social_shove_cooldown=0.;b.pursuit.social_target_id=""
+		if rows.has(id):
+			var row:Dictionary=rows[id]
+			if row.has("regen"):g.alchemy._binding(b).regen=float(row.regen)
+			if row.has("burn"):
+				g.alchemy._binding(b).burn_remaining=float(row.burn)
+				b.set_meta("alchemy_burn_active",true)
+			if not player:
+				b.music_sleep_remaining=float(row.music)
+				if float(row.sleep)>0.:
+					g.alchemy._binding(b).sleep_remaining=float(row.sleep)
+					b.set_meta("alchemy_sleep_active",true)
+				if row.social!="":
+					g.alchemy._binding(b).social_remaining=float(row.social_remaining)
+					b.set_meta("alchemy_social",row.social)
+					b.pursuit.social_shove_cooldown=float(row.shove_cooldown)
+		if not player and bool(b.get_parameter("asleep")) and b.model.has_method("present_sleep"):b.model.present_sleep()
 func _quiet()->bool:
 	if is_instance_valid(g.ride) and g.ride.busy():return false
 	for service in [g.earth_spell,g.water_spell,g.flora_spell]:
@@ -308,10 +333,14 @@ func _validate(raw:Dictionary)->Dictionary:
 	for id:String in removing:
 		if live_statuses.has(id):return _fail("status_identity")
 	for id in statuses:
-		if not id is String or not bodies.has(id) or not g.foxes.has(id) or not bodies[id] is Dictionary or not bodies[id].get("parameters") is Dictionary or not _valid_status(statuses[id]):return _fail("status_schema")
+		if not id is String:return _fail("status_schema")
+		if id==PLAYER_STATUS_KEY:
+			if not _valid_status(statuses[id],true) or not _has_lease(statuses[id]) or not number(player.get("health")) or player.health<=0.:return _fail("status_schema")
+			continue
+		if not bodies.has(id) or not g.foxes.has(id) or not bodies[id] is Dictionary or not bodies[id].get("parameters") is Dictionary or not _valid_status(statuses[id]):return _fail("status_schema")
 		var status:Dictionary=statuses[id]
 		var state:Dictionary=bodies[id]
-		if not bool(state.get("parameters",{}).get("alive",false)) or (status.music<=0. and status.sleep<=0. and status.social==""):return _fail("status_schema")
+		if not bool(state.get("parameters",{}).get("alive",false)) or not _has_lease(status):return _fail("status_schema")
 	if _canon(raw.get("pockets",{}))!=_canon(g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {}):return _fail("unsupported_pocket_change")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
