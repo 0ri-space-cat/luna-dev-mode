@@ -46,7 +46,7 @@ func _test():
 		if b.species=="fox":fox=b
 		else:b.capture()
 	assert(is_instance_valid(fox))
-	await prepare(1.45);await shot("01-neutral")
+	await prepare(1.30);await shot("01-neutral")
 	await set_mode("CHASE")
 	var start:=gap();var hp:float=g.health
 	await frames(hz*3)

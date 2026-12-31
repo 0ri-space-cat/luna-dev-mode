@@ -62,7 +62,7 @@ func _test():
 	for body in g.foxes.values():
 		if body.species!="fox":body.capture()
 	fox=g.foxes.values()[0]
-	await prep_fauna()
+	await prep_fauna(.65)
 	assert(w.player.is_on_floor() and fox.grounded)
 	await shot("00-spatial-hud")
 	# Show same actual physics geometry with painted art hidden, without

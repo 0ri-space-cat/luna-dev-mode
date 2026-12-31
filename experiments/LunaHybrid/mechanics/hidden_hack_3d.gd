@@ -66,7 +66,12 @@ func _launch():
 	remaining=REACH
 	shot=Visual.new();add_child(shot);shot.global_position=origin;shot.start(heading)
 func _valid_body(body:Node)->bool:
-	return is_instance_valid(body) and body is Fox and not body.stored and not body.portal_pending() and not body.is_queued_for_deletion() and body.is_visible_in_tree() and game.foxes.get(body.entity_id)==body and (body.global_position.x>20.)==(game.world.player.global_position.x>20.)
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or (body.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
+	if body is Fox:return not body.stored and not body.portal_pending() and not ("earth_encased" in body and bool(body.earth_encased)) and game.foxes.get(body.entity_id)==body
+	return game.registered_hack_clone(body) and not body.portal_in_transit
+func _leased_body(id:String)->Node:
+	var b:Node=game.foxes.get(id)
+	return b if is_instance_valid(b) else game.world.lake.clones.get(id)
 func lease_valid(body:Node)->bool:
 	return not lease.is_empty() and not authority_lost and _authority() and _valid_body(body) and body.get_instance_id()==int(lease.get("instance",0)) and body.entity_id==str(lease.get("target","")) and body.global_position.distance_to(game.world.player.global_position)<=LEASE_REACH and is_instance_valid(game.hud.editor) and game.hud.editor.visible and game.hud.editor.id==body.entity_id
 func self_lease_valid()->bool:
@@ -80,15 +85,19 @@ func _dispatch(body:Node,instance:int,reflected:bool):
 		game.click_goal=Vector3.INF;game.hud.show_hack("LUNA",game._luna_spec(),game.world.camera.unproject_position(body.global_position+Vector3.UP*.8))
 	elif _valid_body(body) and body.global_position.distance_to(game.world.player.global_position)<=LEASE_REACH:
 		lease={"target":body.entity_id,"instance":instance}
-		var spec:Dictionary=body.target_schema()
+		var clone:bool=game.registered_hack_clone(body)
+		var spec:Dictionary=game.world.lake.clone_spec(body) if clone else body.target_schema()
+		if clone:
+			spec.tabs.erase("Разум")
+			spec["hide_identity_actions"]=true
 		# Ordinary field reach is leased, not remote ownership/copy/delete.
-		if not game._near(body):spec["can_copy"]=false;spec["can_delete"]=false
-		game.click_goal=Vector3.INF;game.hud.show_hack(body.entity_id,spec,game.world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
+		if not game.ordinary_hack_reachable(body):spec["can_copy"]=false;spec["can_delete"]=false;spec["hide_identity_actions"]=true
+		game.click_goal=Vector3.INF;game.hud.show_hack(body.entity_id,spec,game.world.camera.unproject_position(body.global_position+Vector3.UP*body.collider.shape.height*.72))
 func _end(at:Vector3,body:Node=null):
 	var sparkle:=Visual.new();add_child(sparkle);sparkle.global_position=at;sparkle.start(heading,true)
 	if is_instance_valid(shot):shot.queue_free();shot=null
 	if is_instance_valid(body):
-		last_receiver="LUNA" if body==game.world.player else str(body.entity_id) if body is Fox else ""
+		last_receiver="LUNA" if body==game.world.player else str(body.entity_id) if _valid_body(body) else ""
 		if not last_receiver.is_empty():_dispatch.call_deferred(body,body.get_instance_id(),bounced)
 func _flight(dt:float):
 	if not is_instance_valid(shot):return
@@ -118,7 +127,7 @@ func _flight(dt:float):
 	_end(point,body)
 func tick(real_dt:float,sim_dt:float):
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.target):lease.clear()
-	if not lease.is_empty() and (not _authority() or (lease.target=="LUNA" and not self_lease_valid()) or (lease.target!="LUNA" and not lease_valid(game.foxes.get(lease.target)))):
+	if not lease.is_empty() and (not _authority() or (lease.target=="LUNA" and not self_lease_valid()) or (lease.target!="LUNA" and not lease_valid(_leased_body(lease.target)))):
 		game.hud.close_hack();lease.clear()
 	if windup>=0.:
 		if not _authority() or not _controls() or game.spell!=ID:windup=-1.

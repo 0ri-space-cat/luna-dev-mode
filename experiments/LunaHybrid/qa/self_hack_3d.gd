@@ -30,7 +30,14 @@ func _test():
 	print("BOUNDS ",bounds," envelopes ",self_hack.envelopes.size())
 	assert(bounds.has_area() and self_hack.zone(p) and self_hack.can_hold(p))
 	# A visible nearby fox keeps its own click, rather than self-hack.
-	var b:Node=g.foxes["MEADOWS_FOX"];var bp:Vector2=w.camera.unproject_position(b.global_position+Vector3.UP*.3)
+	var b:Node=g.foxes["MEADOWS_FOX"]
+	# Author changed ordinary reach: the subject of the precedence check
+	# must actually be adjacent, rather than relying on old 4m broad reach.
+	var original_at:Vector3=b.global_position
+	var delta:Vector3=b.global_position-w.player.global_position;delta.y=0.
+	b.relocate_local(w.player.global_position+delta*.70);await frames(5)
+	assert(g.ordinary_hack_reachable(b))
+	var bp:Vector2=w.camera.unproject_position(b.global_position+Vector3.UP*.3)
 	var actual:=Vector2.INF
 	for x in range(-24,25,4):
 		for y in range(-32,33,4):
@@ -41,6 +48,7 @@ func _test():
 	assert(actual.is_finite());bp=actual
 	assert(self_hack.zone(bp) and not self_hack.can_hold(bp))
 	mouse(bp,true);mouse(bp,false);await frames(2);assert(g.hud.editor.visible and g.hud.editor.id==b.entity_id);g.hud.close_hack()
+	b.relocate_local(original_at);await frames(5)
 	await shot("01-luna")
 	# Ordinary click beside the body, even inside the invisible hold radius.
 	var beside:=Vector2(bounds.end.x+12.,bounds.get_center().y+25.)

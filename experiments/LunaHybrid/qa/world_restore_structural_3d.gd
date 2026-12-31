@@ -127,6 +127,16 @@ func _test():
 	await frames(hz)
 	# Genuine wand hack and its ordinary Delete action.
 	tap(KEY_3);await frames(3);assert(g.active_tool=="wand")
+	# The author now requires adjacent ordinary hacking. Place Luna on a
+	# genuine dry floor next to the printed actor before the actual click.
+	if not g.ordinary_hack_reachable(b):
+		for dir:Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+			var near:Vector3=g.floor_point(b.global_position+dir*.85)
+			if not near.is_finite() or not w.stage.is_walkable(near) or w.stage.in_water(near):continue
+			w.player.position=near+Vector3.UP*.08;w.player.velocity=Vector3.ZERO
+			await frames(ceili(.2*hz))
+			if g.ordinary_hack_reachable(b):break
+	assert(g.ordinary_hack_reachable(b))
 	var ray:=Vector2.INF
 	for y:float in [.34,.50,.20,.64]:
 		var screen:Vector2=w.camera.unproject_position(b.global_position+Vector3.UP*y)

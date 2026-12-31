@@ -276,7 +276,7 @@ func aim_point(screen:Vector2)->Vector3:
 	return origin+ray*dist
 func spell_aim(screen:Vector2)->Vector3:
 	var hit:=cursor_ray(screen)
-	if not hit.is_empty() and (hit.collider is FoxBody or (hit.normal as Vector3).y<.60 or not world.player.is_on_floor()):
+	if not hit.is_empty() and (hit.collider is FoxBody or (spell==11 and registered_hack_clone(hit.collider)) or (hit.normal as Vector3).y<.60 or not world.player.is_on_floor()):
 		return hit.position
 	# Ice may deliberately be aimed at visible ground, using the existing
 	# cursor (no new modifier). Upward/horizontal targeting remains intact:
@@ -307,8 +307,48 @@ func _near(body:Node3D)->bool:
 	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position+Vector3.UP*.40,1|8)
 	q.exclude=[world.player.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+# Ordinary wand interaction is genuinely adjacent. Other tools retain
+# their original _near() reach; a physically travelling HACK can instead
+# lease the actual contacted body at distance.
+func ordinary_hack_target(screen:Vector2)->RigidBody3D:
+	if not eyes_open():return null
+	var hit:=cursor_ray(screen)
+	if not hit.is_empty() and hit.collider is FoxBody and ordinary_hack_reachable(hit.collider):return hit.collider
+	return null
+func registered_hack_clone(body:Node)->bool:
+	return is_instance_valid(body) and "entity_id" in body and is_instance_valid(world.lake) and world.lake.clones.get(body.entity_id)==body
+func ordinary_hack_reachable(body:Node3D)->bool:
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree():return false
+	if body is FoxBody:
+		if body.stored or body.portal_pending() or foxes.get(body.entity_id)!=body:return false
+		if "earth_encased" in body and bool(body.earth_encased):return false
+	elif registered_hack_clone(body):
+		if body.portal_in_transit:return false
+	else:return false
+	var p:Vector3=world.player.global_position
+	var b:Vector3=body.global_position
+	if (p.x>20.)!=(b.x>20.):return false
+	var capsule:CapsuleShape3D=body.collider.shape
+	var planar:=Vector3(b.x-p.x,0.,b.z-p.z)
+	var hand:Vector3=p+Vector3.UP*.56*world.physical_size
+	var source:Vector3=hand+planar.normalized()*minf(world.collider.shape.radius,planar.length())
+	var nearest:=Vector3(b.x,clampf(source.y,b.y+capsule.radius,b.y+capsule.height-capsule.radius),b.z)
+	# Measure air gap between real physical surfaces, not two entity pivots.
+	# Preserve vertical reach: tall bodies beside Luna remain easy to hack.
+	if maxf(0.,source.distance_to(nearest)-capsule.radius)>clampf(world.physical_size,.65,1.25):return false
+	var query:=PhysicsRayQueryParameters3D.create(hand,nearest,1|8)
+	query.exclude=[world.player.get_rid(),body.get_rid()]
+	if not world.get_world_3d().direct_space_state.intersect_ray(query).is_empty():return false
+	# Ordinary short-range gesture cannot bypass a ledge's vertical face
+	# by seeing over it. The travelling HACK is allowed to fly above it.
+	if absf(b.y-p.y)>.25*world.physical_size and planar.length()>.05:
+		var low:float=minf(b.y,p.y)+.22*world.physical_size
+		var step_ray:=PhysicsRayQueryParameters3D.create(Vector3(p.x,low,p.z),Vector3(b.x,low,b.z),1|8)
+		step_ray.exclude=query.exclude
+		if not world.get_world_3d().direct_space_state.intersect_ray(step_ray).is_empty():return false
+	return true
 func open_hack(body:RigidBody3D):
-	if not tool_is_carried("wand") or not _near(body) or not is_instance_valid(hud):return
+	if not tool_is_carried("wand") or not ordinary_hack_reachable(body) or not is_instance_valid(hud):return
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.45)
 	hud.show_hack(body.entity_id,body.target_schema(),world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
@@ -365,7 +405,7 @@ func apply_hack(id:String,values:Dictionary):
 		gravity_groups.merge(values,true);hud.close_hack();return
 	var body:RigidBody3D=foxes.get(id)
 	var leased:bool=is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id)
-	if (not hidden_hack.lease_valid(body) if leased else not _near(body)) or not body.apply_changes(values):
+	if (not hidden_hack.lease_valid(body) if leased else not ordinary_hack_reachable(body)) or not body.apply_changes(values):
 		rejected_edits+=1
 		if is_instance_valid(hud.editor):hud.editor.validation_error="Недостаточно места или недопустимое значение."
 		return
@@ -373,7 +413,7 @@ func apply_hack(id:String,values:Dictionary):
 	show_tool(body.global_position+Vector3.UP*.40)
 func copy_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not _near(b) or b.in_stasis() or b.hand_carried:return
+	if not ordinary_hack_reachable(b) or b.in_stasis() or b.hand_carried:return
 	for i in 10:
 		var a:=float(i)*TAU/10.
 		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
@@ -382,7 +422,7 @@ func copy_entity(id:String):
 			new_body.hp=b.hp;hud.close_hack();return
 func delete_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not _near(b) or b.hand_carried:return
+	if not ordinary_hack_reachable(b) or b.hand_carried:return
 	if capsule==b:return
 	if pull_target==b:release_pull()
 	foxes.erase(id);b.queue_free();hud.close_hack()
@@ -800,7 +840,8 @@ func handle_input(e:InputEvent)->bool:
 				if is_instance_valid(door_runtime) and door_runtime.open_editor(e.position):return true
 				if wands.open_other(e.position):return true
 				if camera_runtime.try_open(e.position):return true
-				if is_instance_valid(b):open_hack(b);return true
+				var direct:=ordinary_hack_target(e.position)
+				if is_instance_valid(direct):open_hack(direct);return true
 				if is_instance_valid(self_hack) and self_hack.start(e.position,e.double_click):return true
 				var p:=floor_point(aim_point(mouse_pos))
 				if p.is_finite():
