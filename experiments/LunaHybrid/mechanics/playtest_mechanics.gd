@@ -80,6 +80,12 @@ var slap:Node
 var channel_fx:Node3D
 var pull_target:RigidBody3D
 var pull_held:=false
+var reverse_pull_threshold:=3.0
+var pull_reverse:=false
+var _pull_reset_id:=-1
+var _gravity_gun_editor:WeakRef
+var _gravity_gun_editor_wand:=""
+var _gravity_gun_editor_reset:=-1
 var pull_fx:Node3D
 var grip=Grip.new()
 var held_mesh:Node3D
@@ -402,6 +408,12 @@ func apply_hack(id:String,values:Dictionary):
 	if is_instance_valid(door_runtime) and door_runtime.owns(id):door_runtime.commit(id,values);return
 	if is_instance_valid(wands) and wands.is_identity(id):
 		wands.commit_other(id,values);return
+	if id=="GRAVITY_GUN":
+		if not hud.editor.visible or hud.editor.id!=id or not _gravity_gun_edit_allowed() or _gravity_gun_editor==null or _gravity_gun_editor.get_ref()!=inventory.records["gravity-gun"].body or _gravity_gun_editor_wand!=wands.hack_wand_token() or _gravity_gun_editor_reset!=world.reset_count:return
+		if values.is_empty():hud.close_hack();return
+		if values.size()!=1 or not set_reverse_pull_threshold(values.get("REVERSE_PULL_THRESHOLD")):
+			hud.editor.reject_value("REVERSE_PULL_THRESHOLD","Допустимый порог: 0–10.");return
+		_gravity_gun_editor=null;hud.close_hack();return
 	if id=="HOURGLASS":
 		if values.is_empty():hud.close_hack();return
 		if values.size()!=1 or not values.has("AFFECTS_LUNA") or not values.AFFECTS_LUNA is bool:return
@@ -486,17 +498,61 @@ func remote_action(action:String,payload:Dictionary):
 				var p:Vector3=world.player.global_position+dir*1.2
 				if is_instance_valid(spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,id)):
 					hud.close_remote();break
+# The F6 ground artifact owns this parameter, not Luna or the HUD.
+func set_reverse_pull_threshold(value:Variant)->bool:
+	if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0. or float(value)>10.:return false
+	reverse_pull_threshold=float(value);return true
+func _gravity_gun_edit_allowed()->bool:
+	return self_hack.authority() and eyes_open() and not magic_held and not portals.player_transit.active() and not ride.busy() and not hand_carry.busy() and not camera_runtime.released_luna and not pockets.selected() and not pockets.busy() and inventory.dragging_id.is_empty() and wands._near_ground("gravity-gun",inventory.REACH)
+func _open_gravity_gun(screen:Vector2)->bool:
+	if inventory.pointed_tool(screen)!="gravity-gun":return false
+	if not _gravity_gun_edit_allowed():return true
+	var b:RigidBody3D=inventory.records["gravity-gun"].body
+	_gravity_gun_editor=weakref(b);_gravity_gun_editor_wand=wands.hack_wand_token();_gravity_gun_editor_reset=world.reset_count;cancel_pointer();click_goal=Vector3.INF;click_run=false;show_tool(b.global_position)
+	var field:Dictionary={"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.,"max":10.,"step":.1,"value":reverse_pull_threshold}
+	hud.show_hack("GRAVITY_GUN",{"title":"Гравипушка","portrait":hud.tool_preview_texture("gravity-gun"),"tabs":{"Физика":[field]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true},screen)
+	return true
 func release_pull():
-	if is_instance_valid(pull_target):pull_target.held=false
-	pull_target=null;pull_held=false
+	if is_instance_valid(pull_target) and not pull_reverse:pull_target.held=false
+	pull_target=null;pull_held=false;pull_reverse=false;_pull_reset_id=-1
 	if is_instance_valid(pull_fx):pull_fx.queue_free()
 	pull_fx=null
+func _pull_body_allowed(body:RigidBody3D)->bool:
+	return active_tool=="gravity-gun" and tool_is_carried("gravity-gun") and eyes_open() and not modal() and not get_tree().paused and not portals.player_transit.active() and not ride.busy() and not hand_carry.busy() and not camera_runtime.released_luna and not pockets.selected() and not pockets.busy() and inventory.dragging_id.is_empty() and _near(body) and not body.is_queued_for_deletion() and foxes.get(body.entity_id)==body and body.is_visible_in_tree() and not body.in_stasis() and not body.hand_carried and not body.mounted and body.frozen<=0. and not body.has_meta("flora_rooted") and not body.has_meta("water_bubble") and (body.global_position.x>20.)==(world.player.global_position.x>20.)
+func _reverse_for(body:RigidBody3D)->bool:
+	# Luna uses the canonical unit mass in this CharacterBody prototype;
+	# size is a separate parameter, not a hidden mass multiplier.
+	return body.mass>reverse_pull_threshold
+func _reverse_anchor(body:RigidBody3D)->bool:
+	# First 3D transfer: real stable dry ground supports only. Higher ledges
+	# need the separate vertical hook trajectory; do not jump/warp through them.
+	return body.grounded and body.sim_velocity().length()<.65 and world.player.is_on_floor() and absf(body.global_position.y-world.player.global_position.y)<.25 and not world.stage.in_water(body.global_position) and not world.stage.in_water(world.player.global_position)
+func _pull_gap(body:RigidBody3D)->float:return world.collider.shape.radius+body.collider.shape.radius+.15
 func start_pull(body:RigidBody3D):
-	if not _near(body) or body.in_stasis() or body.hand_carried or body.mounted:return
-	release_pull()
-	pull_target=body;pull_held=true;body.held=true
-	click_goal=Vector3.INF
-	show_tool(body.global_position+Vector3.UP*.4)
+	if not _pull_body_allowed(body) or body.held:return
+	var reverse:=_reverse_for(body)
+	var delta:Vector3=body.global_position-world.player.global_position;delta.y=0.
+	if reverse and (not _reverse_anchor(body) or delta.length()<=_pull_gap(body)):return
+	release_pull();pull_target=body;pull_held=true;pull_reverse=reverse;_pull_reset_id=world.reset_count
+	if reverse:
+		# A quick tap gives Luna an actual planar impulse; native collision and
+		# ordinary friction determine the resulting displacement after release.
+		var impulse:Vector3=delta.normalized()*minf(2.4,maxf(0.,delta.length()-_pull_gap(body))*4.)
+		world.player.velocity+=impulse
+	else:body.held=true
+	click_goal=Vector3.INF;click_run=false;show_tool(body.global_position+Vector3.UP*.4)
+func _pull_still_valid()->bool:
+	return pull_held and _pull_reset_id==world.reset_count and _pull_body_allowed(pull_target) and _reverse_for(pull_target)==pull_reverse and ((_reverse_anchor(pull_target) and not pull_target.held) if pull_reverse else pull_target.held)
+func reverse_pull_motion(velocity:Vector3,dt:float)->Vector3:
+	if not pull_held or not pull_reverse:return velocity
+	if not _pull_still_valid():release_pull();return velocity
+	var delta:Vector3=pull_target.global_position-world.player.global_position;delta.y=0.
+	var gap:=maxf(0.,delta.length()-_pull_gap(pull_target))
+	var goal:Vector3=delta.normalized()*minf(3.,gap*5.)
+	var planar:=Vector3(velocity.x,0.,velocity.z).move_toward(goal,maxf(0.,dt)*42.)
+	# Prevent a continuous pull from driving beyond the actual stand-off distance.
+	if gap<.06:planar=Vector3.ZERO
+	return Vector3(planar.x,velocity.y,planar.z)
 func repel(body:RigidBody3D):
 	if not _near(body) or body.in_stasis():return
 	var dir:Vector3=(body.global_position-world.player.global_position).normalized()
@@ -818,6 +874,7 @@ func handle_input(e:InputEvent)->bool:
 		if e.keycode==KEY_E and active_tool=="flute":return flute.begin()
 		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(door_runtime) and door_runtime.open_editor(mouse_pos):return true
 		if e.keycode==KEY_H and active_tool=="wand" and wands.open_other(mouse_pos):return true
+		if e.keycode==KEY_H and active_tool=="wand" and _open_gravity_gun(mouse_pos):return true
 		if e.keycode in [KEY_E,KEY_Q,KEY_ENTER] and active_tool=="camera":
 			camera_runtime.toggle();return true
 		if active_tool=="portal-gun":
@@ -882,6 +939,7 @@ func handle_input(e:InputEvent)->bool:
 				if is_instance_valid(door_runtime) and door_runtime.open_editor(e.position):return true
 				if wands.open_other(e.position):return true
 				if camera_runtime.try_open(e.position):return true
+				if _open_gravity_gun(e.position):return true
 				var direct:=ordinary_hack_target(e.position)
 				if is_instance_valid(direct):open_hack(direct);return true
 				if is_instance_valid(self_hack) and self_hack.start(e.position,e.double_click):return true
@@ -1040,7 +1098,7 @@ func tick(dt:float):
 	_sync_ice_prisons(dt)
 	portals.tick(dt)
 	if pull_held:
-		if not _near(pull_target) or pull_target.in_stasis():release_pull()
+		if not _pull_still_valid():release_pull()
 		else:
 			var approach:Vector3=pull_target.global_position-world.player.global_position
 			approach.y=0.
@@ -1050,7 +1108,13 @@ func tick(dt:float):
 			var force:Vector3=error*32.-pull_target.sim_velocity()*8.+Vector3.UP*minf(pull_target.mass*19.,42.)
 			# Finite Newton force: real mass changes acceleration, a massive
 			# boulder cannot be lifted like a tiny fox.
-			pull_target.sim_force(force.limit_length(65.))
+			if not pull_reverse:
+				# A deliberately raised threshold authorizes a heavier load. Maintain
+				# the original bounded force profile at <=3 units; scale the finite
+				# budget for newly authorized heavy bodies so floor friction cannot
+				# make an otherwise valid pull completely inert.
+				var load_factor:=maxf(1.,pull_target.mass/3.)
+				pull_target.sim_force(force.limit_length(65.)*load_factor)
 			if not is_instance_valid(pull_fx):pull_fx=FX.new();add_child(pull_fx)
 			var endpoint:Vector3=pull_target.global_position+Vector3.UP*.33*pull_target.size_current
 			pull_fx.beam(-2,_muzzle(endpoint),endpoint)

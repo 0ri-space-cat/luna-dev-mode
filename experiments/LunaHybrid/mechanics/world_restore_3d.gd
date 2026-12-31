@@ -126,7 +126,7 @@ func capture()->Dictionary:
 		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
-	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
 
 func _numbers(row:Dictionary,keys:Array)->bool:
 	for k in keys:
@@ -207,6 +207,7 @@ func _validate(raw:Dictionary)->Dictionary:
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
+	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	if not player.has_all(["instance","position","velocity","yaw","size","size_goal","size_velocity","health","mana","stamina","speed","gravity","phase","amount","sprint","air","color","color_strength"]) or not _numbers(player,["yaw","speed","gravity","phase","amount","sprint","air","color_strength"]) or not player.color is String or not Color.html_is_valid(player.color):return _fail("player_schema")
@@ -343,7 +344,7 @@ func _apply(plan:Dictionary):
 	var raw:Dictionary=plan.raw;var clock:Dictionary=raw.clock
 	g.cancel_pointer();g._retire_held();g.held_name="";g.tool_show=0.;g.tool_blend=0.
 	g.world_clock._rate=float(clock.rate);g.world_clock._effective_rate=float(clock.effective);g.world_clock.world_seconds=float(clock.seconds);g.world_clock.day_minute=float(clock.minute);g.world_clock.affects_luna=clock.affects_luna
-	g.gravity_index=int(raw.gravity_index);g.gravity_groups=raw.gravity_groups.duplicate(true)
+	g.gravity_index=int(raw.gravity_index);g.gravity_groups=raw.gravity_groups.duplicate(true);g.reverse_pull_threshold=float(raw.get("reverse_pull_threshold",3.))
 	var player:Dictionary=raw.player
 	w._write_body_size(float(player.size));w.size_goal=float(player.size_goal);w.size_velocity=float(player.size_velocity)
 	w.player.global_position=read_vec(player.position);w.player.velocity=read_vec(player.velocity);w.player.reset_physics_interpolation()
@@ -444,6 +445,7 @@ func _matches(plan:Dictionary)->bool:
 	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
 	if absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
+	if absf(g.reverse_pull_threshold-float(raw.get("reverse_pull_threshold",3.)))>.001:return false
 	if (g.capsule.entity_id if is_instance_valid(g.capsule) else "")!=raw.capsule:return false
 	for id:String in raw.fauna:
 		var b:RigidBody3D=g.foxes[id];var s:Dictionary=raw.fauna[id]

@@ -236,7 +236,9 @@ func open_pause()->void:
 	if not is_instance_valid(pause_menu):return
 	var mechanics:Node=get_parent().gameplay
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.door_runtime) and mechanics.door_runtime.busy():get_viewport().set_input_as_handled();return
-	if is_instance_valid(mechanics) and is_instance_valid(mechanics.eyes):mechanics.eyes.release(true)
+	if is_instance_valid(mechanics):
+		mechanics.release_pull()
+		if is_instance_valid(mechanics.eyes):mechanics.eyes.release(true)
 	pause_menu.open_pause()
 	get_tree().paused=true
 func resume_game()->void:

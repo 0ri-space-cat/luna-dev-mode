@@ -286,6 +286,7 @@ func _physics_process(real_dt:float):
 		# Hybrid presentation does not support a character leaving the image's physical layer.
 		if player.position.y>1.16 and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=0.
 	jump_queued=false
+	if is_instance_valid(gameplay):player.velocity=gameplay.reverse_pull_motion(player.velocity,dt)
 	var prev:=player.position
 	var incoming:=player.velocity
 	# CharacterBody's sweep integrates the real solver delta. Keep canonical
