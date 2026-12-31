@@ -40,7 +40,7 @@ vec2 ball_gas(vec3 p){
  float flow=age*7.;
  float coarse=noise3(q*3.0+vec3(flow*.6,-flow*.38,flow));
  float fine=noise3(q*7.7+vec3(-flow*.9,flow*.8,flow*1.1));
- float wobble=(coarse-.5)*.24+(fine-.5)*.14;
+ float wobble=(coarse-.5)*.27+(fine-.5)*.055;
  float field=.89-radius+wobble;
  float shell=smoothstep(-.05,.14,field);
  float core=(1.-smoothstep(.10,.71,radius))*(.85+.22*fine);
@@ -72,9 +72,9 @@ vec2 gas(vec3 p){
 	vec3 q=vec3(xy*9.2,advected);
 	float n0=noise3(q+vec3(0.,-age*.6,0.));
 	float n1=noise3(vec3(xy*19.5,z*span_scale*2.15-age*27.)+vec3(13.71,-age*1.6,3.8));
-	float n=.55*n0+.45*n1;
+	float n=.76*n0+.24*n1;
 	float radial=length(xy/vec2(rad,rad*.87));
-	float turbulence=(n-.51)*(visual_variant==0?1.48:1.75);
+	float turbulence=(n-.51)*(visual_variant==0?1.34:1.75);
 	float field=1.-radial+turbulence+.08*sin(z*23.-age*28.);
 	float core=(1.-smoothstep(.10,.60,radial))*(.60+.40*n1);
 	float burning_shell=smoothstep(-.16,.18,field)*smoothstep(.23,.72,n);
@@ -131,13 +131,9 @@ void fragment(){
 		if(transmission<.028)break;
 	}
 	float alpha=1.-transmission;
-	// One filtered boundary for the whole volume. Cut the low-density fog
-	// before shading, then paint a narrow cream stroke inside that coverage.
-	float aa=clamp(.60*fwidth(alpha),.009,.12);
+	// Keep the thin, filtered silhouette warm. Only the hottest gas reaches ivory.
+	float aa=clamp(.72*fwidth(alpha),.012,.17);
 	float coverage=smoothstep(.19-aa,.19+aa,alpha);
-	float border=.19+1.85*aa;
-	float ink=1.-smoothstep(border-aa,border+aa,alpha);
-	if(coverage<=.0 || first<0.)discard;
 	float avg=heat_sum/max(alpha,.00001);
 	float hot=.44*hottest+.56*avg;
 	// Variant A: graphic warm bands with slightly soft drawn edges.
@@ -149,17 +145,22 @@ void fragment(){
 	vec3 ivory=vec3(1.,.992,.81);
 	vec3 color;
 	if(visual_variant==0){
-		color=mix(red,orange,smoothstep(.26,.49,alpha));
-		color=mix(color,amber,smoothstep(.39,.49,hot)*smoothstep(.25,.55,alpha));
-		color=mix(color,gold,smoothstep(.52,.61,hot)*smoothstep(.37,.68,alpha));
-		color=mix(color,ivory,smoothstep(.66,.79,hot)*smoothstep(.65,.89,alpha));
+		// Shape the bands with both density and heat. Keep a broad apricot
+		// middle between the ember tips and a single luminous core.
+		float flame=hot*.72+alpha*.28;
+		float w=clamp(fwidth(flame)*.65,.012,.05);
+		color=mix(red,orange,smoothstep(.22,.38,alpha));
+		color=mix(color,amber,smoothstep(.516-w,.516+w,flame));
+		color=mix(color,gold,smoothstep(.636-w,.636+w,flame));
+		color=mix(color,ivory,smoothstep(.775-w,.775+w,flame));
 	}else{
 		color=mix(red,orange,smoothstep(.12,.48,alpha));
 		color=mix(color,amber,smoothstep(.29,.57,hot)*smoothstep(.17,.55,alpha));
 		color=mix(color,gold,smoothstep(.45,.75,hot)*smoothstep(.31,.77,alpha));
 		color=mix(color,ivory,smoothstep(.63,.90,hot)*smoothstep(.55,.91,alpha));
 	}
-	ALBEDO=mix(color,ivory,ink);
+	if(coverage<=.0 || first<0.)discard;
+	ALBEDO=color;
 	ALPHA=coverage*fade;
 	// The first meaningful sample, not the transparent bounding face,
 	// is used for depth testing against real geometry.
