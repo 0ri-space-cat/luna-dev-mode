@@ -35,7 +35,10 @@ void fragment(){
 		col=mix(col,vec3(.92,.99,1.),smoothstep(.72,.93,face)*.22);
 	}else if(style==7){
 		// Opaque white sphere and coloured surface arcs share one depth buffer.
-		col=pigment.r>.98 ? mix(vec3(.63,.89,1.),vec3(1.),smoothstep(.0,.35,face)) : pigment;
+		// Short ball only: fine cobalt edge and clean white disc; surface
+		// discharge threads keep their saturated colour and use real depth.
+		vec3 edge=mix(vec3(.28,.42,.90),vec3(.62,.86,1.),smoothstep(.03,.13,face));
+		col=pigment.r>.98 ? mix(edge,vec3(1.),smoothstep(.12,.28,face)) : pigment;
 	}else if(style==2){
 		float core=smoothstep(.55,.78,face);
 		vec3 charge=mix(vec3(.37,.21,.76),vec3(.57,.48,.97),smoothstep(.05,.4,face));

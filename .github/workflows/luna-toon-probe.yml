@@ -1,7 +1,7 @@
 name: LUNA 3D contour comparison
 on:
   push:
-    branches: [experiment/luna-toon-edges-astra]
+    branches: [experiment/luna-toon-edges-astra, experiment/luna-lightning-final-elio]
 permissions:
   contents: read
 jobs:
