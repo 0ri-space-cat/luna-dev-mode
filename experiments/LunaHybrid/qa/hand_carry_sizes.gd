@@ -33,11 +33,33 @@ func test():
   w.player.global_position=w.start_pos+Vector3.UP*.04;w.player.velocity=Vector3.ZERO;w.girl.rotation.y=0.;await frames(hz/3)
   var f:=spawn(size);await frames(hz/3)
   var rid:=f.get_rid();var model:Node3D=f.model
-  move_cursor(w.camera.unproject_position(f.global_position+Vector3.UP*f.collider.shape.height*.52));tap(KEY_F);await frames(ceili(hz*.65))
+  if size==1.35:
+   # Actual overhead obstacle, above Luna's normal body but in the lifted
+   # creature's target shell. The same F input must refuse without pickup.
+   var ceiling:=StaticBody3D.new();ceiling.collision_layer=8;ceiling.collision_mask=0;w.add_child(ceiling)
+   var col:=CollisionShape3D.new();var box:=BoxShape3D.new();box.size=Vector3(.8,.16,.8);col.shape=box;ceiling.add_child(col)
+   ceiling.global_position=w.player.global_position+Vector3.UP*1.72;await frames(2)
+   move_cursor(w.camera.unproject_position(f.global_position+Vector3.UP*f.collider.shape.height*.52));tap(KEY_F);await frames(3)
+   assert(not g.hand_carry.busy() and not f.held and f.get_rid()==rid)
+   ceiling.queue_free();await frames(3)
+  move_cursor(w.camera.unproject_position(f.global_position+Vector3.UP*f.collider.shape.height*.52));tap(KEY_F);await frames(ceili(hz*(1.20 if size==1.35 else .65)))
   if size>=2.:
    assert(not g.hand_carry.busy() and not f.held and f.get_rid()==rid);await screenshot("04-too-large-refused");f.capture();continue
   assert(g.hand_carry.busy() and f.hand_carried and f.get_rid()==rid and f.model==model and not f.freeze,str([size,f.global_position,w.player.global_position,g.hand_carry._eligible(f),g.hand_carry._target(f)]))
   assert(f.global_position.y-w.player.global_position.y>.08)
+  if size==1.35:
+   assert(g.hand_carry._overhead(f))
+   assert(f.global_position.y-w.player.global_position.y>1.10 and Vector2(f.global_position.x-w.player.global_position.x,f.global_position.z-w.player.global_position.z).length()<.24)
+   var head:Vector3=w.girl.rig.to_global(w.girl.rig.get_bone_global_pose(w.girl.joints.Head).origin)
+   var hat:Vector3=w.girl.rig.to_global(w.girl.rig.get_bone_global_pose(w.girl.joints.HatCurl).origin)
+   assert(f.global_position.y>=head.y and f.global_position.y<hat.y+.05)
+   for side in ["L","R"]:
+    var joint:int=w.girl.joints["Shoulder"+side];var elbow:int=w.girl.joints["Elbow"+side];var wrist:int=w.girl.joints["Wrist"+side]
+    var shoulder:Vector3=w.girl.rig.get_bone_global_pose(joint).origin;var e:Vector3=w.girl.rig.get_bone_global_pose(elbow).origin;var hand:Vector3=w.girl.rig.get_bone_global_pose(wrist).origin
+    assert(absf(shoulder.distance_to(e)-w.girl.rig.get_bone_rest(elbow).origin.length())<.005)
+    assert(absf(e.distance_to(hand)-w.girl.rig.get_bone_rest(wrist).origin.length())<.005)
+    print("OVERHEAD wrist ",side," ",hand," belly ",w.girl.rig.to_local(f.global_position))
+  else:assert(not g.hand_carry._overhead(f) and f.global_position.y-w.player.global_position.y<.85)
   await screenshot("%02d-front-%.2f"%[int(size*10),size])
   var action:="walk_left" if size>=1. else "walk_right"
   var start:Vector3=w.player.global_position

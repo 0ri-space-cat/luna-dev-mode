@@ -14,6 +14,7 @@ var last_target:=Vector3.INF
 var last_safe:=Vector3.INF
 var release_goal:=Vector3.INF
 var release_age:=0.
+var lifting_overhead:=false
 func setup(owner:Node):game=owner;world=owner.world
 func busy()->bool:return is_instance_valid(body)
 func _player_radius()->float:return world.collider.shape.radius
@@ -31,6 +32,7 @@ func _fits_hands(b:RigidBody3D)->bool:
  return _relative_size(b)<1.9 and b.mass<=MASS_LIMIT
 func _cradle(b:RigidBody3D)->float:return smoothstep(.60,1.08,_relative_size(b))
 func _heavy(b:RigidBody3D)->float:return smoothstep(1.05,1.48,_relative_size(b))
+func _overhead(b:RigidBody3D)->bool:return _relative_size(b)>=1.20
 func _eligible(b:RigidBody3D)->bool:
  if not is_instance_valid(b) or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or not bool(b.get_parameter("pickable")):return false
  if not _fits_hands(b) or absf(b.size_goal-b.size_current)>.01:return false
@@ -56,14 +58,23 @@ func _dry_release(b:RigidBody3D,at:Vector3)->bool:
  if not p.is_finite() or not world.stage.is_walkable(p) or world.stage.in_water(p) or p.y>at.y+.04 or absf(p.y-world.player.global_position.y)>MAX_DROP:return false
  if Vector2(at.x-world.player.global_position.x,at.z-world.player.global_position.z).length()<_player_radius()+_body_radius(b)+.03:return false
  return _clear(b,p+Vector3.UP*.04) and _path(b,at,p+Vector3.UP*.04)
+func _lift_at(b:RigidBody3D,forward:Vector3,player_position:Vector3)->Vector3:
+ # First raise in front of Luna, then swing just over her crown. Never
+ # pull a ground-level animal directly through the player torso.
+ return player_position+forward*(_player_radius()+_body_radius(b)+.055)+Vector3.UP*(1.245*world.physical_size)
 func _target(b:RigidBody3D)->Vector3:
- return _target_at(b,world.girl.global_basis.z.normalized(),world.player.global_position)
+ var forward:Vector3=world.girl.global_basis.z.normalized()
+ return _lift_at(b,forward,world.player.global_position) if lifting_overhead else _target_at(b,forward,world.player.global_position)
 func _target_at(b:RigidBody3D,forward:Vector3,player_position:Vector3)->Vector3:
+ if _overhead(b):
+  # The belly meets raised palms near the crown of the head, not above
+  # the elongated wizard hat. Existing bone reach determines this height.
+  return player_position+forward*.07*world.physical_size+Vector3.UP*(1.245*world.physical_size)
  var radius:=_body_radius(b)
  var cradle:=_cradle(b)
  var heavy:=_heavy(b)
  # A tiny creature sits high in two palms. The normal fox lies sideways
- # across supported bent forearms; the larger one is cradled lower and closer.
+ # across supported bent forearms; the large-body case is handled above.
  var distance:=lerpf(_player_radius()+radius+.095,_player_radius()+radius*.68+.055,cradle)
  distance-=heavy*.028*world.physical_size
  var hold_height:float=lerpf(.83*world.physical_size-_body_height(b)*.44,.80*world.physical_size-_body_height(b)*.46,cradle)-heavy*.035*world.physical_size
@@ -73,7 +84,7 @@ func filter_direction(raw:Vector2,dt:float)->Vector2:
  if release_goal.is_finite():return Vector2.ZERO
  var forward:=Vector3(raw.x,0.,raw.y).normalized()
  var predicted:Vector3=world.player.global_position+forward*maxf(.08,dt*game.luna_speed*2.)
- var destination:=_target_at(body,forward,predicted)
+ var destination:=_lift_at(body,forward,predicted) if lifting_overhead else _target_at(body,forward,predicted)
  if _clear(body,destination) and _path(body,body.global_position,destination):return raw
  # The real body cannot squeeze through a bush/wall by overlapping Luna.
  # Stop planar locomotion before the creature is pressed into her torso.
@@ -90,8 +101,14 @@ func interact(pointed:RigidBody3D=null)->bool:
  list.sort_custom(func(a,b):return a.global_position.distance_squared_to(world.player.global_position)<b.global_position.distance_squared_to(world.player.global_position))
  for b:RigidBody3D in list:
   var target:=_target(b)
+  var forward:Vector3=b.global_position-world.player.global_position;forward.y=0.;forward=forward.normalized()
+  var overhead:=_overhead(b)
+  if overhead:
+   var upper:=_target_at(b,forward,world.player.global_position)
+   target=_lift_at(b,forward,world.player.global_position)
+   if not _clear(b,upper) or not _path(b,target,upper):continue
   if not _clear(b,target) or not _path(b,b.global_position+Vector3.UP*.035,target):continue
-  body=b;age=0.;last_target=target;last_safe=b.global_position;release_goal=Vector3.INF;release_age=0.
+  body=b;age=0.;lifting_overhead=overhead;last_target=target;last_safe=b.global_position;release_goal=Vector3.INF;release_age=0.
   b.held=true;b.hand_carried=true;b.local_history_epoch+=1
   b.add_collision_exception_with(world.player);world.player.add_collision_exception_with(b)
   b.sleeping=false
@@ -103,12 +120,13 @@ func interact(pointed:RigidBody3D=null)->bool:
  return false
 func _detach():
  if not busy():return
- var b:=body;body=null;release_goal=Vector3.INF;b.held=false;b.hand_carried=false;b.local_history_epoch+=1
+ var b:=body;body=null;lifting_overhead=false;release_goal=Vector3.INF;b.held=false;b.hand_carried=false;b.local_history_epoch+=1
  b.remove_collision_exception_with(world.player);world.player.remove_collision_exception_with(b)
  b.sleeping=false;b.reset_physics_interpolation();b.model.reset_motion()
 func drop()->bool:
  if not busy() or not world.player.is_on_floor() or release_goal.is_finite():return false
  if _dry_release(body,body.global_position):_detach();return true
+ if lifting_overhead:return false
  # Larger bodies are nestled close. Ease them out into a real clear floor
  # position on the same spring before letting the rigid body fall.
  var b:=body
@@ -127,6 +145,7 @@ func advance(dt:float):
  var b:=body
  if b.stored or b.portal_pending() or b.is_queued_for_deletion():_detach();return
  age+=dt
+ if lifting_overhead and b.global_position.distance_to(_target(b))<.17:lifting_overhead=false
  var target:=_target(b)
  b.hand_yaw=world.girl.rotation.y+PI*.5*_cradle(b)
  if release_goal.is_finite():
@@ -149,6 +168,39 @@ func advance(dt:float):
   # Forced invalidation leaves the actual creature at its current pose and
   # releases its ordinary momentum; the body never disappears into a pocket.
   _detach()
+# Separate overhead elbow pole, using exactly the original two bone lengths.
+# The shared grip solver uses a downwards elbow pole for tools in front;
+# raised arms need a small outward bend while preserving that same anatomy.
+func _overhead_arm(girl:Node3D,side:String,wrist_goal:Vector3,blend:float,raised:float):
+ var rig:Skeleton3D=girl.rig
+ var s:float=-1. if side=="L" else 1.
+ var shoulder_i:int=girl.joints["Shoulder"+side]
+ var elbow_i:int=girl.joints["Elbow"+side]
+ var wrist_i:int=girl.joints["Wrist"+side]
+ var parent:=rig.get_bone_global_pose(girl.joints.Spine)
+ var shoulder:=rig.get_bone_global_pose(shoulder_i).origin
+ var a:Vector3=rig.get_bone_rest(elbow_i).origin
+ var b:Vector3=rig.get_bone_rest(wrist_i).origin
+ var dir:=wrist_goal-shoulder
+ if dir.length()<.001:return
+ var distance:=clampf(dir.length(),absf(a.length()-b.length())+.001,a.length()+b.length()-.003)
+ dir=dir.normalized()
+ var pole:=Vector3(s*.82,0.,.57)
+ pole=(pole-dir*dir.dot(pole)).normalized()
+ var along:float=(a.length_squared()-b.length_squared()+distance*distance)/(2.*distance)
+ var hinge:=dir*along+pole*sqrt(maxf(0.,a.length_squared()-along*along))
+ var rot_a:=Quaternion(a.normalized(),(parent.basis.inverse()*hinge).normalized())
+ var rot_b:=Quaternion(b.normalized(),(Basis(rot_a).inverse()*parent.basis.inverse()*(dir*distance-hinge)).normalized())
+ rig.set_bone_pose_rotation(shoulder_i,rig.get_bone_pose_rotation(shoulder_i).slerp(rot_a,blend))
+ rig.set_bone_pose_rotation(elbow_i,rig.get_bone_pose_rotation(elbow_i).slerp(rot_b,blend))
+ rig.force_update_all_bone_transforms()
+ # Original open mitten: rotate its existing wrist so the fingers face
+ # upwards and slightly inwards under the belly, no extra hand geometry.
+ var finger_direction:=Vector3(-s*.22,lerpf(-.72,.96,raised),lerpf(.45,.13,raised)).normalized()
+ var wrist_basis:=Basis(Quaternion(Vector3.DOWN,finger_direction))
+ var elbow_basis:=rig.get_bone_global_pose(elbow_i).basis
+ var wrist_rotation:Quaternion=(elbow_basis.inverse()*wrist_basis).orthonormalized().get_rotation_quaternion()
+ rig.set_bone_pose_rotation(wrist_i,rig.get_bone_pose_rotation(wrist_i).slerp(wrist_rotation,blend))
 func pose(girl:Node3D,dt:float)->bool:
  if not busy():return false
  var b:=body
@@ -161,11 +213,18 @@ func pose(girl:Node3D,dt:float)->bool:
   var s:float=-1. if side=="L" else 1.
   var spread:=lerpf(_body_radius(b)*.75,minf(.25*world.physical_size,_body_radius(b)*.80),cradle)
   var contact:=center+right*s*spread-forward*lerpf(.07,_body_radius(b)*.43,cradle)
+  var raised:=smoothstep(.65,1.15,(b.global_position.y-world.player.global_position.y)/maxf(.05,world.physical_size))
+  if _overhead(b):
+   var support_width:=minf(.19*world.physical_size,_body_radius(b)*.50)
+   # Position palms just under the actual rigid body. As the spring
+   # raises the animal from the ground, the IK follows it naturally.
+   contact=b.global_position+right*s*support_width-forward*lerpf(_body_radius(b)*.64,.035*world.physical_size,raised)+Vector3.UP*lerpf(_body_height(b)*.18,-.026*world.physical_size,raised)
   # The two elbows articulate under the belly in the heavier pose rather
   # than stretching fingertips to the animal's far side.
-  contact.y-=heavy*.035*world.physical_size
+  if not _overhead(b):contact.y-=heavy*.035*world.physical_size
   var local:Vector3=girl.rig.to_local(contact)
-  game.grip._arm(girl,side,local,grip_blend)
+  if _overhead(b):_overhead_arm(girl,side,local,grip_blend,raised)
+  else:game.grip._arm(girl,side,local,grip_blend)
   for part in ["OpenPalm","OpenThumb"]:
    var mesh:Node3D=girl.rig.get_node_or_null(part+side)
    if mesh:mesh.visible=true

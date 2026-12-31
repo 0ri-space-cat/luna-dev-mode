@@ -26,7 +26,16 @@ var warmth:=0.
 var _cache:Dictionary={}
 var _sample:Dictionary={}
 var _refresh_age:=1.
-func setup(w:Node3D):world=w;name="WorldDaylight";present(0.)
+var _dirty_roots:Dictionary={}
+var _mesh_roots:Dictionary={}
+var _material_roots:Dictionary={}
+func setup(w:Node3D):
+	world=w;name="WorldDaylight"
+	# Model membership changes invalidate only the relevant cache. Ordinary
+	# VFX/HUD nodes outside these physical model roots do not trigger rescans.
+	get_tree().node_added.connect(_topology_changed)
+	get_tree().node_removed.connect(_topology_changed)
+	present(0.)
 static func at_minute(minute:float)->Dictionary:
 	var time:=fposmod(minute,1440.)
 	for i in range(1,KEYS.size()):
@@ -37,30 +46,99 @@ static func at_minute(minute:float)->Dictionary:
 			var a:Color=start[1];var b:Color=end[1]
 			return {"ambient":a.lerp(b,t),"night":lerpf(float(start[2]),float(end[2]),t),"warmth":lerpf(float(start[3]),float(end[3]),t)}
 	return {"ambient":Color.WHITE,"night":0.,"warmth":0.}
-func _collect_material(m:Material,seen:Dictionary,output:Array[ShaderMaterial]):
+func _topology_changed(node:Node):
+	if not node is Node3D:return
+	var id:=node.get_instance_id()
+	if _cache.has(id):_dirty_roots[id]=true
+	for owner_id in _mesh_roots.get(id,[]):_dirty_roots[owner_id]=true
+	var ancestor:=node.get_parent()
+	while is_instance_valid(ancestor) and ancestor!=world:
+		var parent_id:=ancestor.get_instance_id()
+		if _cache.has(parent_id):_dirty_roots[parent_id]=true
+		ancestor=ancestor.get_parent()
+func _collect_material(m:Material,seen:Dictionary,output:Array[ShaderMaterial],links:Array):
 	if not is_instance_valid(m) or seen.has(m.get_instance_id()):return
 	seen[m.get_instance_id()]=true
+	links.append([m,m.next_pass])
 	if m is ShaderMaterial and is_instance_valid(m.shader) and m.shader.resource_path in WORLD_MATERIALS:output.append(m)
-	if is_instance_valid(m.next_pass):_collect_material(m.next_pass,seen,output)
+	if is_instance_valid(m.next_pass):_collect_material(m.next_pass,seen,output,links)
+func _belongs(mesh:MeshInstance3D,root:Node3D)->bool:
+	# Carried artifacts reparent under Luna's rig but retain their own
+	# physical model root. Shade them once via inventory, not stale rig data.
+	var ancestor:Node=mesh
+	while ancestor!=root:
+		if not is_instance_valid(ancestor) or ancestor.has_meta("artifact_id"):return false
+		ancestor=ancestor.get_parent()
+	return true
+func _forget(id:int):
+	if _cache.has(id):
+		for mat:ShaderMaterial in _cache[id].materials:
+			if not is_instance_valid(mat):continue
+			var mid:=mat.get_instance_id()
+			if not _material_roots.has(mid):continue
+			var mat_owners:Array=_material_roots[mid];mat_owners.erase(id)
+			if mat_owners.is_empty():_material_roots.erase(mid)
+		for row:Array in _cache[id].meshes:
+			var mesh_id:int=row[0]
+			if not _mesh_roots.has(mesh_id):continue
+			var owners:Array=_mesh_roots[mesh_id];owners.erase(id)
+			if owners.is_empty():_mesh_roots.erase(mesh_id)
+		_cache.erase(id)
+	_dirty_roots.erase(id)
+func _changed(entry:Dictionary)->bool:
+	# The original periodic check still detects in-place resource/next-pass
+	# replacements. It examines cached handles, not the whole scene subtree.
+	for row:Array in entry.meshes:
+		var mesh:MeshInstance3D=row[1].get_ref()
+		if not is_instance_valid(mesh) or mesh.is_queued_for_deletion() or mesh.mesh!=row[2] or mesh.material_override!=row[3]:return true
+		if mesh.mesh!=null and mesh.material_override==null:
+			var surfaces:Array=row[4]
+			if mesh.mesh.get_surface_count()!=surfaces.size():return true
+			for i in surfaces.size():
+				if mesh.get_active_material(i)!=surfaces[i]:return true
+	for link:Array in entry.links:
+		if not is_instance_valid(link[0]) or link[0].next_pass!=link[1]:return true
+	return false
 func _materials(root:Node3D,refresh:bool)->Array:
 	var id:=root.get_instance_id()
-	if refresh or not _cache.has(id):
-		var result:Array[ShaderMaterial]=[];var seen:Dictionary={}
+	if not _cache.has(id) or _dirty_roots.has(id) or (refresh and _changed(_cache[id])):
+		_forget(id)
+		var result:Array[ShaderMaterial]=[];var seen:Dictionary={};var checks:Array=[];var links:Array=[]
 		for mesh:MeshInstance3D in root.find_children("*","MeshInstance3D",true,false):
-			if mesh.is_queued_for_deletion():continue
-			_collect_material(mesh.material_override,seen,result)
-			if mesh.mesh!=null:
-				for i in mesh.mesh.get_surface_count():_collect_material(mesh.get_active_material(i),seen,result)
-		_cache[id]={"ref":weakref(root),"materials":result}
+			if mesh.is_queued_for_deletion() or not _belongs(mesh,root):continue
+			var mesh_id:=mesh.get_instance_id();var surfaces:Array=[]
+			_collect_material(mesh.material_override,seen,result,links)
+			if mesh.mesh!=null and mesh.material_override==null:
+				for i in mesh.mesh.get_surface_count():
+					var m:=mesh.get_active_material(i);surfaces.append(m);_collect_material(m,seen,result,links)
+			checks.append([mesh_id,weakref(mesh),mesh.mesh,mesh.material_override,surfaces])
+			var owners:Array=_mesh_roots.get(mesh_id,[]);owners.append(id);_mesh_roots[mesh_id]=owners
+		_cache[id]={"ref":weakref(root),"materials":result,"meshes":checks,"links":links,"applied":Vector3.INF,"shared":false}
+		for mat:ShaderMaterial in result:
+			var mid:=mat.get_instance_id();var owners:Array=_material_roots.get(mid,[])
+			for other_id in owners:
+				if _cache.has(other_id):_cache[other_id].shared=true
+			if not owners.is_empty():_cache[id].shared=true
+			owners.append(id);_material_roots[mid]=owners
 	return _cache[id].materials
 func _shade(root:Node3D,at:Vector3,refresh:bool,seen:Dictionary):
 	if not is_instance_valid(root):return
 	var shade:=CAVE_AMBIENT if at.x>20. else outside_ambient
 	var v:=Vector3(shade.r,shade.g,shade.b)
-	for material:ShaderMaterial in _materials(root,refresh):
-		if not is_instance_valid(material) or seen.has(material.get_instance_id()):continue
-		seen[material.get_instance_id()]=true
-		if material.get_shader_parameter("daylight_ambient")!=v:material.set_shader_parameter("daylight_ambient",v)
+	var materials:=_materials(root,refresh)
+	var entry:Dictionary=_cache[root.get_instance_id()]
+	# Physical models own their material instances. At a constant palette
+	# (the long daytime/night plateaus), even enumerating these materials
+	# every tick is unnecessary. Rare shared resources keep the old
+	# per-frame first-owner semantics rather than risking a stale grade.
+	if not entry.shared and entry.applied==v:return
+	for material:ShaderMaterial in materials:
+		if not is_instance_valid(material):continue
+		var id:=material.get_instance_id()
+		if seen.has(id):continue
+		seen[id]=true
+		material.set_shader_parameter("daylight_ambient",v)
+	entry.applied=v
 func present(real_dt:float):
 	if not is_instance_valid(world) or not is_instance_valid(world.gameplay) or not is_instance_valid(world.lake):return
 	var g:Node=world.gameplay
@@ -80,9 +158,13 @@ func present(real_dt:float):
 	if refresh:
 		_refresh_age=0.
 		for id in _cache.keys():
-			if not is_instance_valid(_cache[id].ref.get_ref()):_cache.erase(id)
+			if not is_instance_valid(_cache[id].ref.get_ref()):_forget(id)
 	var seen:Dictionary={}
 	_shade(world.girl,world.player.global_position,refresh,seen)
+	# Each clipped transit avatar stands at its own mouth and receives that region’s grade.
+	if is_instance_valid(g.portals) and is_instance_valid(g.portals.player_transit):
+		for ghost:Node3D in g.portals.player_transit.ghosts:
+			if is_instance_valid(ghost) and ghost.visible:_shade(ghost,ghost.global_position,refresh,seen)
 	for body in g.foxes.values():
 		if is_instance_valid(body):_shade(body.model,body.global_position,refresh,seen)
 	for body in world.lake.clones.values():

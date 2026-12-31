@@ -205,10 +205,12 @@ func _build_preview(body:RigidBody3D):
 func _preview_material(original:Material,cache:Dictionary,source:Node3D)->Material:
  if cache.has(original):return cache[original]
  var result:Material=original.duplicate()
+ cache[original]=result
  if result is ShaderMaterial and result.shader!=null:
   for uniform:Dictionary in result.shader.get_shader_uniform_list():
    if uniform.name=="ground_y":result.set_shader_parameter("ground_y",0.)
    elif uniform.name=="height_scale":
     result.set_shader_parameter("height_scale",float(original.get_shader_parameter("height_scale"))/maxf(.001,source.global_basis.y.length()))
- cache[original]=result
+   elif uniform.name=="daylight_ambient":result.set_shader_parameter("daylight_ambient",Vector3.ONE)
+ if is_instance_valid(original.next_pass):result.next_pass=_preview_material(original.next_pass,cache,source)
  return result
