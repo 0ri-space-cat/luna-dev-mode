@@ -1,60 +1,105 @@
 extends Node3D
-## Volumetric, deliberately damaged signal: no readable label, no billboard.
-const DARK=Color("#352044")
-const VIOLET=Color("#9566dd")
-const PINK=Color("#ff9ed8")
-const CYAN=Color("#7efaf0")
-var core:Node3D
-var cells:Array[MeshInstance3D]=[]
-var trails:Array[MeshInstance3D]=[]
+## Cosmetic signal attached to the existing ranged shot. The transport owns
+## contact, reflection and permissions. This node owns no ray or area.
+const INK=preload("res://mechanics/hidden_signal_3d.gdshader")
+const Brush=preload("res://mechanics/constellation_3d.gd")
+const CYAN=Color("#28ddff")
+const PINK=Color("#ff329f")
+const PLUM=Color("#512383")
+const WHITE=Color("#fff6ff")
+const MUZZLE:=.205
+const BOUNCE:=.23
+const CONTACT:=.335
+var core:=MeshInstance3D.new()
+var paint:=ShaderMaterial.new()
+var lines:=Brush.new()
 var age:=0.
+var duration:=0.
 var heading:=Vector3.FORWARD
-var burst:=false
-func _pixel(parent:Node3D,ink:Color,extent:Vector3)->MeshInstance3D:
-	var m:=MeshInstance3D.new();var b:=BoxMesh.new();b.size=Vector3.ONE;m.mesh=b
-	var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=ink
-	m.material_override=mat;m.scale=extent;m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(m);return m
-func start(direction:Vector3,impact:=false):
-	heading=direction.normalized() if not direction.is_zero_approx() else Vector3.FORWARD
-	burst=impact
-	core=Node3D.new();add_child(core)
-	for i in 15:
-		var tint:Color=[DARK,VIOLET,PINK,CYAN,VIOLET,PINK][i%6]
-		var extent:=Vector3(.080,.080,.080)*(1.6 if i==0 else .7 if i>8 else 1.)
-		cells.append(_pixel(core,tint,extent))
-	for i in 9:
-		var tint:Color=[VIOLET,PINK,CYAN][i%3]
-		trails.append(_pixel(self,tint,Vector3(.04,.04,.04)))
+var origin:=Vector3.ZERO
+var view:Camera3D
+var surface:=Vector3.ZERO
+
+func start(direction:Vector3,camera:Camera3D,seconds:=.0,normal:=Vector3.ZERO):
+	surface=normal.normalized()
+	view=camera
+	duration=seconds
+	redirect(direction)
+	var bubble:=SphereMesh.new()
+	bubble.radius=1.;bubble.height=2.;bubble.radial_segments=32;bubble.rings=16
+	core.mesh=bubble
+	core.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	paint.shader=INK
+	paint.set_shader_parameter("pulse",duration>0.)
+	core.material_override=paint
+	add_child(core);add_child(lines)
 	_layout()
+
 func redirect(direction:Vector3):
 	heading=direction.normalized()
-func _layout():
-	if not is_instance_valid(core):return
-	var phase:=floorf(age*14.)
-	var axis:=heading.cross(Vector3.UP).normalized()
-	if axis.is_zero_approx():axis=Vector3.RIGHT
-	var vertical:=axis.cross(heading).normalized()
-	core.rotation=Vector3(age*2.7,age*3.5,age*1.7)
-	for i in cells.size():
-		var q:=Vector3(float(posmod(i+int(phase)*3,5)-2),float(posmod(i*3+int(phase/2.),5)-2),float(posmod(i*7+int(phase),5)-2))
-		var scatter:=.052 if not burst else .052+age*.40
-		# A dense corrupted data packet remains readable at native zoom;
-		# only the outside cells jump, shear and break away.
-		if not burst and i<6:
-			q=Vector3(0.,0.,0.) if i==0 else [Vector3.LEFT,Vector3.RIGHT,Vector3.UP,Vector3.DOWN,Vector3.BACK][i-1]*(1.+float(posmod(i+int(phase),2))*.30)
-			scatter=.061
-		cells[i].position=q*scatter
-		cells[i].visible=i<5 or posmod(i+int(phase),5)!=0
-		cells[i].scale=Vector3.ONE*(.148 if i==0 else .093 if i<6 else .070 if i<9 else .045)*(maxf(.08,1.-age/.28) if burst else 1.)
-		if i in [3,7,10]:cells[i].scale.x*=1.8
-	for i in trails.size():
-		var t:=float(i+1)/trails.size()
-		var a:=i*2.399+phase*.89
-		var r:=.065+.06*t
-		trails[i].position=(-heading*(.09+.55*t)+axis*cos(a)*r+vertical*sin(a)*r) if not burst else (axis*cos(a)+vertical*sin(a)+heading*sin(a*2.))*age*(.75+t)
-		trails[i].scale=Vector3.ONE*(.056*(1.-t*.56))*(maxf(.06,1.-age/.30) if burst else 1.)
-		trails[i].visible=posmod(i+int(phase),4)!=0
-func _process(dt:float):
+	origin=global_position
+
+func advance(dt:float):
 	age+=dt
-	if burst and age>=.30:queue_free();return
+	if not is_instance_valid(view) or (duration>0. and age>=duration):
+		hide();queue_free();return
 	_layout()
+
+func _layout():
+	var axes:=view.global_basis.orthonormalized()
+	# Keep the burst on the impact plane. A nearly edge-on wall would
+	# flatten the entire star, so let its near half break away in depth.
+	if surface!=Vector3.ZERO:
+		var facing:=surface.dot(axes.z)
+		var tangent:=axes.y.cross(surface)
+		if facing>.38 and tangent.length_squared()>.001:
+			var x:=tangent.normalized()
+			axes=Basis(x,surface.cross(x),surface)
+		core.position=surface*(.024 if facing>.38 else .076)
+	var u:=clampf(age/duration,0.,1.) if duration>0. else .0
+	var radius:=.353
+	if duration>0.:
+		var reach:=.79 if duration==CONTACT else .51 if duration==BOUNCE else .39
+		radius=reach*(.32+.68*(1.-pow(1.-u,3.)))
+	core.basis=axes.scaled_local(Vector3(radius,radius,radius*.42))
+	paint.set_shader_parameter("clock",age)
+	paint.set_shader_parameter("life",u)
+	lines.begin()
+	if duration>0.:_breakup(axes,u,radius)
+	else:_wake(axes)
+	lines.finish()
+
+func _wake(axes:Basis):
+	# A reflection resets the tail at the wall. It never stretches behind
+	# the muzzle or backwards through the wall as the packet changes course.
+	var length:=minf(.93,global_position.distance_to(origin))
+	if length<.1:return
+	var split:=axes.y*lerpf(.046,.089,.5+.5*sin(age*34.))
+	var tick:=floorf(age*17.)
+	for i in 3:
+		var signum:=float(i-1)
+		var offset:=split*signum
+		var glitch:=axes.x*(.033*sin(tick*2.7+float(i)))*signum
+		var limit:=length*(1.-absf(signum)*.20)
+		var path:=PackedVector3Array()
+		for j in 8:
+			var t:=float(j)/7.
+			var jump:=axes.y*(.033*sin(tick+1.6*i)) if j in [3,4] else Vector3.ZERO
+			path.append(-heading*limit*t+offset+glitch+jump)
+		var color:Color=[CYAN,PLUM,PINK][i]
+		lines.stroke(path,.036 if i==1 else .024,color,color.lightened(.42))
+		if i==1:lines.stroke(path,.013,WHITE,CYAN)
+		var tip:=path[6]+offset*.70
+		lines.stroke(PackedVector3Array([tip,tip-heading*.05,tip-heading*.105]),.021,color,WHITE)
+
+func _breakup(axes:Basis,u:float,radius:float):
+	var fall:=1.-smoothstep(.42,.85,u)
+	if fall<=0.:return
+	for i in 6:
+		var a:=TAU*i/6.+.42
+		var dir:=axes.x*cos(a)+axes.y*sin(a)
+		var at:=dir*radius*(.54+.34*u)+axes.z*radius*(.15+.09*sin(3.*a))
+		var dx:=axes.x*radius*(.14+.09*sin(i+floorf(age*17.)))
+		var color:=PINK if i%2==0 else CYAN
+		lines.stroke(PackedVector3Array([at-dx,at,at+dx]),.028*fall,color,WHITE)
+		if i%3==0:lines.star(at-dx,axes,radius*.137*fall,color)

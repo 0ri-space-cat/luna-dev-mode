@@ -64,7 +64,13 @@ func _launch():
 	heading=game.wand_axis(aim)
 	if heading.is_zero_approx():return
 	remaining=REACH
-	shot=Visual.new();add_child(shot);shot.global_position=origin;shot.start(heading)
+	shot=_signal(origin,.0)
+	_signal(origin,Visual.MUZZLE)
+func _signal(at:Vector3,seconds:float,normal:=Vector3.ZERO)->Node3D:
+	var spark:=Visual.new()
+	add_child(spark);spark.global_position=at
+	spark.start(heading,game.world.camera,seconds,normal)
+	return spark
 func _valid_body(body:Node)->bool:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or (body.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
 	if body is Fox:return not body.stored and not body.portal_pending() and not ("earth_encased" in body and bool(body.earth_encased)) and game.foxes.get(body.entity_id)==body
@@ -93,8 +99,8 @@ func _dispatch(body:Node,instance:int,reflected:bool):
 		# Ordinary field reach is leased, not remote ownership/copy/delete.
 		if not game.ordinary_hack_reachable(body):spec["can_copy"]=false;spec["can_delete"]=false;spec["hide_identity_actions"]=true
 		game.click_goal=Vector3.INF;game.hud.show_hack(body.entity_id,spec,game.world.camera.unproject_position(body.global_position+Vector3.UP*body.collider.shape.height*.72))
-func _end(at:Vector3,body:Node=null):
-	var sparkle:=Visual.new();add_child(sparkle);sparkle.global_position=at;sparkle.start(heading,true)
+func _end(at:Vector3,body:Node=null,normal:=Vector3.ZERO):
+	_signal(at,Visual.CONTACT,normal if body is StaticBody3D else Vector3.ZERO)
 	if is_instance_valid(shot):shot.queue_free();shot=null
 	if is_instance_valid(body):
 		last_receiver="LUNA" if body==game.world.player else str(body.entity_id) if _valid_body(body) else ""
@@ -122,9 +128,10 @@ func _flight(dt:float):
 	# Only explicitly authored reflective wall contacts may rebound; floor,
 	# invisible scene borders and the second wall contact are terminal.
 	if not bounced and body is StaticBody3D and bool(body.get_meta("reflects_projectiles",false)) and absf(normal.y)<.45 and remaining>.05:
+		_signal(point,Visual.BOUNCE,normal)
 		bounced=true;last_reflections=1;heading=heading.bounce(normal).normalized();shot.global_position=point+normal*.025;shot.redirect(heading);remaining-=.025
 		return
-	_end(point,body)
+	_end(point,body,normal)
 func tick(real_dt:float,sim_dt:float):
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.target):lease.clear()
 	if not lease.is_empty() and (not _authority() or (lease.target=="LUNA" and not self_lease_valid()) or (lease.target!="LUNA" and not lease_valid(_leased_body(lease.target)))):
@@ -135,3 +142,8 @@ func tick(real_dt:float,sim_dt:float):
 			game.show_tool(aim);windup+=real_dt
 			if windup>=WINDUP:windup=-1.;_launch()
 	_flight(sim_dt)
+	if sim_dt>0. and get_child_count()>0:
+		for signal_fx in get_children():
+			if signal_fx is Visual and not signal_fx.is_queued_for_deletion():
+				if _same_caster():signal_fx.advance(sim_dt)
+				else:signal_fx.queue_free()
