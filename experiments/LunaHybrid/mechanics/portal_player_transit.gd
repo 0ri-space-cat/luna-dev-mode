@@ -17,6 +17,8 @@ var ghosts:Array[Node3D]=[]
 var flip_age:=0.
 var flip_duration:=0.
 var flip_yaw:=0.
+var return_mouth:Dictionary={}
+var reentry_armed:=false
 var entry_progress:=0.
 var exit_progress:=0.
 
@@ -67,11 +69,13 @@ func begin(result:Dictionary):
 	var entry_plane:Vector3=a.center+a.basis.x*result.entry_offset.x+a.basis.y*result.entry_offset.y
 	var exit_plane:Vector3=b.center+b.basis.x*result.exit_offset.x+b.basis.y*result.exit_offset.y
 	if a.normal.y<.8:entry_plane.y-=shape.height*.5
-	if b.normal.y<.8:exit_plane.y-=shape.height*.5
+	if b.normal.y<.8:exit_plane.y-=(result.exit_shape as CapsuleShape3D).height*.5
 	var yaw:float=source.rotation.y
+	var out:Vector3=result.outgoing
+	var exit_yaw:float=atan2(out.x,out.z) if Vector2(out.x,out.z).length()>.12 else yaw
 	route={"result":result,"a":a,"b":b,"age":0.,"duration":delay,
 		"entry_plane":entry_plane,"exit_plane":exit_plane,"basis":Basis(Vector3.UP,yaw).scaled_local(Vector3.ONE*scale),
-		"scale":scale,"yaw":yaw,"position":world.player.global_position,"layer":world.player.collision_layer,
+		"scale":scale,"yaw":yaw,"exit_yaw":exit_yaw,"position":world.player.global_position,"layer":world.player.collision_layer,
 		"mask":world.player.collision_mask,"switched":false}
 	for i in 2:
 		var ghost:Node3D=ghosts[i]
@@ -110,9 +114,10 @@ func _paint(t:float):
 	var entrance:Node3D=ghosts[0]
 	entrance.global_transform=Transform3D(basis,route.entry_plane+a.normal*(entry_start-entry_depth*entry_progress))
 	entrance.visible=entry_progress<.999
-	var exit_basis:Basis=basis*Basis(Vector3.RIGHT,PI) if exit_floor else basis
-	var exit_depth:float=height if exit_floor else depth
-	var exit_start:float=.0 if exit_floor else -depth*.5
+	var outgoing_basis:Basis=Basis(Vector3.UP,route.exit_yaw).scaled_local(Vector3.ONE*float(route.scale)*float(route.result.ratio))
+	var exit_basis:Basis=outgoing_basis*Basis(Vector3.RIGHT,PI) if exit_floor else outgoing_basis
+	var exit_depth:float=(height if exit_floor else depth)*float(route.result.ratio)
+	var exit_start:float=.0 if exit_floor else -exit_depth*.5
 	var exit:Node3D=ghosts[1]
 	exit.global_transform=Transform3D(exit_basis,route.exit_plane+b.normal*(exit_start+exit_depth*exit_progress))
 	exit.visible=exit_progress>.001
@@ -130,17 +135,26 @@ func advance(dt:float):
 	_paint(t)
 	if t<1.:return
 	var result:Dictionary=route.result
-	var at:Vector3=pair._arrival(route.b,world.collider,world.player,result.exit_offset)
+	var at:Vector3=pair._arrival(route.b,world.collider,world.player,result.exit_offset,result.exit_shape)
 	if not at.is_finite():
 		pair._block(world.player,result.from,"occupied")
 		cancel();return
 	var exit_floor:bool=route.b.normal.y>.8
-	var yaw:float=route.yaw
+	var exit_mouth:Dictionary=route.b
+	var yaw:float=route.exit_yaw
+	pair._apply_portal_size(world.player,result.target_size)
 	_restore()
 	world.player.global_position=at
 	_switch_region(result.stage)
 	world.player.velocity=result.outgoing
-	world.portal_flight=.34 if not exit_floor else maxf(.34,2.*result.outgoing.y/world.GRAVITY)
+	var gravity:float=world.GRAVITY*world.gameplay.gravity_for("AFFECTS_LUNA")*world.gameplay.luna_gravity
+	var ballistic_time:float=1.5 if gravity<=.001 else (float(result.outgoing.y)+sqrt(maxf(0.,pow(float(result.outgoing.y),2.)+2.*gravity*maxf(0.,at.y))))/gravity
+	world.portal_flight=maxf(.34,ballistic_time+.08)
+	# Launch lock is not a permanent ban. A floor mouth can receive the
+	# same Luna again after a genuine upward excursion and downward landing.
+	return_mouth={"slot":1-int(result.from),"center":exit_mouth.center,"serial":exit_mouth.get("shot_serial",-1),"stage":exit_mouth.stage} if exit_floor else {}
+	reentry_armed=false
+	world.girl.rotation.y=yaw
 	world.girl.reset_motion()
 	pair.traversal_count+=1
 	result.position=at;pair.last_travel=result;pair.last_rejection=""
@@ -148,7 +162,7 @@ func advance(dt:float):
 	if exit_floor:
 		flip_yaw=yaw
 		flip_age=0.
-		flip_duration=minf(FLOOR_FLIP_SECONDS,maxf(.16,2.*result.outgoing.y/world.GRAVITY))
+		flip_duration=minf(FLOOR_FLIP_SECONDS,maxf(.16,ballistic_time))
 		_apply_flip(0.)
 
 func _switch_region(stage:Node3D):
@@ -163,6 +177,7 @@ func _restore():
 	entry_progress=0.;exit_progress=0.
 
 func cancel():
+	return_mouth.clear();reentry_armed=false
 	if not active():return
 	var position:Vector3=route.position
 	var stage:Node3D=route.a.stage
@@ -171,6 +186,24 @@ func cancel():
 	world.player.velocity=Vector3.ZERO
 	_switch_region(stage)
 	pair.reservations.erase(world.player.get_instance_id())
+
+# Permit a deliberate ballistic loop, but never immediate same-frame
+# bouncing out and back while the body is still travelling upward.
+func consider_reentry(previous:Vector3,incoming:Vector3):
+	if return_mouth.is_empty() or active():return
+	var slot:int=return_mouth.slot
+	var m:Dictionary=pair.mouths[slot]
+	if m.is_empty() or m.get("shot_serial",-2)!=return_mouth.serial or m.stage!=world.stage:
+		return_mouth.clear();reentry_armed=false;return
+	var center:Vector3=m.center
+	var h:float=world.player.global_position.y-center.y
+	if h>.16:reentry_armed=true
+	if not reentry_armed or incoming.y>=-.08 or h>.065:return
+	if previous.y>=center.y+.045:
+		# _transfer still checks the real capsule's full silhouette and
+		# occupied exit. Re-arming only releases the spatial lock.
+		pair.locks.erase(world.player.get_instance_id())
+		return_mouth.clear();reentry_armed=false
 
 func reset_flip():
 	if flip_duration<=0.:return

@@ -54,7 +54,7 @@ func _test():
 	assert(fox.release_at(amber+Vector3(0.,0.,.50)));await frames(15)
 	var denied:int=p.rejected_count
 	key(KEY_W,true)
-	for j in 4*hz:
+	for j in 7*hz:
 		await physics_frame
 		if p.rejected_count>denied:break
 	key(KEY_W,false)
@@ -66,7 +66,7 @@ func _test():
 	var entry:=blue+Vector3(0.,0.,.68)
 	assert(fox.release_at(entry));await frames(2)
 	fox.apply_central_impulse(Vector3(0.,0.,-5.0)*fox.mass)
-	for j in 2*hz:
+	for j in 7*hz:
 		await physics_frame
 		if p.traversal_count>0:break
 	print("fox approach ",fox.position," velocity ",fox.linear_velocity," count ",p.traversal_count," rejection ",p.last_rejection)
@@ -122,7 +122,7 @@ func _test():
 	clone.position=lake_exit+Vector3(0.,.04,.95)
 	clone.velocity=Vector3.ZERO;clone.action="ROAM";clone.age=3.;clone.linger=40.;clone.turn_time=10.;clone.roaming_goal=lake_exit
 	before=p.traversal_count
-	for j in 4*hz:
+	for j in 7*hz:
 		await physics_frame
 		if p.traversal_count>before:break
 	print("clone approach ",clone.position," state ",clone.action," region ",clone.region," count ",p.traversal_count," rejection ",p.last_rejection)

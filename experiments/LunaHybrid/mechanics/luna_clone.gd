@@ -10,6 +10,9 @@ var size_velocity:=0.
 var speed:=1.25
 var gravity_scale_value:=1.
 var portal_flight:=0.
+var portal_in_transit:=false
+var _portal_layer:=4
+var _portal_mask:=1|2|4|8
 var ai_enabled:=true
 var age:=0.
 var phase:=0.
@@ -66,7 +69,17 @@ func _step_size(dt:float):
 		size_velocity=0.
 		if size_goal<=body_size or _fits_size(size_goal):_write_size(size_goal)
 		else:size_goal=body_size
+func begin_portal_route():
+	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
+	collision_layer=0;collision_mask=0;velocity=Vector3.ZERO;hide()
+func finish_portal_route(at:Vector3,v:Vector3):
+	global_position=at;velocity=v
+	collision_layer=_portal_layer;collision_mask=_portal_mask;portal_in_transit=false
+	portal_flight=.34 if not v.is_zero_approx() else 0.
+	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
+	action="ROAM";roaming_goal=Vector3.INF;girl.reset_motion();show()
 func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
+	if portal_in_transit:return
 	age+=dt
 	_step_size(dt)
 	var dest:=Vector3.INF
@@ -121,7 +134,7 @@ func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
 	var incoming:=velocity
 	move_and_slide()
 	var w:Node=get_parent()
-	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):previous=position
+	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):return
 	var actual:Vector3=(position-previous)/maxf(dt,.001)
 	var distance:=Vector2(actual.x,actual.z).length()*dt
 	if distance>.001:_face(actual,dt)

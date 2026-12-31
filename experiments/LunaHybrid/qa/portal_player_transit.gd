@@ -58,7 +58,9 @@ func test_pair(a:Vector3,b:Vector3,close:bool):
 	await frames(roundi(hz*.12))
 	assert(w.player.position.y>.1)
 	if close:await snap("03-air-flip")
-	await frames(hz)
+	# This test measures one transit; explicit clear prevents a legitimate return.
+	p.clear_pair()
+	await frames(roundi(hz*1.5))
 	assert(w.player.is_on_floor() and w.girl.position.length()<.001)
 	assert(p.traversal_count==before+1)
 func test_cancel(a:Vector3,b:Vector3):
@@ -104,9 +106,58 @@ func test_falling(a:Vector3,b:Vector3):
 	print("falling speed ",hit.incoming.y," exit ",hit.outgoing.y)
 	assert(hit.incoming.y < -4. and absf(float(hit.incoming.y)+float(hit.outgoing.y))<.04)
 	assert(w.player.velocity.y>4.)
+	var apex:=0.
+	var rising_seen:=false
+	var falling_seen:=false
+	var first:int=p.traversal_count
+	var identity:int=w.player.get_instance_id()
+	for i in 3*hz:
+		await physics_frame
+		if p.player_transit.active():
+			assert(rising_seen and falling_seen and p.player_transit.route.result.from==1)
+			break
+		apex=maxf(apex,w.player.position.y)
+		if w.player.velocity.y>1.:rising_seen=true
+		if w.player.velocity.y< -1.:falling_seen=true
+	assert(p.player_transit.active() and apex>.60,"real descent into same exit must begin a new route")
+	assert(p.traversal_count==first and w.player.get_instance_id()==identity)
+	await frames(ceili(.68*hz))
+	assert(p.traversal_count==first+1 and p.last_travel.from==1 and p.last_travel.id==identity)
+	p.clear_pair();await frames(hz)
+	assert(w.player.is_on_floor() and p.pair_mask()==0)
+	print("PASS falling velocity conserved; actual descent re-enters exit, apex ",apex)
+
+func test_wall_vault():
+	p.clear_pair();w.reset_player();assert(w.set_body_size(.55));await frames(hz)
+	w.player.position=Stage.ground_point(Vector2(438,248))+Vector3.UP*.1
+	w.view_ratio=.72;await frames(2*hz)
+	p.aim_scale=.55
+	var floor:=Stage.ground_point(Vector2(650,300))
+	var wall:=Stage.ground_point(Vector2(436.5,188.5))+Vector3.UP*.65
+	place(floor,0);place(wall,1);await frames(hz)
+	assert(p.pair_ready() and p.mouths[1].normal.y<.2)
+	var before:int=p.traversal_count
+	var n:Vector3=p.mouths[1].normal
+	w.player.position=floor+Vector3.UP*.90;w.player.velocity=Vector3.ZERO
+	for i in 4*hz:
+		await physics_frame
+		if p.traversal_count>before:break
+	assert(p.traversal_count==before+1)
+	var hit:Dictionary=p.last_travel
+	var emit:Vector3=w.player.position
+	var thrust:float=hit.outgoing.dot(n)
+	print("wall catapult normal speed ",thrust," incoming ",hit.incoming.y)
+	assert(thrust>4.5 and absf(thrust+float(hit.incoming.y))<.09)
+	await snap("05-wall-eject")
+	await frames(roundi(.16*hz))
+	var projected:float=(w.player.position-emit).dot(n)
+	assert(projected>.45,"actual wall-exit momentum must persist in air")
+	await snap("06-wall-flight")
 	await frames(hz)
 	assert(w.player.is_on_floor())
-	print("PASS falling velocity preserved through floor pair")
+	assert((w.player.position-emit).dot(n)>.55)
+	print("PASS waterfall wall ejects real player, normal travel ",projected)
+	p.clear_pair()
 
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
@@ -125,5 +176,6 @@ func _test():
 	await test_pair(a,Stage.ground_point(Vector2(860,410)),false)
 	await test_cancel(a,Stage.ground_point(Vector2(766,455)))
 	await test_falling(a,Stage.ground_point(Vector2(766,455)))
+	await test_wall_vault()
 	print("PASS one real body, near split, distant dwell, gravity and flip ",hz)
 	quit()

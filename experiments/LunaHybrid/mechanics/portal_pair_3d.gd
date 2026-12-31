@@ -36,6 +36,7 @@ var fired:Dictionary={}
 var effects:Array[Dictionary]=[]
 var shot_serial:=0
 var reservations:Dictionary={}
+var other_routes:Dictionary={}
 var blocked_until:=[0.,0.]
 var rejected_at:=Vector2.INF
 var reject_until:=0.
@@ -86,6 +87,7 @@ func pair_ready()->bool:
 
 func clear_pair():
 	player_transit.cancel()
+	for id in other_routes:other_routes[id].cancelled=true
 	for e in effects:
 		if is_instance_valid(e.model):e.model.queue_free()
 	effects.clear()
@@ -257,7 +259,7 @@ func tick(dt:float):
 		var b:Variant=locks[id]
 		if not is_instance_valid(b):
 			locks.erase(id);continue
-		if b==world.player and player_transit.active():continue
+		if (b==world.player and player_transit.active()) or other_routes.has(id):continue
 		if not _near_any(b):locks.erase(id)
 	# If the physical-layer view is closed, remove an aperture that was
 	# only valid on the exposed underlayer rather than leave a floating
@@ -270,6 +272,7 @@ func tick(dt:float):
 			else:m["was_underlayer"]=false
 		materials[i].set_shader_parameter("time_value",clock)
 		materials[i].set_shader_parameter("blocked",clampf((blocked_until[i]-clock)/.20,0.,1.))
+	_tick_other_routes(dt)
 	if pair_mask()==3:
 		for i in 2:
 			var live:bool=mouths[i].stage==world.stage and DisplayServer.get_name()!="headless"
@@ -382,22 +385,25 @@ func _entry(body:Node3D,previous:Vector3,incoming:Vector3,shape:CapsuleShape3D,s
 	var dist:float=(center-m.center).dot(m.normal)
 	return dist>=-.035 and dist<=shape.radius+.105 and incoming.dot(m.normal)<-.08 and _inside_ellipse(m,center,shape)
 
-func _arrival(m:Dictionary,shape_node:CollisionShape3D,body:Node3D,offset:Vector2)->Vector3:
-	var sh:CapsuleShape3D=shape_node.shape
+func _arrival(m:Dictionary,shape_node:CollisionShape3D,body:Node3D,offset:Vector2,scaled:CapsuleShape3D=null)->Vector3:
+	var sh:CapsuleShape3D=shape_node.shape if scaled==null else scaled
 	var n:Vector3=m.normal
 	var point:Vector3=m.center+m.basis.x*offset.x+m.basis.y*offset.y+n*(.065 if n.y>.8 else sh.radius+.085)
 	if n.y<.8:point.y-=sh.height*.5
 	if point.y<.045:point.y=.045
+	return point if _clear_position(point,m.stage,sh,body) else Vector3.INF
+
+func _clear_position(point:Vector3,stage:Node3D,sh:CapsuleShape3D,body:Node3D)->bool:
 	var q:=PhysicsShapeQueryParameters3D.new()
 	q.shape=sh;q.transform=Transform3D(Basis.IDENTITY,point+Vector3.UP*(sh.height*.5+.008))
 	q.collision_mask=1|2|4|8;q.exclude=[body.get_rid()];q.margin=.004
-	if not (m.stage as Node3D).is_walkable(point) or not world.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return Vector3.INF
+	if not stage.is_walkable(point) or not world.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return false
 	for id in reservations:
 		if id==body.get_instance_id():continue
 		var other:Dictionary=reservations[id]
 		var at:Vector3=other.position
-		if Vector2(point.x-at.x,point.z-at.z).length() < sh.radius+other.radius+.05 and point.y<at.y+other.height and at.y<point.y+sh.height:return Vector3.INF
-	return point
+		if Vector2(point.x-at.x,point.z-at.z).length() < sh.radius+other.radius+.05 and point.y<at.y+other.height and at.y<point.y+sh.height:return false
+	return true
 
 func _transfer(body:Node3D,previous:Vector3,incoming:Vector3,deferred:=false)->Dictionary:
 	if not pair_ready() or locks.has(body.get_instance_id()):return {}
@@ -408,20 +414,27 @@ func _transfer(body:Node3D,previous:Vector3,incoming:Vector3,deferred:=false)->D
 		var a:Dictionary=mouths[i]
 		if not _entry(body,previous,incoming,shape,i):continue
 		var b:Dictionary=mouths[1-i]
-		if not _body_fits(a,shape) or not _body_fits(b,shape):
+		var current:float=world.physical_size if body==world.player else body.size_current if body is RigidBody3D else body.body_size
+		var ratio:float=b.size/a.size
+		var target:=current*ratio
+		if not _valid_size(body,target):
+			_block(body,i,"size");return {}
+		var exit_shape:=CapsuleShape3D.new()
+		exit_shape.radius=shape.radius*ratio;exit_shape.height=shape.height*ratio
+		if not _body_fits(a,shape) or not _body_fits(b,exit_shape):
 			_block(body,i,"size");return {}
 		var local:=_offset_at(a,body,shape)
 		if not _offset_fits(a,shape,local):continue
 		# Preserve the tangential coordinate through the matched planes.
-		# A differently sized exit may constrain that offset without scaling
-		# the traveller or forcing it through a solid edge.
-		var exit_offset:=Vector2(-local.x,local.y)
+		# Preserve normalized tangential coordinate across the openings.
+		# The body and its actual capsule are scaled by the same ratio.
+		var exit_offset:=Vector2(-local.x,local.y)*ratio
 		for j in 8:
-			if _offset_fits(b,shape,exit_offset):break
+			if _offset_fits(b,exit_shape,exit_offset):break
 			exit_offset*=.70
-		if not _offset_fits(b,shape,exit_offset):
+		if not _offset_fits(b,exit_shape,exit_offset):
 			_block(body,i,"size");return {}
-		var at:=_arrival(b,collider,body,exit_offset)
+		var at:=_arrival(b,collider,body,exit_offset,exit_shape)
 		if not at.is_finite():
 			_block(body,i,"occupied");return {}
 		var mapping:Basis=(b.basis as Basis)*Basis(Vector3.UP,PI)*(a.basis as Basis).inverse()
@@ -430,15 +443,30 @@ func _transfer(body:Node3D,previous:Vector3,incoming:Vector3,deferred:=false)->D
 		# outward vault so the actor visibly clears the exit instead of
 		# instantly landing on (and re-entering) the same surface.
 		var normal:Vector3=b.normal
-		var push:=maxf(0.,(3.4 if normal.y>.8 else .95)-v.dot(normal))
+		var minimum:float=(5.2 if normal.y>.8 else 3.2) if body==world.player else (3.4 if normal.y>.8 else .95)
+		var push:=maxf(0.,minimum-v.dot(normal))
 		v+=normal*push
 		locks[body.get_instance_id()]=body
-		reservations[body.get_instance_id()]={"position":at,"radius":shape.radius,"height":shape.height,"expires":clock+.12}
-		var result:Dictionary={"id":body.get_instance_id(),"from":i,"incoming":incoming,"outgoing":v,"position":at,"stage":b.stage,"entry_offset":local,"exit_offset":exit_offset}
+		reservations[body.get_instance_id()]={"position":at,"radius":exit_shape.radius,"height":exit_shape.height,"expires":clock+.12}
+		var result:Dictionary={"id":body.get_instance_id(),"from":i,"incoming":incoming,"outgoing":v,"position":at,"stage":b.stage,"entry_offset":local,"exit_offset":exit_offset,"target_size":target,"ratio":ratio,"exit_shape":exit_shape}
 		if not deferred:
 			traversal_count+=1;last_rejection="";last_travel=result
 		return result
 	return {}
+
+func _valid_size(body:Node3D,value:float)->bool:
+	if not is_finite(value):return false
+	if body is RigidBody3D:
+		var spec:Dictionary=body.parameters.get_spec(body.species,"size")
+		return not spec.is_empty() and value>=float(spec.min) and value<=float(spec.max)
+	return value>=.55 and value<=1.55
+
+func _apply_portal_size(body:Node3D,value:float):
+	if body==world.player:
+		world.size_goal=value;world.size_velocity=0.;world._write_body_size(value)
+	elif body is RigidBody3D:body.apply_portal_size(value)
+	else:
+		body.size_goal=value;body.size_velocity=0.;body._write_size(value)
 
 func _block(body:Node3D,slot:int,reason:String):
 	rejected_count+=1;last_rejection=reason
@@ -446,8 +474,10 @@ func _block(body:Node3D,slot:int,reason:String):
 	blocked_until[slot]=clock+.20
 
 func step_player(previous:Vector3,incoming:Vector3)->bool:
+	player_transit.consider_reentry(previous,incoming)
 	var result:=_transfer(world.player,previous,incoming,true)
 	if result.is_empty():return false
+	player_transit.reset_flip()
 	gameplay.cancel_pointer()
 	gameplay.click_goal=Vector3.INF;gameplay.click_run=false
 	player_transit.begin(result)
@@ -455,19 +485,73 @@ func step_player(previous:Vector3,incoming:Vector3)->bool:
 
 func _travel_rigid_bodies():
 	for b:RigidBody3D in gameplay.foxes.values():
-		if not is_instance_valid(b) or b.stored or b.held or b.portal_pending():continue
+		if not is_instance_valid(b) or b.stored or b.held or b.freeze or b.portal_pending():continue
 		var v:Vector3=b.linear_velocity
 		var previous:Vector3=b.previous
 		var measured:Vector3=(b.global_position-previous)*Engine.physics_ticks_per_second
 		if measured.length()>v.length() and measured.length()<14.:v=measured
-		var result:=_transfer(b,previous,v)
-		if not result.is_empty():b.queue_portal_transit(result.position,result.outgoing)
+		var result:=_transfer(b,previous,v,true)
+		if not result.is_empty():_begin_other_route(b,previous,result)
 
 func step_clone(body:CharacterBody3D,previous:Vector3,incoming:Vector3):
-	var result:=_transfer(body,previous,incoming)
+	var result:=_transfer(body,previous,incoming,true)
 	if result.is_empty():return false
-	body.global_position=result.position;body.velocity=result.outgoing
-	body.portal_flight=.34
-	body.region="DUPLICATION_LAKE" if body.position.x>20. else "MEADOWS"
-	body.action="ROAM";body.roaming_goal=Vector3.INF;body.girl.reset_motion()
+	_begin_other_route(body,previous,result)
 	return true
+
+func _begin_other_route(body:Node3D,previous:Vector3,result:Dictionary):
+	var id:=body.get_instance_id()
+	var a:Dictionary=mouths[result.from].duplicate()
+	var b:Dictionary=mouths[1-result.from].duplicate()
+	var time:float=0. if a.stage==b.stage else player_transit.delay_for(a,b)
+	other_routes[id]={"body":body,"entry":previous,"a":a,"b":b,"result":result,"remaining":time,"duration":time,"cancelled":false}
+	reservations[id].expires=INF
+	body.begin_portal_route()
+	if time<=0.:_tick_other_routes(0.)
+
+func _route_matches(trip:Dictionary)->bool:
+	if not pair_ready():return false
+	var a:Dictionary=mouths[trip.result.from]
+	var b:Dictionary=mouths[1-trip.result.from]
+	return a.shot_serial==trip.a.shot_serial and b.shot_serial==trip.b.shot_serial
+
+func _find_return(trip:Dictionary)->Vector3:
+	var body:Node3D=trip.body
+	var sh:CapsuleShape3D=_shape(body).shape
+	var original:Vector3=trip.entry
+	original.y=maxf(.065,original.y)
+	if _clear_position(original,trip.a.stage,sh,body):return original
+	# Same region, actual capsule fit. If every safe place is obstructed,
+	# keep this same traveller safely in transit and retry, not a respawn.
+	for distance in [.18,.34,.50,.66,.9,1.2,1.6,2.2,3.2,4.5,6.4,8.]:
+		for i in 20:
+			var a:=TAU*float(i)/20.
+			var at:=original+Vector3(cos(a),0.,sin(a))*float(distance)
+			if _clear_position(at,trip.a.stage,sh,body):return at
+	return Vector3.INF
+
+func _tick_other_routes(dt:float):
+	for id in other_routes.keys():
+		var trip:Dictionary=other_routes[id]
+		var body:Node3D=trip.body
+		if not is_instance_valid(body):
+			other_routes.erase(id);reservations.erase(id);locks.erase(id);continue
+		if not _route_matches(trip):trip.cancelled=true
+		trip.remaining=maxf(0.,trip.remaining-dt)
+		if not trip.cancelled and trip.remaining>0.:continue
+		var result:Dictionary=trip.result
+		var at:=Vector3.INF
+		if not trip.cancelled:
+			at=_arrival(trip.b,_shape(body),body,result.exit_offset,result.exit_shape)
+			if not at.is_finite():_block(body,result.from,"occupied");trip.cancelled=true
+		if trip.cancelled:at=_find_return(trip)
+		if not at.is_finite():continue
+		if not trip.cancelled:_apply_portal_size(body,result.target_size)
+		body.finish_portal_route(at,result.outgoing if not trip.cancelled else Vector3.ZERO)
+		locks[id]=body
+		reservations.erase(id)
+		other_routes.erase(id)
+		if not trip.cancelled:
+			var shape:CapsuleShape3D=_shape(body).shape
+			reservations[id]={"position":at,"radius":shape.radius,"height":shape.height,"expires":clock+.12}
+			result.position=at;last_travel=result;last_rejection="";traversal_count+=1

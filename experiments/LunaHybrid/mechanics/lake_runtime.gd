@@ -86,7 +86,7 @@ func clone_spec(b:Node3D)->Dictionary:
 func owns_clone(id:String)->bool:return clones.has(id)
 func apply_hack(id:String,values:Dictionary):
 	var b:Node3D=clones.get(id)
-	if not is_instance_valid(b) or b.position.distance_to(world.player.position)>3.1:return
+	if not is_instance_valid(b) or b.portal_in_transit or b.position.distance_to(world.player.position)>3.1:return
 	var p:=Params.new();var valid:Dictionary={}
 	for k:String in values:
 		if k not in ["size","speed","gravity_scale","ai_enabled"]:return
@@ -122,9 +122,9 @@ func _candidate(source:Vector3,size_value:float)->Dictionary:
 func _density()->float:
 	var amount:float=pow(world.physical_size,1.35) if inside else 0.
 	for c in clones.values():
-		if is_instance_valid(c) and c.region=="DUPLICATION_LAKE":amount+=pow(c.body_size,1.35)
+		if is_instance_valid(c) and not c.portal_in_transit and c.region=="DUPLICATION_LAKE":amount+=pow(c.body_size,1.35)
 	for b in world.gameplay.foxes.values():
-		if is_instance_valid(b) and b.position.x>20. and not b.stored:amount+=pow(b.size_current,1.35)
+		if is_instance_valid(b) and b.position.x>20. and not b.stored and not b.portal_pending():amount+=pow(b.size_current,1.35)
 	return amount
 func _copy_luna(source:Node3D,id:String,size_value:float)->bool:
 	if clones.size()>=MAX_LUNA or _density()+pow(size_value,1.35)>DENSITY_BUDGET:return false
@@ -156,7 +156,7 @@ func tick(dt:float):
 	label.visible=near_gate() and not world.gameplay.modal()
 	label.position=gate_point()+Vector3.UP*2.15
 	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
-	cave.water_bodies(clones.values()+world.gameplay.foxes.values())
+	cave.water_bodies((clones.values()+world.gameplay.foxes.values()).filter(func(b):return is_instance_valid(b) and b.visible))
 	if world.gameplay.modal():return
 	global_cooldown=maxf(0.,global_cooldown-dt)
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
@@ -168,6 +168,7 @@ func tick(dt:float):
 		var state=births[id]
 		if not state is Dictionary:continue
 		var b:RigidBody3D=state.body
+		if is_instance_valid(b) and b.portal_pending():continue
 		if not is_instance_valid(b) or not cave.in_water(b.position):
 			births.erase(id);continue
 		state.age+=dt
@@ -175,15 +176,15 @@ func tick(dt:float):
 			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
 			b.apply_central_force(d.normalized()*maxf(6.,b.mass*14.))
 	if global_cooldown>0.:return
-	if inside and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
+	if inside and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(world.player,"LUNA",world.physical_size):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:
 		var b:Node3D=clones[id]
-		if not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
+		if not b.portal_in_transit and not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
 			if _copy_luna(b,id,b.body_size):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[id]=COPY_INTERVAL;return
 	for b in world.gameplay.foxes.values():
-		if is_instance_valid(b) and not b.stored and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
+		if is_instance_valid(b) and not b.stored and not b.portal_pending() and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
 			if _copy_fauna(b):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[b.entity_id]=COPY_INTERVAL;return

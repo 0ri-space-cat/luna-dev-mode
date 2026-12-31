@@ -218,8 +218,12 @@ func _physics_process(dt:float):
 	if stage.in_water(player.position):speed*=.58
 	portal_flight=maxf(0.,portal_flight-dt)
 	var planar:=Vector2(player.velocity.x,player.velocity.z)
-	if portal_flight<=0. or active:
-		planar=planar.move_toward(input*speed,dt*(ACCEL if active else STOP))
+	var vaulting:=portal_flight>0. and (not player.is_on_floor() or player.velocity.y>.1)
+	if vaulting:
+		# A player may steer a little, but the launch cannot be erased by
+		# ordinary ground friction while Luna is still in the air.
+		if active:planar=planar.move_toward(input*speed,dt*4.5)
+	else:planar=planar.move_toward(input*speed,dt*(ACCEL if active else STOP))
 	player.velocity.x=planar.x
 	player.velocity.z=planar.y
 	if player.is_on_floor() and (portal_flight<=0. or player.velocity.y<=0.):
@@ -296,7 +300,7 @@ func _update_fox_shadows():
 	for id in gameplay.foxes:
 		var b:RigidBody3D=gameplay.foxes[id]
 		if not is_instance_valid(b):continue
-		if not contact_shadows_enabled or stage.underlayer_visible or b.stored:
+		if not contact_shadows_enabled or stage.underlayer_visible or b.stored or b.portal_pending():
 			if fox_shadows.has(id):fox_shadows[id].hide()
 			continue
 		if not fox_shadows.has(id):

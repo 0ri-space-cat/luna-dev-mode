@@ -171,7 +171,7 @@ func target_fox(screen:Vector2)->RigidBody3D:
 		if _near(body):return body
 	return null
 func _near(body:Node3D)->bool:
-	if not is_instance_valid(body) or body.stored or body.global_position.distance_to(world.player.global_position)>REACH*1.35:return false
+	if not is_instance_valid(body) or body.stored or body.portal_pending() or body.global_position.distance_to(world.player.global_position)>REACH*1.35:return false
 	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position+Vector3.UP*.40,1|8)
 	q.exclude=[world.player.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -570,7 +570,7 @@ func tick(dt:float):
 		var b:RigidBody3D=foxes[k]
 		if not is_instance_valid(b):foxes.erase(k);continue
 		b.gravity_multiplier=gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS")
-		if b.global_position.y< -3. and not b.stored:
+		if b.global_position.y< -3. and not b.stored and not b.portal_pending():
 			# Restore in the same actual region, even while Luna explores the other.
 			var region_start:Vector3=preload("res://world/lake_stage.gd").ground_point(Vector2(640,620)) if b.global_position.x>20. else preload("res://world/hybrid_stage.gd").ground_point(Vector2(745,490))
 			b.global_position=region_start+Vector3.UP*.1;b.linear_velocity=Vector3.ZERO
@@ -580,11 +580,11 @@ func tick(dt:float):
 		var markers:Dictionary={}
 		for k in foxes:
 			var f:RigidBody3D=foxes[k]
-			if is_instance_valid(f) and not f.stored and (f.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":f.species,"position":world.stage.source_point(f.global_position)/world.stage.VIEW}
+			if is_instance_valid(f) and not f.stored and not f.portal_pending() and (f.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":f.species,"position":world.stage.source_point(f.global_position)/world.stage.VIEW}
 		if is_instance_valid(world.lake):
 			for k in world.lake.clones:
 				var c:Node3D=world.lake.clones[k]
-				if is_instance_valid(c) and (c.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":"luna","position":world.stage.source_point(c.global_position)/world.stage.VIEW}
+				if is_instance_valid(c) and not c.portal_in_transit and (c.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":"luna","position":world.stage.source_point(c.global_position)/world.stage.VIEW}
 		hud.set_position_marker(world.camera.unproject_position(world.player.global_position+Vector3.UP*.40),uv,markers)
 		hud.set_time(720+floori(physics_clock/4.))
 		for k in cooldowns:hud.set_spell_cooldown(k,cooldowns[k])

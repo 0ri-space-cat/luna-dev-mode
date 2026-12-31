@@ -43,6 +43,9 @@ var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
 var _portal_pending:Dictionary={}
 var _portal_grace:=0.
+var portal_in_transit:=false
+var _portal_layer:=4
+var _portal_mask:=1|2|4|8
 func setup(id:String,target:Node3D,overrides:Dictionary={},kind:="fox"):
 	species=kind
 	species_label={"fox":"Лиса","turtle":"Черепаха","axolotl":"Аксолотль"}.get(kind,"Лиса")
@@ -123,6 +126,13 @@ func can_place(point:Vector3,value:float)->bool:
 	query.exclude=[get_rid()]
 	query.margin=.006
 	return get_world_3d().direct_space_state.intersect_shape(query,1).is_empty()
+func apply_portal_size(value:float):
+	# A validated world-law ratio is precise, unlike a slider's .02 step.
+	# Preserve schema bounds while avoiding a rounded body/record mismatch.
+	var spec:Dictionary=parameters.get_spec(species,"size")
+	if not is_finite(value) or value<float(spec.min) or value>float(spec.max):return
+	record.parameters["size"]=value
+	size_goal=value;size_velocity=0.;_write_size(value)
 func _sync_physics():
 	mass=float(record.get_parameter("mass"))
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
@@ -156,7 +166,7 @@ func target_schema()->Dictionary:
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
-	if stored or changes.is_empty():return false
+	if stored or portal_in_transit or changes.is_empty():return false
 	var normalized:Dictionary={}
 	for raw in changes:
 		var key:String=Params.storage_id(str(raw))
@@ -183,10 +193,11 @@ func _step_recolor(dt:float):
 	color_progress=minf(1.,color_progress+dt/1.12)
 	model.set_color_wave(color_from,paint_color,clampf(color_progress,0.,1.))
 func damage(value:int):
-	if stored or not bool(record.get_parameter("alive")):return
+	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	hp=maxi(0,hp-value)
 	if hp==0:record.set_parameter("alive",false)
 func spell_contact(spell:int,axis:Vector3):
+	if portal_in_transit:return
 	match spell:
 		0:damage(8);burned=2.2;burn_clock=.62
 		1:frozen=3.0
@@ -194,7 +205,7 @@ func spell_contact(spell:int,axis:Vector3):
 		3:apply_central_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:pass # Visual-only in F6; do not invent harm.
 func capture():
-	if stored:return
+	if stored or portal_in_transit:return
 	stored=true
 	_portal_pending.clear()
 	held=false
@@ -215,19 +226,31 @@ func release_at(point:Vector3)->bool:
 	return true
 # RigidBody teleports are committed in the physics integration callback:
 # setting position from a render frame can be reverted by Godot's solver.
-func portal_pending()->bool:return not _portal_pending.is_empty()
-func queue_portal_transit(at:Vector3,v:Vector3):
-	if not stored:_portal_pending={"position":at,"velocity":v}
+func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty()
+func begin_portal_route():
+	if stored or portal_in_transit:return
+	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
+	collision_layer=0;collision_mask=0
+	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	freeze=true;hide()
+func finish_portal_route(at:Vector3,v:Vector3):
+	if not portal_in_transit:return
+	_portal_pending={"position":at,"velocity":v}
+	# Actual transform and ejection velocity must be committed by the
+	# solver; never unhide at the obsolete entry position.
+	freeze=false
 func _integrate_forces(state:PhysicsDirectBodyState3D):
 	if _portal_pending.is_empty():return
 	if not stored:
 		var tr:=state.transform;tr.origin=_portal_pending.position
 		state.transform=tr;state.linear_velocity=_portal_pending.velocity
 		previous=tr.origin;_portal_grace=.35
+		collision_layer=_portal_layer;collision_mask=_portal_mask
+		portal_in_transit=false;show();model.reset_motion()
 	_portal_pending.clear()
 
 func _physics_process(dt:float):
-	if not collision_ready or stored:return
+	if not collision_ready or stored or portal_in_transit:return
 	phase_time+=dt
 	_portal_grace=maxf(0.,_portal_grace-dt)
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
