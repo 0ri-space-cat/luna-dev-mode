@@ -116,14 +116,14 @@ func _test():
 	await select("wand")
 	await shot("09-lake-copy")
 	w.player.position=Lake.ground_point(Vector2(650,625))+Vector3.UP*.08;w.player.velocity=Vector3.ZERO
-	copy.position=Lake.ground_point(Vector2(830,610))+Vector3.UP*.08
+	copy.position=Lake.ground_point(Vector2(728,610))+Vector3.UP*.08
 	copy.velocity=Vector3.ZERO;copy.ai_enabled=false;copy.action="ROAM"
 	await frames(hz/3)
 	var click_at:=Vector2.INF
 	for f:float in [.58,.46,.74,.32]:
 		var pin:Vector2=w.camera.unproject_position(copy.global_position+Vector3.UP*copy.collider.shape.height*f)
 		if g.cursor_ray(pin).get("collider")==copy and not ui.is_pointer_over_ui(pin):click_at=pin;break
-	assert(click_at.is_finite())
+	assert(click_at.is_finite() and g.ordinary_hack_reachable(copy))
 	click(click_at);await frames(3)
 	assert(ui.editor.visible and ui.editor.id==copy.entity_id)
 	await shot("10-copy-hack")

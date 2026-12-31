@@ -55,10 +55,10 @@ func _test():
 			assert(Rect2i(Vector2i.ZERO,image.get_size()).encloses(occupied.grow(5)),id+" clipped preview")
 	key(KEY_ESCAPE);await frames(3)
 	assert(not ui.hud.catalog_open)
-	ui.select_tool("hourglass");await frames(2)
-	assert(not ui.hud.hourglass_arc_visible())
+	w.gameplay.select_tool("hourglass");await frames(2)
+	assert(ui.hud.hourglass_arc_visible()) # Actual Hourglass now implemented.
 	w.gameplay.select_tool("portal-gun");await frames(2);assert(ui.hud.portal_size_visible())
-	ui.select_tool("bestiary");key(KEY_E);await frames(3);assert(ui.bestiary.visible)
+	w.gameplay.select_tool("bestiary");key(KEY_E);await frames(3);assert(ui.bestiary.visible)
 	assert(ui.bestiary._records.size()>=1)
 	await capture("03-bestiary")
 	key(KEY_ESCAPE);await frames(2);assert(not ui.bestiary.visible)

@@ -98,6 +98,16 @@ func _test():
 	# The double is an ordinary physical hack target, not a decorative
 	# silhouette. Use a real pointer on its actual capsule and the wand.
 	g.select_tool("wand");await frames(2)
+	# Ordinary wand now requires adjacency; approach the landed true
+	# double on the physical meadow before editing its same RID.
+	if not g.ordinary_hack_reachable(clone):
+		for dir:Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+			var near:Vector3=g.floor_point(clone.global_position+dir*.85)
+			if not near.is_finite() or not w.stage.is_walkable(near) or w.stage.in_water(near):continue
+			w.player.position=near+Vector3.UP*.08;w.player.velocity=Vector3.ZERO
+			await frames(ceili(.2*hz))
+			if g.ordinary_hack_reachable(clone):break
+	assert(g.ordinary_hack_reachable(clone))
 	var screen:=Vector2.INF
 	for y:float in [.4,.25,.58,.15]:
 		var q:Vector2=w.camera.unproject_position(clone.global_position+Vector3.UP*y)
