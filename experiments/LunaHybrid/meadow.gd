@@ -1,4 +1,5 @@
 extends Node3D
+signal magic_landed(kind:int,at:Vector3,size_value:float)
 const Stage=preload("res://world/hybrid_stage.gd")
 const LakeRuntime=preload("res://mechanics/lake_runtime.gd")
 const Playtest=preload("res://mechanics/playtest_mechanics.gd")
@@ -31,6 +32,7 @@ var start_pos:Vector3
 var last_floor:=0.
 var last_input:=Vector2.ZERO
 var jump_queued:=false
+var magic_jump_kind:=-1
 var steps:=0
 var reset_count:=0
 var physical_size:=1.0
@@ -43,6 +45,7 @@ var camera_ratio:=.86
 var camera_pan:=Vector2.ZERO
 
 func _ready():
+	magic_landed.connect(_wind_magic_landed)
 	_setup_actions()
 	camera=Camera3D.new()
 	camera.name="ReferenceCamera"
@@ -97,6 +100,11 @@ func _ready():
 	add_child(gameplay)
 	gameplay.setup(self)
 	lake=LakeRuntime.new();add_child(lake);lake.setup(self)
+
+func _wind_magic_landed(kind:int,at:Vector3,size_value:float):
+	if kind!=3:return
+	var swirl:=preload("res://mechanics/element_wind_3d.gd").new()
+	add_child(swirl);swirl.start_landing(at,size_value)
 
 func _setup_actions():
 	var bindings:Dictionary={
@@ -170,6 +178,7 @@ func reset_player():
 	last_floor=0.
 	last_input=Vector2.ZERO
 	jump_queued=false
+	magic_jump_kind=-1
 	reset_count+=1
 	if is_instance_valid(girl):
 		reset_visual_motion()
@@ -207,7 +216,7 @@ func _physics_process(real_dt:float):
 	clock+=dt
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
 		gameplay.portals.player_transit.advance(real_dt)
-		jump_queued=false
+		jump_queued=false;magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
 	_step_body_size(dt)
@@ -231,9 +240,14 @@ func _physics_process(real_dt:float):
 	else:planar=planar.move_toward(input*speed,dt*(ACCEL if active else STOP))
 	player.velocity.x=planar.x
 	player.velocity.z=planar.y
-	if player.is_on_floor() and (portal_flight<=0. or player.velocity.y<=0.):
+	var was_on_floor:=player.is_on_floor()
+	if magic_jump_kind>=0 and (not is_instance_valid(gameplay) or not gameplay.magic_held or gameplay.active_tool!="wand" or gameplay.spell!=magic_jump_kind):
+		magic_jump_kind=-1
+	if was_on_floor and (portal_flight<=0. or player.velocity.y<=0.):
 		player.velocity.y=0.
-		if jump_queued:player.velocity.y=JUMP
+		if jump_queued:
+			player.velocity.y=JUMP
+			magic_jump_kind=gameplay.spell if is_instance_valid(gameplay) and gameplay.magic_held and gameplay.active_tool=="wand" and gameplay.spell in [0,1,2,3,12] else -1
 	else:
 		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.
 		player.velocity.y-=GRAVITY*g*dt
@@ -250,8 +264,12 @@ func _physics_process(real_dt:float):
 	player.velocity/=pace
 	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
 	if teleported:
+		magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
+	if not was_on_floor and player.is_on_floor() and magic_jump_kind>=0:
+		magic_landed.emit(magic_jump_kind,player.global_position,physical_size)
+		magic_jump_kind=-1
 	if player.position.y<-3.:
 		reset_player()
 		return

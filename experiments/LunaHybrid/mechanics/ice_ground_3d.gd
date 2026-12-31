@@ -1,0 +1,153 @@
+extends Node3D
+## Grounded magical ice traces and impact clusters. They grow from actual
+## collision contacts and melt; no new collision bodies, damage or obstacles.
+const Ice=preload("res://mechanics/element_ice_3d.gd")
+const SPACING:=.31
+const MAX_GROUPS:=56
+const TRAIL_LIFE:=1.12
+const IMPACT_LIFE:=1.30
+var groups:Dictionary={}
+var serial:=0
+var trace_count:=0
+var impact_count:=0
+
+func _key(point:Vector3,impact:bool)->String:
+	var step:=.41 if impact else SPACING
+	return "%s:%d:%d:%d"%["I" if impact else "T",roundi(point.x/step),roundi(point.y/.24),roundi(point.z/step)]
+
+func _ground(point:Vector3,space:PhysicsDirectSpaceState3D,exclude:Array)->Dictionary:
+	if not point.is_finite():return {}
+	# Query real terrain, never project onto the decorative painting.
+	var ray:=PhysicsRayQueryParameters3D.create(point+Vector3.UP*.15,point-Vector3.UP*1.18,1|8)
+	var ignored:Array[RID]=[];ignored.assign(exclude);ray.exclude=ignored
+	var hit:=space.intersect_ray(ray)
+	if hit.is_empty() or (hit.normal as Vector3).y<.56 or not hit.collider is StaticBody3D:return {}
+	return hit
+
+func trace(a:Vector3,b:Vector3,space:PhysicsDirectSpaceState3D,exclude:Array):
+	var distance:=a.distance_to(b)
+	if distance<.012:return
+	var axis:=a.direction_to(b)
+	var count:=maxi(1,ceili(distance/SPACING))
+	for j in count+1:
+		var sample:=a.lerp(b,float(j)/count)
+		var hit:=_ground(sample,space,exclude)
+		if hit.is_empty():continue
+		var point:Vector3=hit.position
+		var key:=_key(point,false)
+		if groups.has(key):continue
+		_make_group(key,point,hit.normal,axis,false)
+		trace_count+=1
+
+func impact(point:Vector3,normal:Vector3,axis:Vector3,collider:Node,space:PhysicsDirectSpaceState3D,exclude:Array)->bool:
+	if not point.is_finite():return false
+	var p:=point
+	var n:=normal
+	# A direct impact on a creature raises ice from the actual support
+	# beneath its feet rather than sticking decorative spikes in its skin.
+	if not collider is StaticBody3D:
+		# Raised crystals sit on the entry side of a creature's real capsule,
+		# never inside it. A projectile that strikes its rounded shoulder
+		# may project inside the footprint; offset the visual to the nearest
+		# support just outside that collision shape before raycasting down.
+		var sample:=point
+		var backward:=Vector3(-axis.x,0.,-axis.z).normalized()
+		var shape_node:Variant=collider.get("collider") if is_instance_valid(collider) and "collider" in collider else null
+		if is_instance_valid(shape_node) and shape_node.shape is CapsuleShape3D and backward.length_squared()>.01:
+			var body_center:Vector3=collider.global_position
+			var outside:Vector3=body_center+backward*(float(shape_node.shape.radius)+.15)
+			sample.x=outside.x;sample.z=outside.z
+		var hit:=_ground(sample,space,exclude)
+		if hit.is_empty():hit=_ground(point,space,exclude)
+		if hit.is_empty():return false
+		p=hit.position;n=hit.normal
+	if n.length_squared()<.01:return false
+	n=n.normalized()
+	var key:=_key(p,true)
+	if not groups.has(key):
+		_make_group(key,p,n,axis,true)
+		impact_count+=1
+	return true
+
+func _make_group(key:String,point:Vector3,normal:Vector3,axis:Vector3,impact:bool):
+	if groups.size()>=MAX_GROUPS:
+		var oldest:String=groups.keys()[0]
+		_free(oldest)
+	serial+=1
+	var group:=Node3D.new()
+	group.name="IceImpact_%d"%serial if impact else "IceTrace_%d"%serial
+	add_child(group)
+	group.global_position=point+normal*.006
+	var tangent:=axis-normal*axis.dot(normal)
+	if tangent.length_squared()<.002:tangent=normal.cross(Vector3.RIGHT if absf(normal.x)<.8 else Vector3.FORWARD)
+	tangent=tangent.normalized()
+	var side:=normal.cross(tangent).normalized()
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=absi(key.hash())
+	var parts:Array[Dictionary]=[]
+	var count:=8 if impact else 3
+	for i in count:
+		var n:Vector3
+		var offset:Vector3
+		var height:float
+		var width:float
+		if impact:
+			if i==0:
+				n=(normal+tangent*.04).normalized()
+				offset=Vector3.ZERO;height=.98;width=.148
+			else:
+				var angle:=float(i)*2.399+rng.randf_range(-.24,.24)
+				var radial:=tangent*cos(angle)+side*sin(angle)
+				var spread:=rng.randf_range(.09,.23)
+				offset=radial*spread
+				n=(normal+radial*rng.randf_range(.32,.83)+tangent*.12).normalized()
+				height=rng.randf_range(.22,.58)
+				width=rng.randf_range(.065,.098)
+		else:
+			# A progression of slanted icy points, irregular heights and
+			# occasional low chips rather than a repeating fence.
+			var side_offset:=0. if i==0 else ((-1. if i==1 else 1.)*rng.randf_range(.07,.13))
+			offset=side*side_offset+tangent*rng.randf_range(-.055,.052)
+			n=(normal+tangent*rng.randf_range(.10,.60)+side*(side_offset*2.+rng.randf_range(-.14,.14))).normalized()
+			height=rng.randf_range(.22,.49) if i==0 else rng.randf_range(.085,.22)
+			width=height*(.20 if i==0 else .25)
+		var shard:=MeshInstance3D.new()
+		shard.mesh=Ice.crystal_mesh();shard.material_override=Ice.material(false)
+		shard.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		group.add_child(shard)
+		var x:=normal.cross(n).normalized()
+		if x.length_squared()<.001:x=side
+		var y:=n.cross(x).normalized()
+		var spin:=rng.randf_range(-PI,PI)
+		var basis:=Basis(x*cos(spin)+y*sin(spin),y*cos(spin)-x*sin(spin),n)
+		parts.append({"mesh":shard,"base":offset,"basis":basis,"length":height,"width":width,"delay":0.0 if i==0 else rng.randf_range(.018,.075)})
+		shard.hide()
+	groups[key]={"node":group,"age":0.,"life":IMPACT_LIFE if impact else TRAIL_LIFE,"parts":parts,"impact":impact}
+
+func advance(dt:float):
+	if dt<=0.:return
+	for key in groups.keys():
+		var entry:Dictionary=groups[key]
+		entry.age+=dt
+		if entry.age>=entry.life:
+			_free(key);continue
+		for part:Dictionary in entry.parts:
+			var node:MeshInstance3D=part.mesh
+			var age:float=entry.age-part.delay
+			var growth:=smoothstep(0.,.16 if entry.impact else .21,age)
+			var melt:=1.-smoothstep(entry.life*.53,entry.life-.075,entry.age)
+			if growth<=.002 or melt<=.002:node.hide();continue
+			node.show()
+			var length:float=part.length*growth*melt
+			var width:float=part.width*sqrt(growth)*sqrt(melt)
+			var basis:Basis=part.basis
+			# The foot stays planted as the point grows and shrinks back.
+			node.position=part.base+basis.z*length*.5
+			node.basis=basis.scaled_local(Vector3(width,width,length))
+			(node.material_override as ShaderMaterial).set_shader_parameter("opacity",1.-smoothstep(entry.life*.73,entry.life-.075,entry.age))
+
+func _free(key:String):
+	if not groups.has(key):return
+	var entry:Dictionary=groups[key]
+	if is_instance_valid(entry.node):entry.node.queue_free()
+	groups.erase(key)

@@ -34,8 +34,10 @@ void fragment(){
 		col=mix(vec3(.20,.40,.76),col,smoothstep(.04,.31,face));
 		col=mix(col,vec3(.92,.99,1.),smoothstep(.72,.93,face)*.22);
 	}else if(style==2){
-		col=mix(vec3(.46,.22,.66),vec3(1.,.61,.07),smoothstep(.19,.54,face));
-		col=mix(col,vec3(1.,.96,.62),smoothstep(.73,.95,face));
+		vec3 blue=vec3(.22,.62,.91);
+		vec3 charged=mix(pigment,vec3(.97,.995,1.),smoothstep(.50,.96,pigment.r)*.58);
+		col=mix(blue,charged,smoothstep(.10,.60,face));
+		col=mix(col,vec3(.98,.995,1.),smoothstep(.62,.95,face)*smoothstep(.42,.93,pigment.r)*.48);
 	}else if(style==4 || style==6){
 		// Shape-driven emissive-looking nested bands on a real closed
 		// flame volume. No material sheen, painted pattern or texture.

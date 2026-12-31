@@ -2,7 +2,7 @@ extends Node3D
 ## Short-lived real geometry for elemental spells and the capsule flash.
 ## The physical ray/rigid force is owned by playtest mechanics, not this effect.
 const ElementArt=preload("res://mechanics/element_art_3d.gd")
-const COLORS={0:Color("#ff9454"),1:Color("#9ce2ff"),2:Color("#ffe985"),3:Color("#b7f4df"),12:Color("#ff8294")}
+const COLORS={0:Color("#ff9454"),1:Color("#9ce2ff"),2:Color("#d5f3ff"),3:Color("#b7f4df"),12:Color("#ff8294")}
 var age:=0.
 var duration:=-1.
 var nodes:Array[MeshInstance3D]=[]
@@ -17,6 +17,11 @@ var beam_start:=Vector3.ZERO
 var beam_end:=Vector3.ZERO
 var launch:=Vector3.ZERO
 var impact_normal:=Vector3.ZERO
+var contact_target:Node3D
+var contact_local:=Vector3.ZERO
+var contact_normal:=Vector3.UP
+var contact_world:=Vector3.ZERO
+var contact_world_normal:=Vector3.UP
 func setup_art(camera:Camera3D):
 	elemental_art=ElementArt.new();add_child(elemental_art);elemental_art.setup(camera)
 static func _mat(color:Color)->StandardMaterial3D:
@@ -150,10 +155,26 @@ func burst(spell:int,at:Vector3,normal:=Vector3.ZERO):
 		n.set_meta("dir",Vector3(cos(a),.3+float(i%3)*.2,sin(a)))
 		nodes.append(n)
 	nodes.append(ring(.11,beam_color))
+func electrify(at:Vector3,normal:Vector3,target:Node3D=null):
+	mode="lightning_contact";elemental_kind=2;age=0.;duration=.78
+	contact_world=at;contact_world_normal=normal.normalized()
+	contact_target=target
+	if is_instance_valid(target):
+		contact_local=target.to_local(at);contact_normal=target.global_basis.inverse()*contact_world_normal
+	if not is_instance_valid(elemental_art):setup_art(null)
+func contact_matches(at:Vector3,target:Node3D)->bool:
+	return mode=="lightning_contact" and contact_target==target and contact_world.distance_to(at)<.22
+
 func _process(dt:float):
 	age+=dt
 	if is_instance_valid(elemental_art):
-		if mode=="beam" and elemental_kind in [0,1,2,3]:
+		if mode=="lightning_contact":
+			if is_instance_valid(contact_target):
+				if not contact_target.visible:queue_free();return
+				contact_world=contact_target.to_global(contact_local)
+				contact_world_normal=(contact_target.global_basis*contact_normal).normalized()
+			elemental_art.lightning_contact(contact_world,contact_world_normal,age,duration)
+		elif mode=="beam" and elemental_kind in [0,1,2,3]:
 			elemental_art.channel(elemental_kind,beam_start,beam_end,age,duration)
 		elif mode=="projectile" and elemental_kind in [0,1,2]:
 			elemental_art.projectile(elemental_kind,launch,global_position,global_basis.z.normalized(),age)

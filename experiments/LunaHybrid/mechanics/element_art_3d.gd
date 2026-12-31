@@ -4,6 +4,9 @@ extends Node3D
 ## stop planes. The gameplay hit tests and mana remain in SpatialMechanics.
 const SOLID=preload("res://mechanics/element_art_3d.gdshader")
 const VAPOR=preload("res://mechanics/element_vapor_3d.gdshader")
+const Lightning=preload("res://mechanics/element_lightning_3d.gd")
+var lightning:=Lightning.new()
+const IceArt=preload("res://mechanics/element_ice_3d.gd")
 const FIRE_RED=Color("#e83640")
 const FIRE_ORANGE=Color("#ff8536")
 const FIRE_GOLD=Color("#ffcf52")
@@ -372,90 +375,25 @@ func _flake(at:Vector3,normal:Vector3,r:float,seed:float):
 	model.global_transform=Transform3D(Basis(x*r,y*r,normal*r),at)
 
 func _ice(a:Vector3,b:Vector3,short:bool,fade:float):
-	var span:=a.distance_to(b);var axis:=a.direction_to(b);var plane:=_frame(axis)
-	if short:
-		_crystal(a.lerp(b,.63),axis,span*.72,minf(.11,span*.22),ICE_COLORS[1])
-		for i in 4:
-			var theta:=now*8.+i*TAU/4.
-			var p:=a.lerp(b,.29+float(i)*.07)+(plane.x*cos(theta)+plane.y*sin(theta))*span*.11
-			_crystal(p,(axis+plane.x*cos(theta)*.2).normalized(),span*.30,minf(.055,span*.1),ICE_COLORS[i])
-		return
-	var radius:=minf(.30,span*.21)
-	# Cold rounded mist volume, intersecting but never replacing the solids.
-	for i in 19:
-		var u:=fposmod(now*1.42+float(i)/19.,1.)
-		var life:=sin(u*PI)*fade
-		var theta:=i*2.399+now*5.+u*7.
-		var p:=a.lerp(b,u)+(plane.x*cos(theta)+plane.y*sin(theta))*radius*(.15+.56*u)
-		var r:=radius*(.50+.43*u)*life
-		var frost:=Color("#b3edf4");frost.a=life*.54
-		_lumpy_cloud(vapor,p,Vector3(r*1.4,r*.86,r),i*.71,frost)
-	# Dense snow and crystal stream moves within a genuine spatial vortex.
-	for i in 64:
-		var u:=fposmod(now*2.05+float(i)/64.+.021*sin(i*3.1),1.)
-		var life:=smoothstep(0.,.16,u)*(1.-smoothstep(.88,1.,u))*fade
-		var theta:=i*2.399+u*TAU*1.7+now*5.
-		var radial:=plane.x*cos(theta)+plane.y*sin(theta)
-		var p:=a.lerp(b,u)+radial*radius*(.18+.82*u)
-		var size:=minf(span*.20,.075+.023*float(i%4))*life
-		if i%4==0:
-			_flake(p,(axis*.45+radial*.92).normalized(),size*.98,theta)
-		else:
-			var along:Vector3=(axis*.86+radial*.55+plane.y*sin(theta*1.7)*.30).normalized()
-			_crystal(p,along,size*(1.65+.30*float(i%3)),size*.31,ICE_COLORS[i%ICE_COLORS.size()])
+	IceArt.draw(self,a,b,short,fade)
 
 func _bolt(a:Vector3,b:Vector3,short:bool):
-	var span:=a.distance_to(b);var axis:=a.direction_to(b);var plane:=_frame(axis)
-	var p:=PackedVector3Array();var r:=PackedVector2Array();var c:=PackedColorArray()
-	var age_step:=floori(now*24.)
-	var count:=6 if short else 12
-	for i in count+1:
-		var t:=float(i)/float(count)
-		var envelope:=sin(PI*t)*minf(.16,span*.17)
-		var jitter:=Vector3.ZERO if i==0 or i==count else plane.x*sin(i*7.9+age_step*1.73)*envelope+plane.y*cos(i*4.31+age_step*2.12)*envelope*.92
-		p.append(a.lerp(b,t)+jitter)
-		var q:=minf(span*.075,.040 if short else .055)*(.45+.55*sin(PI*t))
-		r.append(Vector2.ONE*maxf(.002,q));c.append(Color("#ffdf51"))
-	_tube(solid,p,r,c,8)
-	# Branches are joined to actual points on the main crooked 3D tube.
-	for i in range(1,count-1,2):
-		var base:Vector3=p[i]
-		var tip:Vector3=p[i+2]+plane.x*sin(i*3.9+now*13.)*minf(span*.15,.18)+plane.y*cos(i*5.+now*10.)*minf(span*.10,.11)
-		var mid:=base.lerp(tip,.45)+plane.y*sin(i*6.8+now*15.)*.055
-		_tube(solid,PackedVector3Array([base,mid,tip]),PackedVector2Array([r[i]*.62,r[i]*.40,Vector2.ONE*.003]),PackedColorArray([c[i],c[i],c[i]]),6)
+	if short:lightning.ball(self,a,b)
+	else:lightning.fan(self,a,b)
 
-func _wind(a:Vector3,b:Vector3,fade:float):
-	var span:=a.distance_to(b);var axis:=a.direction_to(b);var frame:=_frame(axis)
-	var breadth:=minf(span*.21,.34)
-	for strand in 3:
-		var p:=PackedVector3Array();var radii:=PackedVector2Array();var inks:=PackedColorArray()
-		for i in 49:
-			var t:=float(i)/48.
-			var theta:=t*TAU*(2.25 if strand<2 else 2.85)-now*8.0+strand*PI
-			var r:=breadth*(.06+.94*t)*(1.-.12*smoothstep(.84,1.,t))*(1. if strand<2 else .75)
-			var center:=a.lerp(b,t)+(frame.x*cos(theta)+frame.y*sin(theta))*r
-			p.append(center)
-			var envelope:=pow(sin(PI*t),.55)*(.46+.72*t)
-			var width:=minf(span*.08,.14 if strand<2 else .048)*envelope
-			radii.append(Vector2(maxf(.003,width),maxf(.002,width*.29)))
-			var col:=Color("#79dabb" if strand==0 else "#e2fff0" if strand==1 else "#a5f2e7")
-			col.a=fade*(.69+.20*sin(t*PI))
-			inks.append(col)
-		# Thick, rounded elliptical cross-section: curling ribbons occupy
-		# actual space and remain visible when viewed from any direction.
-		_tube(vapor,p,radii,inks,10)
-	# Small drifting gusts are also volumetric tapered curls.
-	for i in 8:
-		var u:=fposmod(now*1.25+float(i)/8.,1.)
-		var theta:=u*TAU*2.25-now*8.+i*2.399
-		var origin:=a.lerp(b,u)+(frame.x*cos(theta)+frame.y*sin(theta))*breadth*u
-		var end:=origin+axis*minf(.13,span*.04)
-		var color:=Color("#d5fff2");color.a=sin(PI*u)*fade*.62
-		_tube(vapor,PackedVector3Array([origin,origin.lerp(end,.5),end]),PackedVector2Array([Vector2.ONE*.002,Vector2(.035,.016),Vector2.ONE*.002]),PackedColorArray([color,color,color]),8)
+func lightning_contact(at:Vector3,normal:Vector3,age:float,life:float):
+	now=age
+	var n:=normal.normalized() if not normal.is_zero_approx() else Vector3.UP
+	_begin(2,at-n*.07,at+n*.20,at-n*.07,at+n*.20)
+	lightning.contact(self,at,n,age,life)
+	_finish()
+
+func _wind(a:Vector3,b:Vector3,fade:float,short:bool=false):
+	preload("res://mechanics/element_wind_3d.gd").draw_channel(self,a,b,fade,short)
 
 func projectile(kind:int,origin:Vector3,head:Vector3,axis:Vector3,age:float):
 	now=age
-	var span:=minf(origin.distance_to(head),.71 if kind==0 else .44 if kind==1 else .66)
+	var span:=minf(origin.distance_to(head),.71 if kind==0 else .85 if kind==1 else .66)
 	if span<.005:return
 	var start:=head-axis*span
 	_begin(4 if kind==0 else kind,start,head,origin,head)
@@ -478,5 +416,5 @@ func channel(kind:int,a:Vector3,b:Vector3,age:float,life:float=-1.):
 		0:_fire_jet(a,end,fade)
 		1:_ice(a,end,false,fade)
 		2:_bolt(a,end,false)
-		3:_wind(a,end,fade)
+		3:_wind(a,end,fade,life>=0.)
 	_finish()

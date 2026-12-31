@@ -26,6 +26,10 @@ var stored:=false
 var held:=false
 var hp:=100
 var frozen:=0.
+const WIND_SPIN_SECONDS:=.76
+var wind_spin_elapsed:=WIND_SPIN_SECONDS
+var wind_spin_base:=0.
+var wind_spin_axis:=Vector3.RIGHT
 var burned:=0.
 var burn_clock:=0.
 var phase:=0.
@@ -226,9 +230,17 @@ func spell_contact(spell:int,axis:Vector3):
 		2:damage(8);sim_impulse(axis.normalized()*.20)
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:pass # Visual-only in F6; do not invent harm.
+func wind_short_contact(axis:Vector3):
+	if stored or portal_in_transit:return
+	spell_contact(3,axis)
+	wind_spin_elapsed=0.
+	wind_spin_base=model.rotation.y
+	wind_spin_axis=Vector3(axis.x,0.,axis.z).normalized()
+	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
 	if stored or portal_in_transit:return
 	stored=true
+	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
 	held=false
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -324,7 +336,14 @@ func _physics_process(real_dt:float):
 		sim_force(error.limit_length(3.)*mass*(4. if species=="fox" else 12.))
 	elif frozen>0. and grounded:
 		sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
-	if travel.length()>.07:
+	if wind_spin_elapsed<WIND_SPIN_SECONDS:
+		wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
+		var t:=wind_spin_elapsed/WIND_SPIN_SECONDS
+		var turn:=TAU*2.*smoothstep(0.,1.,t)
+		model.rotation.y=wind_spin_base+turn
+		var tangent:=wind_spin_axis.rotated(Vector3.UP,turn+PI*.5)
+		sim_force(tangent*5.8*sin(PI*t))
+	elif travel.length()>.07:
 		var yaw:=atan2(travel.x,travel.y)
 		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*9.))
 	var moved:float=Vector2(global_position.x-previous.x,global_position.z-previous.z).length()

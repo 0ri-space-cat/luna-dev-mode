@@ -3,6 +3,7 @@ extends Node3D
 ## HybridHUD (original source), fox state from the real shared EntityRecord,
 ## all gameplay targeting and contacts from 3D physics queries.
 const FoxBody=preload("res://mechanics/fox_body.gd")
+const IceGround=preload("res://mechanics/ice_ground_3d.gd")
 const WorldClock=preload("res://mechanics/world_clock_3d.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
@@ -21,6 +22,7 @@ const SPELL_REACH:=4.0
 const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
+var ice_ground:Node3D
 var world_clock:=WorldClock.new()
 var hud:CanvasLayer
 var portals:Node3D
@@ -53,6 +55,7 @@ var pending_aim:=Vector3.INF
 var cast_channel:=false
 var channel_pulse:=0.
 var cooldowns:Dictionary={}
+var lightning_contact_fx:Node3D
 var projectiles:Array[Dictionary]=[]
 var channel_fx:Node3D
 var pull_target:RigidBody3D
@@ -82,6 +85,7 @@ func setup(owner:Node3D):
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	magic_stance=Stance.new();add_child(magic_stance)
+	ice_ground=IceGround.new();ice_ground.name="IceGroundEffects";add_child(ice_ground)
 	var source:=load("res://ui/hybrid_hud.gd")
 	if source!=null:
 		hud=source.new()
@@ -420,8 +424,11 @@ func _release_spell(id:int,locked_aim:=Vector3.INF):
 	var start:=_muzzle(at)
 	var axis:=wand_axis(at)
 	if id==3:
-		var end:=_spell_ray(start,start+axis*SPELL_REACH,id)
-		var effect:=FX.new();add_child(effect);effect.duration=.29;effect.setup_art(world.camera);effect.beam(id,start,end)
+		# The short wind spell is an upright, traveling miniature vortex.
+		# It uses the same fixed ray reach and collision sweep as projectiles.
+		var v:=preload("res://mechanics/element_wind_3d.gd").new()
+		add_child(v);v.global_position=start;v.start_projectile()
+		projectiles.append({"node":v,"spell":id,"pos":start,"vel":axis*7.5,"left":SPELL_REACH})
 	else:
 		var v:=FX.new();add_child(v);v.global_position=start;v.basis=Basis(Quaternion(Vector3.BACK,axis))
 		if id in [0,1,2]:v.setup_art(world.camera)
@@ -444,15 +451,37 @@ func _tick_projectiles(dt:float):
 		var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
 		r.left-=delta.length();r.pos=end
+		if r.spell==1:
+			var clipped:Vector3=hit.position if not hit.is_empty() else end
+			ice_ground.trace(start,clipped,world.get_world_3d().direct_space_state,[world.player.get_rid()])
 		if not hit.is_empty() or r.left<=0.:
 			if not hit.is_empty():
 				end=hit.position
 				if hit.collider is FoxBody:
-					hit.collider.spell_contact(r.spell,r.vel.normalized())
+					if int(r.spell)==3:hit.collider.wind_short_contact(r.vel.normalized())
+					else:hit.collider.spell_contact(r.spell,r.vel.normalized())
 					last_spell_contact=hit.collider.entity_id
-			var v:=FX.new();add_child(v);v.burst(r.spell,end,hit.get("normal",Vector3.ZERO))
+			var iced:=false
+			if r.spell==1 and not hit.is_empty():
+				iced=ice_ground.impact(end,hit.normal,(r.vel as Vector3).normalized(),hit.collider,world.get_world_3d().direct_space_state,[world.player.get_rid()])
+			if r.spell==2:
+				if not hit.is_empty():_electrify_hit(hit)
+			elif int(r.spell)==3:
+				var swirl:=preload("res://mechanics/element_wind_3d.gd").new()
+				add_child(swirl)
+				var target:Node3D=hit.collider if not hit.is_empty() and hit.collider is FoxBody else null
+				swirl.start_impact(end,target)
+			elif not iced:
+				var v:=FX.new();add_child(v);v.burst(r.spell,end,hit.get("normal",Vector3.ZERO))
 			r.node.queue_free();projectiles.remove_at(i)
 		else:r.node.global_position=end
+func _electrify_hit(hit:Dictionary):
+	var target:Node3D=hit.collider as Node3D
+	var at:Vector3=hit.position
+	if not is_instance_valid(lightning_contact_fx) or not lightning_contact_fx.contact_matches(at,target):
+		lightning_contact_fx=FX.new();add_child(lightning_contact_fx)
+	lightning_contact_fx.electrify(at,hit.normal,target)
+
 func _tick_magic(dt:float):
 	if not cast_button:return
 	cast_age+=dt
@@ -477,6 +506,12 @@ func _tick_magic(dt:float):
 	if not hit.is_empty():end=hit.position
 	if channel_pulse<=0.:
 		channel_pulse=.24
+		if cast_id==2 and not hit.is_empty():_electrify_hit(hit)
+		# The growing trail is purely visual, sampled at the existing pulse
+		# cadence; it cannot change the real ray, damage, or mana.
+		if cast_id==1:
+			ice_ground.trace(start,end,world.get_world_3d().direct_space_state,[world.player.get_rid()])
+			if not hit.is_empty():ice_ground.impact(end,hit.normal,axis,hit.collider,world.get_world_3d().direct_space_state,[world.player.get_rid()])
 		if not hit.is_empty() and hit.collider is FoxBody:
 			hit.collider.spell_contact(cast_id,axis)
 			last_spell_contact=hit.collider.entity_id
@@ -640,6 +675,7 @@ func tick(dt:float):
 	# Input latch/windup, cooldown and mana recovery are unscaled real time.
 	# Once launched, a projectile is an object in the advancing world.
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
+	ice_ground.advance(world_clock.sim_delta(dt))
 	portals.tick(dt)
 	if pull_held:
 		if not _near(pull_target):release_pull()
