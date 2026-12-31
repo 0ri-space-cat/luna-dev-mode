@@ -97,7 +97,7 @@ func _test():
 		button(p,false)
 		key(KEY_SHIFT,false)
 		await frames(12)
-		assert(fox.model.blink_stage==5 and fox.joy_fx.hearts.size()>2)
+		assert(fox.model.joy_face.visible and not fox.model.face_bank.visible and fox.joy_fx.hearts.size()>2)
 		await frames(50)
 		assert(fox.hp==hp and not is_instance_valid(fox.joy_fx))
 	if id == 0:

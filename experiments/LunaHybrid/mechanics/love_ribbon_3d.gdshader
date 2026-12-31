@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded,cull_disabled,depth_prepass_alpha,shadows_disabled,fog_disabled;
+render_mode unshaded,cull_front,depth_draw_never,shadows_disabled,fog_disabled;
 
 // Four clean bands. Filter the seams in screen space, independent of arc size.
 void fragment(){

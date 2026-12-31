@@ -32,6 +32,7 @@ var face_bank:Node3D
 var angry_brows:Node3D
 # Timestamp-driven, independently staggered lid animation, not dependent on
 # render FPS. Every mesh of a face is constructed once, then shown/hidden.
+var joy_face:MeshInstance3D
 var blink_stage:=0
 var blink_start:=0.
 var blink_end:=0.
@@ -168,9 +169,20 @@ func present_aggression(value:bool,attack_phase:String):
   head.rotation.y*=.35
 
 func present_joy(t:float,strength:float):
+ if not is_instance_valid(joy_face):
+  # Follow the same curved cheek and muzzle surfaces as the selected sculpt.
+  for side in [-1,1]:
+   sculpt.eye_patch(side*.50,.18,.23,.27,.008,"fff0dc")
+   sculpt.face_arc(Vector2(side*.50,.09),.173,.14,.023,"421532")
+   sculpt.eye_patch(side*.59,-.116,.165,.085,.023,"ff8e9d")
+  sculpt.eye_patch(0.,-.071,.091,.058,.027,"421532")
+  sculpt.eye_patch(-.024,-.052,.029,.015,.031,"c89caf")
+  sculpt.eye_patch(0.,-.225,.21,.122,.025,"56203c",-.055)
+  sculpt.eye_patch(0.,-.327,.132,.052,.034,"ff8198")
+  joy_face=sculpt.finish(head,"Delighted",Vector3.ZERO,false,false)
  angry_brows.hide()
- blink_stage=5
- _show_blink_stage(5)
+ face_bank.hide()
+ joy_face.show()
  head.rotation.x-=.16*strength
  head.rotation.z+=.16*sin(t*9.)*strength
  tail.rotation.y+=.62*sin(t*21.)*strength
@@ -227,6 +239,9 @@ func pose(phase:float,amount:float,time:float,run:float=0.,air:float=0.,rising:f
  var look:float=(smoothstep(3.84,4.54,look_cycle)-smoothstep(5.35,6.17,look_cycle))*(1.-a)
  head.rotation=Vector3(-.09+.026*sin(time*3.)+.07*a*sin(phase+PI*.5)-.08*rising*airborne,.12*look-.037*turn_speed+.028*sin(time*2.4),.026*sin(time*2.)+.07*look+.022*turn_speed)
  head.position.y=head_rest.y+bob+breath+.012*a*cos(phase*2.)
+ if is_instance_valid(joy_face) and joy_face.visible:
+  joy_face.hide()
+  face_bank.show()
  _advance_blink(time)
  tail.rotation=Vector3(.036*sin(time*4.)+.075*a*sin(phase),-.06+.19*sin(time*2.8)-turn_speed*.052,.042*sin(time*2.3)+.036*a*cos(phase)) if body_variant==1 else Vector3(.048*sin(time*4.)+.11*a*sin(phase),-.10+.14*sin(time*2.8)-turn_speed*.052,.055*sin(time*2.3)+.036*a*cos(phase))
  tail.position.y=tail_rest.y+bob

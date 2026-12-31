@@ -109,9 +109,9 @@ func _test():
   if g.last_spell_contact==fox.entity_id:break
  assert(g.last_spell_contact==fox.entity_id and hp==fox.hp and m==fox.mass and fox.burned==0. and fox.frozen==0.)
  await frames(ceili(.25*hz))
- assert(is_instance_valid(fox.joy_fx) and fox.joy_fx.hearts.size()>=2 and fox.model.blink_stage==5)
+ assert(is_instance_valid(fox.joy_fx) and fox.joy_fx.hearts.size()>=2 and fox.model.joy_face.visible and not fox.model.face_bank.visible)
  await frames(ceili(1.55*hz))
- assert(not is_instance_valid(fox.joy_fx) and is_equal_approx(fox.model.position.y,.021))
+ assert(not is_instance_valid(fox.joy_fx) and fox.model.face_bank.visible and is_equal_approx(fox.model.position.y,.021))
  for body in g.foxes.values():
   if body.species=="fox":continue
   await frames(2)

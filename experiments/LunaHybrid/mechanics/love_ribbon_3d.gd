@@ -133,7 +133,7 @@ func _build(stage:Node):
     var ring:=PackedVector3Array()
     for j in SIDES:
      var phi:=TAU*j/SIDES
-     var offset:Vector3=(radial*cos(phi)+side*.45*sin(phi))*width
+     var offset:Vector3=(radial*cos(phi)+side*.32*sin(phi))*width
      # Don't paint through a solid clipped endpoint.
      offset-=heading*maxf(0.,x+offset.dot(heading)-allowed_span)
      ring.append(p+offset)
@@ -152,11 +152,12 @@ func _build(stage:Node):
    _shine(st,curve(crown,stage)+Vector3.UP*.20,.10*twinkle,view)
   if front>=finish and tail<finish:
    var touch:=curve(finish,stage)
-   var life:=clampf((progress-finish)/1.2,0.,1.)
+   var life:=clampf((progress-finish)/1.85,0.,1.)
    var size:=(1.-smoothstep(.27,1.,life))*smoothstep(0.,.34,finish-tail)
-   _shine(st,touch+Vector3.UP*(.10+.22*life),.18*size,view)
+   _shine(st,touch+Vector3.UP*(.16+.27*life),.204*size,view)
+   _shine(st,touch+Vector3.UP*(.51+.12*life),.114*size,view)
    for sign_x in [-1.,1.]:
-    _shine(st,touch+heading*sign_x*(.11+.17*life)+Vector3.UP*(.28+.28*life+.065*sign_x),.095*size,view)
+    _shine(st,touch+heading*sign_x*(.11+.17*life)+Vector3.UP*(.37+.28*life+.084*sign_x),.108*size,view)
   start=finish
   finish+=ARCH_LENGTH
  mesh=st.commit();show()
