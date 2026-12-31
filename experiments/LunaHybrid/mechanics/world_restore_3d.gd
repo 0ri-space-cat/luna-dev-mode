@@ -1,11 +1,14 @@
 extends RefCounted
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
-## The current scope requires the same stable physical roster and address.
+## Same address; only ordinary provenance-marked Catalog fauna may change roster.
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
+const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
+const Record=preload("res://scripts/core/entity_record.gd")
+const Pursuit=preload("res://mechanics/fauna_pursuit_3d.gd")
 const MASK:=1|2|4|8
 var history:Node
 var g:Node
@@ -48,7 +51,7 @@ func _quiet()->bool:
 	if "stamp_runtime" in g and is_instance_valid(g.stamp_runtime):
 		if not g.stamp_runtime.marks.is_empty() or not g.module_bank.stamp_slot().is_empty() or g.stamp_runtime.hold_elapsed>=0. or g.stamp_runtime.owns_pause:return false
 	if "catalog" in g and is_instance_valid(g.catalog):
-		if not g.catalog.pending.is_empty() or g.catalog.owns_pause:return false
+		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
 		if not g.alchemy.state.is_empty() or not g.alchemy.flights.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0.:return false
 		if not is_equal_approx(g.world_clock._world_haste,1.) or not is_equal_approx(g.world_clock._luna_local,1.) or not is_equal_approx(g.world_clock._fauna_local_max,1.):return false
@@ -85,6 +88,9 @@ func _extension_fingerprint()->Dictionary:
 		out.tama={"ball":g.tama_runtime.colors.selected("ball"),"handheld":g.tama_runtime.colors.selected("handheld"),"pets":pets}
 	return out
 
+func _fauna_snapshot(b:RigidBody3D)->Dictionary:
+	return {"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+
 func capture()->Dictionary:
 	if not _quiet():return {}
 	var p:CharacterBody3D=w.player
@@ -95,7 +101,7 @@ func capture()->Dictionary:
 	var bodies:Dictionary={}
 	for id:String in g.foxes:
 		var b:RigidBody3D=g.foxes[id]
-		bodies[id]={"instance":str(b.get_instance_id()),"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+		bodies[id]=_fauna_snapshot(b)
 	var stored_ids:Array=[]
 	for id:String in bodies:
 		if bodies[id].stored:stored_ids.append(id)
@@ -105,7 +111,7 @@ func capture()->Dictionary:
 		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		if not is_instance_valid(b):return {}
 		artifacts[id]={"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(b.linear_velocity/maxf(.1,float(r.pace))),"angular":vec(b.angular_velocity/maxf(.1,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
-	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
 
 func _numbers(row:Dictionary,keys:Array)->bool:
 	for k in keys:
@@ -147,20 +153,67 @@ func _capsule_geometry(plans:Array[Dictionary],p:Vector3,radius:float,height:flo
 	return _add_geometry(plans,shape,Transform3D(Basis.IDENTITY,center),bounds,excluded)
 func _fail(reason:String)->Dictionary:
 	last_rejection=reason;return {}
+func _catalog_id(id:String,species:String)->bool:
+	var prefix:="MEADOWS_"+species.to_upper()+"_"
+	return id.begins_with(prefix) and id.trim_prefix(prefix).is_valid_int() and id.trim_prefix(prefix).to_int()>0
+func _catalog_defaults(id:String,species:String)->RefCounted:
+	return Record.new(id,species,species,Params.new())
+func _ordinary_catalog(id:String,state:Dictionary,address:String)->bool:
+	var species:String=state.get("species","")
+	if species not in ["fox","turtle","axolotl"] or not _catalog_id(id,species) or state.get("catalog_printed",false)!=true or state.get("stored",true) or not state.get("components",{}).is_empty():return false
+	var at:=read_vec(state.get("position"))
+	if not at.is_finite() or history.address(at)!=address:return false
+	var record:=_catalog_defaults(id,species)
+	return _canon(state.get("roles",[]))==_canon(record.get_stored_roles()) and _canon(state.get("tags",[]))==_canon(record.get_tags())
+func _default_care(row:Dictionary)->bool:
+	if row.is_empty() or row.get("has_care",true) or row.get("has_cared",true) or row.get("cared",true):return false
+	var care:Variant=row.get("care")
+	return care is Array and care.size()==2 and number(care[0]) and number(care[1]) and absf(float(care[0])-.55)<.0001 and absf(float(care[1])-.66)<.0001
+func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array[String])->bool:
+	var expected:Dictionary=raw.get("extensions",{}).duplicate(true)
+	var current:=_extension_fingerprint()
+	# Only default, never-cared ordinary additions/removals can disappear
+	# from the Tama fingerprint. Every common identity's persistent
+	# metadata, wardrobe and all other extension data remain exact.
+	if expected.has("tama")!=current.has("tama"):return false
+	if expected.has("tama"):
+		for id:String in creating:
+			if not _default_care(expected.tama.pets.get(id,{})):return false
+			expected.tama.pets.erase(id)
+		for id:String in removing:
+			if not _default_care(current.tama.pets.get(id,{})):return false
+			current.tama.pets.erase(id)
+	return _canon(expected)==_canon(current)
 func _validate(raw:Dictionary)->Dictionary:
 	last_rejection=""
 	if not _quiet():return _fail("unsupported_active_state")
 	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position):return _fail("region_or_schema")
-	if not raw.has_all(["player","fauna","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
+	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	if not player.has_all(["instance","position","velocity","yaw","size","size_goal","size_velocity","health","mana","stamina","speed","gravity","phase","amount","sprint","air","color","color_strength"]) or not _numbers(player,["yaw","speed","gravity","phase","amount","sprint","air","color_strength"]) or not player.color is String or not Color.html_is_valid(player.color):return _fail("player_schema")
-	if not _same_keys(bodies,g.foxes) or not _same_keys(artifacts,g.inventory.records):return _fail("roster")
+	if not _same_keys(artifacts,g.inventory.records):return _fail("roster")
+	if not raw.fauna_order is Array or raw.fauna_order.size()!=bodies.size():return _fail("roster_order")
+	var seen:Dictionary={}
+	for id in raw.fauna_order:
+		if not id is String or not bodies.has(id) or seen.has(id):return _fail("roster_order")
+		seen[id]=true
+	var creating:Array[String]=[];var removing:Array[String]=[]
+	for id:String in bodies:
+		if g.foxes.has(id):continue
+		if not bodies[id] is Dictionary or not _ordinary_catalog(id,bodies[id],raw.region) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
+		creating.append(id)
+	for id:String in g.foxes:
+		if bodies.has(id):continue
+		var b:RigidBody3D=g.foxes[id]
+		if not _ordinary_catalog(id,_fauna_snapshot(b),raw.region) or g.module_bank.phases.has(id) or b==g.capsule:return _fail("roster")
+		removing.append(id)
+	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
 	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
-	if _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return _fail("unsupported_extension_change")
+	if not _compatible_extensions(raw,creating,removing):return _fail("unsupported_extension_change")
 	if _canon(raw.get("pockets",{}))!=_canon(g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {}):return _fail("unsupported_pocket_change")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
@@ -181,30 +234,40 @@ func _validate(raw:Dictionary)->Dictionary:
 	var normalized:Dictionary={}
 	for id:String in bodies:
 		if not bodies[id] is Dictionary:return _fail("fauna_schema")
-		var b:RigidBody3D=g.foxes[id];var state:Dictionary=bodies[id]
+		var b:RigidBody3D=g.foxes.get(id);var state:Dictionary=bodies[id]
 		if not state.has_all(["instance","species","position","velocity","angular","yaw","parameters","components","roles","tags","size","goal","spring","hp","stored","color","hue","phase","phase_time","wander_dir","wander_timer","rng","grace","comic_grace"]) or not state.parameters is Dictionary or not _numbers(state,["yaw","hue","phase","phase_time","wander_timer","grace","comic_grace"]) or not state.color is String or not Color.html_is_valid(state.color) or not state.rng is String or not state.rng.is_valid_int() or not read_vec(state.position).is_finite() or not read_vec(state.wander_dir).is_finite():return _fail("fauna_schema")
-		if state.instance!=str(b.get_instance_id()) or state.species!=b.species:return _fail("identity")
-		if _canon(state.components)!=_canon(b.record.get_components()) or _canon(state.roles)!=_canon(b.record.get_stored_roles()) or _canon(state.tags)!=_canon(b.record.get_tags()):return _fail("unsupported_components")
-		if not _same_keys(state.parameters,b.record.parameters):return _fail("parameters")
+		# Existing bodies preserve their actual process identity. A truly
+		# absent catalog form is validated against the independent schema,
+		# not against an invented RID or a hidden substitute physical body.
+		if not state.instance is String or not state.instance.is_valid_int():return _fail("identity")
+		if is_instance_valid(b) and (state.instance!=str(b.get_instance_id()) or state.species!=b.species or state.get("catalog_printed",false)!=bool(b.get_meta(&"catalog_printed",false))):return _fail("identity")
+		var record:RefCounted=b.record if is_instance_valid(b) else _catalog_defaults(id,state.species)
+		var registry:RefCounted=b.parameters if is_instance_valid(b) else Params.new()
+		if _canon(state.components)!=_canon(record.get_components()) or _canon(state.roles)!=_canon(record.get_stored_roles()) or _canon(state.tags)!=_canon(record.get_tags()):return _fail("unsupported_components")
+		if not _same_keys(state.parameters,record.parameters):return _fail("parameters")
+		if state.species=="fox":
+			if not bound(state.get("model_style"),0.,4.) or not bound(state.get("face_style"),0.,5.):return _fail("fauna_visual")
+			if is_instance_valid(b) and (b.model.body_variant!=int(state.model_style) or b.model.face_variant!=int(state.face_style)):return _fail("unsupported_visual_change")
 		var params:Dictionary={}
 		for key:String in state.parameters:
 			var value:Variant=state.parameters[key]
 			# JSON decodes integers as floats. Use authoritative entity
 			# normalizer, not unvalidated dictionary replacement.
-			if b.record.parameters[key] is Color and value is String:value=Color.html(value)
-			if b.record.parameters[key] is int and number(value) and floorf(float(value))==float(value):value=int(value)
-			var n:Dictionary=b.parameters.normalize(b.species,key,value)
+			if record.parameters[key] is Color and value is String:value=Color.html(value)
+			if record.parameters[key] is int and number(value) and floorf(float(value))==float(value):value=int(value)
+			var n:Dictionary=registry.normalize(state.species,key,value)
 			if not n.get("ok",false):return _fail("parameter_"+key)
-			params[key]=float(value) if b.record.parameters[key] is float else n.value
-		if not b.pursuit.valid_state(state.get("attack_cycle",{"phase":"","remaining":0.})):return _fail("attack_cycle")
+			params[key]=float(value) if record.parameters[key] is float else n.value
+		if not Pursuit.valid_state(state.get("attack_cycle",{"phase":"","remaining":0.})):return _fail("attack_cycle")
 		if not state.get("attack_cycle",{}).get("phase","").is_empty() and (params.behavior_mode!="ATTACK" or not params.ai_enabled or state.stored):return _fail("attack_cycle")
 		normalized[id]=params
-		var spec:Dictionary=b.parameters.get_spec(b.species,"size")
+		var spec:Dictionary=registry.get_spec(state.species,"size")
 		if not bound(state.size,float(spec.min),float(spec.max)) or not bound(state.goal,float(spec.min),float(spec.max)) or not number(state.spring) or not bound(state.hp,0.,float(params.max_health)) or not state.stored is bool or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("fauna")
 		if state.stored:
 			stored_ids.append(id);continue
-		var shape:CapsuleShape3D=b.shape_at(float(state.size))
-		if not _capsule_geometry(planned,read_vec(state.position),shape.radius,shape.height,excluded):return _fail("fauna_geometry")
+		var radius:float=(Fox.BASE_RADIUS if state.species=="fox" else .32 if state.species=="turtle" else .34)*float(state.size)
+		var height:float=(Fox.BASE_HEIGHT if state.species=="fox" else .66 if state.species=="turtle" else .69)*float(state.size)
+		if not _capsule_geometry(planned,read_vec(state.position),radius,height,excluded):return _fail("fauna_geometry")
 	if stored_ids.size()>1 or (stored_ids.is_empty() and raw.capsule!="") or (not stored_ids.is_empty() and raw.capsule!=stored_ids[0]):return _fail("capsule_custody")
 	for id:String in artifacts:
 		if not artifacts[id] is Dictionary:return _fail("artifact_schema")
@@ -238,7 +301,7 @@ func _validate(raw:Dictionary)->Dictionary:
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -287,6 +350,7 @@ func _apply(plan:Dictionary):
 	for b:RigidBody3D in g.foxes.values():
 		b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 	g.active_tool=raw.active_tool;g.wands.present_profile();g._ensure_held()
+	if is_instance_valid(g.catalog):g.catalog.last_id=str(raw.get("catalog_last_id",""))
 	g.cooldowns.clear()
 	for k in raw.cooldowns:g.cooldowns[int(k)]=float(raw.cooldowns[k])
 	g.serial=int(raw.serial);w.lake.serial=int(raw.lake_serial);w.lake.fauna_count=int(raw.lake_fauna_count);w.lake.cooldowns=raw.lake_cooldowns.duplicate(true);w.lake.global_cooldown=float(raw.lake_global_cooldown);w.lake.rng.state=str(raw.lake_rng).to_int()
@@ -295,14 +359,74 @@ func _apply(plan:Dictionary):
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):g.tama_runtime.refresh_appearance()
 	g.hud.set_status([g.health,g.mana,g.stamina],[100.,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
 	for id in Magic.MEADOWS_SPELLS.size():g.hud.set_spell_cooldown(id,float(g.cooldowns.get(id,0.)))
+# Stage new nodes off-tree only after BOTH complete physical plans
+# validate. Their fresh real RID is allocated by Godot, never copied
+# from the historical witness. Removed live nodes are parked, not
+# freed, until success, so rollback can retain their true identities.
+func _prepare_structure(plan:Dictionary)->Dictionary:
+	var created:Dictionary={}
+	for id:String in plan.creating:
+		var s:Dictionary=plan.raw.fauna[id]
+		var b:=Fox.new();b.setup(id,w.player,plan.normalized[id],s.species)
+		if b.record.id!=id or not _same_keys(b.record.parameters,plan.normalized[id]):
+			b.free()
+			for other:Node in created.values():other.free()
+			return {}
+		b.name=id;b.position=read_vec(s.position);b.set_meta(&"catalog_printed",true);b.process_mode=Node.PROCESS_MODE_DISABLED
+		created[id]=b
+	return {"created":created,"parked":{},"order":g.foxes.keys().duplicate()}
+func _install_structure(plan:Dictionary,tx:Dictionary):
+	for id:String in plan.removing:
+		var b:RigidBody3D=g.foxes[id]
+		tx.parked[id]={"body":b,"process":b.process_mode}
+		b.process_mode=Node.PROCESS_MODE_DISABLED;b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.hide()
+		g.foxes.erase(id)
+	for id:String in plan.creating:
+		var b:RigidBody3D=tx.created[id]
+		var s:Dictionary=plan.raw.fauna[id]
+		g.add_child(b);g.foxes[id]=b
+		if b.species=="fox":
+			b.set_body_style(int(s.model_style));b.model.set_face_variant(int(s.face_style))
+		b.process_mode=Node.PROCESS_MODE_INHERIT
+	_order_registry(plan.raw.fauna_order)
+func _order_registry(order:Array):
+	# Dictionary iteration order belongs to the actual sampled world:
+	# preserve ordinary AI/picking order on both commit and rollback.
+	var ordered:Dictionary={}
+	for id:String in order:ordered[id]=g.foxes[id]
+	g.foxes=ordered
+func _rollback_structure(tx:Dictionary):
+	for id:String in tx.created:
+		var b:RigidBody3D=tx.created[id]
+		g.foxes.erase(id);b.process_mode=Node.PROCESS_MODE_DISABLED;b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.hide();b.queue_free()
+	for id:String in tx.parked:
+		var row:Dictionary=tx.parked[id];var b:RigidBody3D=row.body
+		g.foxes[id]=b;b.process_mode=row.process
+	_order_registry(tx.order)
+func _finish_structure(tx:Dictionary):
+	for row:Dictionary in tx.parked.values():
+		var b:RigidBody3D=row.body
+		if is_instance_valid(b):b.queue_free()
+
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
+	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
+	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
 	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
 	if absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
 	if (g.capsule.entity_id if is_instance_valid(g.capsule) else "")!=raw.capsule:return false
 	for id:String in raw.fauna:
 		var b:RigidBody3D=g.foxes[id];var s:Dictionary=raw.fauna[id]
+		if not is_instance_valid(b) or b.entity_id!=id or b.record.id!=id:return false
+		if id in plan.creating:
+			if str(b.get_instance_id())==s.instance or not bool(b.get_meta(&"catalog_printed",false)):return false
+		elif str(b.get_instance_id())!=s.instance:return false
+		if _canon(b.record.get_components())!=_canon(s.components) or _canon(b.record.get_stored_roles())!=_canon(s.roles) or _canon(b.record.get_tags())!=_canon(s.tags) or _canon(b.pursuit.snapshot())!=_canon(s.get("attack_cycle",{"phase":"","remaining":0.})):return false
+		if b.species=="fox" and (b.model.body_variant!=int(s.model_style) or b.model.face_variant!=int(s.face_style)):return false
+		if b.paint_color!=Color.html(s.color) or absf(b.remote_hue-float(s.hue))>.001 or absf(b.size_goal-float(s.goal))>.001 or absf(b.size_velocity-float(s.spring))>.001 or absf(wrapf(b.model.rotation.y-float(s.yaw),-PI,PI))>.01 or (b.angular_velocity/b.time_pace).distance_to(read_vec(s.angular))>.02:return false
+		var shape:CapsuleShape3D=b.shape_at(float(s.size))
+		if absf(b.collider.shape.radius-shape.radius)>.001 or absf(b.collider.shape.height-shape.height)>.001:return false
 		if b.global_position.distance_to(read_vec(s.position))>.003 or b.hp!=int(s.hp) or b.stored!=s.stored or absf(b.size_current-float(s.size))>.001 or b.sim_velocity().distance_to(read_vec(s.velocity))>.02 or _canon(_params(b))!=_canon(s.parameters) or b.collision_layer!=(0 if s.stored else 4):return false
 	for id:String in raw.artifacts:
 		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
@@ -315,9 +439,14 @@ func restore(immutable:Dictionary)->bool:
 	# rollback means no mutation is attempted, even if target was valid.
 	var rollback:=_validate(capture())
 	if rollback.is_empty():last_rejection="rollback_preflight";return false
+	var tx:=_prepare_structure(plan)
+	if tx.is_empty():last_rejection="construction_preflight";return false
+	_install_structure(plan,tx)
 	_apply(plan)
 	if not _matches(plan):
+		_rollback_structure(tx)
 		_apply(rollback)
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
+	_finish_structure(tx)
 	return true

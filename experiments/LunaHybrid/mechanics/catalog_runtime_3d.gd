@@ -15,6 +15,7 @@ var old_hud=true
 var stage_id=0
 var pending:Dictionary={}
 var last_id=""
+var printing_fx:Array[Node3D]=[]
 var _install_body:Node
 var _install_selected:Dictionary={}
 func install_authorized(body:Node,selected:Dictionary)->bool:
@@ -120,6 +121,8 @@ func request(id:String,color_id:String,tokens:Array[String],settings:Dictionary)
 	pending={"id":id,"point":point,"size":size,"speed":speed,"coat":coat,"selected":selected,"time":.45}
 	_closed()
 func tick(dt:float):
+	for old:Node3D in printing_fx.duplicate():
+		if not is_instance_valid(old) or old.is_queued_for_deletion():printing_fx.erase(old)
 	observe()
 	if pending.is_empty():return
 	if not _custody() or not _same_stage() or game.foxes.size()>=LIMIT:pending.clear();return
@@ -135,11 +138,19 @@ func tick(dt:float):
 	_install_body=null;_install_selected={}
 	if not installed:
 		game.foxes.erase(body.entity_id);body.queue_free();return
+	# Provenance is committed only after the actual Catalog creation
+	# and its finite module transaction succeeded. Ordinary forms with
+	# no extra components are eligible for the scoped structural history.
+	body.set_meta(&"catalog_printed",true)
 	last_id=body.entity_id
 	# Compact native summoning halo; actual printed body participates in physics.
 	_print_effect(body.global_position,body.size_current)
 func _print_effect(at:Vector3,size:float):
 	var mark:=MeshInstance3D.new();var mesh:=TorusMesh.new();mesh.inner_radius=.46*size;mesh.outer_radius=.49*size;mark.mesh=mesh
 	var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=Color("#b7f4ff");mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;mark.material_override=mat
-	game.add_child(mark);mark.global_position=at+Vector3.UP*.06
-	var tween:=mark.create_tween().set_parallel();tween.tween_property(mark,"scale",Vector3.ONE*1.65,.42);tween.tween_property(mat,"albedo_color:a",0.,.42);tween.chain().tween_callback(mark.queue_free)
+	game.add_child(mark);mark.global_position=at+Vector3.UP*.06;printing_fx.append(mark)
+	var tween:=mark.create_tween().set_parallel();tween.tween_property(mark,"scale",Vector3.ONE*1.65,.42);tween.tween_property(mat,"albedo_color:a",0.,.42);tween.chain().tween_callback(_finish_print_art.bind(mark))
+
+func _finish_print_art(mark:Node3D):
+	printing_fx.erase(mark)
+	if is_instance_valid(mark):mark.queue_free()
