@@ -2,6 +2,7 @@ extends RigidBody3D
 ## 3D counterpart of a Meadows registered fox. Shared schema/normalizer,
 ## real rigid mass, world collision, material bounce and artificial-intelligence
 ## force; the model animates measured displacement instead of moving a sprite.
+const Creature=preload("res://fauna/creature.gd")
 const Fox = preload("res://fox/fox.gd")
 const Params = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const Record = preload("res://scripts/core/entity_record.gd")
@@ -10,6 +11,9 @@ const BASE_HEIGHT:=.77
 const BASE_SCALE:=.82
 const COLOR_ORIGINAL:=Color("#ffdba8")
 var entity_id:="MEADOWS_FOX"
+var species:="fox"
+var species_label:="Лиса"
+var original_color:=COLOR_ORIGINAL
 var brain:Node3D
 var model:Node3D
 var record:RefCounted
@@ -17,6 +21,7 @@ var parameters:=Params.new()
 var collider:CollisionShape3D
 var size_current:=1.
 var size_goal:=1.
+var size_velocity:=0.
 var stored:=false
 var held:=false
 var hp:=100
@@ -36,12 +41,18 @@ var gravity_multiplier:=1.
 var grounded:=false
 var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
-func setup(id:String,target:Node3D,overrides:Dictionary={}):
+func setup(id:String,target:Node3D,overrides:Dictionary={},kind:="fox"):
+	species=kind
+	species_label={"fox":"Лиса","turtle":"Черепаха","axolotl":"Аксолотль"}.get(kind,"Лиса")
+	original_color={"fox":COLOR_ORIGINAL,"turtle":Creature.TURTLE,"axolotl":Creature.AXO}.get(kind,COLOR_ORIGINAL)
+	paint_color=original_color;color_from=original_color
 	entity_id=id
 	brain=target
 	var defaults:Dictionary={"alive":true,"ai_enabled":true,"behavior_mode":"WANDER","speed":1.25,"mass":1.,"size":1.,"gravity_scale":1.,"max_health":100,"health":100,"bounciness":0.}
+	if kind=="turtle":defaults.speed=.62;defaults.mass=2.3
+	if kind=="axolotl":defaults.speed=.86;defaults.mass=.7
 	defaults.merge(overrides,true)
-	record=Record.new(id,"fox","Лиса",parameters,defaults)
+	record=Record.new(id,species,species_label,parameters,defaults)
 	hp=int(record.get_parameter("health"))
 	rng.seed=abs(id.hash())+47
 func _ready():
@@ -56,8 +67,8 @@ func _ready():
 	linear_damp=1.6
 	angular_damp=5.0
 	physics_material_override=PhysicsMaterial.new()
-	physics_material_override.friction=.68
-	model=Fox.new();model.name="FoxModel";add_child(model);model.position.y=.021
+	physics_material_override.friction=.68 if species=="fox" else .22
+	model=Fox.new() if species=="fox" else Creature.new(species);model.name="FoxModel";add_child(model);model.position.y=.021
 	collider=CollisionShape3D.new();collider.name="RealFoxCollision";add_child(collider)
 	collision_ready=true
 	size_current=float(record.get_parameter("size"))
@@ -68,7 +79,7 @@ func _ready():
 func set_body_style(variant:int):
 	# A visual comparison, not a despawn/respawn. The actual RigidBody,
 	# record, collision/RID, captured state and color wave survive.
-	if not is_instance_valid(model) or model.body_variant==variant:return
+	if species!="fox" or not is_instance_valid(model) or model.body_variant==variant:return
 	var old:Node3D=model
 	var previous_transform:Transform3D=old.transform
 	var face:int=old.face_variant
@@ -89,8 +100,8 @@ func set_body_style(variant:int):
 
 func shape_at(value:float)->CapsuleShape3D:
 	var s:=CapsuleShape3D.new()
-	s.radius=BASE_RADIUS*value
-	s.height=BASE_HEIGHT*value
+	s.radius=(BASE_RADIUS if species=="fox" else .32 if species=="turtle" else .34)*value
+	s.height=(BASE_HEIGHT if species=="fox" else .66 if species=="turtle" else .69)*value
 	return s
 func _write_size(value:float):
 	if not collision_ready:return
@@ -98,7 +109,7 @@ func _write_size(value:float):
 	# No shared mutable shape between original or clone.
 	collider.shape=shape
 	collider.position.y=shape.height*.5+.013
-	model.scale=Vector3.ONE*(BASE_SCALE*value)
+	model.scale=Vector3.ONE*((BASE_SCALE if species=="fox" else .79 if species=="turtle" else .74)*value)
 	size_current=value
 func can_place(point:Vector3,value:float)->bool:
 	if not point.is_finite() or not is_inside_tree():return false
@@ -130,7 +141,7 @@ func target_schema()->Dictionary:
 			"Отношения":keys=["luna_relation"]
 		var fields:Array[Dictionary]=[]
 		for key:String in keys:
-			var field:Dictionary=parameters.get_spec("fox",key).duplicate(true)
+			var field:Dictionary=parameters.get_spec(species,key).duplicate(true)
 			field["value"]=get_parameter(key)
 			if key=="size":field["label"]="SIZE"
 			if key=="behavior_mode":
@@ -138,9 +149,9 @@ func target_schema()->Dictionary:
 					choice["name"]={"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует","CHASE":"Догоняет","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
 			fields.append(field)
 		tabs[tab]=fields
-	var result:Dictionary={"title":"Лиса","subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":true,"omit_empty_tabs":true}
-	var path:="res://assets/meadows_slice/ui/hack/fox-portrait.png"
-	if ResourceLoader.exists(path):result["portrait"]=load(path)
+	var result:Dictionary={"title":species_label,"subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":true,"omit_empty_tabs":true}
+	var path:="res://fauna/"+species+"-portrait.png"
+	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
 	if stored or changes.is_empty():return false
@@ -148,7 +159,7 @@ func apply_changes(changes:Dictionary)->bool:
 	for raw in changes:
 		var key:String=Params.storage_id(str(raw))
 		if key not in EDITABLE:return false
-		var check:Dictionary=parameters.normalize("fox",key,changes[raw])
+		var check:Dictionary=parameters.normalize(species,key,changes[raw])
 		if not check.get("ok",false):return false
 		normalized[key]=check.value
 	if normalized.has("size") and not can_place(global_position,float(normalized.size)):return false
@@ -203,12 +214,21 @@ func _physics_process(dt:float):
 	if not collision_ready or stored:return
 	phase_time+=dt
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
-	if absf(size_current-size_goal)>.001:
-		var next:=lerpf(size_current,size_goal,1.-exp(-dt*12.))
+	# A critically near-damped spring with a small overshoot. Every visible
+	# step is also the actual capsule; growth never enters occupied geometry.
+	if absf(size_current-size_goal)>.001 or absf(size_velocity)>.005:
+		size_velocity+=(size_goal-size_current)*175.*dt
+		size_velocity*=exp(-dt*15.0)
+		var limits:Dictionary=parameters.get_spec(species,"size")
+		var next:=clampf(size_current+size_velocity*dt,float(limits.min),float(limits.max))
 		if can_place(global_position,next) or next<size_current:_write_size(next)
 		else:
-			size_goal=size_current;record.set_parameter("size",size_current)
-	elif size_current!=size_goal:_write_size(size_goal)
+			size_velocity=0.
+			# Overshoot may be blocked even though the committed goal fits.
+			if can_place(global_position,size_goal):_write_size(size_goal)
+			else:size_goal=size_current;record.set_parameter("size",size_current)
+	elif size_current!=size_goal:
+		size_velocity=0.;_write_size(size_goal)
 	frozen=maxf(0.,frozen-dt)
 	if burned>0.:
 		burned=maxf(0.,burned-dt);burn_clock-=dt
@@ -237,7 +257,7 @@ func _physics_process(dt:float):
 			if d.length()>stopping:desired=d.normalized()*float(record.get_parameter("speed"))*(1.0 if mode=="CHASE" else .78)
 		if frozen>0.:desired=Vector3.ZERO
 		var error:=desired-Vector3(linear_velocity.x,0.,linear_velocity.z)
-		apply_central_force(error.limit_length(3.)*mass*4.)
+		apply_central_force(error.limit_length(3.)*mass*(4. if species=="fox" else 12.))
 	elif frozen>0. and grounded:
 		apply_central_force(-Vector3(linear_velocity.x,0.,linear_velocity.z)*mass*7.)
 	if travel.length()>.07:

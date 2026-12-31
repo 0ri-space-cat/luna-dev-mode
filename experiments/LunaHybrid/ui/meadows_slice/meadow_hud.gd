@@ -648,6 +648,7 @@ func _draw_compass_field(tools:Node) -> void:
 	draw_circle(at-Vector2(2,2),1.8,Color.WHITE)
 
 func hourglass_arc_visible() -> bool:
+	if owner_view.get("world_clock")==null:return false # no time runtime in hybrid yet
 	return is_instance_valid(owner_view) and active_tool()=="hourglass" and owner_view.tool_is_carried("hourglass") \
 		and not owner_view._selected_pocket() and not wheel_open and not catalog_open and not map_large and not surveying
 
@@ -1047,6 +1048,9 @@ func catalog_button(screen_point: Vector2, pressed: bool) -> void:
 
 
 func showcase_tool_art(id: String) -> Texture2D:
+	if owner_view.has_method("tool_preview_texture"):
+		var preview:Texture2D=owner_view.tool_preview_texture(id)
+		if preview!=null:return preview
 	var utility = owner_view.utility_artifacts
 	if is_instance_valid(utility):
 		if id == "tamagotchi":
@@ -1631,6 +1635,9 @@ func wand_presentation() -> Dictionary:
 
 
 func wand_sampling_art() -> Texture2D:
+	if owner_view.has_method("tool_preview_texture"):
+		var preview:Texture2D=owner_view.tool_preview_texture("wand")
+		if preview!=null:return preview
 	return SmallArt.item_texture(wand_presentation()["art"])
 
 
@@ -1648,6 +1655,11 @@ func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: fl
 	elif id == "prism":
 		ratio = PRISM_ICON_TO_RADIUS
 	paint_tool_foreground(center, radius * ratio, id, opacity)
+	if id in ["tamagotchi","tamagotchi-care"] and owner_view.has_method("tool_preview_texture") and owner_view.utility_artifacts.capsule.occupied():
+		var marker:=center+Vector2(radius*.72,-radius*.72)
+		draw_circle(marker,6.8,Color("#443052"),true,-1.,true)
+		draw_circle(marker,5.1,Color("#9ae7ba"),true,-1.,true)
+		draw_circle(marker-Vector2(1.0,1.3),1.6,Color("#faffed"),true,-1.,true)
 
 
 func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: float = 1.0) -> void:

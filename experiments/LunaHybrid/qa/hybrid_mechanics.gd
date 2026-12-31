@@ -58,7 +58,9 @@ func _test():
 	g=w.gameplay
 	assert(is_instance_valid(g) and is_instance_valid(g.hud))
 	ui=g.hud
-	assert(g.foxes.size()==1)
+	assert(g.foxes.values().filter(func(b):return b.species=="fox").size()==1)
+	for body in g.foxes.values():
+		if body.species!="fox":body.capture()
 	fox=g.foxes.values()[0]
 	await prep_fauna()
 	assert(w.player.is_on_floor() and fox.grounded)
@@ -170,7 +172,7 @@ func _test():
 	click(ui.remote._item_buttons["fox"].get_global_rect().get_center());await frames(2)
 	await shot("12-original-spawner")
 	click(ui.remote.submit.get_global_rect().get_center());await frames(4)
-	assert(g.foxes.size()==2 and not ui.remote.visible)
+	assert(g.foxes.values().filter(func(b):return b.species=="fox").size()==2 and not ui.remote.visible)
 	await shot("13-spawned-fox")
 	print("PASS HYBRID MECHANICS: actual original UI hack/size/mass, color rain, compass, gravity hold/release, capsule identity, four magic contacts, real underside geometry ",hz)
 	quit()

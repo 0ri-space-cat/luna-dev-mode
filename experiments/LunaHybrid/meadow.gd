@@ -1,5 +1,6 @@
 extends Node3D
 const Stage=preload("res://world/hybrid_stage.gd")
+const LakeRuntime=preload("res://mechanics/lake_runtime.gd")
 const Playtest=preload("res://mechanics/playtest_mechanics.gd")
 const BASE_SCALE:=.70
 const LunaModel=preload("res://luna/luna.gd")
@@ -13,6 +14,7 @@ const ACCEL:=22.
 const STOP:=29.
 var stage:Node3D
 var gameplay:Node3D
+var lake:Node3D
 var camera:Camera3D
 var player:CharacterBody3D
 var girl:Node3D
@@ -32,6 +34,8 @@ var jump_queued:=false
 var steps:=0
 var reset_count:=0
 var physical_size:=1.0
+var size_goal:=1.0
+var size_velocity:=0.0
 var collider:CollisionShape3D
 var view_ratio:=.86
 var camera_ratio:=.86
@@ -91,6 +95,7 @@ func _ready():
 	gameplay=Playtest.new()
 	add_child(gameplay)
 	gameplay.setup(self)
+	lake=LakeRuntime.new();add_child(lake);lake.setup(self)
 
 func _setup_actions():
 	var bindings:Dictionary={
@@ -106,9 +111,7 @@ func _setup_actions():
 			e.physical_keycode=code
 			if not InputMap.action_has_event(a,e):InputMap.action_add_event(a,e)
 
-func set_body_size(value:float)->bool:
-	if not is_finite(value) or value<.55 or value>1.55:return false
-	# A physical growth operation must fit its actual new collision.
+func _can_fit_size(value:float)->bool:
 	var candidate:=CapsuleShape3D.new()
 	candidate.radius=.21*value*BASE_SCALE/1.05
 	candidate.height=1.42*value*BASE_SCALE/1.05
@@ -117,15 +120,36 @@ func set_body_size(value:float)->bool:
 	q.transform=Transform3D(Basis.IDENTITY,player.global_position+Vector3.UP*(candidate.height*.5+.053))
 	q.collision_mask=1|4|8
 	q.exclude=[player.get_rid()]
-	if value>physical_size and not player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return false
+	return player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
+
+func set_body_size(value:float)->bool:
+	if not is_finite(value) or value<.55 or value>1.55:return false
+	if value>physical_size and not _can_fit_size(value):return false
+	size_goal=value
+	return true
+
+func _write_body_size(value:float):
 	physical_size=value
 	girl.scale=Vector3.ONE*(BASE_SCALE*value)
 	var capsule:=collider.shape as CapsuleShape3D
 	capsule.radius=.21*value*BASE_SCALE/1.05
 	capsule.height=1.42*value*BASE_SCALE/1.05
 	collider.position.y=capsule.height*.5
-	girl.reset_motion()
-	return true
+
+func _step_body_size(dt:float):
+	if absf(physical_size-size_goal)<.001 and absf(size_velocity)<.005:
+		if physical_size!=size_goal:_write_body_size(size_goal)
+		size_velocity=0.
+		return
+	size_velocity+=(size_goal-physical_size)*175.*dt
+	size_velocity*=exp(-dt*15.)
+	var next:=clampf(physical_size+size_velocity*dt,.55,1.55)
+	if next<=physical_size or _can_fit_size(next):_write_body_size(next)
+	else:
+		# Do not let the delightful overshoot expand through an actual wall.
+		size_velocity=0.
+		if size_goal<=physical_size or _can_fit_size(size_goal):_write_body_size(size_goal)
+		else:size_goal=physical_size
 
 func set_fabric_color(value:Color,strength:float):
 	var material:ShaderMaterial=girl.rig.get_node("body").material_override
@@ -169,6 +193,7 @@ func _physics_process(dt:float):
 	if not is_instance_valid(player):return
 	steps+=1
 	clock+=dt
+	_step_body_size(dt)
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input)
 	last_input=input
@@ -229,6 +254,7 @@ func _physics_process(dt:float):
 	_update_fox_shadows()
 	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
 	stage.animate(clock)
+	if is_instance_valid(lake):lake.tick(dt)
 	_update_camera(dt)
 
 func _update_fox_shadows():
@@ -269,6 +295,10 @@ func _update_fox_shadows():
 		mat.set_shader_parameter("height",altitude)
 
 func _update_camera(dt:float):
+	if is_instance_valid(lake) and lake.inside:
+		camera.size=Stage.HEIGHT
+		camera.position=lake.cave.FOCUS+camera.basis.z*Stage.DISTANCE
+		return
 	# Framing uses the spatial stage bounds, not a cropped backdrop.
 	camera_ratio=move_toward(camera_ratio,view_ratio,dt*.72)
 	var centre:=player.position+Vector3.UP*.85

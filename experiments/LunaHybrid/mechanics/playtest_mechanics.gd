@@ -6,6 +6,7 @@ const FoxBody=preload("res://mechanics/fox_body.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
+const Grip=preload("res://tools3d/tool_grip.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const PAINT_COLORS:=["#e2647b","#e99b69","#eac866","#a3c963","#69c183","#61c5b7","#8dbfff","#718ee2","#ac83e4","#e18fc5","#e2647b"]
 const GRAVITY_STRENGTHS:=[1.,.5,.25,1.5,0.,5.]
@@ -50,6 +51,7 @@ var channel_fx:Node3D
 var pull_target:RigidBody3D
 var pull_held:=false
 var pull_fx:Node3D
+var grip=Grip.new()
 var held_mesh:Node3D
 var held_name:=""
 var tool_show:=0.
@@ -84,20 +86,25 @@ func setup(owner:Node3D):
 	else:push_error("HybridHUD not installed")
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
-func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue:float=-1.)->RigidBody3D:
+	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
+	for i in 12:
+		var angle:=PI*.20+i*TAU/12.
+		var p:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.65
+		if is_instance_valid(spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,"axolotl")):break
+func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue:float=-1.,species:="fox")->RigidBody3D:
 	var base:=floor_point(at)
 	if not base.is_finite():return null
 	serial+=1
-	var id:="MEADOWS_FOX" if serial==1 else "MEADOWS_FOX_%d"%serial
+	var id:="MEADOWS_FOX" if serial==1 and species=="fox" else "MEADOWS_%s_%d"%[species.to_upper(),serial]
 	var body:=FoxBody.new()
 	body.name=id
-	body.setup(id,world.player,params)
+	body.setup(id,world.player,params,species)
 	add_child(body)
 	body.global_position=base+Vector3.UP*.08
 	if not body.can_place(body.global_position,body.size_current):
 		body.queue_free()
 		return null
-	body.paint_color=paint;body.remote_hue=hue
+	body.paint_color=paint if hue>=0. else body.original_color;body.remote_hue=hue
 	if hue>=0.:body.model.set_fur_color(paint)
 	body.set_body_style(fox_body_variant)
 	body.model.set_face_variant(fox_face_variant)
@@ -122,9 +129,10 @@ func floor_point(at:Vector3)->Vector3:
 	if p.y< -3. or not world.stage.is_walkable(p):return Vector3.INF
 	return p
 func select_tool(id:String):
-	if id not in ["wand","remote","gravity-gun","compass","tamagotchi"]:return
+	if id not in Tools.IDS:return
 	active_tool=id
 	cancel_pointer()
+	if id not in ["wand","remote","gravity-gun","compass","tamagotchi"]:show_tool(world.player.global_position+world.girl.global_basis.z)
 	if is_instance_valid(hud):hud.select_tool(id)
 func select_spell(id:int):
 	if id not in [0,1,2,3,12]:return
@@ -183,6 +191,8 @@ func _compass_spec()->Dictionary:
 		fields.append({"id":k,"label":k,"caption_ru":{"AFFECTS_LUNA":"Влияет на Луну","AFFECTS_CREATURES":"Влияет на существ","AFFECTS_OBJECTS":"Влияет на предметы"}[k],"kind":"bool","value":gravity_groups[k]})
 	return {"title":"Гравитационный компас","tabs":{"Физика":fields}}
 func apply_hack(id:String,values:Dictionary):
+	if is_instance_valid(world.lake) and world.lake.owns_clone(id):
+		world.lake.apply_hack(id,values);return
 	if id=="LUNA":
 		# The experimental self-hack is deliberately physical only.
 		var validated:Dictionary={}
@@ -216,7 +226,7 @@ func copy_entity(id:String):
 	for i in 10:
 		var a:=float(i)*TAU/10.
 		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
-		var new_body:=spawn_fox(target,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue)
+		var new_body:=spawn_fox(target,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue,b.species)
 		if is_instance_valid(new_body):
 			new_body.hp=b.hp;hud.close_hack();return
 func delete_entity(id:String):
@@ -234,13 +244,15 @@ func open_remote(body:RigidBody3D):
 	remote_target=body.entity_id
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.4)
-	hud.show_remote(body.entity_id,"Лиса",null,null,body.remote_hue)
+	var art:Texture2D=load("res://fauna/"+body.species+"-portrait.png")
+	var mask:Texture2D=load("res://fauna/"+body.species+"-mask.png")
+	hud.show_remote(body.entity_id,body.species_label,art,mask,body.remote_hue,body.species)
 func remote_action(action:String,payload:Dictionary):
 	if action=="appearance_applied":
 		var body:RigidBody3D=foxes.get(str(payload.get("entity_id","")))
 		if not _near(body):return
 		var hue:=clampf(float(payload.get("hue",-1.)),-1.,1.)
-		var target:=FoxBody.COLOR_ORIGINAL
+		var target:Color=body.original_color
 		if hue>=0.:
 			var p:=hue*10.;var i:=mini(9,floori(p))
 			target=Color(PAINT_COLORS[i]).lerp(Color(PAINT_COLORS[i+1]),p-i)
@@ -248,11 +260,11 @@ func remote_action(action:String,payload:Dictionary):
 		var rain:=Rain.new(body);add_child(rain)
 	elif action=="spawn_selected":
 		var id:=str(payload.get("id","")).to_lower()
-		if id=="fox":
+		if id in ["fox","turtle","axolotl"]:
 			for i in 12:
 				var dir:Vector3=world.girl.global_basis.z.rotated(Vector3.UP,TAU*float(i)/12.)
 				var p:Vector3=world.player.global_position+dir*1.2
-				if is_instance_valid(spawn_fox(p)):
+				if is_instance_valid(spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,id)):
 					hud.close_remote();break
 func release_pull():
 	if is_instance_valid(pull_target):pull_target.held=false
@@ -428,6 +440,8 @@ func handle_input(e:InputEvent)->bool:
 		if e.keycode==KEY_Q and active_tool=="wand":
 			var next:=12 if spell!=12 else 0
 			select_spell(next);return true
+		if e.keycode in [KEY_E,KEY_ENTER] and active_tool not in ["wand","remote","gravity-gun","compass","tamagotchi"]:
+			show_tool(aim_point(mouse_pos));tool_show=1.5;return true
 		if e.keycode==KEY_E:
 			if active_tool=="gravity-gun":
 				var b:=target_fox(mouse_pos)
@@ -435,8 +449,10 @@ func handle_input(e:InputEvent)->bool:
 			if active_tool=="compass":set_gravity_index(posmod(gravity_index+1,6));return true
 		if e.keycode==KEY_ENTER and active_tool=="remote" and is_instance_valid(hud):
 			if hud.has_method("show_remote_spawner"):
-				var art=load("res://assets/meadows_slice/ui/hack/fox-portrait.png")
+				var art=load("res://fauna/fox-portrait.png")
 				var entries:Array[Dictionary]=[{"id":"fox","label":"Лиса","name":"Лиса","category":"Существа","texture":art,"art":art,"description":"Луговая фауна"}]
+				entries.append({"id":"turtle","label":"Черепаха","name":"Черепаха","category":"Существа","texture":load("res://fauna/turtle-portrait.png"),"art":load("res://fauna/turtle-portrait.png"),"description":"Луговая фауна"})
+				entries.append({"id":"axolotl","label":"Аксолотль","name":"Аксолотль","category":"Существа","texture":load("res://fauna/axolotl-portrait.png"),"art":load("res://fauna/axolotl-portrait.png"),"description":"Луговая фауна"})
 				hud.show_remote_spawner(entries)
 				return true
 		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
@@ -476,6 +492,8 @@ func input_direction(raw:Vector2)->Vector2:
 	return raw
 func _ensure_held():
 	if held_name==active_tool and is_instance_valid(held_mesh):return
+	grip.restore(world.girl,true)
+	grip.clear()
 	if is_instance_valid(held_mesh):held_mesh.queue_free()
 	var id:="pokeball" if active_tool=="tamagotchi" else active_tool
 	held_mesh=Tools.make(id)
@@ -483,36 +501,16 @@ func _ensure_held():
 	if is_instance_valid(held_mesh):
 		world.girl.rig.add_child(held_mesh)
 		held_mesh.hide()
+		grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
 	_ensure_held()
 	if not is_instance_valid(held_mesh):return
 	tool_show=maxf(0.,tool_show-dt)
 	if pull_held and is_instance_valid(pull_target):show_tool(pull_target.global_position+Vector3.UP*.4)
-	var active:=tool_show>0. or cast_button or pull_held
+	var active:bool=tool_show>0. or cast_button or pull_held or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
 	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
 	held_mesh.visible=tool_blend>.08
-	if tool_blend<.01:return
-	var girl:Node3D=world.girl
-	var rig:Skeleton3D=girl.rig
-	var shoulder_i:int=girl.joints.ShoulderR
-	var spine:Transform3D=rig.get_bone_global_pose(girl.joints.Spine)
-	var shoulder:Vector3=rig.get_bone_global_pose(shoulder_i).origin
-	var local_aim:Vector3=girl.to_local(tool_aim)
-	var dir:=shoulder.direction_to(local_aim)
-	if dir.length_squared()<.01:dir=Vector3.FORWARD
-	dir.y=clampf(dir.y,-.58,.68);dir=dir.normalized()
-	var parent_dir:=spine.basis.orthonormalized().inverse()*dir
-	var pose:=Quaternion(Vector3.DOWN,parent_dir)
-	rig.set_bone_pose_rotation(shoulder_i,rig.get_bone_pose_rotation(shoulder_i).slerp(pose,tool_blend))
-	rig.set_bone_pose_rotation(girl.joints.ElbowR,rig.get_bone_pose_rotation(girl.joints.ElbowR).slerp(Quaternion(Vector3.RIGHT,-.31),tool_blend))
-	rig.set_bone_pose_rotation(girl.joints.WristR,rig.get_bone_pose_rotation(girl.joints.WristR).slerp(Quaternion.IDENTITY,tool_blend))
-	var wrist:Transform3D=rig.get_bone_global_pose(girl.joints.WristR)
-	var grip:=wrist*Vector3(.012,-.056,.022)
-	held_mesh.position=grip
-	var forward:=grip.direction_to(local_aim)
-	if forward.length_squared()<.01:forward=dir
-	var tool_axis:=Vector3(.519,.855,0.) if active_tool=="wand" else Vector3.FORWARD
-	held_mesh.basis=Basis(Quaternion(tool_axis.normalized(),forward.normalized()))
+	grip.pose(world.girl,tool_aim,tool_blend)
 func tick(dt:float):
 	physics_clock+=dt
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
@@ -544,14 +542,20 @@ func tick(dt:float):
 		if not is_instance_valid(b):foxes.erase(k);continue
 		b.gravity_multiplier=gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS")
 		if b.global_position.y< -3. and not b.stored:
-			b.global_position=world.start_pos+Vector3(1.1,.1,-.3);b.linear_velocity=Vector3.ZERO
+			# Restore in the same actual region, even while Luna explores the other.
+			var region_start:Vector3=preload("res://world/lake_stage.gd").ground_point(Vector2(640,620)) if b.global_position.x>20. else preload("res://world/hybrid_stage.gd").ground_point(Vector2(745,490))
+			b.global_position=region_start+Vector3.UP*.1;b.linear_velocity=Vector3.ZERO
 	if is_instance_valid(hud):
 		hud.set_status([health,mana,stamina],[100.,100.,100.])
 		var uv:Vector2=world.stage.source_point(world.player.global_position)/world.stage.VIEW
 		var markers:Dictionary={}
 		for k in foxes:
 			var f:RigidBody3D=foxes[k]
-			if is_instance_valid(f) and not f.stored:markers[k]={"kind":"fox","position":world.stage.source_point(f.global_position)/world.stage.VIEW}
+			if is_instance_valid(f) and not f.stored and (f.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":f.species,"position":world.stage.source_point(f.global_position)/world.stage.VIEW}
+		if is_instance_valid(world.lake):
+			for k in world.lake.clones:
+				var c:Node3D=world.lake.clones[k]
+				if is_instance_valid(c) and (c.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":"luna","position":world.stage.source_point(c.global_position)/world.stage.VIEW}
 		hud.set_position_marker(world.camera.unproject_position(world.player.global_position+Vector3.UP*.40),uv,markers)
 		hud.set_time(720+floori(physics_clock/4.))
 		for k in cooldowns:hud.set_spell_cooldown(k,cooldowns[k])

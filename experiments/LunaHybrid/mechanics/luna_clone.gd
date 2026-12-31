@@ -1,0 +1,126 @@
+extends CharacterBody3D
+const Model=preload("res://luna/luna.gd")
+const Stage=preload("res://world/lake_stage.gd")
+var entity_id:=""
+var girl:Node3D
+var collider:CollisionShape3D
+var body_size:=1.
+var size_goal:=1.
+var size_velocity:=0.
+var speed:=1.25
+var gravity_scale_value:=1.
+var ai_enabled:=true
+var age:=0.
+var phase:=0.
+var amount:=0.
+var birth_exit:=Vector3.INF
+var roaming_goal:=Vector3.INF
+var first:=false
+var curious:=false
+var linger:=0.
+var region:=""
+var rng:=RandomNumberGenerator.new()
+var turn_time:=0.
+var action:="BIRTH"
+var visual_color:=Color.WHITE
+var color_strength:=0.
+func setup(id:String,at:Vector3,exit:Vector3,scale_value:float,palette:Dictionary):
+	entity_id=id;name=id;position=at;birth_exit=exit;body_size=scale_value
+	speed=float(palette.get("speed",1.25));gravity_scale_value=float(palette.get("gravity",1.))
+	var color:Variant=palette.get("color");visual_color=color if color is Color else Color.WHITE
+	var strength:Variant=palette.get("strength");color_strength=float(strength) if strength!=null else 0.
+	rng.seed=absi(id.hash())
+	first=id=="LUNA_LAKE_COPY"
+	curious=not first and id.get_slice("_",3).to_int()%5==3
+	linger=1.25 if first else rng.randf_range(40.,54.)
+	region="DUPLICATION_LAKE"
+func _ready():
+	collision_layer=4;collision_mask=1|2|4|8;floor_snap_length=.15;safe_margin=.025
+	collider=CollisionShape3D.new();add_child(collider)
+	girl=Model.new();add_child(girl)
+	size_goal=body_size
+	_write_size(body_size)
+	var mat:ShaderMaterial=girl.rig.get_node("body").material_override
+	mat.set_shader_parameter("fabric_tint",visual_color);mat.set_shader_parameter("recolor_strength",color_strength)
+func resize(value:float):
+	size_goal=clampf(value,.55,1.55)
+func _write_size(value:float):
+	body_size=value
+	var s:=collider.shape as CapsuleShape3D
+	if s==null:s=CapsuleShape3D.new();collider.shape=s
+	s.radius=.21*.70/1.05*value;s.height=1.42*.70/1.05*value
+	collider.position.y=s.height*.5;girl.scale=Vector3.ONE*.70*value
+func _fits_size(value:float)->bool:
+	var shape:=CapsuleShape3D.new();shape.radius=.21*.70/1.05*value;shape.height=1.42*.70/1.05*value
+	var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.transform=Transform3D(Basis.IDENTITY,global_position+Vector3.UP*(shape.height*.5+.053));q.exclude=[get_rid()];q.collision_mask=1|2|4|8
+	return get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
+func _step_size(dt:float):
+	if absf(body_size-size_goal)<.001 and absf(size_velocity)<.005:
+		if body_size!=size_goal:_write_size(size_goal)
+		size_velocity=0.;return
+	size_velocity+=(size_goal-body_size)*175.*dt;size_velocity*=exp(-dt*15.)
+	var next:=clampf(body_size+size_velocity*dt,.55,1.55)
+	if next<=body_size or _fits_size(next):_write_size(next)
+	else:
+		size_velocity=0.
+		if size_goal<=body_size or _fits_size(size_goal):_write_size(size_goal)
+		else:size_goal=body_size
+func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
+	age+=dt
+	_step_size(dt)
+	var dest:=Vector3.INF
+	var running:=false
+	if action=="BIRTH":
+		if age>=.85:dest=birth_exit
+		if position.distance_to(birth_exit)<.20:
+			action="SURPRISE" if first else "WATCH" if curious else "ROAM"
+			age=0.
+	elif ai_enabled and region=="DUPLICATION_LAKE":
+		if first and age<1.25:
+			action="SURPRISE";_face(player.position-position,dt)
+		elif curious and age<6.4 and player.position.x>20.:
+			action="WATCH" if age<1.4 else "IMITATE"
+			if age<1.4:_face(player.position-position,dt)
+			else:
+				var p:=player.position+Vector3(.9,0,.4)
+				if Stage.BANK.has_point(Stage.source_point(p)) and Stage.depth_at(Stage.source_point(p))<1.:dest=p
+		elif age<linger:
+			action="ROAM"
+			turn_time-=dt
+			if turn_time<=0. or position.distance_to(roaming_goal)<.25:
+				var px:=Stage.source_point(position)
+				var x:=clampf(px.x+rng.randf_range(-120,120),Stage.BANK.position.x+45,Stage.BANK.end.x-45)
+				roaming_goal=Stage.ground_point(Vector2(x,clampf(Stage.shore_y(x)+rng.randf_range(48,170),300,700)))
+				turn_time=rng.randf_range(2.,5.)
+			dest=roaming_goal
+		else:
+			action="FLEE";running=true
+			var p:=Stage.source_point(position)
+			dest=Stage.ground_point(Vector2(p.x,680)) if p.y<655. else gate
+			if position.distance_to(gate)<.33:
+				position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
+	elif ai_enabled:
+		turn_time-=dt
+		if turn_time<=0. or position.distance_to(roaming_goal)<.2:
+			var p:=Vector2(1110,345)+Vector2(rng.randf_range(-100,-15),rng.randf_range(-20,75))
+			roaming_goal=preload("res://world/hybrid_stage.gd").ground_point(p)
+			turn_time=rng.randf_range(3.,7.)
+		dest=roaming_goal
+	var direction:=Vector3.ZERO
+	if dest.is_finite():direction=position.direction_to(Vector3(dest.x,position.y,dest.z))
+	if not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
+	var target:=direction*speed*(1.9 if running else .75)
+	velocity.x=move_toward(velocity.x,target.x,dt*22.)
+	velocity.z=move_toward(velocity.z,target.z,dt*22.)
+	if is_on_floor():velocity.y=0.
+	else:velocity.y-=19.*gravity_scale_value*dt
+	var previous:=position
+	move_and_slide()
+	var actual:Vector3=(position-previous)/maxf(dt,.001)
+	var distance:=Vector2(actual.x,actual.z).length()*dt
+	if distance>.001:_face(actual,dt)
+	amount=move_toward(amount,clampf(distance/maxf(dt*speed,.001),0.,1.),dt*9.)
+	if is_on_floor():phase=fposmod(phase+distance/(Model.Gait.cycle(1. if running else 0.)*girl.scale.x),1.)
+	girl.motion_pose(phase,amount,age,1. if running else 0.,0. if is_on_floor() else 1.,0.,dt,actual,is_on_floor())
+func _face(direction:Vector3,dt:float):
+	if Vector2(direction.x,direction.z).length()>.01:girl.rotation.y=lerp_angle(girl.rotation.y,atan2(direction.x,direction.z),1.-exp(-dt*12.))

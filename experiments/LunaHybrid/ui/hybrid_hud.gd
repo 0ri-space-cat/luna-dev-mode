@@ -11,11 +11,14 @@ signal compass_changed(index: int)
 signal hud_action(action: String)
 const Hud = preload("res://ui/meadows_slice/meadow_hud.gd")
 const Editor = preload("res://ui/meadows_slice/meadow_editor.gd")
+const Menu = preload("res://ui/meadows_slice/meadow_menu.gd")
+const Bestiary=preload("res://ui/meadows_slice/meadow_bestiary_panel.gd")
+const LakeGeometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const Remote = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const LevelID = "MEADOWS"
 const SUPPORTED_SPELLS = [0,1,2,3,11,12]
-const TOOLS: Array[String] = ["wand","remote","gravity-gun","compass","tamagotchi"]
+const TOOLS: Array[String] = ["wand","remote","gravity-gun","compass","tamagotchi","prism","portal-gun","camera","laptop","hourglass","time-button","mia-lab","catalog","luna-door","tamagotchi-care","bestiary","stamp","flute","scanner"]
 const TOOL_DRAG_HOLD = 0.4
 
 class MapActor extends Node2D:
@@ -38,6 +41,7 @@ class RiftReadModel extends RefCounted:
 	func hud_key(id: String) -> String: return "T:" + id
 class UnavailablePortals extends RefCounted:
 	func _aim_active() -> bool: return false
+	func pair_mask() -> int: return 0
 class StampReadModel extends RefCounted:
 	func draw_self_status(_hud: CanvasItem) -> void: pass
 class CapsuleReadModel extends RefCounted:
@@ -81,6 +85,13 @@ var _remote_entity = ""
 var hud: Control
 var editor: Control
 var remote: Control
+var pause_menu:Control
+var bestiary:Control
+var _records:Array[Dictionary]=[]
+var _preview_nodes:Dictionary={}
+var _location_id:="MEADOWS"
+var world_clock=null
+var _portrait_cache:Dictionary={}
 var _owns_click = false
 
 func _ready() -> void:
@@ -103,6 +114,15 @@ func _ready() -> void:
 	editor.copy_requested.connect(func(id: String): hack_copy.emit(id))
 	editor.delete_requested.connect(func(id: String): hack_delete.emit(id))
 	editor.hide()
+	bestiary=Bestiary.new()
+	add_child(bestiary)
+	bestiary.dismissed.connect(func():bestiary.hide())
+	pause_menu=Menu.new()
+	pause_menu.session_only=true
+	add_child(pause_menu)
+	pause_menu.resume_requested.connect(resume_game)
+	pause_menu.exit_requested.connect(func():get_tree().quit())
+	pause_menu.hide()
 	remote = Remote.new()
 	add_child(remote)
 	remote.canceled.connect(close_remote)
@@ -135,14 +155,15 @@ func set_status(values: Array, maxima: Array) -> void:
 		_maximum=maxima.duplicate()
 func set_position_marker(screen_point: Vector2, uv: Vector2, markers: Dictionary = {}) -> void:
 	_screen_point=screen_point
-	actor.position=Hud.MAP_FIELD.position+uv.clamp(Vector2.ZERO,Vector2.ONE)*Hud.MAP_FIELD.size
+	var bounds:Rect2=LakeGeometry.ART if _location_id in [LakeGeometry.ID,"DUPLICATION_LAKE"] else Hud.MAP_FIELD
+	actor.position=bounds.position+uv.clamp(Vector2.ZERO,Vector2.ONE)*bounds.size
 	_map_marks.clear()
 	for id in markers:
 		var mark=markers[id]
 		if mark is Vector2:
-			_map_marks[id]=Hud.MAP_FIELD.position+mark.clamp(Vector2.ZERO,Vector2.ONE)*Hud.MAP_FIELD.size
+			_map_marks[id]=bounds.position+mark.clamp(Vector2.ZERO,Vector2.ONE)*bounds.size
 		elif mark is Dictionary:
-			_map_marks[id]={"kind":mark.get("kind",id),"position":Hud.MAP_FIELD.position+(mark.get("position",Vector2.ZERO) as Vector2).clamp(Vector2.ZERO,Vector2.ONE)*Hud.MAP_FIELD.size}
+			_map_marks[id]={"kind":mark.get("kind",id),"position":bounds.position+(mark.get("position",Vector2.ZERO) as Vector2).clamp(Vector2.ZERO,Vector2.ONE)*bounds.size}
 func set_creature_health(marks: Array) -> void: _creature_marks=marks
 func set_time(minutes: int) -> void: _minute=posmod(minutes,1440)
 func set_spell_slots(slots: Array) -> void:
@@ -163,6 +184,35 @@ func set_spell_cooldown(spell_id: int, cooldown: float) -> void:
 func select_tool(tool_id: String) -> void:
 	if is_instance_valid(hud) and hud.activate_tool(tool_id):
 		_last_tool=tool_id
+func set_location(id:String)->void:
+	_location_id=id
+	actor.location_id=id
+func set_bestiary_records(records:Array[Dictionary])->void:_records=records.duplicate(true)
+func open_bestiary()->void:
+	var rows:Array[Dictionary]=_records.duplicate(true)
+	var world=get_parent()
+	var mechanics=world.get("gameplay")
+	if is_instance_valid(mechanics):
+		var seen:Dictionary={}
+		for row in rows:seen[row.get("id","")]=true
+		for body in mechanics.foxes.values():
+			if not is_instance_valid(body):continue
+			var id:String=str(body.get("species")) if body.get("species")!=null else "fox"
+			if seen.has(id):continue
+			seen[id]=true
+			var spec:Dictionary=body.target_schema()
+			var portrait_path:="res://fauna/"+id+"-portrait.png"
+			if ResourceLoader.exists(portrait_path):spec["portrait"]=_hybrid_portrait(id).get("art")
+			rows.append({"id":id,"label":spec.get("title","Существо"),"encountered":true,"portrait":spec.get("portrait"),"description":spec.get("subtitle",""),"traits":[]})
+	if is_instance_valid(mechanics):mechanics.show_tool(world.player.global_position+world.girl.global_basis.z)
+	close_hack();close_remote();bestiary.present(rows,false)
+func open_pause()->void:
+	if not is_instance_valid(pause_menu):return
+	pause_menu.open_pause()
+	get_tree().paused=true
+func resume_game()->void:
+	pause_menu.hide()
+	get_tree().paused=false
 func set_gravity_index(index: int) -> void: utility_artifacts.gravity_index=clampi(index,0,5)
 func set_ball_occupied(occupied: bool) -> void: utility_artifacts.capsule.captured=occupied
 func set_eyes_closed(closed: bool) -> void:
@@ -174,12 +224,19 @@ func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	if editor.visible: editor.place_near(near,get_viewport().get_visible_rect().size)
 func close_hack() -> void:
 	if is_instance_valid(editor): editor.hide()
-func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Texture2D=null, baseline_hue: float=-1.0) -> void:
+func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Texture2D=null, baseline_hue: float=-1.0,paint_kind: String="fox") -> void:
 	close_hack()
 	_remote_entity=entity_id
+	# Native 3D portraits and masks are exact model renders, not substitutes
+	# using the wrong species. Legacy fox art remains only as fallback.
+	if paint_kind in ["fox","turtle","axolotl"]:
+		var native:=_hybrid_portrait(paint_kind)
+		if native.has("art"):
+			art=native.art;mask=native.mask
+			paint_kind="hybrid_"+paint_kind
 	if art==null: art=preload("res://assets/meadows_slice/characters/fox/fox-0.webp")
 	if mask==null: mask=preload("res://assets/meadows_slice/characters/fox/coat-mask-0.png")
-	remote.open_editor(title,art,mask,baseline_hue)
+	remote.open_editor(title,art,mask,baseline_hue,paint_kind)
 	remote.place_beside(_screen_point)
 func show_remote_spawner(entries: Array[Dictionary]) -> void:
 	close_hack()
@@ -189,10 +246,10 @@ func show_remote_spawner(entries: Array[Dictionary]) -> void:
 func close_remote() -> void:
 	if is_instance_valid(remote): remote.hide()
 func is_modal_open() -> bool:
-	return is_instance_valid(hud) and (editor.visible or remote.visible or hud.map_large or hud.wheel_open or hud.catalog_open)
+	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open)
 func is_pointer_over_ui(point: Vector2) -> bool:
 	if not is_instance_valid(hud): return false
-	if remote.visible or hud.map_large or hud.wheel_open or hud.catalog_open: return true
+	if remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open: return true
 	if editor.visible and editor.get_global_rect().has_point(point): return true
 	if hud.active_tool()=="compass" and _compass_rect().has_point(point): return true
 	return not hud.hit(point).is_empty()
@@ -213,22 +270,28 @@ func _compass_pick(point: Vector2) -> void:
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode==KEY_ESCAPE and is_modal_open():
-			if editor.visible: close_hack()
-			elif remote.visible: close_remote()
-			elif hud.catalog_open: hud.catalog_open=false
-			elif hud.wheel_open: hud.wheel_open=false;hud.cancel_wheel_press()
-			elif hud.map_large: hud.toggle_world_map()
+		if event.keycode==KEY_ESCAPE:
+			if pause_menu.visible:return # Menu owns escape while tree is paused.
+			if bestiary.visible:bestiary.hide()
+			elif not is_modal_open():open_pause()
+			else:
+				if editor.visible: close_hack()
+				elif remote.visible: close_remote()
+				elif hud.catalog_open: hud.catalog_open=false
+				elif hud.wheel_open: hud.wheel_open=false;hud.cancel_wheel_press()
+				elif hud.map_large: hud.toggle_world_map()
 			get_viewport().set_input_as_handled()
-		elif event.keycode==KEY_TAB and not editor.visible and not remote.visible and not hud.map_large:
+		elif event.keycode in [KEY_E,KEY_ENTER] and hud.active_tool()=="bestiary" and not is_modal_open():
+			open_bestiary();get_viewport().set_input_as_handled()
+		elif event.keycode==KEY_TAB and not editor.visible and not remote.visible and not hud.map_large and not bestiary.visible:
 			hud.wheel_open=not hud.wheel_open;hud.cancel_wheel_press()
 			get_viewport().set_input_as_handled()
-		elif event.keycode==KEY_M and not editor.visible and not remote.visible:
+		elif event.keycode==KEY_M and not editor.visible and not remote.visible and not bestiary.visible:
 			hud.toggle_world_map();get_viewport().set_input_as_handled()
 	if event is InputEventMouseMotion and utility_artifacts.compass_dragging:
 		_compass_pick(event.position);get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
-		if editor.visible or remote.visible: return
+		if editor.visible or remote.visible or bestiary.visible or pause_menu.visible: return
 		if event.pressed:
 			if hud.map_large:return
 			if hud.catalog_open:
@@ -260,11 +323,70 @@ func _selected_pocket() -> bool: return false
 func clear_tool_use_pose() -> void: pass
 func luna_screen() -> Vector2: return _screen_point
 func map_points() -> Dictionary: return _map_marks
-func _entity_location(_position: Vector2) -> String: return LevelID
+func _entity_location(_position: Vector2) -> String: return _location_id
 func vitals() -> Array: return _values
 func max_vitals() -> Array: return _maximum
 func minute_of_day() -> int: return _minute
-func creature_health_marks() -> Array: return _creature_marks
+func creature_health_marks() -> Array:
+	if is_modal_open() or blind_passages.active:return []
+	var world=get_parent()
+	var mechanics=world.get("gameplay")
+	if not is_instance_valid(mechanics):return _creature_marks
+	var marks:Array[Dictionary]=[]
+	var camera:Camera3D=world.camera
+	for body in mechanics.foxes.values():
+		if not is_instance_valid(body) or body.stored or not body.visible or not body.get_parameter("alive"):continue
+		if not world.stage.is_walkable(body.global_position):continue
+		var hp:int=body.get_parameter("health")
+		var maximum:int=body.get_parameter("max_health")
+		if hp>=maximum or hp<=0:continue
+		var point:Vector3=body.collider.global_position+Vector3.UP*(body.collider.shape.height*.5+.10)
+		if camera.is_position_behind(point):continue
+		var pin:=camera.unproject_position(point)
+		if get_viewport().get_visible_rect().grow(-10.).has_point(pin):
+			marks.append({"pin":pin,"hp":hp,"max":maximum})
+	return marks
 func pocket_fauna_texture(_id: String) -> Texture2D: return null
 func pocket_portions(_id: String) -> int: return 0
 func _pointer_for_action() -> Vector2: return get_viewport().get_mouse_position()
+
+func tool_preview_texture(id:String)->Texture2D:
+	var preview:Variant=_preview_nodes.get(id)
+	if typeof(preview)==TYPE_BOOL:return null
+	if is_instance_valid(preview):
+		return preview.preview_texture() if preview.has_method("preview_texture") else null
+	var script=load("res://tools3d/tool_preview.gd") if ResourceLoader.exists("res://tools3d/tool_preview.gd") else null
+	if script==null:return null
+	# Creation is deferred because this is called within the original draw callback.
+	_preview_nodes[id]=false
+	call_deferred("_build_preview",id,script)
+	return null
+func _build_preview(id:String,source:Script)->void:
+	var preview=source.new()
+	preview.name="ToolPreview_"+id
+	preview.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	add_child(preview)
+	preview.position=Vector2(-2048,-2048)
+	preview.size=Vector2(256,256)
+	preview.set_tool(id)
+	_preview_nodes[id]=preview
+
+# Original camera render is generously padded; trim both channels by
+# precisely the same alpha bounds to keep the actual pigment registration.
+func _hybrid_portrait(id:String)->Dictionary:
+	if _portrait_cache.has(id):return _portrait_cache[id]
+	var base:="res://fauna/"+id
+	if not ResourceLoader.exists(base+"-portrait.png") or not ResourceLoader.exists(base+"-mask.png"):return {}
+	var source:Texture2D=load(base+"-portrait.png")
+	var pigment:Texture2D=load(base+"-mask.png")
+	var paint:Image=source.get_image()
+	var weights:Image=pigment.get_image()
+	if paint.is_compressed():paint.decompress()
+	if weights.is_compressed():weights.decompress()
+	if paint.get_size()!=weights.get_size():return {}
+	var rect:=paint.get_used_rect()
+	if not rect.has_area():return {}
+	rect=rect.grow(10).intersection(Rect2i(Vector2i.ZERO,paint.get_size()))
+	var cache={"art":ImageTexture.create_from_image(paint.get_region(rect)),"mask":ImageTexture.create_from_image(weights.get_region(rect))}
+	_portrait_cache[id]=cache
+	return cache

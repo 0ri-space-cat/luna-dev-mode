@@ -65,8 +65,8 @@ func build(parent):
 		var fields = line.split(" ")
 		var part = fields[0]
 		var buf = Marshalls.base64_to_raw(fields[2]).decompress(int(fields[1]),FileAccess.COMPRESSION_DEFLATE)
-		read_group(part,buf)
-		finish(part,skin)
+		read_group(part,buf,skin)
+		if not verts.is_empty():finish(part,skin)
 	for side in ["L","R"]:
 		leg(side)
 		finish("Leg"+side,skin)
@@ -182,7 +182,7 @@ func bind_hat(v:Vector3,nv:int,swatch:String):
 	ids.append_array(PackedInt32Array([bones.HatRoot,bones.HatCurl,bones.HatTip,0]))
 	weights.append_array(PackedFloat32Array([1.-upper,upper-tip,tip,0.]))
 
-func read_group(part:String,buf:PackedByteArray):
+func read_group(part:String,buf:PackedByteArray,skin:Skin):
 	var i = 0
 	var group_index:=0
 	var side = part.right(1)
@@ -401,6 +401,9 @@ func read_group(part:String,buf:PackedByteArray):
 
 		if part=="hat" and nv==480:
 			soften_crown(start,first_index)
+		if part.begins_with("arm"):
+			var label:String=part if group_index==2 else ("OpenPalm"+side if group_index==1 else ("OpenThumb"+side if group_index==3 else "Cuff"+side))
+			finish(label,skin)
 		group_index+=1
 
 # Split just the coarse crown, projecting each edge midpoint onto the two

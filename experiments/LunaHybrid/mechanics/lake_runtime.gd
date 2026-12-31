@@ -1,0 +1,173 @@
+extends Node3D
+const Lake=preload("res://world/lake_stage.gd")
+const Stage=preload("res://world/hybrid_stage.gd")
+const Clone=preload("res://mechanics/luna_clone.gd")
+const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
+const MEADOW_GATE:=Vector2(1160,335)
+const MEADOW_RETURN:=Vector2(1110,345)
+const COPY_INTERVAL:=5.
+const GLOBAL_INTERVAL:=2.
+const MAX_LUNA:=8
+const MAX_FAUNA:=12
+const DENSITY_BUDGET:=12.
+var world:Node3D
+var meadow:Node3D
+var cave:Node3D
+var inside:=false
+var clones:Dictionary={}
+var serial:=0
+var fauna_count:=0
+var global_cooldown:=0.
+var cooldowns:Dictionary={}
+var births:Dictionary={}
+var label:Label3D
+var rng:=RandomNumberGenerator.new()
+func setup(owner:Node3D):
+	world=owner;meadow=owner.stage
+	cave=Lake.new();cave.name="DuplicationLakeWorld";world.add_child(cave);cave.setup(world.camera)
+	label=Label3D.new();label.name="ContextualGate";label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=34;label.pixel_size=.005;label.outline_size=7;label.modulate=Color("#eaf9ff");add_child(label);label.hide()
+	rng.seed=23847
+func gate_point()->Vector3:return Lake.ground_point(Lake.GATE) if inside else Stage.ground_point(MEADOW_GATE)
+func near_gate()->bool:return world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
+func travel():
+	if not near_gate():return false
+	world.gameplay.cancel_pointer()
+	world.gameplay.click_goal=Vector3.INF
+	inside=not inside
+	world.stage=cave if inside else meadow
+	world.start_pos=Lake.ground_point(Lake.ENTRY)+Vector3.UP*.1 if inside else Stage.ground_point(MEADOW_RETURN)+Vector3.UP*.1
+	world.reset_player()
+	world.camera_pan=Vector2.ZERO
+	if inside:
+		world.camera.size=Stage.HEIGHT
+		world.camera.position=Lake.FOCUS+world.camera.basis.z*Stage.DISTANCE
+	else:
+		world.camera.size=Stage.HEIGHT*world.camera_ratio
+		world.camera.position=Stage.FOCUS+world.camera.basis.z*Stage.DISTANCE
+	if world.gameplay.hud.has_method("set_location"):
+		world.gameplay.hud.set_location("DUPLICATION_LAKE" if inside else "MEADOWS")
+	return true
+func _input(e:InputEvent):
+	if not is_instance_valid(world) or world.gameplay.modal():return
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
+		if travel():get_viewport().set_input_as_handled();return
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not e.shift_pressed and world.gameplay.active_tool=="wand" and not world.gameplay.hud.is_pointer_over_ui(e.position):
+		var hit:Dictionary=world.gameplay.cursor_ray(e.position,2|1|4)
+		var b:Node3D=hit.get("collider")
+		if is_instance_valid(b) and b is Clone and b.position.distance_to(world.player.position)<3.1:
+			world.gameplay.click_goal=Vector3.INF
+			world.gameplay.hud.show_hack(b.entity_id,clone_spec(b),e.position)
+			get_viewport().set_input_as_handled()
+func clone_spec(b:Node3D)->Dictionary:
+	var params:=Params.new();var fields:Array[Dictionary]=[]
+	for k in ["size","speed","gravity_scale","ai_enabled"]:
+		var f:Dictionary=params.get_spec("player",k)
+		if f.is_empty():continue
+		f["value"]={"size":b.body_size,"speed":b.speed,"gravity_scale":b.gravity_scale_value,"ai_enabled":b.ai_enabled}[k]
+		if k=="size":f["min"]=.55;f["max"]=1.55
+		fields.append(f)
+	return {"title":"Луна","tabs":{"Физика":fields},"can_copy":false,"can_delete":false}
+func owns_clone(id:String)->bool:return clones.has(id)
+func apply_hack(id:String,values:Dictionary):
+	var b:Node3D=clones.get(id)
+	if not is_instance_valid(b) or b.position.distance_to(world.player.position)>3.1:return
+	var p:=Params.new();var valid:Dictionary={}
+	for k:String in values:
+		if k not in ["size","speed","gravity_scale","ai_enabled"]:return
+		var c:Dictionary=p.normalize("player",k,values[k])
+		if not c.get("ok",false):return
+		if k=="size" and (float(c.value)<.55 or float(c.value)>1.55):return
+		valid[k]=c.value
+	if valid.has("size"):
+		var v:float=valid.size
+		var sh:=CapsuleShape3D.new();sh.radius=.21*.70/1.05*v;sh.height=1.42*.70/1.05*v
+		var query:=PhysicsShapeQueryParameters3D.new();query.shape=sh;query.transform=Transform3D(Basis.IDENTITY,b.position+Vector3.UP*(sh.height*.5+.053));query.exclude=[b.get_rid()];query.collision_mask=1|2|4|8
+		if v>b.body_size and not world.get_world_3d().direct_space_state.intersect_shape(query,1).is_empty():return
+		b.resize(v)
+	if valid.has("speed"):b.speed=valid.speed
+	if valid.has("gravity_scale"):b.gravity_scale_value=valid.gravity_scale
+	if valid.has("ai_enabled"):b.ai_enabled=valid.ai_enabled
+	world.gameplay.hud.close_hack()
+func _candidate(source:Vector3,size_value:float)->Dictionary:
+	var px:=Lake.source_point(source)
+	for i in 28:
+		var x:=clampf(px.x+(-1. if i%2==0 else 1.)*rng.randf_range(110,190)*size_value,220.,1060.)
+		var birth:=Lake.ground_point(Vector2(x,Lake.shore_y(x)-rng.randf_range(76,105)))
+		var exit:=Lake.ground_point(Vector2(x,Lake.shore_y(x)+48.))
+		if absf(x-px.x)<80.*size_value or not cave.is_walkable(birth) or not cave.is_walkable(exit):continue
+		var shape:=CapsuleShape3D.new();shape.radius=.22*size_value;shape.height=.97*size_value
+		var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.collision_mask=2|4|8
+		q.transform=Transform3D(Basis.IDENTITY,birth+Vector3.UP*(shape.height*.5+.05))
+		if not world.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():continue
+		q.transform.origin=exit+Vector3.UP*(shape.height*.5+.05)
+		if not world.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():continue
+		return {"birth":birth,"exit":exit}
+	return {}
+func _density()->float:
+	var amount:float=pow(world.physical_size,1.35) if inside else 0.
+	for c in clones.values():
+		if is_instance_valid(c) and c.region=="DUPLICATION_LAKE":amount+=pow(c.body_size,1.35)
+	for b in world.gameplay.foxes.values():
+		if is_instance_valid(b) and b.position.x>20. and not b.stored:amount+=pow(b.size_current,1.35)
+	return amount
+func _copy_luna(source:Node3D,id:String,size_value:float)->bool:
+	if clones.size()>=MAX_LUNA or _density()+pow(size_value,1.35)>DENSITY_BUDGET:return false
+	var p:=_candidate(source.position,size_value)
+	if p.is_empty():return false
+	serial+=1
+	var clone_id:="LUNA_LAKE_COPY" if serial==1 else "LUNA_LAKE_COPY_%d"%serial
+	var mat:ShaderMaterial=(world.girl if id=="LUNA" else source.girl).rig.get_node("body").material_override
+	var props:Dictionary={"speed":world.gameplay.luna_speed if id=="LUNA" else source.speed,"gravity":world.gameplay.luna_gravity if id=="LUNA" else source.gravity_scale_value,"color":mat.get_shader_parameter("fabric_tint"),"strength":mat.get_shader_parameter("recolor_strength")}
+	var b:=Clone.new();b.setup(clone_id,p.birth+Vector3.UP*.05,p.exit,size_value,props)
+	world.add_child(b);clones[clone_id]=b
+	births[clone_id]=true
+	return true
+func _copy_fauna(b:RigidBody3D)->bool:
+	if fauna_count>=MAX_FAUNA or _density()+pow(b.size_current,1.35)>DENSITY_BUDGET:return false
+	var p:=_candidate(b.position,b.size_current)
+	if p.is_empty():return false
+	var previous:Node3D=world.stage;world.stage=cave
+	var newborn:RigidBody3D
+	var species:Variant=b.get("species")
+	if species is String:newborn=world.gameplay.call("spawn_fox",p.birth,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue,species)
+	else:newborn=world.gameplay.spawn_fox(p.birth,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue)
+	world.stage=previous
+	if not is_instance_valid(newborn):return false
+	newborn.hp=b.hp;fauna_count+=1
+	births[newborn.entity_id]={"body":newborn,"exit":p.exit,"age":0.}
+	return true
+func tick(dt:float):
+	label.visible=near_gate() and not world.gameplay.modal()
+	label.position=gate_point()+Vector3.UP*2.15
+	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
+	cave.water_bodies(clones.values()+world.gameplay.foxes.values())
+	if world.gameplay.modal():return
+	global_cooldown=maxf(0.,global_cooldown-dt)
+	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
+	for id in clones:
+		var b:Node3D=clones[id];b.advance(dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN))
+		if births.has(id) and not cave.in_water(b.position):births.erase(id)
+	# Physical fauna move out of their birthing water before they may copy.
+	for id in births.keys():
+		var state=births[id]
+		if not state is Dictionary:continue
+		var b:RigidBody3D=state.body
+		if not is_instance_valid(b) or not cave.in_water(b.position):
+			births.erase(id);continue
+		state.age+=dt
+		if state.age>.85 and not b.held:
+			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
+			b.apply_central_force(d.normalized()*maxf(6.,b.mass*14.))
+	if global_cooldown>0.:return
+	if inside and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
+		if _copy_luna(world.player,"LUNA",world.physical_size):
+			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
+	for id in clones:
+		var b:Node3D=clones[id]
+		if not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
+			if _copy_luna(b,id,b.body_size):
+				global_cooldown=GLOBAL_INTERVAL;cooldowns[id]=COPY_INTERVAL;return
+	for b in world.gameplay.foxes.values():
+		if is_instance_valid(b) and not b.stored and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
+			if _copy_fauna(b):
+				global_cooldown=GLOBAL_INTERVAL;cooldowns[b.entity_id]=COPY_INTERVAL;return
