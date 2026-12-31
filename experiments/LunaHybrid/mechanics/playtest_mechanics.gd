@@ -88,6 +88,7 @@ var reverse_pull_threshold:=3.0
 var pull_reverse:=false
 var _pull_latched:=false
 var _pull_age:=0.
+var _upper_pull:Dictionary={}
 var _pull_reset_id:=-1
 var _gravity_gun_editor:WeakRef
 var _gravity_gun_editor_wand:=""
@@ -559,7 +560,7 @@ func _point_pull(screen:Vector2)->RigidBody3D:
 	return null
 func release_pull():
 	if is_instance_valid(pull_target) and pull_target is FoxBody and not pull_reverse:pull_target.held=false
-	pull_target=null;pull_held=false;pull_reverse=false;_pull_reset_id=-1;_pull_latched=false;_pull_age=0.
+	pull_target=null;pull_held=false;pull_reverse=false;_pull_reset_id=-1;_pull_latched=false;_pull_age=0.;_upper_pull.clear()
 	if is_instance_valid(pull_fx):pull_fx.queue_free()
 	pull_fx=null
 func _pull_body_allowed(body:RigidBody3D)->bool:
@@ -575,14 +576,64 @@ func _reverse_for(body:RigidBody3D)->bool:
 	# Luna uses the canonical unit mass in this CharacterBody prototype;
 	# size is a separate parameter, not a hidden mass multiplier.
 	return body.mass>reverse_pull_threshold
+func _anchor_support(body:RigidBody3D)->Dictionary:
+	# A stable anchor must be resting on a real upward static surface.
+	if world.stage.in_water(body.global_position) or _pull_velocity(body).length()>=.65:return {}
+	var foot:Vector3=body.global_position
+	if body is FoxBody:
+		if not body.grounded:return {}
+	else:
+		var r:=_pull_item_record(body)
+		if r.is_empty() or not inventory._grounded(r):return {}
+		var half:Vector3=r.collider.shape.size*.5;var basis:Basis=body.global_basis
+		foot.y-=absf(basis.x.y)*half.x+absf(basis.y.y)*half.y+absf(basis.z.y)*half.z
+	return _hook_support(foot,body)
+func _hook_support(foot:Vector3,body:RigidBody3D)->Dictionary:
+	var q:=PhysicsRayQueryParameters3D.create(foot+Vector3.UP*.15,foot-Vector3.UP*.18,1|8)
+	q.exclude=[world.player.get_rid(),body.get_rid()]
+	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or not hit.collider is StaticBody3D or (hit.normal as Vector3).y<.65 or absf((hit.position as Vector3).y-foot.y)>.13:return {}
+	return hit
 func _reverse_anchor(body:RigidBody3D)->bool:
-	# Same-level dry support only. No warp or lift to unsupported anchors.
-	if not world.player.is_on_floor() or world.stage.in_water(body.global_position) or world.stage.in_water(world.player.global_position) or _pull_velocity(body).length()>=.65:return false
-	if body is FoxBody:return body.grounded and absf(body.global_position.y-world.player.global_position.y)<.25
-	var r:=_pull_item_record(body)
-	if r.is_empty() or not inventory._grounded(r):return false
-	var floor_y:float=world.stage.height_at(Vector2(body.global_position.x,body.global_position.z),-99.)
-	return absf(floor_y-world.player.global_position.y)<.25
+	if not world.player.is_on_floor() or world.stage.in_water(world.player.global_position):return false
+	var hit:=_anchor_support(body)
+	return not hit.is_empty() and absf((hit.position as Vector3).y-world.player.global_position.y)<.25
+func _hook_footprint(goal:Vector3,body:RigidBody3D,support_id:int)->bool:
+	var radius:float=world.collider.shape.radius
+	for off in [Vector3.ZERO,Vector3.RIGHT*radius,Vector3.LEFT*radius,Vector3.FORWARD*radius,Vector3.BACK*radius]:
+		var hit:=_hook_support(goal+off,body)
+		if hit.is_empty() or int(hit.collider_id)!=support_id or absf((hit.position as Vector3).y-goal.y)>.07:return false
+	return true
+func _upper_plan(body:RigidBody3D)->Dictionary:
+	if not world.player.is_on_floor() or world.stage.in_water(world.player.global_position):return {}
+	var hit:=_anchor_support(body)
+	if hit.is_empty():return {}
+	var anchor:Vector3=hit.position;var pos:Vector3=world.player.global_position
+	var rise:=anchor.y-pos.y
+	if rise<.25 or rise>100.*Stage.UNIT or pos.distance_to(anchor)>190.*Stage.UNIT:return {}
+	var outward:=Vector3(pos.x-anchor.x,0.,pos.z-anchor.z)
+	if outward.length()<=_pull_gap(body)+.10:return {}
+	# Use a genuinely supported stand-off point on the same elevated collider.
+	# If there's no space for Luna's entire footprint, refuse the hook.
+	var gap:=_pull_gap(body)
+	for angle in [0.,.32,-.32,.64,-.64]:
+		var goal:=anchor+outward.normalized().rotated(Vector3.UP,angle)*gap
+		if not _hook_footprint(goal,body,int(hit.collider_id)):continue
+		var climb:=Vector3.UP*(rise+.14)
+		# Two swept paths with the actual CharacterBody shape: above origin,
+		# then horizontally over the lip; neither changes the real transform.
+		var at:Transform3D=world.player.global_transform
+		if world.player.test_move(at,climb):continue
+		var high:=at;high.origin+=climb
+		var motion:=Vector3(goal.x-pos.x,0.,goal.z-pos.z)
+		if world.player.test_move(high,motion):continue
+		return {"anchor":anchor,"goal":goal,"support":int(hit.collider_id),"elapsed":0.}
+	return {}
+func _upper_valid(body:RigidBody3D)->bool:
+	if _upper_pull.is_empty() or float(_upper_pull.elapsed)>3.4:return false
+	var hit:=_anchor_support(body)
+	if hit.is_empty() or int(hit.collider_id)!=int(_upper_pull.support) or (hit.position as Vector3).distance_to(_upper_pull.anchor)>.13:return false
+	return _hook_footprint(_upper_pull.goal,body,int(_upper_pull.support))
 func _pull_gap(body:RigidBody3D)->float:
 	var radius:float=body.collider.shape.radius if body is FoxBody else Vector2(_pull_item_record(body).collider.shape.size.x,_pull_item_record(body).collider.shape.size.z).length()*.5
 	return world.collider.shape.radius+radius+.15
@@ -594,15 +645,20 @@ func start_pull(body:RigidBody3D,latched:=false):
 		var half:Vector3=r.collider.shape.size*.5
 		var b:Basis=body.global_basis
 		var extent:float=absf(b.x.y)*half.x+absf(b.y.y)*half.y+absf(b.z.y)*half.z
-		if absf(body.global_position.y-extent-world.player.global_position.y)>35.*Stage.UNIT:return
+		if absf(body.global_position.y-extent-world.player.global_position.y)>(100. if reverse else 35.)*Stage.UNIT:return
 	var delta:Vector3=body.global_position-world.player.global_position;delta.y=0.
-	if reverse and (not _reverse_anchor(body) or delta.length()<=_pull_gap(body)):return
-	release_pull();pull_target=body;pull_held=true;pull_reverse=reverse;_pull_reset_id=world.reset_count;_pull_latched=latched
+	var upper:Dictionary={}
+	if reverse:
+		if delta.length()<=_pull_gap(body):return
+		if not _reverse_anchor(body):
+			upper=_upper_plan(body)
+			if upper.is_empty():return
+	release_pull();pull_target=body;pull_held=true;pull_reverse=reverse;_pull_reset_id=world.reset_count;_pull_latched=latched;_upper_pull=upper
 	if reverse:
 		# A quick tap gives Luna an actual planar impulse; native collision and
 		# ordinary friction determine the resulting displacement after release.
 		var impulse:Vector3=delta.normalized()*minf(2.4,maxf(0.,delta.length()-_pull_gap(body))*4.)
-		world.player.velocity+=impulse
+		world.player.velocity+=impulse if _upper_pull.is_empty() else Vector3.ZERO
 	elif body is FoxBody:body.held=true
 	else:
 		# Original F6 tap plus the delayed bounded spring for real items.
@@ -611,11 +667,27 @@ func start_pull(body:RigidBody3D,latched:=false):
 func _pull_still_valid()->bool:
 	if not pull_held or _pull_reset_id!=world.reset_count or not _pull_body_allowed(pull_target) or _reverse_for(pull_target)!=pull_reverse:return false
 	if not mouse_pos.is_finite() or not world.get_viewport().get_visible_rect().has_point(mouse_pos):return false
-	if pull_reverse:return _reverse_anchor(pull_target) and (not pull_target is FoxBody or not pull_target.held)
+	if pull_reverse:return (_reverse_anchor(pull_target) if _upper_pull.is_empty() else _upper_valid(pull_target)) and (not pull_target is FoxBody or not pull_target.held)
 	return pull_target.held if pull_target is FoxBody else not _pull_item_record(pull_target).is_empty()
 func reverse_pull_motion(velocity:Vector3,dt:float)->Vector3:
 	if not pull_held or not pull_reverse:return velocity
 	if not _pull_still_valid():release_pull();return velocity
+	if not _upper_pull.is_empty():
+		_upper_pull.elapsed+=dt
+		var pos:Vector3=world.player.global_position
+		var goal:Vector3=_upper_pull.goal
+		var horizontal:=Vector3(goal.x-pos.x,0.,goal.z-pos.z)
+		var dy:=goal.y+.14-pos.y
+		var planar:=Vector3(velocity.x,0.,velocity.z)
+		# Climb before translating over the lip, then allow actual gravity
+		# and the collision solver to settle the player on the supported top.
+		if horizontal.length()>.065:
+			var wish:=horizontal.normalized()*minf(2.8,horizontal.length()*5.) if dy<.04 else Vector3.ZERO
+			planar=planar.move_toward(wish,dt*38.)
+			var lift:=move_toward(velocity.y,clampf(dy*9.,-1.6,3.8),dt*48.)
+			return Vector3(planar.x,lift,planar.z)
+		planar=planar.move_toward(Vector3.ZERO,dt*42.)
+		return Vector3(planar.x,minf(velocity.y,-.35),planar.z)
 	var delta:Vector3=pull_target.global_position-world.player.global_position;delta.y=0.
 	var gap:=maxf(0.,delta.length()-_pull_gap(pull_target))
 	var goal:Vector3=delta.normalized()*minf(3.,gap*5.)
@@ -623,6 +695,15 @@ func reverse_pull_motion(velocity:Vector3,dt:float)->Vector3:
 	# Prevent a continuous pull from driving beyond the actual stand-off distance.
 	if gap<.06:planar=Vector3.ZERO
 	return Vector3(planar.x,velocity.y,planar.z)
+func reverse_pull_after_move(teleported:=false):
+	if _upper_pull.is_empty():return
+	if teleported or world.player.is_on_ceiling():release_pull();return
+	for i in world.player.get_slide_collision_count():
+		var c:KinematicCollision3D=world.player.get_slide_collision(i)
+		if c.get_normal().y<.5:release_pull();return
+	if world.player.is_on_floor():
+		var goal:Vector3=_upper_pull.goal;var pos:Vector3=world.player.global_position
+		if absf(pos.y-goal.y)<.09 and Vector2(pos.x-goal.x,pos.z-goal.z).length()<.12:release_pull()
 func repel(body:RigidBody3D):
 	if not _near(body) or body.in_stasis():return
 	var dir:Vector3=(body.global_position-world.player.global_position).normalized()

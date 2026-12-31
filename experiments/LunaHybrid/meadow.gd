@@ -296,6 +296,7 @@ func _physics_process(real_dt:float):
 	player.move_and_slide()
 	player.velocity/=pace
 	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
+	if is_instance_valid(gameplay):gameplay.reverse_pull_after_move(teleported)
 	if teleported:
 		magic_jump_kind=-1
 		_finish_frame(real_dt)
