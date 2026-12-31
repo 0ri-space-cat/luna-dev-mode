@@ -239,6 +239,7 @@ func _physics_process(real_dt:float):
 	_step_body_size(dt)
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry):input=gameplay.hand_carry.filter_direction(input,dt)
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001

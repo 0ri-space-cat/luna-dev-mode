@@ -26,6 +26,7 @@ var size_velocity:=0.
 var stored:=false
 var held:=false
 var hand_carried:=false
+var hand_yaw:=0.
 var hp:=100
 var comic_nudge_grace:=0.
 var frozen:=0.
@@ -424,7 +425,9 @@ func _physics_process(real_dt:float):
 	else:
 		pursuit.clear()
 		if (frozen>0. or bool(get_parameter("asleep"))) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
-	if wind_spin_elapsed<WIND_SPIN_SECONDS:
+	if hand_carried:
+		model.rotation.y=lerp_angle(model.rotation.y,hand_yaw,1.-exp(-dt*12.))
+	elif wind_spin_elapsed<WIND_SPIN_SECONDS:
 		wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
 		var t:=wind_spin_elapsed/WIND_SPIN_SECONDS
 		var turn:=TAU*2.*smoothstep(0.,1.,t)
@@ -441,6 +444,7 @@ func _physics_process(real_dt:float):
 	phase=fposmod(phase+moved/maxf(.16,.36*size_current),1.)
 	previous=global_position
 	var strength:=clampf(travel.length()/1.25,0.,1.)
-	model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
+	if hand_carried:model.motion_pose(phase,0.,phase_time,0.,1.,0.,dt,Vector3.ZERO,false)
+	else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
 	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
 	if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)

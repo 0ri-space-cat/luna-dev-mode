@@ -10,10 +10,10 @@ var game:Node
 var world:Node3D
 var body:RigidBody3D
 var age:=0.
-var grip_offset:=Vector3.ZERO
 var last_target:=Vector3.INF
 var last_safe:=Vector3.INF
-var original_gravity:=1.
+var release_goal:=Vector3.INF
+var release_age:=0.
 func setup(owner:Node):game=owner;world=owner.world
 func busy()->bool:return is_instance_valid(body)
 func _player_radius()->float:return world.collider.shape.radius
@@ -23,11 +23,20 @@ func _allowed()->bool:
  if game.modal() or not game.eyes_open() or game.portals.player_transit.active() or game.door_runtime.busy() or game.flute.playing or game.camera_runtime.released_luna or game.slap.busy() or game.pull_held or game.cast_button or game.pending_spell>=0 or game.magic_held or not game.capsule_flight.is_empty() or game.phantom_wand.active() or not game.inventory.dragging_id.is_empty() or not game.inventory.candidate_id.is_empty():return false
  if "pockets" in game and is_instance_valid(game.pockets) and (game.pockets.busy() or not game.pockets.active_id().is_empty() or not game.pockets.candidate.is_empty() or not game.pockets.drag.is_empty()):return false
  return true
+func _relative_size(b:RigidBody3D)->float:
+ # The saved size dial is relative to each species; combine it with the
+ # actual current collision proportions, not the sprite's pixel count.
+ return maxf(b.size_current/maxf(.05,world.physical_size),_body_height(b)/maxf(.05,world.collider.shape.height))
+func _fits_hands(b:RigidBody3D)->bool:
+ return _relative_size(b)<1.9 and b.mass<=MASS_LIMIT
+func _cradle(b:RigidBody3D)->float:return smoothstep(.60,1.08,_relative_size(b))
+func _heavy(b:RigidBody3D)->float:return smoothstep(1.05,1.48,_relative_size(b))
 func _eligible(b:RigidBody3D)->bool:
  if not is_instance_valid(b) or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or not bool(b.get_parameter("pickable")):return false
- if b.mass>MASS_LIMIT or _body_radius(b)>_player_radius() or absf(b.size_goal-b.size_current)>.01:return false
+ if not _fits_hands(b) or absf(b.size_goal-b.size_current)>.01:return false
  var d:Vector3=b.global_position-world.player.global_position
- if Vector2(d.x,d.z).length()>REACH or absf(d.y)>HEIGHT:return false
+ var reach:=maxf(REACH,_player_radius()+_body_radius(b)+.16*world.physical_size)
+ if Vector2(d.x,d.z).length()>reach or absf(d.y)>HEIGHT:return false
  var forward:Vector3=world.girl.global_basis.z.normalized()
  d.y=0.
  return d.dot(forward)>-.04 and game._near(b)
@@ -48,10 +57,28 @@ func _dry_release(b:RigidBody3D,at:Vector3)->bool:
  if Vector2(at.x-world.player.global_position.x,at.z-world.player.global_position.z).length()<_player_radius()+_body_radius(b)+.03:return false
  return _clear(b,p+Vector3.UP*.04) and _path(b,at,p+Vector3.UP*.04)
 func _target(b:RigidBody3D)->Vector3:
+ return _target_at(b,world.girl.global_basis.z.normalized(),world.player.global_position)
+func _target_at(b:RigidBody3D,forward:Vector3,player_position:Vector3)->Vector3:
  var radius:=_body_radius(b)
- var distance:=_player_radius()+radius+.095
- var forward:Vector3=world.girl.global_basis.z.normalized()
- return world.player.global_position+forward*distance+Vector3.UP*(.83*world.physical_size-_body_height(b)*.44)
+ var cradle:=_cradle(b)
+ var heavy:=_heavy(b)
+ # A tiny creature sits high in two palms. The normal fox lies sideways
+ # across supported bent forearms; the larger one is cradled lower and closer.
+ var distance:=lerpf(_player_radius()+radius+.095,_player_radius()+radius*.68+.055,cradle)
+ distance-=heavy*.028*world.physical_size
+ var hold_height:float=lerpf(.83*world.physical_size-_body_height(b)*.44,.80*world.physical_size-_body_height(b)*.46,cradle)-heavy*.035*world.physical_size
+ return player_position+forward*distance+Vector3.UP*maxf(.10,hold_height)
+func filter_direction(raw:Vector2,dt:float)->Vector2:
+ if not busy() or raw.length_squared()<.001:return raw
+ if release_goal.is_finite():return Vector2.ZERO
+ var forward:=Vector3(raw.x,0.,raw.y).normalized()
+ var predicted:Vector3=world.player.global_position+forward*maxf(.08,dt*game.luna_speed*2.)
+ var destination:=_target_at(body,forward,predicted)
+ if _clear(body,destination) and _path(body,body.global_position,destination):return raw
+ # The real body cannot squeeze through a bush/wall by overlapping Luna.
+ # Stop planar locomotion before the creature is pressed into her torso.
+ world.player.velocity.x=0.;world.player.velocity.z=0.
+ return Vector2.ZERO
 func interact(pointed:RigidBody3D=null)->bool:
  if not _allowed():return false
  if busy():return drop()
@@ -64,23 +91,35 @@ func interact(pointed:RigidBody3D=null)->bool:
  for b:RigidBody3D in list:
   var target:=_target(b)
   if not _clear(b,target) or not _path(b,b.global_position+Vector3.UP*.035,target):continue
-  body=b;age=0.;last_target=target;last_safe=b.global_position
+  body=b;age=0.;last_target=target;last_safe=b.global_position;release_goal=Vector3.INF;release_age=0.
   b.held=true;b.hand_carried=true;b.local_history_epoch+=1
   b.add_collision_exception_with(world.player);world.player.add_collision_exception_with(b)
   b.sleeping=false
   world.girl.rotation.y=atan2((b.global_position-world.player.global_position).x,(b.global_position-world.player.global_position).z)
+  b.hand_yaw=world.girl.rotation.y+PI*.5*_cradle(b)
   game.cancel_pointer();game.click_goal=Vector3.INF;game.click_run=false
   game.magic_held=false;game.tool_show=0.;game.tool_blend=0.
   return true
  return false
 func _detach():
  if not busy():return
- var b:=body;body=null;b.held=false;b.hand_carried=false;b.local_history_epoch+=1
+ var b:=body;body=null;release_goal=Vector3.INF;b.held=false;b.hand_carried=false;b.local_history_epoch+=1
  b.remove_collision_exception_with(world.player);world.player.remove_collision_exception_with(b)
  b.sleeping=false;b.reset_physics_interpolation();b.model.reset_motion()
 func drop()->bool:
- if not busy() or not world.player.is_on_floor() or not _dry_release(body,body.global_position):return false
- _detach();return true
+ if not busy() or not world.player.is_on_floor() or release_goal.is_finite():return false
+ if _dry_release(body,body.global_position):_detach();return true
+ # Larger bodies are nestled close. Ease them out into a real clear floor
+ # position on the same spring before letting the rigid body fall.
+ var b:=body
+ var front:Vector3=world.girl.global_basis.z.normalized()
+ for angle:float in [0.,.40,-.40,.75,-.75,1.10,-1.10]:
+  var at:Vector3=world.player.global_position+front.rotated(Vector3.UP,angle)*(_player_radius()+_body_radius(b)+.09)
+  at.y=b.global_position.y
+  if not _dry_release(b,at) or not _path(b,b.global_position,at):continue
+  release_goal=at;release_age=0.;game.click_goal=Vector3.INF;game.click_run=false
+  return true
+ return false
 func force_detach():_detach()
 func blocks_action()->bool:return busy()
 func advance(dt:float):
@@ -89,6 +128,11 @@ func advance(dt:float):
  if b.stored or b.portal_pending() or b.is_queued_for_deletion():_detach();return
  age+=dt
  var target:=_target(b)
+ b.hand_yaw=world.girl.rotation.y+PI*.5*_cradle(b)
+ if release_goal.is_finite():
+  release_age+=dt;target=release_goal
+  if _dry_release(b,b.global_position) and b.global_position.distance_to(target)<.09:_detach();return
+  if release_age>.65 or not _dry_release(b,target):release_goal=Vector3.INF;target=_target(b)
  var requested:=target
  # Preserve real contact. If a solid obstruction prevents movement, retain
  # the actual body and relax the spring rather than tunneling through it.
@@ -97,24 +141,29 @@ func advance(dt:float):
  if _dry_release(b,b.global_position):last_safe=b.global_position
  var delta:=target-b.global_position
  var velocity:Vector3=b.sim_velocity()
- var desired:Vector3=world.player.velocity
- desired.y=world.player.velocity.y
+ var desired:Vector3=Vector3.ZERO if release_goal.is_finite() else world.player.velocity
  var g:float=float(ProjectSettings.get_setting("physics/3d/default_gravity",9.8))*float(b.get_parameter("gravity_scale"))*b.gravity_multiplier
  var acceleration:Vector3=delta*115.+(desired-velocity)*20.+Vector3.UP*g
  b.sim_force(acceleration.limit_length(75.)*b.mass)
- if age>.45 and ((requested-b.global_position).length()>1.1 or not bool(b.get_parameter("alive")) or not bool(b.get_parameter("pickable")) or b.mass>MASS_LIMIT or _body_radius(b)>_player_radius()):
+ if age>.45 and ((requested-b.global_position).length()>1.1 or not bool(b.get_parameter("alive")) or not bool(b.get_parameter("pickable")) or not _fits_hands(b)):
   # Forced invalidation leaves the actual creature at its current pose and
   # releases its ordinary momentum; the body never disappears into a pocket.
   _detach()
 func pose(girl:Node3D,dt:float)->bool:
  if not busy():return false
  var b:=body
- var center:Vector3=b.global_position+Vector3.UP*(_body_height(b)*.52)
+ var cradle:=_cradle(b);var heavy:=_heavy(b)
+ var center:Vector3=b.global_position+Vector3.UP*(_body_height(b)*lerpf(.52,.23,cradle))
+ var forward:=girl.global_basis.z.normalized()
  var right:=girl.global_basis.x.normalized()
  var grip_blend:=smoothstep(0.,.32,age)
  for side in ["L","R"]:
   var s:float=-1. if side=="L" else 1.
-  var contact:=center+right*s*(_body_radius(b)*.75)-girl.global_basis.z.normalized()*.07
+  var spread:=lerpf(_body_radius(b)*.75,minf(.25*world.physical_size,_body_radius(b)*.80),cradle)
+  var contact:=center+right*s*spread-forward*lerpf(.07,_body_radius(b)*.43,cradle)
+  # The two elbows articulate under the belly in the heavier pose rather
+  # than stretching fingertips to the animal's far side.
+  contact.y-=heavy*.035*world.physical_size
   var local:Vector3=girl.rig.to_local(contact)
   game.grip._arm(girl,side,local,grip_blend)
   for part in ["OpenPalm","OpenThumb"]:
