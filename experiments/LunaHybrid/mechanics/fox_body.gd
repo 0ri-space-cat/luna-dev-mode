@@ -208,7 +208,7 @@ func sim_impulse(impulse:Vector3):
 
 func get_parameter(key:String)->Variant:
 	if key=="health":return hp
-	if key=="asleep" and music_sleep_remaining>0.:return true
+	if key=="asleep" and (music_sleep_remaining>0. or has_meta("alchemy_sleep_active")):return true
 	return record.get_parameter(key) if record!=null else null
 const EDITABLE:=["alive","asleep","max_health","pickable","rideable","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
 func target_schema()->Dictionary:

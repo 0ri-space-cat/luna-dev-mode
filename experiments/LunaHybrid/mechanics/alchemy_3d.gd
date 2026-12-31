@@ -9,10 +9,11 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE"]
+const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
+const NIGHT_MINUTE:=22.*60. # exact F6 world_clock_2d.NIGHT_MINUTE
 const MAX_FLIGHTS:=12
 const FLIGHT_LIFETIME:=3.0
 const FLIGHT_SPEED:=310.*Stage.UNIT
@@ -104,6 +105,8 @@ func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="HEAL" or e.id=="REGEN"):return Color("#e9add1")
 	if effects.any(func(e):return e.id=="PYRO"):return Color("#e69483")
+	if effects.any(func(e):return e.id=="NIGHT"):return Color("#7778b7")
+	if effects.any(func(e):return e.id=="SLEEP"):return Color("#ada0d1")
 	if effects.any(func(e):return e.id=="WORLD_HASTE"):return Color("#b4a0ed").lerp(Color("#aba1e5"),.5)
 	if effects.any(func(e):return e.id=="TEMPO"):return Color("#aba1e5")
 	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
@@ -160,13 +163,16 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
 	var result:Dictionary={"ok":true}
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
+		# The current supported ASLEEP schema belongs to real fauna only.
+		# Reject a self-dose without spending it rather than fake player sleep.
+		if effect.id=="SLEEP" and (body==world.player or body.held or body.hand_carried or body.mounted):return {}
 		if effect.id not in ["SHRINK","GROW","COSMO"]:continue
 		var modes:Array=["SHRINK","GROW"] if effect.id=="COSMO" else [str(effect.id)]
 		if effect.id=="COSMO" and rng.randf()<.5:modes.reverse()
@@ -190,6 +196,8 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
 			"WORLD_HASTE":world_haste_remaining=maxf(world_haste_remaining,float(e.value))
+			"NIGHT":_night()
+			"SLEEP":_start_sleep(body,float(e.value))
 			"WIND":_gust(body.global_position+Vector3.UP*(10.*Stage.UNIT),heading,null if thrown else body,int(e.value))
 			"SHRINK","GROW","COSMO":
 				var s:=_binding(body)
@@ -285,6 +293,7 @@ func _step_flights(dt:float):
 		if _alive(body):_apply(body,f.effects,at,f.heading,true)
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45)
+		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
 		_end_flight(i)
 func _end_flight(i:int):
 	if is_instance_valid(flights[i].node):flights[i].node.queue_free()
@@ -297,6 +306,18 @@ func configure_clock():
 	for s in state.values():
 		if is_instance_valid(s.body) and s.body!=world.player and _alive(s.body):maximum=maxf(maximum,local_scale(s.body))
 	gameplay.world_clock.set_alchemy_rates(WORLD_HASTE_FACTOR if world_haste_remaining>0. else 1.,local_scale(world.player),maximum)
+func _night():
+	# Calendar phase only. Never fast-forward physical history or modify
+	# Hourglass rules; existing daylight and HUD consume the same clock.
+	if gameplay.world_clock.set_time_of_day(NIGHT_MINUTE):
+		gameplay.hud.set_time(int(NIGHT_MINUTE));world.daylight.present(0.)
+func _start_sleep(body:Node3D,seconds:float):
+	var s:=_binding(body)
+	s.sleep_remaining=maxf(float(s.get("sleep_remaining",0.)),seconds)
+	body.set_meta("alchemy_sleep_active",true)
+func _finish_sleep(body:Node3D,s:Dictionary):
+	if is_instance_valid(body) and body.has_meta("alchemy_sleep_active"):body.remove_meta("alchemy_sleep_active")
+	s.erase("sleep_remaining")
 func _start_tempo(body:Node3D,seconds:float):
 	var s:=_binding(body);_finish_tempo(s)
 	s.tempo=seconds;s.tempo_factor=LOCAL_SLOW if rng.randf()<.5 else LOCAL_FAST
@@ -335,9 +356,13 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s)
+				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		if s.has("sleep_remaining"):
+			s.sleep_remaining=maxf(0.,float(s.sleep_remaining)-pace)
+			if s.sleep_remaining<=.00001:_finish_sleep(body,s)
 		var regen:float=s.regen;s.regen=maxf(0.,regen-pace);var restored:=ceili(regen)-ceili(s.regen)
 		if restored>0:_heal(body,restored)
 		if s.has("tempo"):
@@ -366,6 +391,6 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
