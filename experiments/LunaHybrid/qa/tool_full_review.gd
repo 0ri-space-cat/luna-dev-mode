@@ -3,6 +3,7 @@ const Tools=preload("res://tools3d/held_tools.gd")
 const Preview=preload("res://tools3d/tool_preview.gd")
 const Meadow=preload("res://meadow.tscn")
 var proof:=""
+var hz:=60
 func _initialize():call_deferred("_test")
 func frames(n:int):
 	for i in n:await physics_frame
@@ -12,6 +13,8 @@ func snap(name:String):
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(proof.path_join(name+".png"))
 func _test():
+	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
+	Engine.physics_ticks_per_second=hz
 	root.size=Vector2i(1280,720)
 	proof=OS.get_environment("TOOL_PROOF")
 	if not proof.is_empty():DirAccess.make_dir_recursive_absolute(proof)
@@ -31,15 +34,17 @@ func _test():
 	await frames(8);await snap("01-all-19-models")
 	board.queue_free();await process_frame
 	var w=Meadow.instantiate();root.add_child(w);current_scene=w
-	await frames(24)
+	await frames(hz)
 	var g=w.gameplay
 	for id in Tools.IDS:
 		g.select_tool(id)
 		g.show_tool(w.player.global_position+Vector3(0,1.2,2))
 		g.tool_show=1.5
-		await frames(20)
-		assert(g.active_tool==id and g.held_mesh.visible,id)
-		assert(g.grip.hands.size()==(2 if id in Tools.TWO_HANDS else 1),id)
+		await frames(ceili(hz/3.0))
+		assert(g.tool_is_carried(id) and g.active_tool==id and g.held_name==id and g.held_mesh.visible,id)
+		# The flute has its own two-wrist playing/grip contract, independent
+		# of the generic dual-handed book and laptop pose.
+		assert(g.grip.hands.size()==(2 if id in ["flute","laptop","catalog","bestiary"] else 1),id)
 		assert(w.girl.rig.get_node("OpenPalmR").visible==(id=="remote"))
 		var design_bounds:AABB=Tools.bounds(g.held_mesh)
 		var actual_bounds:Vector3=design_bounds.size*g.held_mesh.scale
@@ -60,5 +65,5 @@ func _test():
 			assert(direction.dot(g.held_mesh.global_basis.z.normalized())>.93,id+" actual emitter must point towards target")
 
 		await snap("held-"+id)
-	print("PASS 19 volumetric tools, 19 actual scene held poses, wrist IK and emitter aim")
+	print("PASS 19 volumetric tools, 19 actual scene held poses, wrist IK and emitter aim at ",hz," Hz")
 	quit()
