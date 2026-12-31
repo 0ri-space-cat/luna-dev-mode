@@ -20,7 +20,9 @@ const HELD_SCALE:Dictionary={
 }
 func clear():
 	for hand in hands.values():
-		if is_instance_valid(hand):hand.queue_free()
+		if is_instance_valid(hand):
+			if hand.get_parent()!=null:hand.get_parent().remove_child(hand)
+			hand.queue_free()
 	hands.clear()
 func prepare(obj:Node3D,id:String):
 	clear()

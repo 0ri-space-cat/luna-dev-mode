@@ -66,11 +66,11 @@ func _build_eyes():
  var dark:=StandardMaterial3D.new();dark.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;dark.albedo_color=Color("353044")
  var cream:=StandardMaterial3D.new();cream.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;cream.albedo_color=Color("fff2ca")
  var glint:=StandardMaterial3D.new();glint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;glint.albedo_color=Color("ffffff")
- var width:=.155 if variant==0 else .130
- var height:=.177 if variant==0 else .149
- var depth:=.120 if variant==0 else .104
+ var width:=.195 if variant==0 else .165
+ var height:=.190 if variant==0 else .160
+ var depth:=.132 if variant==0 else .116
  var y:=.15 if variant==0 else .10
- var gap:=.158 if variant==0 else .137
+ var gap:=.202 if variant==0 else .173
  var crown_index:=4 if variant==0 else 0
  var center:Vector3=crown_centers[crown_index]
  for sign_value:float in [-1.,1.]:
@@ -83,9 +83,9 @@ func _build_eyes():
    front=maxf(front,_front_at(crown_index+1,Vector2(center.x+x,center.y+y)+offset))
   pivot.position=Vector3(x,y,front-center.z+depth*.14);pivot.rotation.x=-.19;eyes.add_child(pivot);eye_pivot.append(pivot)
   var oval:=SphereMesh.new();oval.radius=1.;oval.height=2.;oval.radial_segments=32;oval.rings=18
-  var rim:=MeshInstance3D.new();rim.mesh=oval;rim.scale=Vector3(width*1.065,height*1.055,depth*.96);rim.position.z=-.004;rim.material_override=dark;rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(rim)
+  var rim:=MeshInstance3D.new();rim.mesh=oval;rim.scale=Vector3(width*1.018,height*1.018,depth*.91);rim.position.z=-.016;rim.material_override=dark;rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(rim)
   var point:=MeshInstance3D.new();point.mesh=oval;point.scale=Vector3(width,height,depth);point.material_override=cream;point.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(point)
-  var pupil:=MeshInstance3D.new();pupil.mesh=oval;pupil.scale=Vector3(width*.37,height*.48,depth*.29);pupil.position=Vector3(width*.16,height*.015,depth*.92);pupil.material_override=dark;pupil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(pupil)
+  var pupil:=MeshInstance3D.new();pupil.mesh=oval;pupil.scale=Vector3(width*.32,height*.34,depth*.25);pupil.position=Vector3(width*.12,height*.015,depth*.94);pupil.material_override=dark;pupil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(pupil)
   var shine:=MeshInstance3D.new();shine.mesh=oval;shine.scale=Vector3(width*.11,height*.11,depth*.08);shine.position=Vector3(width*.04,height*.16,depth*1.16);shine.material_override=glint;shine.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(shine)
 
 func _front_at(surface:int,p:Vector2)->float:
@@ -153,18 +153,20 @@ func update_gait(dt:float,alive:bool,speed:float,move_direction:Vector3):
  if move_direction.length_squared()>.01:direction=direction.lerp(move_direction.normalized(),1.-exp(-dt*9.)).normalized()
  walking=alive and speed>.025 and blend>.86
  _update_eyes(dt)
- var cadence:=.91 if variant==0 else 1.22
+ var stride:=.34 if variant==0 else .145
+ var cadence:=clampf(speed/stride, .75, 2.8)
+ var hurry:=smoothstep(.35 if variant==0 else .16,.84 if variant==0 else .46,speed)
  if walking:phase=fposmod(phase+dt*cadence,1.)
  var phase_wave:=sin(phase*TAU*2.) if walking else 0.
  var lift_goal:=.36 if variant==0 else .17
- var bob:float=(.023 if variant==0 else .012)*phase_wave
+ var bob:float=(.023 if variant==0 else .012)*phase_wave*(1.+hurry*.7)
  lift=(lift_goal+bob)*blend
  skeleton.set_bone_pose_position(root_bone,Vector3.UP*lift)
  # The trunk's own center leans, while each rooted hip is independently posed.
  var lean:=(-direction.x*.030+phase_wave*.021)*blend if walking else 0.
  skeleton.set_bone_pose_rotation(trunk_bone,Quaternion(Vector3.BACK,lean))
- var stride:=.34 if variant==0 else .145
- var raise:=.16 if variant==0 else .083
+ stride*=1.+hurry*.12
+ var raise:=(.16 if variant==0 else .083)*(1.+hurry*.22)
  for i in legs.size():
   var leg:Dictionary=legs[i]
   var p:=fposmod(phase+float(leg.offset),1.)
@@ -196,7 +198,7 @@ func update_gait(dt:float,alive:bool,speed:float,move_direction:Vector3):
  # No root pose changes the approved static mesh when the tree is asleep.
  for i in crown_bones.size():
   var delay:=.12+float(i)*.055
-  var sway:=(sin((phase-delay)*TAU)*.045+lean*.65)*blend if walking else 0.
+  var sway:=(sin((phase-delay)*TAU)*.045*(1.+hurry*.4)+lean*.65)*blend if walking else 0.
   var pitch:=cos((phase-delay)*TAU)*.023*blend if walking else 0.
   skeleton.set_bone_pose_rotation(crown_bones[i],Quaternion(Vector3.BACK,sway)*Quaternion(Vector3.RIGHT,pitch))
 

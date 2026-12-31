@@ -36,6 +36,24 @@ void fragment(){
 	}else if(style==2){
 		col=mix(vec3(.46,.22,.66),vec3(1.,.61,.07),smoothstep(.19,.54,face));
 		col=mix(col,vec3(1.,.96,.62),smoothstep(.73,.95,face));
+	}else if(style==4 || style==6){
+		// Shape-driven emissive-looking nested bands on a real closed
+		// flame volume. No material sheen, painted pattern or texture.
+		float f=face*(style==6?mix(.68,1.,pigment.r):1.);
+		vec3 red=vec3(.95,.055,.028);
+		vec3 orange=vec3(1.,.36,.018);
+		vec3 gold=vec3(1.,.72,.065);
+		vec3 sun=vec3(1.,.94,.37);
+		col=mix(red,orange,smoothstep(.32,.43,f));
+		col=mix(col,gold,smoothstep(.49,.61,f));
+		col=mix(col,sun,smoothstep(.66,.77,f));
+		if(style==6)col=mix(col,vec3(1.,.99,.74),smoothstep(.73,.96,f)*pigment.r*.78);
+	}else if(style==5){
+		// Small, hot multi-lobed blast: orange rim and a pale bright
+		// yellow interior, readable on the sunlit meadow.
+		col=mix(vec3(.99,.31,.06),vec3(1.,.69,.13),smoothstep(.14,.37,face));
+		col=mix(col,vec3(1.,.90,.43),smoothstep(.36,.65,face));
+		col=mix(col,vec3(1.,.99,.79),smoothstep(.58,.83,face));
 	}
 	ALBEDO=clamp(col,vec3(0.),vec3(1.));
 }

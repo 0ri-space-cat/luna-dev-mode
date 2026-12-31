@@ -1273,7 +1273,7 @@ func _draw() -> void:
 	if hourglass_arc_visible() and is_instance_valid(tools):
 		draw_set_transform(tool_center(),0,Vector2.ONE*vitals_scale(get_viewport_rect().size))
 		RadialValue.paint(self,RadialValue.fraction_from_speed(owner_view.world_clock.scale(),owner_view.world_clock.MAX_PACE_SCALE),tools.hourglass_dragging,hourglass_secret_side())
-	if is_instance_valid(tools) and active_tool() == "portal-gun":
+	if is_instance_valid(tools) and active_tool() == "portal-gun" and owner_view.tool_is_carried("portal-gun"):
 		var mask: int = tools.portals.pair_mask()
 		for i: int in 2:
 			var dot := Vector2(-7 + 14*i,-59)

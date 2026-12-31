@@ -48,14 +48,17 @@ func _review():
  assert(tree.gait.eyes.visible)
  world.set_process(false);world.set_physics_process(false);world.gameplay.hud.hide()
  world.camera.position=tree.position+Vector3.UP*1.4+world.camera.basis.z*Stage.DISTANCE;world.camera.size=4.3
- var peak:=0.;var low:=1.;var walk_origin:Vector3=tree.global_position
+ var peak:=0.;var low:=1.;var max_speed:=0.;var walk_origin:Vector3=tree.global_position
  for i in 6:
-  await frames(12)
+  for sample in maxi(1,roundi(12.*hz/60.)):
+   await physics_frame
+   for foot:Vector3 in tree.gait.feet:peak=maxf(peak,foot.y);low=minf(low,foot.y)
+  await process_frame
+  max_speed=maxf(max_speed,absf(tree.velocity.x))
   print("walk ",i," at ",tree.global_position," velocity ",tree.velocity," heading ",tree.heading," floor ",tree.is_on_floor()," collisions ",tree.get_slide_collision_count())
-  for foot:Vector3 in tree.gait.feet:peak=maxf(peak,foot.y);low=minf(low,foot.y)
   await shot("04-walk-%02d"%i)
  print("Root feet y range: ",low,"/",peak," travel ",tree.global_position.distance_to(walk_origin))
- assert(peak>.07 and low<.08 and tree.global_position.distance_to(start)>.05 and tree.global_position.distance_to(walk_origin)>.12)
+ assert(max_speed>.65 and peak>.07 and low<.08 and tree.global_position.distance_to(start)>.05 and tree.global_position.distance_to(walk_origin)>.12)
  tree.rotation.y=.65;await frames(8);await shot("05-side")
  tree.rotation.y=0.;tree.set_alive(false);await frames(45)
  assert(not tree.rig_active and tree.model.mesh==original_mesh and tree.entity_id==initial_id)

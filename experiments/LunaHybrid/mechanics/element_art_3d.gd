@@ -82,7 +82,7 @@ func _heat(t:float,theta:float,seed:float)->Color:
 	# A traveling color wave follows the billowing lobes, not a texture.
 	var f:=.54+.26*sin(theta+t*4.-now*7.+seed)+.10*sin(theta*2.-t*7.+now*4.+seed)
 	return FIRE_RED.lerp(FIRE_ORANGE,smoothstep(.03,.46,f)).lerp(FIRE_GOLD,smoothstep(.42,.78,f)).lerp(FIRE_LIGHT,smoothstep(.76,.97,f))
-func _tube(mesh:ImmediateMesh,points:PackedVector3Array,radii:PackedVector2Array,colors:PackedColorArray,slices:int=10,heat_seed:float=-1.,faceted:=false):
+func _tube(mesh:ImmediateMesh,points:PackedVector3Array,radii:PackedVector2Array,colors:PackedColorArray,slices:int=10,heat_seed:float=-1.,faceted:=false,curved_normals:=false):
 	if points.size()<2:return
 	var p:=PackedVector3Array();var n:=PackedVector3Array();var ink:=PackedColorArray()
 	var last_x:=Vector3.ZERO
@@ -102,7 +102,14 @@ func _tube(mesh:ImmediateMesh,points:PackedVector3Array,radii:PackedVector2Array
 			var rr:=1.
 			if heat_seed>=0.:rr+=.09*sin(theta*3.+t*9.-now*10.+heat_seed)+.045*cos(theta*4.-t*7.+now*8.)
 			p.append(points[i]+(x*cos(theta)*radius.x+y*sin(theta)*radius.y)*rr)
-			n.append(radial)
+			var normal:=radial
+			if curved_normals:
+				var prior:=maxi(i-1,0);var following:=mini(i+1,points.size()-1)
+				var ds:=maxf(.0001,points[prior].distance_to(points[following]))
+				var change:Vector2=(radii[following]-radii[prior])/ds
+				var slope:=change.x*cos(theta)*cos(theta)+change.y*sin(theta)*sin(theta)
+				normal=(radial-tangent*slope).normalized()
+			n.append(normal)
 			var color:Color=colors[i]
 			if heat_seed>=0.:color=_heat(t,theta,heat_seed).lerp(color,.20)
 			elif faceted:color=color.lerp(ICE_COLORS[j%ICE_COLORS.size()],.55)
@@ -178,83 +185,153 @@ func _lumpy_cloud(_mesh:ImmediateMesh,center:Vector3,radius:Vector3,seed:float,c
 	n.global_transform=Transform3D(basis.scaled_local(radius),center)
 	(n.material_override as ShaderMaterial).set_shader_parameter("cloud_tint",color)
 
-func _fire(a:Vector3,b:Vector3,short:bool,fade:float):
-	var axis:=a.direction_to(b);var span:=a.distance_to(b);var frame:=_frame(axis)
-	var radius:=minf(span*.29,.16 if short else .28)
-	# Connected hot jet from the star, thin enough to leave the individual
-	# rolling tongues visible. Its shape stays straight in actual space.
+func _fireball(a:Vector3,b:Vector3,launch:Vector3):
+	# A single recognizable comet: a smooth rounded leading head and
+	# tapering, flickering trailing profile, aligned to the actual ray.
+	var span:=a.distance_to(b);var axis:=a.direction_to(b);var frame:=_frame(axis)
+	var radius:=minf(span*.29,.16)
 	var pts:=PackedVector3Array();var widths:=PackedVector2Array();var colors:=PackedColorArray()
-	for i in 25:
-		var t:=float(i)/24.
-		var profile:=pow(sin(t*PI),.64)
-		if short:profile*=.20+1.38*t
-		else:profile*=.72+.12*sin(t*24.-now*11.)
-		var r:=maxf(.002,radius*profile)
-		pts.append(a.lerp(b,t)+frame.x*sin(t*18.-now*7.)*r*.08)
-		widths.append(Vector2(r,r*.85))
-		colors.append(FIRE_ORANGE)
-	_tube(solid,pts,widths,colors,16,0.)
-	# Rounded, tapering billows rise from real points around the central
-	# jet. Each one is a shaped solid with a curved flame tip, not a sphere.
-	var count:=7 if short else 17
-	for tongue in count:
-		var u:=fposmod(now*(1.9 if short else 1.22)+float(tongue)/float(count),1.)
-		var life:=smoothstep(.0,.13,u)*(1.-smoothstep(.87,1.,u))
-		var segment:=minf(span*.48,.40 if short else .64)*(.70+.30*life)
-		var t0:=u*(1.-segment/maxf(span,.001))
-		var theta:=float(tongue)*2.399+now*2.6+u*3.
-		var side:=frame.x*cos(theta)+frame.y*sin(theta)
-		var path:=PackedVector3Array();var rads:=PackedVector2Array();var tint:=PackedColorArray()
-		for j in 11:
-			var t:=float(j)/10.
-			var at:=clampf(t0+segment/span*t,0.,1.)
-			var envelope:=pow(sin(t*PI),.53)*life*(1.18-.48*t)
-			# A broad rounded shoulder and curled forward tip make the
-			# silhouette flicker as individual tongues.
-			var drift:=side*radius*(.37+.60*t)*sin(at*PI)+frame.y*radius*.39*t*t
-			path.append(a.lerp(b,at)+drift)
-			var r:=maxf(.002,radius*.61*envelope)
-			rads.append(Vector2(r,r*.81))
-			var hot:=FIRE_ORANGE.lerp(FIRE_GOLD,.35+.42*sin(t*PI))
-			tint.append(hot)
-		_tube(solid,path,rads,tint,13,theta)
-		# Small brighter solid tongue on the outer side of the rolling
-		# shoulder, not the invisible center of an opaque core.
-		if tongue%2==0:
-			var inner:=PackedVector3Array();var inner_r:=PackedVector2Array();var inner_c:=PackedColorArray()
-			for j in 7:
-				var t:=float(j)/6.
-				var at:=clampf(t0+segment/span*(.16+.75*t),0.,1.)
-				var drift:=side*radius*(.87+.34*t)*sin(at*PI)+frame.y*radius*.36*t*t
-				inner.append(a.lerp(b,at)+drift)
-				inner_r.append(Vector2.ONE*maxf(.002,radius*.23*pow(sin(t*PI),.66)*life))
-				inner_c.append(FIRE_GOLD)
-			_tube(solid,inner,inner_r,inner_c,10,theta+2.7)
-	# Small trailing filaments/sparks from the short travelling fireball.
-	if short:
-		for i in 3:
-			var theta:=now*7.+i*TAU/3.
-			var radial:=frame.x*cos(theta)+frame.y*sin(theta)
-			var p0:=a+axis*span*.01+radial*radius*.23
-			var p1:=a.lerp(b,.35)+radial*radius*.43
-			var p2:=a.lerp(b,.61)+radial*radius*.60
-			_tube(solid,PackedVector3Array([p0,p1,p2]),PackedVector2Array([Vector2.ONE*.002,Vector2.ONE*radius*.20,Vector2.ONE*.002]),PackedColorArray([FIRE_RED,FIRE_GOLD,FIRE_ORANGE]),10,theta)
-		return
-	# Overlapping rounded charcoal puffs roll forward/upward behind the
-	# orange flow, with fractional edge transparency. Dense center and
-	# translucent shrinking outer lobes avoid a row of angular rocks.
-	for i in 18:
-		var u:=fposmod(now*.86+float(i)/18.,1.)
-		var life:=smoothstep(.05,.24,u)*(1.-smoothstep(.80,1.,u))*fade
-		var r:=radius*(.49+.43*u)*life
-		var theta:=float(i)*2.399+now*1.1
-		var lateral:=frame.x*cos(theta)*radius*.48+frame.y*sin(theta)*radius*.19
-		var p:=a.lerp(b,u)+Vector3.UP*radius*(.60+.56*u)+lateral
-		var tint:=SMOKE_DARK.lerp(SMOKE_LIGHT,.21+.23*sin(float(i)*2.1));tint.a=life*.84
-		_lumpy_cloud(vapor,p,Vector3(r*1.23,r*.91,r),i*1.17,tint)
-		var d:=frame.x*cos(theta+1.2)*r*.48+Vector3.UP*r*.42
-		var soft:=tint;soft.a*=.62
-		_lumpy_cloud(vapor,p+d,Vector3.ONE*r*.57,i*1.7+1.,soft)
+	for i in 29:
+		var t:=float(i)/28.
+		# Rounded cap at the leading end, slender trailing flame.
+		var profile:=pow(t/.67,.74) if t<.67 else sqrt(maxf(0.,1.-pow((t-.67)/.33,2.)))
+		var tail:=1.-smoothstep(.10,.62,t)
+		var r:=maxf(.0015,radius*profile*(1.+tail*.09*sin(t*19.-now*13.)))
+		var sway:=frame.x*sin(now*12.+t*9.)*radius*.20*tail+frame.y*cos(now*10.+t*7.)*radius*.14*tail
+		pts.append(a.lerp(b,t)+sway)
+		widths.append(Vector2(r,r*.96));colors.append(Color.WHITE)
+	_tube(solid,pts,widths,colors,22,-1.,false,true)
+	# A few pointed tongues flutter exclusively in the wake. Each is a
+	# curved three-dimensional flame solid merging into the main head.
+	for i in 4:
+		var phase:=float(i)*TAU/4.+now*4.5
+		var radial:=frame.x*cos(phase)+frame.y*sin(phase)
+		var tip_t:=.035+.13*(.5+.5*sin(now*14.+i*2.7))
+		var base_t:=.54+.05*sin(now*9.+i)
+		var path:=PackedVector3Array();var rads:=PackedVector2Array();var ink:=PackedColorArray()
+		for j in 13:
+			var u:=float(j)/12.
+			var t:=lerpf(tip_t,base_t,u)
+			var curl:=radial*radius*(.53+.40*sin(u*PI))*(1.-.40*u)+frame.y*radius*.10*sin(u*PI+phase)
+			path.append(a.lerp(b,t)+curl)
+			var r:=maxf(.002,radius*.35*pow(sin(u*PI),.64))
+			rads.append(Vector2(r,r*.83));ink.append(Color.WHITE)
+		_tube(solid,path,rads,ink,14,-1.,false,true)
+	# Detached pieces of hot flame trail in true 3D space. The launch
+	# clip plane prevents the wake from extending back through Luna.
+	for i in 5:
+		var u:=fposmod(now*2.8+float(i)/5.,1.)
+		var life:=sin(PI*u)
+		var phase:=float(i)*2.399+now*4.
+		var radial:=frame.x*cos(phase)+frame.y*sin(phase)
+		var at:=a-axis*span*(.06+.35*u)+radial*radius*(.23+.82*u)
+		if (at-launch).dot(axis)<.012:continue
+		var length:=span*(.018+.046*life)
+		var q:=radius*(.07+.10*life)
+		_tube(solid,PackedVector3Array([at-axis*length,at,at+axis*length]),PackedVector2Array([Vector2.ONE*.001,Vector2.ONE*q,Vector2.ONE*.001]),PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE]),8,-1.,false,true)
+	# A subtle geometric transparent glow hugs the flame, not a 2D
+	# billboard or global bloom over Luna's silhouette.
+	var halo:=PackedVector2Array();var halo_ink:=PackedColorArray()
+	for r in widths:
+		halo.append(r*1.10)
+		halo_ink.append(Color(1.,.24,.035,.15))
+	_tube(vapor,pts,halo,halo_ink,18)
+
+func _fire_jet(a:Vector3,b:Vector3,fade:float):
+	# One coherent flame jet, widest in its first/middle section, tapering
+	# into a sweeping point. Broad surface bands form the hot core; they
+	# are driven by true curved normals, not a picture.
+	var axis:=a.direction_to(b);var span:=a.distance_to(b);var frame:=_frame(axis)
+	var radius:=minf(span*.28,.36)
+	var pts:=PackedVector3Array();var widths:=PackedVector2Array();var hot:=PackedColorArray()
+	for i in 37:
+		var t:=float(i)/36.
+		var profile:=smoothstep(0.,.20,t)*pow(maxf(.0,1.-t),.42)
+		var r:=maxf(.0018,radius*profile*(1.+.13*sin(t*17.-now*13.)))
+		var sway:=frame.x*sin(t*11.-now*8.)*r*.11+frame.y*cos(t*13.-now*7.)*r*.13
+		pts.append(a.lerp(b,t)+sway)
+		widths.append(Vector2(r,r*.90))
+		hot.append(Color(lerpf(1.,.48,t),1.,1.))
+	_tube(solid,pts,widths,hot,20,-1.,false,true)
+	# Long directional licks, not a succession of flame pods. Each sweeps
+	# outward and curves to a pointed tip farther along the same ray.
+	for i in 6:
+		var cycle:=fposmod(now*.82+float(i)/6.,1.)
+		var root:=.12+cycle*.52
+		var length:=minf(.86-root,.24+.26*(.5+.5*sin(now*6.+i*2.4)))
+		var phase:=float(i)*2.399+now*2.1
+		var radial:=frame.x*cos(phase)+frame.y*sin(phase)
+		var side:=frame.x*cos(phase+PI*.5)+frame.y*sin(phase+PI*.5)
+		var path:=PackedVector3Array();var rads:=PackedVector2Array();var ink:=PackedColorArray()
+		for j in 18:
+			var u:=float(j)/17.
+			var t:=root+length*u
+			var envelope:=pow(sin(u*PI),.63)
+			var center_radius:=radius*smoothstep(0.,.20,t)*pow(maxf(.0,1.-t),.42)
+			var curl:=radial*center_radius*(.43+.75*sin(u*PI)+.57*u)+side*radius*.15*sin(u*PI*1.45)
+			path.append(a.lerp(b,t)+curl)
+			var r:=maxf(.0018,radius*.38*envelope)
+			rads.append(Vector2(r,r*.82));ink.append(Color(lerpf(.84,.24,u),1.,1.))
+		_tube(solid,path,rads,ink,16,-1.,false,true)
+	# Tiny hot droplets leave the ends of the sweeping licks.
+	for i in 7:
+		var u:=fposmod(now*1.47+float(i)/7.,1.)
+		var t:=.32+.66*u
+		var phase:=i*2.399+now*2.4
+		var radial:=frame.x*cos(phase)+frame.y*sin(phase)
+		var p:=a.lerp(b,t)+radial*radius*(.87+.34*u)*sin(t*PI)
+		var q:=radius*.095*sin(u*PI)
+		var length:=minf(.055,span*.027)*sin(u*PI)
+		_tube(solid,PackedVector3Array([p-axis*length,p,p+axis*length]),PackedVector2Array([Vector2.ONE*.001,Vector2.ONE*maxf(.001,q),Vector2.ONE*.001]),PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE]),8,-1.,false,true)
+	# Retain a restrained dark plume behind the fire. Use real cached
+	# rounded irregular cloud volumes, not an overlapping painted layer.
+	for i in 10:
+		var u:=fposmod(now*.72+float(i)/10.,1.)
+		var life:=smoothstep(.16,.33,u)*(1.-smoothstep(.82,1.,u))*fade
+		var r:=radius*(.25+.28*u)*life
+		var theta:=float(i)*2.399+now*.9
+		var lateral:=frame.x*cos(theta)*radius*.28-frame.y*sin(theta)*radius*.16
+		var p:=a.lerp(b,u)+Vector3.UP*radius*(.62+.49*u)+lateral
+		var tint:=SMOKE_DARK.lerp(SMOKE_LIGHT,.27+.16*sin(float(i)*2.1));tint.a=life*.56
+		_lumpy_cloud(vapor,p,Vector3(r*1.28,r*.83,r),i*1.17,tint)
+
+func fire_impact(at:Vector3,normal:Vector3,age:float,life:float):
+	now=age
+	var u:=clampf(age/maxf(.001,life),0.,1.)
+	var has_surface:=normal.length_squared()>.01
+	var outward:=normal.normalized() if has_surface else Vector3.UP
+	var inward:Vector3=-outward
+	var frame:=_frame(outward)
+	var growth:=1.-pow(1.-clampf(u/.49,0.,1.),2.1)
+	var dissipate:=1.-smoothstep(.51,1.,u)
+	var radius:=.24*growth*dissipate
+	# The normal of the actual contact keeps the hot blast in front of the
+	# struck surface; expiry in open air uses a generous clip band.
+	var clip_end:=at if has_surface else at+inward*.75
+	_begin(5,at+outward*.60,at,at+outward*.75,clip_end)
+	# The flash is one small overlapping multi-lobed blast, not a new
+	# damaging object. Meshes are real rounded closed irregular solids.
+	for i in 7:
+		var theta:=float(i)*2.399
+		var radial:=frame.x*cos(theta)+frame.y*sin(theta)
+		var center:=at+outward*(radius*.55 if has_surface else 0.)+radial*radius*(.04 if i==0 else .52)
+		var variant:=i%8
+		if not cloud_bank.has(variant):cloud_bank[variant]=_cloud_shape(variant*1.173)
+		var n:=_particle_node(false);n.mesh=cloud_bank[variant]
+		var r:=radius*(.91 if i==0 else .55+.12*sin(i*1.7))
+		n.global_transform=Transform3D(Basis(Vector3.UP,theta+u*1.8).scaled(Vector3.ONE*maxf(.002,r)),center)
+	# Short tapered rays and detached hot sparks expand along the contact
+	# plane. Their life is visual only, never an extra damage event.
+	for i in 7:
+		var theta:=i*TAU/7.+.34
+		var way:Vector3=(frame.x*cos(theta)+frame.y*sin(theta)+outward*.16).normalized()
+		var p:=at+outward*maxf(.016,radius*.40)+way*radius*.63
+		var tip:=p+way*(.13+.20*growth)*dissipate
+		var middle:=p.lerp(tip,.42)
+		var r:=.025*dissipate*(1.-smoothstep(.35,.76,u))
+		var bright:=Color(1.,.96,.58,dissipate*.88)
+		_tube(vapor,PackedVector3Array([p,middle,tip]),PackedVector2Array([Vector2.ONE*.002,Vector2.ONE*maxf(.001,r),Vector2.ONE*.001]),PackedColorArray([bright,bright,bright]),8)
+	_finish()
 
 func _crystal(at:Vector3,axis:Vector3,length:float,radius:float,color:Color):
 	if radius<.002 or length<.004:return
@@ -381,9 +458,9 @@ func projectile(kind:int,origin:Vector3,head:Vector3,axis:Vector3,age:float):
 	var span:=minf(origin.distance_to(head),.71 if kind==0 else .44 if kind==1 else .66)
 	if span<.005:return
 	var start:=head-axis*span
-	_begin(kind,start,head,origin,head)
+	_begin(4 if kind==0 else kind,start,head,origin,head)
 	match kind:
-		0:_fire(start,head,true,1.)
+		0:_fireball(start,head,origin)
 		1:_ice(start,head,true,1.)
 		2:_bolt(start,head,true)
 	_finish()
@@ -396,9 +473,9 @@ func channel(kind:int,a:Vector3,b:Vector3,age:float,life:float=-1.):
 	var growth:=maxf(.035,smoothstep(0.,.14,age))
 	var fade:=1. if life<0. else 1.-smoothstep(life*.70,life,age)
 	var end:=a.lerp(b,growth)
-	_begin(kind,a,b,a,b)
+	_begin(6 if kind==0 else kind,a,b,a,b)
 	match kind:
-		0:_fire(a,end,false,fade)
+		0:_fire_jet(a,end,fade)
 		1:_ice(a,end,false,fade)
 		2:_bolt(a,end,false)
 		3:_wind(a,end,fade)

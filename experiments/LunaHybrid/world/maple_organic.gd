@@ -110,9 +110,12 @@ func _physics_process(dt:float):
   var target_speed:=0.0
   if alive:
    alive_time+=dt;reorient_timer=maxf(0.,reorient_timer-dt)
-   if absf(global_position.x-anchor.x)>.62:heading=-signf(global_position.x-anchor.x)
-   if alive_time>.95:target_speed=(.31 if variant==0 else .14)*heading*sim
-  velocity.x=move_toward(velocity.x,target_speed,dt*.95)
+   if absf(global_position.x-anchor.x)>1.05 and heading==signf(global_position.x-anchor.x):
+    heading=-heading;reorient_timer=.5
+   # An alarmed scurry follows the first awakening, then settles into a brisk walk.
+   var surprise:=1.-smoothstep(2.4,4.2,alive_time)
+   if alive_time>.63:target_speed=lerpf(.43 if variant==0 else .24,.90 if variant==0 else .48,surprise)*heading*sim
+  velocity.x=move_toward(velocity.x,target_speed,dt*2.7)
   velocity.z=move_toward(velocity.z,0.,dt*1.)
   velocity.y=0. if is_on_floor() else maxf(velocity.y-dt*19.,-2.)
   var before:=global_position

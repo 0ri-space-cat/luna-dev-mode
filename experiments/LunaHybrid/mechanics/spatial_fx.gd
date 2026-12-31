@@ -16,6 +16,7 @@ var elemental_kind:=-1
 var beam_start:=Vector3.ZERO
 var beam_end:=Vector3.ZERO
 var launch:=Vector3.ZERO
+var impact_normal:=Vector3.ZERO
 func setup_art(camera:Camera3D):
 	elemental_art=ElementArt.new();add_child(elemental_art);elemental_art.setup(camera)
 static func _mat(color:Color)->StandardMaterial3D:
@@ -133,7 +134,12 @@ func beam(spell:int,a:Vector3,b:Vector3):
 				rod(a+side*(float(i)-2.5)*.032,b+side*(float(i)-2.5)*.032,.023,c)
 	for i in range(used,pool.size()):pool[i].hide()
 	pooling=false
-func burst(spell:int,at:Vector3):
+func burst(spell:int,at:Vector3,normal:=Vector3.ZERO):
+	if spell==0:
+		mode="fire_impact";duration=.40
+		global_position=at;impact_normal=normal
+		if not is_instance_valid(elemental_art):setup_art(null)
+		return
 	mode="burst"
 	duration=.33
 	position=at
@@ -151,6 +157,7 @@ func _process(dt:float):
 			elemental_art.channel(elemental_kind,beam_start,beam_end,age,duration)
 		elif mode=="projectile" and elemental_kind in [0,1,2]:
 			elemental_art.projectile(elemental_kind,launch,global_position,global_basis.z.normalized(),age)
+		elif mode=="fire_impact":elemental_art.fire_impact(global_position,impact_normal,age,duration)
 	if mode=="burst":
 		for n:MeshInstance3D in nodes:
 			if n.has_meta("dir"):n.position+=n.get_meta("dir")*dt*.85

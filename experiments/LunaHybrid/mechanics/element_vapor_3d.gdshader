@@ -17,7 +17,13 @@ void fragment(){
 	float toy=dot(normalize(NORMAL),normalize(vec3(-.37,.78,.51)));
 	vec3 col=pigment.rgb*mix(.83,1.15,smoothstep(-.48,.46,toy));
 	float opacity=pigment.a;
-	if(style==3){
+	if(style==4){
+		col=pigment.rgb;
+		opacity*=1.-smoothstep(.04,.65,face);
+	}else if(style==5){
+		col=pigment.rgb;
+		opacity*=smoothstep(.02,.20,face);
+	}else if(style==3){
 		col=mix(col,vec3(.92,1.,.96),smoothstep(.63,1.,face)*.55);
 		opacity*=mix(.48,.90,smoothstep(.08,.58,face));
 	}else{

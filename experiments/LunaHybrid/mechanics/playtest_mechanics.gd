@@ -72,6 +72,7 @@ var remote_target:=""
 var last_spell_contact:=""
 var releases:=0
 var rejected_edits:=0
+var inventory:Node3D
 var eye_hold:=false
 var eyes:Node
 var fx_nodes:Array[Node3D]=[]
@@ -97,6 +98,7 @@ func setup(owner:Node3D):
 		hud.utility_artifacts.portals=portals
 		hud.set_spell_slots([0,1,2,3])
 	else:push_error("HybridHUD not installed")
+	inventory=preload("res://mechanics/artifact_custody_3d.gd").new();add_child(inventory);inventory.setup(world,self)
 	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
@@ -110,6 +112,7 @@ func _exit_tree():
 
 func begin_world_tick(real_dt:float):
 	world_clock.begin_tick(real_dt)
+	if is_instance_valid(inventory):inventory.sync_field()
 	for body:RigidBody3D in foxes.values():
 		if is_instance_valid(body):body.set_time_pace(world_clock.simulation_scale())
 
@@ -157,8 +160,9 @@ func floor_point(at:Vector3)->Vector3:
 	p.y=world.stage.height_at(Vector2(p.x,p.z),-4.)
 	if p.y< -3. or not world.stage.is_walkable(p):return Vector3.INF
 	return p
+func tool_is_carried(id:String)->bool:return inventory.carried(id) if is_instance_valid(inventory) else id in Tools.IDS
 func select_tool(id:String):
-	if id not in Tools.IDS:return
+	if id not in Tools.IDS or not tool_is_carried(id):return
 	active_tool=id
 	cancel_pointer()
 	if id not in ["wand","remote","gravity-gun","compass","tamagotchi"]:show_tool(world.player.global_position+world.girl.global_basis.z)
@@ -213,7 +217,7 @@ func _near(body:Node3D)->bool:
 	q.exclude=[world.player.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func open_hack(body:RigidBody3D):
-	if not _near(body) or not is_instance_valid(hud):return
+	if not tool_is_carried("wand") or not _near(body) or not is_instance_valid(hud):return
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.45)
 	hud.show_hack(body.entity_id,body.target_schema(),world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
@@ -286,11 +290,11 @@ func delete_entity(id:String):
 func handle_hud_action(action:String):
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
-	if action=="PORTRAIT" and active_tool=="wand":
+	if action=="PORTRAIT" and active_tool=="wand" and tool_is_carried("wand"):
 		click_goal=Vector3.INF
 		hud.show_hack("LUNA",_luna_spec(),world.camera.unproject_position(world.player.global_position+Vector3.UP*.8))
 func open_remote(body:RigidBody3D):
-	if not _near(body):return
+	if not tool_is_carried("remote") or not _near(body):return
 	remote_target=body.entity_id
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.4)
@@ -374,6 +378,7 @@ func show_tool(aim:Vector3):
 	tool_aim=aim
 	tool_show=.34
 func begin_spell():
+	if not tool_is_carried("wand"):return
 	if pending_spell>=0 or spell not in SPELL_COST or float(cooldowns.get(spell,0.))>0. or mana<float(SPELL_COST[spell]):return
 	cast_button=true;cast_age=0.;cast_id=spell;cast_channel=false;channel_pulse=0.
 	click_goal=Vector3.INF
@@ -445,7 +450,7 @@ func _tick_projectiles(dt:float):
 				if hit.collider is FoxBody:
 					hit.collider.spell_contact(r.spell,r.vel.normalized())
 					last_spell_contact=hit.collider.entity_id
-			var v:=FX.new();add_child(v);v.burst(r.spell,end)
+			var v:=FX.new();add_child(v);v.burst(r.spell,end,hit.get("normal",Vector3.ZERO))
 			r.node.queue_free();projectiles.remove_at(i)
 		else:r.node.global_position=end
 func _tick_magic(dt:float):
@@ -503,6 +508,11 @@ func handle_input(e:InputEvent)->bool:
 		if e is InputEventMouseButton and e.pressed:return true
 		if e is InputEventKey and e.pressed and active_tool=="portal-gun" and e.keycode==KEY_Q:return true
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
+			var index:=int(e.keycode-KEY_3)
+			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
+		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
+		if not tool_is_carried(active_tool):return false
 		if active_tool=="portal-gun":
 			if e.keycode==KEY_X:portals.clear_pair();return true
 			if e.keycode==KEY_Q:
@@ -525,13 +535,18 @@ func handle_input(e:InputEvent)->bool:
 				entries.append({"id":"axolotl","label":"Аксолотль","name":"Аксолотль","category":"Существа","texture":load("res://fauna/axolotl-portrait.png"),"art":load("res://fauna/axolotl-portrait.png"),"description":"Луговая фауна"})
 				hud.show_remote_spawner(entries)
 				return true
-		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
-			var index:=int(e.keycode-KEY_3)
-			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
 	if e is InputEventMouseButton and e.pressed:
 		if not world.get_viewport().get_visible_rect().has_point(e.position):return false
 		if is_instance_valid(hud) and hud.is_pointer_over_ui(e.position):return false
 		mouse_pos=e.position
+		# Empty active slot still allows ordinary movement, never magic or
+		# another absent tool action.
+		if not tool_is_carried(active_tool):
+			if e.button_index==MOUSE_BUTTON_LEFT:
+				var p:=floor_point(aim_point(mouse_pos))
+				if p.is_finite():
+					click_goal=p;click_run=e.double_click;last_click=p;last_click_time=physics_clock
+			return true
 		if active_tool=="portal-gun":
 			if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 				portals.adjust_aim(1. if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1.);return true
@@ -576,21 +591,27 @@ func input_direction(raw:Vector2)->Vector2:
 		if d.length()<.09:click_goal=Vector3.INF;click_run=false;return Vector2.ZERO
 		return d.normalized()
 	return raw
+func detach_held_artifact(id:String):
+	if held_name!=id:return
+	cancel_pointer()
+	magic_held=false;tool_show=0.;tool_blend=0.
+	_retire_held()
+func _retire_held():
+	grip.restore(world.girl,true);grip.clear()
+	if is_instance_valid(held_mesh):inventory.park(held_name,held_mesh)
+	held_mesh=null
 func _ensure_held():
-	if held_name==active_tool and is_instance_valid(held_mesh):return
-	grip.restore(world.girl,true)
-	grip.clear()
-	if is_instance_valid(held_mesh):held_mesh.queue_free()
-	var id:="pokeball" if active_tool=="tamagotchi" else active_tool
-	held_mesh=Tools.make(id)
+	if held_name==active_tool and (is_instance_valid(held_mesh) or not tool_is_carried(active_tool)):return
+	if is_instance_valid(held_mesh):_retire_held()
 	held_name=active_tool
-	if is_instance_valid(held_mesh):
-		world.girl.rig.add_child(held_mesh)
-		held_mesh.hide()
-		grip.prepare(held_mesh,active_tool)
+	if not tool_is_carried(active_tool):return
+	held_mesh=inventory.equip(active_tool,world.girl.rig)
+	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
 	_ensure_held()
-	if not is_instance_valid(held_mesh):return
+	if not is_instance_valid(held_mesh):
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		return
 	tool_show=maxf(0.,tool_show-dt)
 	if pull_held and is_instance_valid(pull_target):show_tool(pull_target.global_position+Vector3.UP*.4)
 	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)

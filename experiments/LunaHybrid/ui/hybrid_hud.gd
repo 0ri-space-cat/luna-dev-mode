@@ -198,6 +198,7 @@ func set_location(id:String)->void:
 	actor.location_id=id
 func set_bestiary_records(records:Array[Dictionary])->void:_records=records.duplicate(true)
 func open_bestiary()->void:
+	if not tool_is_carried("bestiary"):return
 	var rows:Array[Dictionary]=_records.duplicate(true)
 	var world=get_parent()
 	var mechanics=world.get("gameplay")
@@ -264,6 +265,7 @@ func is_modal_open() -> bool:
 	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open)
 func is_pointer_over_ui(point: Vector2) -> bool:
 	if not is_instance_valid(hud): return false
+	if not hud.dragged_item.is_empty():return true
 	if remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open: return true
 	if editor.visible and editor.get_global_rect().has_point(point): return true
 	if utility_artifacts.compass_dragging or (_compass_allowed() and _compass_rect().has_point(point)): return true
@@ -384,6 +386,8 @@ func _notification(what:int):
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
+	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.inventory) and mechanics.inventory.route(event):get_viewport().set_input_as_handled();return
 	if _route_compass(event) or _route_hourglass(event):get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
@@ -397,8 +401,9 @@ func _input(event: InputEvent) -> void:
 				elif hud.wheel_open: hud.wheel_open=false;hud.cancel_wheel_press()
 				elif hud.map_large: hud.toggle_world_map()
 			get_viewport().set_input_as_handled()
-		elif event.keycode in [KEY_E,KEY_ENTER] and hud.active_tool()=="bestiary" and not is_modal_open():
-			open_bestiary();get_viewport().set_input_as_handled()
+		elif event.keycode in [KEY_E,KEY_ENTER] and hud.active_tool()=="bestiary" and tool_is_carried("bestiary") and not is_modal_open():
+			var physical_pick:bool=event.keycode==KEY_E and is_instance_valid(mechanics.inventory) and not mechanics.inventory.pointed_tool(mechanics.mouse_pos).is_empty()
+			if not physical_pick:open_bestiary();get_viewport().set_input_as_handled()
 		elif event.keycode==KEY_TAB and not editor.visible and not remote.visible and not hud.map_large and not bestiary.visible:
 			hud.wheel_open=not hud.wheel_open;hud.cancel_wheel_press()
 			get_viewport().set_input_as_handled()
@@ -429,7 +434,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 # Original F6 owner read interface.
-func tool_is_carried(id: String) -> bool: return TOOLS.has(id)
+func tool_is_carried(id: String) -> bool:
+	var mechanics:Node=get_parent().get("gameplay")
+	return mechanics.tool_is_carried(id) if is_instance_valid(mechanics) else TOOLS.has(id)
 func active_character_key() -> String: return "LUNA"
 func _selected_pocket() -> bool: return false
 func clear_tool_use_pose() -> void: pass

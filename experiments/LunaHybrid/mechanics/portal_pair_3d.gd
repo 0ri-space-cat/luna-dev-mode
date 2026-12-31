@@ -74,7 +74,7 @@ func _disc()->MeshInstance3D:
 	return model
 
 func _aim_active()->bool:
-	return not player_transit.active() and is_instance_valid(gameplay) and is_instance_valid(gameplay.hud) and gameplay.eyes_open() and gameplay.active_tool=="portal-gun" and gameplay.hud.hud.active_tool()=="portal-gun" and not gameplay.modal() and not gameplay.hud.hud.bag_open
+	return not player_transit.active() and is_instance_valid(gameplay) and is_instance_valid(gameplay.hud) and gameplay.eyes_open() and gameplay.tool_is_carried("portal-gun") and gameplay.active_tool=="portal-gun" and gameplay.hud.hud.active_tool()=="portal-gun" and not gameplay.modal() and not gameplay.hud.hud.bag_open
 
 func pair_mask()->int:
 	return int(not mouths[0].is_empty())+2*int(not mouths[1].is_empty())
