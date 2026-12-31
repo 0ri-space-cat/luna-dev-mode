@@ -1,4 +1,5 @@
 extends Node3D
+signal luna_jumped
 signal magic_landed(kind:int,at:Vector3,size_value:float)
 const Stage=preload("res://world/hybrid_stage.gd")
 const LakeRuntime=preload("res://mechanics/lake_runtime.gd")
@@ -261,6 +262,7 @@ func _physics_process(real_dt:float):
 		player.velocity.y=0.
 		if jump_queued:
 			player.velocity.y=JUMP
+			luna_jumped.emit()
 			magic_jump_kind=gameplay.spell if is_instance_valid(gameplay) and gameplay.magic_held and gameplay.active_tool=="wand" and gameplay.spell in [0,1,2,3,12] else -1
 	else:
 		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.

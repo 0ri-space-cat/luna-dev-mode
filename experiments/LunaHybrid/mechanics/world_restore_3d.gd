@@ -52,6 +52,8 @@ func _quiet()->bool:
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
 		if g.tama_runtime.owns_pause or g.tama_runtime.busy():return false
 	if "flute" in g and is_instance_valid(g.flute) and (g.flute.playing or g.flute.attraction_remaining>0.):return false
+	if "notebook" in g and is_instance_valid(g.notebook) and (g.notebook.owns_pause or not g.notebook.program.is_empty()):return false
+	if "prism" in g and is_instance_valid(g.prism) and g.prism.held():return false
 	if not g.inventory.dragging_id.is_empty() or g.inventory.candidate_id!="":return false
 	# This first restore core supports real fauna and player, not yet
 	# reconstruction/AI state of the independently acting lake Luna copies.

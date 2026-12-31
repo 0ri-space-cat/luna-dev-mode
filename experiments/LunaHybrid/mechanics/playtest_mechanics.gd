@@ -100,7 +100,9 @@ var door_runtime:Node3D
 var module_bank:RefCounted
 var scanner:Node
 var stamp_runtime:Node3D
+var notebook:Node
 var catalog:Node
+var prism:Node
 var flute:Node
 var wands:Node
 var eye_hold:=false
@@ -152,9 +154,11 @@ func setup(owner:Node3D):
 	scanner=preload("res://mechanics/scanner_runtime_3d.gd").new();add_child(scanner);scanner.setup(self,module_bank)
 	stamp_runtime=preload("res://mechanics/stamp_runtime_3d.gd").new();add_child(stamp_runtime);stamp_runtime.setup(self,module_bank)
 	catalog=preload("res://mechanics/catalog_runtime_3d.gd").new();add_child(catalog);catalog.setup(self,module_bank)
+	prism=preload("res://mechanics/prism_runtime_3d.gd").new();add_child(prism);prism.setup(self)
 	flute=preload("res://mechanics/flute_runtime_3d.gd").new();add_child(flute);flute.setup(self)
 	tama_runtime=preload("res://mechanics/tamagotchi_runtime_3d.gd").new();add_child(tama_runtime);tama_runtime.setup(self)
 	alchemy=preload("res://mechanics/alchemy_3d.gd").new();add_child(alchemy);alchemy.setup(self)
+	notebook=preload("res://mechanics/notebook_runtime_3d.gd").new();add_child(notebook);notebook.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -658,6 +662,7 @@ func _input(e:InputEvent):
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if is_instance_valid(prism) and prism.route(e):return true
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):return true
 	if is_instance_valid(camera_runtime) and camera_runtime.route_released_input(e):return true
 	if is_instance_valid(door_runtime) and door_runtime.busy():return true
@@ -695,6 +700,7 @@ func handle_input(e:InputEvent)->bool:
 			if spell in [4,5,6,7,8,9,10,11] and (magic_held or Input.is_key_pressed(KEY_SHIFT)):begin_spell();return true
 			var next:int=12 if spell!=12 else wands.shortcut_return()
 			select_spell(next);return true
+		if e.keycode in [KEY_E,KEY_ENTER] and active_tool=="laptop":return notebook.open()
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool=="catalog":return catalog.open()
 		if e.keycode in [KEY_E,KEY_ENTER,KEY_KP_ENTER] and active_tool=="tamagotchi-care":
 			tama_runtime.open();return true
@@ -754,6 +760,7 @@ func handle_input(e:InputEvent)->bool:
 					click_run=e.double_click or (physics_clock-last_click_time<.29 and p.distance_to(last_click)<.18)
 					click_goal=p;last_click=p;last_click_time=physics_clock
 					return true
+			"laptop":return notebook.open()
 			"catalog":return catalog.open()
 			"stamp":
 				if is_instance_valid(stamp_runtime):return stamp_runtime.pointed_use(e.position,1)
@@ -831,7 +838,9 @@ func pose_tool(dt:float):
 	elif active_tool=="wand" and (cast_button or preparing):tool_aim=spell_aim(mouse_pos)
 	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible
 	var flute_play:bool=is_instance_valid(flute) and flute.playing
-	var active:bool=flute_play or portal_aim or preparing or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
+	var prism_hold:bool=is_instance_valid(prism) and prism.held()
+	if prism_hold:tool_aim=world.player.global_position+world.girl.global_basis.z+Vector3.UP*.6
+	var active:bool=prism_hold or flute_play or portal_aim or preparing or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
 	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
 	held_mesh.visible=tool_blend>.08
 	grip.pose(world.girl,tool_aim,tool_blend,flute_play)
@@ -863,6 +872,7 @@ func tick(dt:float):
 	if is_instance_valid(stamp_runtime):stamp_runtime.tick(dt,world_clock.sim_delta(dt))
 	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt),world_clock.luna_delta(dt))
 	if is_instance_valid(catalog):catalog.tick(world_clock.sim_delta(dt))
+	if is_instance_valid(prism):prism.tick()
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	if not cast_channel:mana=minf(100.,mana+dt*4.)
