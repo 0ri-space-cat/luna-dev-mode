@@ -31,6 +31,7 @@ func _params(b:RigidBody3D)->Dictionary:
 		if out[k] is Color:out[k]=(out[k] as Color).to_html()
 	return out
 func _quiet()->bool:
+	if is_instance_valid(g.ride) and g.ride.busy():return false
 	for service in [g.earth_spell,g.water_spell,g.flora_spell]:
 		if is_instance_valid(service) and service.active():return false
 	# Active mechanics without a complete restore contract are not silently

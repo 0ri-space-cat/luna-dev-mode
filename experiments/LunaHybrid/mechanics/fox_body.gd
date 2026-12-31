@@ -27,6 +27,7 @@ var stored:=false
 var held:=false
 var hand_carried:=false
 var hand_yaw:=0.
+var mounted:=false
 var hp:=100
 var comic_nudge_grace:=0.
 var frozen:=0.
@@ -134,7 +135,7 @@ func _ready():
 func set_body_style(variant:int):
 	# A visual comparison, not a despawn/respawn. The actual RigidBody,
 	# record, collision/RID, captured state and color wave survive.
-	if species!="fox" or not is_instance_valid(model) or model.body_variant==variant:return
+	if species!="fox" or mounted or not is_instance_valid(model) or model.body_variant==variant:return
 	var old:Node3D=model
 	var previous_transform:Transform3D=old.transform
 	var face:int=old.face_variant
@@ -207,13 +208,15 @@ func get_parameter(key:String)->Variant:
 	if key=="health":return hp
 	if key=="asleep" and music_sleep_remaining>0.:return true
 	return record.get_parameter(key) if record!=null else null
-const EDITABLE:=["alive","asleep","max_health","pickable","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
+const EDITABLE:=["alive","asleep","max_health","pickable","rideable","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
 func target_schema()->Dictionary:
 	var tabs:Dictionary={}
 	for tab:String in ["Общее","Физика","Разум","Поведение","Отношения"]:
 		var keys:Array=[]
 		match tab:
-			"Общее":keys=["alive","max_health","asleep","pickable"]
+			"Общее":
+				keys=["alive","max_health","asleep","pickable"]
+				if species=="fox":keys.append("rideable")
 			"Физика":keys=["size","speed","mass","bounciness","gravity_scale"]
 			"Разум":keys=["ai_enabled"]
 			"Поведение":keys=["behavior_mode"]
@@ -234,11 +237,11 @@ func target_schema()->Dictionary:
 	return result
 func apply_changes(changes:Dictionary)->bool:
 	if earth_encased:return false
-	if stored or portal_in_transit or hand_carried or changes.is_empty():return false
+	if stored or portal_in_transit or hand_carried or mounted or changes.is_empty():return false
 	var normalized:Dictionary={}
 	for raw in changes:
 		var key:String=Params.storage_id(str(raw))
-		if key not in EDITABLE:return false
+		if key not in EDITABLE or (key=="rideable" and species!="fox"):return false
 		var check:Dictionary=parameters.normalize(species,key,changes[raw])
 		if not check.get("ok",false):return false
 		normalized[key]=check.value
@@ -308,7 +311,7 @@ func wind_short_contact(axis:Vector3):
 	wind_spin_axis=Vector3(axis.x,0.,axis.z).normalized()
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
-	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried:return
+	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried or mounted:return
 	local_history_epoch+=1;stored=true
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
@@ -332,7 +335,7 @@ func release_at(point:Vector3)->bool:
 # setting position from a render frame can be reverted by Godot's solver.
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
-	if stored or portal_in_transit or in_stasis() or earth_encased:return
+	if stored or portal_in_transit or in_stasis() or earth_encased or mounted:return
 	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO

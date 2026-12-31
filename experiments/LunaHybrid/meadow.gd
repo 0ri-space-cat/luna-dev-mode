@@ -119,7 +119,7 @@ func _setup_actions():
 	var bindings:Dictionary={
 		"walk_left":[KEY_A,KEY_LEFT],"walk_right":[KEY_D,KEY_RIGHT],
 		"walk_forward":[KEY_W,KEY_UP],"walk_back":[KEY_S,KEY_DOWN],
-		"sprint":[KEY_Z,KEY_META],"jump":[KEY_SPACE],"reset_meadow":[KEY_R],
+		"sprint":[KEY_Z,KEY_META],"jump":[KEY_SPACE],"reset_meadow":[KEY_F7],
 		"camera_wide":[KEY_1],"camera_close":[KEY_2]
 	}
 	for a:String in bindings:
@@ -177,6 +177,7 @@ func set_fabric_color(value:Color,strength:float):
 func reset_player():
 	if is_instance_valid(gameplay):
 		if is_instance_valid(gameplay.hand_carry):gameplay.hand_carry.force_detach()
+		if is_instance_valid(gameplay.ride):gameplay.ride.force_detach()
 		gameplay.portals.player_transit.cancel();gameplay.portals.player_transit.reset_flip()
 	player.position=start_pos
 	player.velocity=Vector3.ZERO
@@ -234,6 +235,10 @@ func _physics_process(real_dt:float):
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
 		gameplay.portals.player_transit.advance(real_dt)
 		jump_queued=false;magic_jump_kind=-1
+		_finish_frame(real_dt)
+		return
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.ride) and gameplay.ride.busy():
+		gameplay.ride.advance(dt,real_dt)
 		_finish_frame(real_dt)
 		return
 	_step_body_size(dt)

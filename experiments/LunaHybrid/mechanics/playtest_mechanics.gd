@@ -111,6 +111,7 @@ var eye_hold:=false
 var eyes:Node
 var fx_nodes:Array[Node3D]=[]
 var hand_carry:Node3D
+var ride:Node3D
 var earth_spell:Node3D
 var water_spell:Node3D
 var flora_spell:Node3D
@@ -176,8 +177,9 @@ func setup(owner:Node3D):
 	alchemy=preload("res://mechanics/alchemy_3d.gd").new();add_child(alchemy);alchemy.setup(self)
 	notebook=preload("res://mechanics/notebook_runtime_3d.gd").new();add_child(notebook);notebook.setup(self)
 	hand_carry=preload("res://mechanics/hand_carry_3d.gd").new();add_child(hand_carry);hand_carry.setup(self)
+	ride=preload("res://mechanics/ride_3d.gd").new();add_child(ride);ride.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
-	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
+	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10),{"rideable":true})
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
 	for i in 12:
 		var angle:=PI*.20+i*TAU/12.
@@ -193,6 +195,7 @@ func begin_world_tick(real_dt:float):
 	if is_instance_valid(inventory):inventory.sync_field()
 	if is_instance_valid(pockets):pockets.sync_field(world_clock.sim_delta(real_dt))
 	if is_instance_valid(hand_carry):hand_carry.advance(real_dt)
+	if is_instance_valid(ride):ride.tick_pending(real_dt)
 	for body:RigidBody3D in foxes.values():
 		if is_instance_valid(body):body.set_time_pace(world_clock.simulation_scale()*(alchemy.local_scale(body) if is_instance_valid(alchemy) else 1.))
 
@@ -413,7 +416,7 @@ func apply_hack(id:String,values:Dictionary):
 	show_tool(body.global_position+Vector3.UP*.40)
 func copy_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not ordinary_hack_reachable(b) or b.in_stasis() or b.hand_carried:return
+	if not ordinary_hack_reachable(b) or b.in_stasis() or b.hand_carried or b.mounted:return
 	for i in 10:
 		var a:=float(i)*TAU/10.
 		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
@@ -422,14 +425,14 @@ func copy_entity(id:String):
 			new_body.hp=b.hp;hud.close_hack();return
 func delete_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not ordinary_hack_reachable(b) or b.hand_carried:return
+	if not ordinary_hack_reachable(b) or b.hand_carried or b.mounted:return
 	if capsule==b:return
 	if pull_target==b:release_pull()
 	foxes.erase(id);b.queue_free();hud.close_hack()
 func handle_hud_action(action:String):
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
-	if action=="PORTRAIT" and is_instance_valid(self_hack):self_hack.open_now()
+	if action=="PORTRAIT" and is_instance_valid(self_hack) and not (is_instance_valid(ride) and ride.busy()):self_hack.open_now()
 func open_remote(body:RigidBody3D):
 	if not tool_is_carried("remote") or not _near(body):return
 	remote_target=body.entity_id
@@ -463,7 +466,7 @@ func release_pull():
 	if is_instance_valid(pull_fx):pull_fx.queue_free()
 	pull_fx=null
 func start_pull(body:RigidBody3D):
-	if not _near(body) or body.in_stasis() or body.hand_carried:return
+	if not _near(body) or body.in_stasis() or body.hand_carried or body.mounted:return
 	release_pull()
 	pull_target=body;pull_held=true;body.held=true
 	click_goal=Vector3.INF
@@ -705,6 +708,7 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(ride):ride.cancel_pending()
 	if is_instance_valid(self_hack):self_hack.cancel()
 	if is_instance_valid(stamp_runtime):stamp_runtime.cancel_hold()
 	if is_instance_valid(flute) and flute.playing:flute.cancel()
@@ -721,7 +725,7 @@ func _notification(what:int):
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		magic_held=false;cancel_pointer()
 func _input(e:InputEvent):
-	if is_instance_valid(self_hack) and self_hack.route(e):get_viewport().set_input_as_handled();return
+	if not (is_instance_valid(ride) and ride.busy()) and is_instance_valid(self_hack) and self_hack.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
@@ -729,13 +733,23 @@ func _input(e:InputEvent):
 		if cast_button:finish_spell()
 	if e is InputEventMouseMotion:mouse_pos=e.position
 	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
-		if is_instance_valid(hand_carry) and hand_carry.busy():magic_held=false;return
+		if (is_instance_valid(hand_carry) and hand_carry.busy()) or (is_instance_valid(ride) and ride.busy()):magic_held=false;return
 		if is_instance_valid(camera_runtime) and camera_runtime.released_luna:magic_held=false;return
 		magic_held=e.pressed and eyes_open() and not (is_instance_valid(pockets) and pockets.selected())
 		if not magic_held and cast_button:
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if is_instance_valid(ride) and ride.busy():
+		if modal():return false
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_R,KEY_E]:ride.interact();return true
+		if e is InputEventMouseButton and e.pressed:
+			if e.button_index==MOUSE_BUTTON_LEFT and not hud.is_pointer_over_ui(e.position):
+				var floor:=floor_point(aim_point(e.position))
+				if floor.is_finite():click_goal=floor;click_run=e.double_click
+			return true
+		if e is InputEventKey and e.pressed and e.keycode in [KEY_F,KEY_Q,KEY_H,KEY_X,KEY_ENTER,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:return true
+		return false
 	if is_instance_valid(prism) and prism.route(e):return true
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):return true
 	if is_instance_valid(camera_runtime) and camera_runtime.route_released_input(e):return true
@@ -767,9 +781,11 @@ func handle_input(e:InputEvent)->bool:
 		if e.keycode==KEY_E and is_instance_valid(pockets) and pockets.pick_pointed(mouse_pos):return true
 		if e.keycode==KEY_X and is_instance_valid(door_runtime) and door_runtime.pickup_or_collapse():return true
 		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
+		if e.keycode==KEY_R and is_instance_valid(ride):return ride.interact(target_fox(mouse_pos))
 		if e.keycode==KEY_F and active_tool!="gravity-gun" and is_instance_valid(hand_carry):return hand_carry.interact(target_fox(mouse_pos))
 		if e.keycode==KEY_E and active_tool in ["wand","remote"] and is_instance_valid(hand_carry):
 			var pointed:=target_fox(mouse_pos)
+			if is_instance_valid(pointed) and is_instance_valid(ride) and ride.interact(pointed):return true
 			if is_instance_valid(pointed) and hand_carry.interact(pointed):return true
 		if not tool_is_carried(active_tool):return false
 		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(pockets) and pockets.open_editor(mouse_pos):return true
@@ -902,6 +918,12 @@ func _ensure_held():
 	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
 	_ensure_held()
+	if is_instance_valid(ride) and ride.busy():
+		if is_instance_valid(held_mesh):held_mesh.hide()
+		grip.restore(world.girl,true)
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,false)
+		return
 	if is_instance_valid(hand_carry) and hand_carry.busy():
 		if is_instance_valid(held_mesh):held_mesh.hide()
 		grip.restore(world.girl,true);hand_carry.pose(world.girl,dt)

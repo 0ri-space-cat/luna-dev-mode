@@ -31,6 +31,7 @@ func setup(owner:Node3D):
 func gate_point()->Vector3:return Lake.ground_point(Lake.GATE) if inside else Stage.ground_point(MEADOW_GATE)
 func near_gate()->bool:return world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
 func travel():
+	if is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return false
 	if not near_gate():return false
 	world.gameplay.cancel_pointer()
 	world.gameplay.click_goal=Vector3.INF
@@ -60,6 +61,7 @@ func arrive_via_portal(destination:Node3D):
 	world.gameplay.hud.set_location("DUPLICATION_LAKE" if inside else "MEADOWS")
 
 func _input(e:InputEvent):
+	if is_instance_valid(world) and is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay.phantom_wand) and world.gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay.camera_runtime) and world.gameplay.camera_runtime.released_luna:return
 	if not is_instance_valid(world) or world.gameplay.modal() or world.gameplay.portals.player_transit.active():return
@@ -218,7 +220,7 @@ func tick(real_dt:float,pace:=1.):
 			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
 			b.sim_force(d.normalized()*maxf(6.,b.mass*14.))
 	if global_cooldown>0.:return
-	if inside and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
+	if inside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(world.player,"LUNA",world.physical_size):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:
