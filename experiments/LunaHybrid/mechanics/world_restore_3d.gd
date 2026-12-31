@@ -333,6 +333,83 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 			if not _default_care(current.tama.pets.get(id,{})):return false
 			current.tama.pets.erase(id)
 	return _canon(expected)==_canon(current)
+# Same-roster physical pocket history. Consumption, recipe edits and
+# new/missing identities are still deliberately not rewindable here.
+func _pocket_plan(snapshot:Variant)->Dictionary:
+	if not snapshot is Dictionary or not snapshot.has_all(["slots","items","busy"]) or not snapshot.busy is bool or snapshot.busy or not snapshot.slots is Array or snapshot.slots.size()!=6 or not snapshot.items is Array:return {}
+	var pockets:Node=g.pockets
+	if not is_instance_valid(pockets) or snapshot.items.size()!=pockets.records.size():return {}
+	var rows:Dictionary={};var slots:Array=snapshot.slots
+	for state in snapshot.items:
+		if not state is Dictionary or not state.has_all(["id","instance","kind","effects","edible","portions","slot","position","rotation","velocity","angular_velocity"]):return {}
+		var id:Variant=state.id
+		if not id is String or rows.has(id) or not pockets.records.has(id):return {}
+		var r:Dictionary=pockets.records[id];var b:RigidBody3D=r.body;var m:Node3D=r.model
+		if not is_instance_valid(b) or not is_instance_valid(m) or b.is_queued_for_deletion() or m.is_queued_for_deletion() or b.get_parent()!=pockets or m.get_parent()!=b or b.get_meta("pocket_id","")!=id:return {}
+		if state.instance!=str(b.get_instance_id()) or state.kind!=r.kind or not state.edible is bool or state.edible!=r.edible or not DoseProfile.whole_in_range(state.portions,0,16) or int(state.portions)!=r.portions or _canon(state.effects)!=_canon(r.effects):return {}
+		if not DoseProfile.whole_in_range(state.slot,-1,5):return {}
+		if r.slot>=0:
+			if pockets.slots[r.slot]!=id or not b.freeze or b.visible or b.collision_layer!=0 or b.collision_mask!=0:return {}
+		elif b.freeze or not b.visible or b.collision_layer!=4 or b.collision_mask!=MASK:return {}
+		for k:String in ["position","rotation","velocity","angular_velocity"]:
+			if not read_vec(state[k]).is_finite():return {}
+		var slot:=int(state.slot)
+		if slot>=0 and (slots[slot]!=id or not read_vec(state.velocity).is_zero_approx() or not read_vec(state.angular_velocity).is_zero_approx()):return {}
+		var row:Dictionary=state.duplicate(true)
+		# Version-1 snapshots without the recovery anchor are usable only
+		# when the entire legacy row is unchanged from the current body.
+		if not row.has("last_support") or not row.has("model"):
+			var live:Dictionary={}
+			for item in pockets.snapshot().items:
+				if item.id==id:live=item.duplicate(true);break
+			if live.is_empty():return {}
+			var current:Dictionary=live.duplicate(true);current.erase("model");current.erase("last_support")
+			if _canon(current)!=_canon(row):return {}
+			row.model=live.model;row.last_support=live.last_support
+		if row.model!=str(m.get_instance_id()) or (row.last_support!=null and not read_vec(row.last_support).is_finite()):return {}
+		if slot<0:
+			var at:=read_vec(row.position);var anchor:=read_vec(row.last_support)
+			if not _position(at) or not _position(anchor) or (at.x>20.)!=(anchor.x>20.):return {}
+		rows[id]=row
+	for i in slots.size():
+		if not slots[i] is String or (slots[i]!="" and (not rows.has(slots[i]) or int(rows[slots[i]].slot)!=i)):return {}
+	return {"slots":slots.duplicate(),"rows":rows}
+func _pocket_geometry(plan:Dictionary,planned:Array[Dictionary],excluded:Array[RID])->bool:
+	for id:String in plan.rows:
+		var state:Dictionary=plan.rows[id]
+		if int(state.slot)>=0:continue
+		var r:Dictionary=g.pockets.records[id];var at:=read_vec(state.position)
+		var box:=BoxShape3D.new();box.size=(r.collider.shape.size-Vector3.ONE*.016).max(Vector3.ONE*.02)
+		var tr:=Transform3D(Basis.from_euler(read_vec(state.rotation)),at)
+		var bounds:=tr*AABB(-box.size*.5,box.size)
+		var local_excluded:Array[RID]=excluded.duplicate()
+		var ray:=PhysicsRayQueryParameters3D.create(Vector3(at.x,bounds.end.y+.16,at.z),Vector3(at.x,bounds.position.y-.12,at.z),1|2|8)
+		ray.exclude=excluded
+		var support:=w.get_world_3d().direct_space_state.intersect_ray(ray)
+		if not support.is_empty() and support.collider is StaticBody3D and (support.normal as Vector3).y>.7 and absf(float(support.position.y)-bounds.position.y)<=.10:local_excluded.append(support.rid)
+		if not _add_geometry(planned,box,tr,bounds,local_excluded):return false
+	return true
+func _apply_pockets(plan:Dictionary,pace:float):
+	var p:Node=g.pockets
+	p.deselect();p.slots.assign(plan.slots)
+	for id:String in plan.rows:
+		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
+		r.slot=int(state.slot);r.pace=pace;r.last_support=read_vec(state.last_support)
+		p._park(r);b.freeze=true;b.collision_layer=0 if r.slot>=0 else 4;b.collision_mask=0 if r.slot>=0 else MASK
+		b.visible=r.slot<0;b.freeze=r.slot>=0
+		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*pace,read_vec(state.angular_velocity)*pace)
+		if r.slot<0:b.sleeping=false
+	p.sync_field(0.);p._sync()
+func _pockets_match(plan:Dictionary)->bool:
+	var p:Node=g.pockets
+	if p.slots!=plan.slots or p.selected() or p.busy() or not _same_keys(p.records,plan.rows):return false
+	for id:String in plan.rows:
+		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
+		if str(b.get_instance_id())!=state.instance or str(r.model.get_instance_id())!=state.model or r.model.get_parent()!=b or r.slot!=int(state.slot) or r.portions!=int(state.portions) or r.kind!=state.kind or r.edible!=state.edible or _canon(r.effects)!=_canon(state.effects):return false
+		if b.freeze!=(r.slot>=0) or b.visible!=(r.slot<0) or b.collision_layer!=(0 if r.slot>=0 else 4) or b.collision_mask!=(0 if r.slot>=0 else MASK):return false
+		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (b.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (b.angular_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
+		if _canon(vec(r.last_support))!=_canon(state.last_support):return false
+	return true
 func _validate(raw:Dictionary)->Dictionary:
 	last_rejection=""
 	if not _quiet():return _fail("unsupported_active_state")
@@ -398,7 +475,8 @@ func _validate(raw:Dictionary)->Dictionary:
 		var state:Dictionary=bodies[id]
 		if not bool(state.get("parameters",{}).get("alive",false)) or not _has_lease(status):return _fail("status_schema")
 		if status.has("scale_lease") and not _valid_scale_lease(status.scale_lease,state.get("goal"),_scale_limits(g.foxes[id],false)):return _fail("status_schema")
-	if _canon(raw.get("pockets",{}))!=_canon(g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {}):return _fail("unsupported_pocket_change")
+	var pocket_plan:=_pocket_plan(raw.get("pockets",{}))
+	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
@@ -413,6 +491,7 @@ func _validate(raw:Dictionary)->Dictionary:
 	var excluded:Array[RID]=[w.player.get_rid()]
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
+	for r:Dictionary in g.pockets.records.values():excluded.append(r.body.get_rid())
 	var planned:Array[Dictionary]=[]
 	var p:=read_vec(player.position)
 	var factor:float=float(player.size)*w.BASE_SCALE/1.05
@@ -482,13 +561,14 @@ func _validate(raw:Dictionary)->Dictionary:
 			local_excluded.append(support.rid)
 		if not _add_geometry(planned,box,tr,bounds,local_excluded):return _fail("artifact_geometry_"+id)
 
+	if not _pocket_geometry(pocket_plan,planned,excluded):return _fail("pocket_geometry")
 	var retained:String=raw.wand_retained
 	if raw.wand_duplicate and (not artifacts.has("wand") or not artifacts.has("wand-copy") or not artifacts[retained].carried or artifacts["wand-copy" if retained=="wand" else "wand"].carried):return _fail("wand_custody")
 	# Active selected slot may be currently grounded; this is legitimate
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -536,6 +616,7 @@ func _apply(plan:Dictionary):
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*r.pace,read_vec(state.angular)*r.pace)
 		if not r.carried:b.sleeping=false
 	g.inventory.sync_field()
+	_apply_pockets(plan.pockets,float(clock.effective))
 	for b:RigidBody3D in g.foxes.values():
 		b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 	g.active_tool=raw.active_tool;g.wands.present_profile();g._ensure_held()
@@ -626,6 +707,7 @@ func _matches(plan:Dictionary)->bool:
 		var shape:CapsuleShape3D=b.shape_at(float(s.size))
 		if absf(b.collider.shape.radius-shape.radius)>.001 or absf(b.collider.shape.height-shape.height)>.001:return false
 		if b.global_position.distance_to(read_vec(s.position))>.003 or b.hp!=int(s.hp) or b.stored!=s.stored or absf(b.size_current-float(s.size))>.001 or b.sim_velocity().distance_to(read_vec(s.velocity))>.02 or _canon(_params(b))!=_canon(s.parameters) or b.collision_layer!=(0 if s.stored else 4):return false
+	if not _pockets_match(plan.pockets):return false
 	if not _same_keys(raw.artifacts,g.inventory.records):return false
 	for id:String in plan.materialized:
 		var r:Dictionary=g.inventory.records[id];var cache:Dictionary=plan.materialized[id]
