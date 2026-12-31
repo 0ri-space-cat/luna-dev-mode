@@ -70,6 +70,12 @@ func make(target:Node3D,concept:int)->BoneAttachment3D:
 				_eye(p,.062,.074,.048,"293a43",0.,0.,0.,side)
 			_smile(-.066,.062,.033,.012,0.)
 			_cheeks(-.037,.193,.032)
+		6,7: # Concept 02: round anime eyes, warm sclera and coloured iris.
+			for side:float in [-1.,1.]:
+				var p:=_anchor(side*.204,eye_y,.168,.158,.083)
+				_anime_eye(p,.168,.158,.083,.75 if concept==6 else .63,.84 if concept==6 else .73,side)
+			_open_mouth(-.086,.082,.054,true)
+			_cheeks(-.026,.315 if gait.variant==1 else .275,.049)
 	return attachment
 
 func _material(color:String)->StandardMaterial3D:
@@ -119,6 +125,20 @@ func _eye(p:Node3D,w:float,h:float,d:float,color:String,pupil_ratio:float,look:f
 		else:
 			# The minimal dots intentionally have no glossy sticker shine.
 			pass
+
+func _anime_eye(p:Node3D,w:float,h:float,d:float,rx:float,ry:float,side:float):
+	# Entire eye remains the same round volumetric 02 shape. No billboard,
+	# no thick black button: a narrow ink rim, cream sclera and coloured iris.
+	_ellipsoid(p,Vector3(0.,0.,-.009),Vector3(w*1.045,h*1.045,d*.90),"29424a")
+	_ellipsoid(p,Vector3.ZERO,Vector3(w,h,d),"fff6db")
+	var iw:=w*rx;var ih:=h*ry
+	var focus:=Vector3(-side*w*.018,h*.02,d*.89)
+	_ellipsoid(p,focus-Vector3(0.,0.,.004),Vector3(iw*1.035,ih*1.035,d*.23),"294b50")
+	_ellipsoid(p,focus,Vector3(iw,ih,d*.22),"518f89")
+	# Soft dark pupil; lower curved rim stays green and luminous.
+	_ellipsoid(p,focus+Vector3(0.,ih*.10,d*.18),Vector3(iw*.72,ih*.72,d*.103),"263d46")
+	_ellipsoid(p,focus+Vector3(-iw*.24,ih*.31,d*.25),Vector3(iw*.33,ih*.26,d*.065),WHITE)
+	_ellipsoid(p,focus+Vector3(iw*.35,-ih*.26,d*.25),Vector3(iw*.115,ih*.105,d*.045),"d4f4e3")
 
 func _stroke_path(points:PackedVector3Array,radius:float,color:String):
 	# A true closed smooth stroke with a face-normal frame. Reusing the

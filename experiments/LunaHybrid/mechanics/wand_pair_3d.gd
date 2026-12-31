@@ -1,0 +1,190 @@
+extends Node
+## One carried physical wand, two independent configurations after the
+## real lake contact. The copied F6 slot validator remains authoritative;
+## only effects already implemented in this 3D runtime can be enabled.
+const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
+const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
+const Lake=preload("res://world/lake_stage.gd")
+const IMPLEMENTED:=[0,1,2,3,12,11]
+const ORIGINAL_BODY:="wand"
+const COPY_BODY:="wand-copy"
+const EXCHANGE_REACH:=1.0
+var world:Node3D
+var gameplay:Node
+var inventory:Node3D
+var hud:Node
+var magic:=Magic.new(true)
+var retained_body:=ORIGINAL_BODY
+var duplicate_exists:=false
+# F5 is the existing developer experiment. Lower access tiers and the
+# PLAYFUL upgrade sequence are not advertised until their actual flow lands.
+var modes:Dictionary={Pair.ORIGINAL:"DEVELOPER"}
+var legacy_preview:=false
+func setup(owner:Node3D,g:Node):
+	world=owner;gameplay=g;inventory=g.inventory;hud=g.hud
+	name="PhysicalWandPair"
+	present_profile()
+
+func identity(body:String)->String:return Pair.DUPLICATE if body==COPY_BODY else Pair.ORIGINAL
+func is_identity(id:String)->bool:return id in [Pair.ORIGINAL,Pair.DUPLICATE]
+func is_wand_body(id:String)->bool:return id in [ORIGINAL_BODY,COPY_BODY]
+func physical(id:String)->String:return retained_body if id==ORIGINAL_BODY else id
+func other_body()->String:return COPY_BODY if retained_body==ORIGINAL_BODY else ORIGINAL_BODY
+
+func present_profile():
+	legacy_preview=false
+	var config:Dictionary=magic.loadouts[identity(retained_body)]
+	hud.set_wand_profile(config)
+	gameplay.spell=int(config.selected)
+
+func supports_spell(id:int)->bool:
+	if id==Magic.HACK:return "hidden_hack" in gameplay and is_instance_valid(gameplay.get("hidden_hack"))
+	return id in IMPLEMENTED and gameplay.SPELL_COST.has(id)
+
+func choose_spell(id:int)->bool:
+	if not supports_spell(id):return false
+	if magic.select_spell(id):
+		present_profile()
+		return true
+	# Existing experimental Q/visual-review shortcut is intentionally
+	# isolated. It does not write the physical configuration or unlock
+	# any hidden catalogue entries. Returning to a real slot restores it.
+	if id==12 and not magic.slots.has(id):
+		var preview:Dictionary=magic.loadouts[identity(retained_body)].duplicate(true)
+		var empty:int=preview.slots.find(-1)
+		preview.slots[3 if empty<0 else empty]=12
+		preview.selected=12
+		legacy_preview=true;hud.set_wand_profile(preview);gameplay.spell=12
+		return true
+	return false
+
+func shortcut_return()->int:
+	if magic.slots.has(0):return 0
+	for id in magic.slots:
+		if id>=0 and id!=12:return id
+	return 12 if magic.slots.has(12) else -1
+
+func _wet_point(screen:Vector2)->Vector3:
+	if not is_instance_valid(world.lake) or not world.lake.inside or not screen.is_finite() or not get_viewport().get_visible_rect().has_point(screen) or not hud.hud.hit(screen).is_empty():return Vector3.INF
+	var hit:Dictionary=gameplay.cursor_ray(screen)
+	if hit.is_empty() or not hit.collider is StaticBody3D or (hit.normal as Vector3).y<.65:return Vector3.INF
+	var point:Vector3=hit.position
+	if not world.stage.in_water(point) or point.distance_to(world.player.global_position)>inventory.REACH or not inventory._clear_line(point+Vector3.UP*.08):return Vector3.INF
+	return point
+
+func dip(screen:Vector2)->bool:
+	if duplicate_exists or not inventory.physical_carried(retained_body):return false
+	var wet:=_wet_point(screen)
+	if not wet.is_finite():return false
+	var uv:=Lake.source_point(wet)
+	var anchor:=Vector3.INF
+	# The original returns the one real copy to a dry, unoccupied bank.
+	for dx:float in [0.,36.,-36.,72.,-72.,110.,-110.]:
+		if anchor.is_finite():break
+		for gap:float in [22.,38.,55.,75.]:
+			var x:=clampf(uv.x+dx,Lake.BANK.position.x+25.,Lake.BANK.end.x-25.)
+			var p:=Lake.ground_point(Vector2(x,Lake.shore_y(x)+gap))
+			anchor=inventory.floor_anchor(retained_body,p,2.4)
+			if anchor.is_finite():break
+	if not anchor.is_finite():return false
+	duplicate_exists=true
+	magic.sync_pair(identity(retained_body),true)
+	modes[Pair.DUPLICATE]=modes[Pair.ORIGINAL]
+	var r:Dictionary=inventory.record(COPY_BODY)
+	if r.is_empty():return false
+	inventory.commit_ground(COPY_BODY,anchor)
+	hud.hud.queue_redraw()
+	return true
+
+func _near_ground(body_id:String,limit:float)->bool:
+	if not inventory.records.has(body_id) or inventory.physical_carried(body_id):return false
+	var r:Dictionary=inventory.records[body_id]
+	var b:RigidBody3D=r.body
+	if (b.global_position.x>20.)!=(world.player.global_position.x>20.):return false
+	var sim_v:Vector3=b.linear_velocity/maxf(.1,float(r.pace))
+	return b.global_position.distance_to(world.player.global_position)<=limit and Vector2(sim_v.x,sim_v.z).length()<=.6 and absf(sim_v.y)<=1. and inventory._grounded(r) and inventory._clear_line(b.global_position)
+
+func can_edit(body_id:String)->bool:
+	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and modes.get(identity(retained_body))=="DEVELOPER" and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
+
+func open_other(screen:Vector2)->bool:
+	var body_id:String=inventory.pointed_tool(screen)
+	if not is_wand_body(body_id):return false
+	if not can_edit(body_id):return true # never click-walk through the physical target
+	var id:=identity(body_id)
+	var fields:Array[Dictionary]=[{ "id":"SPELL_CATEGORY_ELEMENTS","label":"Элементальные","kind":"group"}]
+	for i:int in IMPLEMENTED:
+		if not supports_spell(i):continue
+		if i==Magic.HACK:fields.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
+		fields.append({"id":"SPELL_ENABLED_"+str(i),"label":magic.catalogue()[i].name,"kind":"bool","glitch":i==Magic.HACK,"value":magic.loadouts[id].slots.has(i)})
+	var portrait:Texture2D=hud.tool_preview_texture("wand")
+	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
+	gameplay.click_goal=Vector3.INF;gameplay.click_run=false;gameplay.cancel_pointer()
+	hud.show_hack(id,{"title":"Палочка","portrait":portrait,"tabs":{"Заклинания":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},screen)
+	return true
+
+func commit_other(id:String,values:Dictionary)->bool:
+	var body_id:=COPY_BODY if id==Pair.DUPLICATE else ORIGINAL_BODY
+	if not is_identity(id) or not hud.editor.visible or hud.editor.id!=id or not can_edit(body_id):return false
+	if values.is_empty():hud.close_hack();return true
+	var enabled:Dictionary={}
+	for k:String in values:
+		if not k.begins_with("SPELL_ENABLED_") or not k.trim_prefix("SPELL_ENABLED_").is_valid_int() or not values[k] is bool:return false
+		var i:=int(k.trim_prefix("SPELL_ENABLED_"))
+		if not supports_spell(i):return false
+		enabled[i]=values[k]
+	var staged:=Magic.new(true)
+	staged.loadouts[id]=magic.loadouts[id].duplicate(true)
+	for i in enabled:
+		if not enabled[i] and not staged.set_enabled(id,i,false):return false
+	for i in enabled:
+		if enabled[i] and not staged.set_enabled(id,i,true):
+			hud.editor.reject_value("SPELL_ENABLED_"+str(i),"Сначала освободи один из четырёх слотов.")
+			return false
+	magic.loadouts[id]=staged.loadouts[id]
+	hud.close_hack()
+	return true
+
+func nearby_body()->String:
+	if not duplicate_exists:return ""
+	var other:=other_body()
+	if not inventory.physical_carried(retained_body) and _near_ground(retained_body,EXCHANGE_REACH):return retained_body
+	if _near_ground(other,EXCHANGE_REACH):return other
+	return ""
+
+func pickup(body_id:String)->bool:
+	if not is_wand_body(body_id):return false
+	if not _near_ground(body_id,EXCHANGE_REACH if duplicate_exists else inventory.REACH):return true
+	var old:=retained_body
+	var carrying:bool=inventory.physical_carried(old)
+	var anchor:=Vector3.INF
+	if carrying:
+		if body_id==old or not world.player.is_on_floor() or world.stage.in_water(world.player.global_position):return true
+		# The same original is set down on an adjacent legal dry support,
+		# never inside Luna or the copy's collider.
+		for radius:float in [.58,.78,1.0]:
+			if anchor.is_finite():break
+			for i in 12:
+				var a:=TAU*float(i)/12.
+				var p:Vector3=world.player.global_position+Vector3(cos(a)*radius,0.,sin(a)*radius)
+				p.y=world.stage.height_at(Vector2(p.x,p.z),-4.)
+				anchor=inventory.floor_anchor(old,p,inventory.REACH)
+				if anchor.is_finite():break
+		if not anchor.is_finite():return true
+	gameplay.cancel_pointer()
+	if carrying:inventory.commit_ground(old,anchor)
+	inventory.take_record(body_id)
+	retained_body=body_id
+	magic.sync_pair(identity(body_id),duplicate_exists)
+	hud.projection.carried=true
+	present_profile()
+	gameplay.select_tool("wand")
+	return true
+
+# Hidden-effect transport consumes authority from the actual physical
+# instance and bank slot, never a transient legacy visual preview.
+func hack_wand_token()->String:return identity(retained_body)
+func hack_wand_developer()->bool:
+	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token())=="DEVELOPER"
+func can_cast_hidden_hack()->bool:
+	return duplicate_exists and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(Magic.HACK)

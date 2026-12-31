@@ -261,7 +261,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		hide()
 		return
 	# Portrait opens Luna herself. Only actual HUD properties use the compact layout.
-	var compact := bool(spec.get("rift_preview",false)) or id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("ITEM_") or id.begins_with("SPELL_")
+	var compact := bool(spec.get("compact",false)) or bool(spec.get("rift_preview",false)) or id in ["BACKPACK","HEALTH","MANA","STAMINA","MINIMAP","CLOCK","HOURGLASS","TIME_BUTTON","GRAVITY_GUN","GRAVITY_COMPASS","CAMERA","WAND_SLOT","PLAYER_CURSOR","GAME_FRAME"] or id.begins_with("BACKPACK_SLOT_") or id.begins_with("ITEM_") or id.begins_with("SPELL_")
 	var lift := 0
 	if compact:
 		var fields: Array[Dictionary] = []
@@ -302,10 +302,13 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	var title_label:=_label(self,Rect2(85,33,168,18),title_text,title_size)
 	title_label.name="TargetTitle"
 	_label(self,Rect2(85,51,162,10),str(spec.get("subtitle","")),8)
-	_label(self,Rect2(85,63,176,11),"ID: " + target.to_lower(),8,MUTED)
+	var id_text:="ID: "+target.to_lower()
+	var id_size:=8
+	while id_size>6 and PIXEL.get_string_size(id_text,HORIZONTAL_ALIGNMENT_LEFT,-1,id_size).x>176.:id_size-=1
+	_label(self,Rect2(85,63,176,11),id_text,id_size,MUTED)
 	_hit(self,Rect2(261,33,29,30),"Закрыть",func(): dismissed.emit())
 	_hit(self,Rect2(166,354-lift,124,29),"Сохранить",func(): submitted.emit(id,pending.duplicate()))
-	if compact or id == "LUNA":
+	if compact or id == "LUNA" or spec.get("hide_identity_actions",false):
 		# The two icons are baked into the frame. Extend its blank footer strip.
 		_texture(self, _cut(CHROME, Rect2(122,348,30,40)), Rect2(26,348-lift,91,40))
 	else:

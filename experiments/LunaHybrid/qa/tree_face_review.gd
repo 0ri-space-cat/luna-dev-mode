@@ -32,7 +32,7 @@ func _test():
   tree.gait.update_gait(1.,true,0.,Vector3.RIGHT)
   await frames(2)
   var prior:BoneAttachment3D
-  for concept in [1,2,3,4,5]:
+  for concept in [6,7]:
    if is_instance_valid(prior):prior.hide();prior.queue_free()
    var builder:=Faces.new()
    var current:=builder.make(tree.gait,concept)
@@ -54,5 +54,5 @@ func _test():
   # ordinary scene or made the selected default face.
   if is_instance_valid(prior):prior.queue_free()
   tree.gait.eyes.show()
- print("PASS five different actual 3D face concepts on both existing crowns, unchanged normal game eyes")
+ print("PASS two anime sclera hybrid face concepts on both existing crowns, unchanged normal game eyes")
  quit()

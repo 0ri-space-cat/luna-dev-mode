@@ -174,6 +174,10 @@ func set_position_marker(screen_point: Vector2, uv: Vector2, markers: Dictionary
 			_map_marks[id]={"kind":mark.get("kind",id),"position":bounds.position+(mark.get("position",Vector2.ZERO) as Vector2).clamp(Vector2.ZERO,Vector2.ONE)*bounds.size}
 func set_creature_health(marks: Array) -> void: _creature_marks=marks
 func set_time(minutes: int) -> void: _minute=posmod(minutes,1440)
+func set_wand_profile(config:Dictionary)->void:
+	magic.loadouts[magic.retained]=config.duplicate(true)
+	_last_spell=magic.selected
+	hud.queue_redraw()
 func set_spell_slots(slots: Array) -> void:
 	if slots.size()==4 and slots.all(func(id): return id in SUPPORTED_SPELLS or id==-1):
 		magic.loadouts[magic.retained]["slots"]=slots.duplicate()

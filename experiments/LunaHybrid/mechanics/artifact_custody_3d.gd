@@ -21,12 +21,16 @@ var last_rejection:=""
 func setup(owner:Node3D,mechanics:Node):
 	world=owner;gameplay=mechanics;ui=gameplay.hud;name="PhysicalArtifactCustody"
 
+func physical_id(id:String)->String:
+	return gameplay.wands.physical(id) if is_instance_valid(gameplay.wands) else id
+func physical_carried(id:String)->bool:
+	return (id in Tools.IDS or (id=="wand-copy" and is_instance_valid(gameplay.wands) and gameplay.wands.duplicate_exists)) and (not records.has(id) or records[id].carried)
 func carried(id:String)->bool:
-	return id in Tools.IDS and (not records.has(id) or records[id].carried)
+	return physical_carried(physical_id(id))
 
 func record(id:String)->Dictionary:
 	if records.has(id):return records[id]
-	if not id in Tools.IDS:return {}
+	if not id in Tools.IDS and not (id=="wand-copy" and is_instance_valid(gameplay.wands) and gameplay.wands.duplicate_exists):return {}
 	var body:=RigidBody3D.new();body.name="Artifact_"+id.replace("-","_")
 	body.set_meta("artifact_id",id)
 	body.freeze=true;body.collision_layer=0;body.collision_mask=0
@@ -36,7 +40,8 @@ func record(id:String)->Dictionary:
 	var mat:=PhysicsMaterial.new();mat.friction=.85;mat.bounce=.08
 	body.physics_material_override=mat
 	add_child(body);body.hide()
-	var model:=Tools.make(id);body.add_child(model);model.hide()
+	var model:=Tools.make("wand" if id=="wand-copy" else id);body.add_child(model);model.hide()
+	model.set_meta("artifact_id",id)
 	var local_bounds:=Tools.bounds(model)
 	var factor:float=Grip.HELD_SCALE.get(id,.72)
 	# Lay volumes against the real floor rather than stand them on an
@@ -44,15 +49,20 @@ func record(id:String)->Dictionary:
 	var orientation:Basis=(Basis(Vector3.UP,.76)*Basis(Vector3.RIGHT,-PI*.5)).scaled(Vector3.ONE*factor)
 	var placed:=Transform3D(orientation,Vector3.ZERO)*local_bounds
 	var shape:=BoxShape3D.new();shape.size=placed.size.max(Vector3.ONE*.045)
+	# Very flat wands can cross the one-sided triangulated lake support
+	# during a 30 Hz contact solve. Keep the actual bottom of the model on
+	# the contact plane, but give its invisible envelope enough thickness
+	# that the solver never swaps to the triangle's back side.
+	if id in ["wand","wand-copy"]:shape.size.y=maxf(.20,shape.size.y)
 	var collider:=CollisionShape3D.new();collider.shape=shape;body.add_child(collider)
 	body.mass=clampf(shape.size.length()*.7,.10,1.3)
-	var local_transform:=Transform3D(orientation,-placed.get_center())
+	var local_transform:=Transform3D(orientation,-placed.get_center()+Vector3.DOWN*(shape.size.y-placed.size.y)*.5)
 	records[id]={"body":body,"model":model,"collider":collider,"floor_transform":local_transform,"carried":true,"pace":1.}
 	return records[id]
 
 func equip(id:String,parent:Node3D)->Node3D:
 	if not carried(id):return null
-	var r:=record(id)
+	var r:=record(physical_id(id))
 	if r.is_empty():return null
 	var model:Node3D=r.model
 	if model.get_parent()!=parent:model.reparent(parent,false)
@@ -60,7 +70,9 @@ func equip(id:String,parent:Node3D)->Node3D:
 	return model
 
 func park(id:String,model:Node3D):
-	if not is_instance_valid(model) or not records.has(id):return
+	if not is_instance_valid(model):return
+	id=model.get_meta("artifact_id",id)
+	if not records.has(id):return
 	var r:Dictionary=records[id]
 	if model.get_parent()!=r.body:model.reparent(r.body,false)
 	model.transform=r.floor_transform
@@ -103,8 +115,13 @@ func _surface(id:String,screen:Vector2)->Vector3:
 	ray.exclude=[world.player.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty() or not hit.collider is StaticBody3D or (hit.normal as Vector3).y<.65:return Vector3.INF
-	var point:Vector3=hit.position
-	if not world.stage.is_walkable(point) or world.stage.in_water(point) or point.distance_to(world.player.global_position)>REACH or not _clear_line(point+Vector3.UP*.08):return Vector3.INF
+	return floor_anchor(physical_id(id),hit.position,REACH)
+
+func floor_anchor(id:String,point:Vector3,reach:float)->Vector3:
+	if not point.is_finite() or not world.stage.is_walkable(point) or world.stage.in_water(point) or point.distance_to(world.player.global_position)>reach or not _clear_line(point+Vector3.UP*.08):return Vector3.INF
+	var support_ray:=PhysicsRayQueryParameters3D.create(point+Vector3.UP*.20,point-Vector3.UP*.15,1)
+	var support:=world.get_world_3d().direct_space_state.intersect_ray(support_ray)
+	if support.is_empty() or (support.normal as Vector3).y<.65 or absf((support.position as Vector3).y-point.y)>.12:return Vector3.INF
 	var r:=record(id)
 	if r.is_empty():return Vector3.INF
 	var half_height:float=r.collider.shape.size.y*.5
@@ -119,13 +136,19 @@ func drop_at_screen(id:String,screen:Vector2)->bool:
 	last_rejection=""
 	if not id in DROPPABLE or not carried(id) or not gameplay.eyes_open() or gameplay.portals.player_transit.active() or gameplay.modal():
 		last_rejection="ownership";return false
+	if id=="wand" and is_instance_valid(gameplay.wands) and gameplay.wands.dip(screen):return true
 	var at:=_surface(id,screen)
 	if not at.is_finite():
 		last_rejection="surface";return false
+	commit_ground(physical_id(id),at)
+	return true
+
+func commit_ground(id:String,at:Vector3):
 	var r:=record(id);var body:RigidBody3D=r.body
 	# Ownership is committed only after all physical placement tests.
 	r.carried=false
-	gameplay.detach_held_artifact(id)
+	if id==physical_id("wand"):gameplay.detach_held_artifact("wand")
+	elif id!="wand" and id!="wand-copy":gameplay.detach_held_artifact(id)
 	park(id,r.model)
 	body.global_transform=Transform3D(Basis.IDENTITY,at)
 	r.last_support=at
@@ -136,7 +159,6 @@ func drop_at_screen(id:String,screen:Vector2)->bool:
 	sync_field()
 	ui.projection.carried=carried("wand")
 	ui.hud.queue_redraw()
-	return true
 
 func pointed_tool(screen:Vector2)->String:
 	if not screen.is_finite() or not get_viewport().get_visible_rect().has_point(screen) or ui.is_pointer_over_ui(screen):return ""
@@ -145,7 +167,7 @@ func pointed_tool(screen:Vector2)->String:
 	var body:Node=hit.collider
 	if not body.has_meta("artifact_id"):return ""
 	var id:String=body.get_meta("artifact_id")
-	if carried(id) or not records.has(id) or records[id].body!=body:return ""
+	if physical_carried(id) or not records.has(id) or records[id].body!=body:return ""
 	return id
 
 func _grounded(r:Dictionary)->bool:
@@ -162,20 +184,26 @@ func _grounded(r:Dictionary)->bool:
 func pick_pointed(screen:Vector2)->bool:
 	if not gameplay.eyes_open() or gameplay.modal() or gameplay.portals.player_transit.active():return false
 	var id:=pointed_tool(screen)
+	if id.is_empty() and is_instance_valid(gameplay.wands):id=gameplay.wands.nearby_body()
 	if id.is_empty():return false
+	if is_instance_valid(gameplay.wands) and gameplay.wands.is_wand_body(id):return gameplay.wands.pickup(id)
 	var r:Dictionary=records[id];var body:RigidBody3D=r.body
 	# An actual settled body within reach and unobstructed. A point on a
 	# far item consumes E in the existing pickup context, not another tool.
 	var sim_v:Vector3=body.linear_velocity/maxf(.1,float(r.pace))
 	if body.global_position.distance_to(world.player.global_position)>REACH or Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r) or not _clear_line(body.global_position):return true
-	r.carried=true
-	body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.hide()
-	body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
-	r.model.hide()
+	take_record(id)
 	ui.projection.carried=carried("wand")
 	gameplay.select_tool(id)
 	ui.hud.queue_redraw()
 	return true
+
+func take_record(id:String):
+	var r:Dictionary=records[id];var body:RigidBody3D=r.body
+	r.carried=true
+	body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.hide()
+	body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
+	r.model.hide()
 
 func cancel_drag():
 	candidate_id="";candidate_start=Vector2.INF;candidate_menu=""
@@ -222,7 +250,7 @@ func route(event:InputEvent)->bool:
 			var menu:=candidate_menu
 			cancel_drag()
 			if event.keycode==KEY_ESCAPE:
-				if menu=="wheel":ui.hud.wheel_open=false
+				if menu in ["wheel","slot"]:ui.hud.wheel_open=false
 				elif menu=="catalog":ui.hud.catalog_open=false
 				return true
 			return false
@@ -237,7 +265,7 @@ func route(event:InputEvent)->bool:
 			else:
 				var menu:=candidate_menu
 				candidate_id="";candidate_start=Vector2.INF;candidate_menu=""
-				if menu=="wheel":ui.hud.mouse_up(event.position)
+				if menu in ["wheel","slot"]:ui.hud.mouse_up(event.position)
 				else:ui.hud.catalog_button(event.position,false)
 				ui._sync_selection();ui._owns_click=false
 			return true
@@ -256,6 +284,8 @@ func route(event:InputEvent)->bool:
 				id=entries[i];break
 		if id in DROPPABLE and carried(id):
 			candidate_menu="catalog";ui.hud.catalog_button(event.position,true)
+	if candidate_menu.is_empty() and not ui.hud.wheel_open and not ui.hud.catalog_open and ui.hud.active_tool()=="wand" and carried("wand") and ui.hud.hit(event.position)=="WAND_SLOT":
+		id="wand";candidate_menu="slot";ui.hud.mouse_down(event.position)
 	if candidate_menu.is_empty():return false
 	candidate_id=id;candidate_start=event.position
 	return true

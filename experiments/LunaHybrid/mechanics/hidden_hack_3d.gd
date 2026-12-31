@@ -1,0 +1,128 @@
+extends Node3D
+## Private spell transport. Slot/access/custody belongs to the physical wand
+## profile; a contact never grants rights or opens an editor by itself.
+const Fox=preload("res://mechanics/fox_body.gd")
+const Visual=preload("res://mechanics/hidden_signal_art_3d.gd")
+const ID:=11
+const COST:=12.
+const COOLDOWN:=2.
+const WINDUP:=.22
+const REACH:=7.4
+const LEASE_REACH:=8.
+const SPEED:=8.5
+var game:Node
+# Test-only fixture dependency; shipping profile is obtained from game.wands.
+var profile_fixture:Node
+var windup:=-1.
+var aim:=Vector3.INF
+var shot:Node3D
+var heading:=Vector3.ZERO
+var remaining:=0.
+var bounced:=false
+var token:=""
+var stage_id:=0
+var reset_id:=0
+var launch_developer:=false
+var authority_lost:=false
+var lease:Dictionary={}
+var last_receiver:=""
+var last_reflections:=0
+func setup(owner:Node):game=owner
+func _profile()->Node:
+	return profile_fixture if is_instance_valid(profile_fixture) else (game.get("wands") if "wands" in game else null)
+func authorized()->bool:
+	var p:=_profile()
+	return is_instance_valid(p) and p.has_method("can_cast_hidden_hack") and p.can_cast_hidden_hack() and game.active_tool=="wand" and game.tool_is_carried("wand")
+func _token()->String:
+	var p:=_profile()
+	return str(p.hack_wand_token()) if is_instance_valid(p) and p.has_method("hack_wand_token") else ""
+func _developer()->bool:
+	var p:=_profile()
+	return is_instance_valid(p) and p.has_method("hack_wand_developer") and p.hack_wand_developer()
+func _same_caster()->bool:
+	return game.world.stage.get_instance_id()==stage_id and game.world.reset_count==reset_id and not game.portals.player_transit.active()
+func _controls()->bool:
+	return game.eyes_open() and not game.modal() and not game.get_tree().paused and not game.portals.player_transit.active() and game.hud.hud.dragged_item.is_empty() and (not is_instance_valid(game.inventory) or game.inventory.dragging_id.is_empty())
+func _authority()->bool:
+	return authorized() and not token.is_empty() and _token()==token and _same_caster()
+func begin(target:Vector3)->bool:
+	if not authorized() or not _controls() or game.spell!=ID or windup>=0. or is_instance_valid(shot) or game.mana<COST or float(game.cooldowns.get(ID,0.))>0. or not target.is_finite():return false
+	lease.clear();token=_token();stage_id=game.world.stage.get_instance_id();reset_id=game.world.reset_count
+	launch_developer=_developer();authority_lost=false
+	aim=target;windup=0.;last_receiver="";last_reflections=0;bounced=false
+	game.click_goal=Vector3.INF;game.show_tool(aim);return true
+func cancel_authority():
+	windup=-1.
+	if is_instance_valid(shot):authority_lost=true
+	if not lease.is_empty() and game.hud.editor.visible and game.hud.editor.id==lease.target:game.hud.close_hack()
+	lease.clear()
+func _launch():
+	if not _authority() or not _controls() or game.spell!=ID or game.mana<COST or float(game.cooldowns.get(ID,0.))>0.:return
+	game.mana-=COST;game.cooldowns[ID]=COOLDOWN;game.releases+=1;game.last_spell_contact=""
+	launch_developer=launch_developer and _developer()
+	var origin:Vector3=game._muzzle(aim)
+	heading=game.wand_axis(aim)
+	if heading.is_zero_approx():return
+	remaining=REACH
+	shot=Visual.new();add_child(shot);shot.global_position=origin;shot.start(heading)
+func _valid_body(body:Node)->bool:
+	return is_instance_valid(body) and body is Fox and not body.stored and not body.portal_pending() and not body.is_queued_for_deletion() and body.is_visible_in_tree() and game.foxes.get(body.entity_id)==body and (body.global_position.x>20.)==(game.world.player.global_position.x>20.)
+func lease_valid(body:Node)->bool:
+	return not lease.is_empty() and not authority_lost and _authority() and _valid_body(body) and body.get_instance_id()==int(lease.get("instance",0)) and body.entity_id==str(lease.get("target","")) and body.global_position.distance_to(game.world.player.global_position)<=LEASE_REACH and is_instance_valid(game.hud.editor) and game.hud.editor.visible and game.hud.editor.id==body.entity_id
+func self_lease_valid()->bool:
+	return not lease.is_empty() and lease.get("target","")=="LUNA" and not authority_lost and _authority() and launch_developer and _developer() and game.hud.editor.visible and game.hud.editor.id=="LUNA"
+func owns_editor(id:String)->bool:return not lease.is_empty() and lease.get("target","")==id
+func _dispatch(body:Node,instance:int,reflected:bool):
+	if authority_lost or not _authority() or not _controls() or not is_instance_valid(body) or body.get_instance_id()!=instance:return
+	if body==game.world.player:
+		if not reflected or not launch_developer or not _developer():return
+		lease={"target":"LUNA","instance":instance}
+		game.click_goal=Vector3.INF;game.hud.show_hack("LUNA",game._luna_spec(),game.world.camera.unproject_position(body.global_position+Vector3.UP*.8))
+	elif _valid_body(body) and body.global_position.distance_to(game.world.player.global_position)<=LEASE_REACH:
+		lease={"target":body.entity_id,"instance":instance}
+		var spec:Dictionary=body.target_schema()
+		# Ordinary field reach is leased, not remote ownership/copy/delete.
+		if not game._near(body):spec["can_copy"]=false;spec["can_delete"]=false
+		game.click_goal=Vector3.INF;game.hud.show_hack(body.entity_id,spec,game.world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
+func _end(at:Vector3,body:Node=null):
+	var sparkle:=Visual.new();add_child(sparkle);sparkle.global_position=at;sparkle.start(heading,true)
+	if is_instance_valid(shot):shot.queue_free();shot=null
+	if is_instance_valid(body):
+		last_receiver="LUNA" if body==game.world.player else str(body.entity_id) if body is Fox else ""
+		if not last_receiver.is_empty():_dispatch.call_deferred(body,body.get_instance_id(),bounced)
+func _flight(dt:float):
+	if not is_instance_valid(shot):return
+	if not _authority():authority_lost=true
+	if not _developer():launch_developer=false
+	if not _same_caster():shot.queue_free();shot=null;return
+	if dt<=0.:return
+	var a:Vector3=shot.global_position
+	var length:=minf(remaining,SPEED*dt)
+	var b:=a+heading*length
+	var mask:int=game.BODY_MASK|(2 if bounced else 0)
+	var ray:=PhysicsRayQueryParameters3D.create(a,b,mask)
+	if not bounced:ray.exclude=[game.world.player.get_rid()]
+	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty():
+		remaining-=length;shot.global_position=b
+		if remaining<=.001:_end(b)
+		return
+	var point:Vector3=hit.position;var normal:Vector3=hit.normal
+	var body:Node=hit.collider
+	remaining-=a.distance_to(point)
+	# Only explicitly authored reflective wall contacts may rebound; floor,
+	# invisible scene borders and the second wall contact are terminal.
+	if not bounced and body is StaticBody3D and bool(body.get_meta("reflects_projectiles",false)) and absf(normal.y)<.45 and remaining>.05:
+		bounced=true;last_reflections=1;heading=heading.bounce(normal).normalized();shot.global_position=point+normal*.025;shot.redirect(heading);remaining-=.025
+		return
+	_end(point,body)
+func tick(real_dt:float,sim_dt:float):
+	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.target):lease.clear()
+	if not lease.is_empty() and (not _authority() or (lease.target=="LUNA" and not self_lease_valid()) or (lease.target!="LUNA" and not lease_valid(game.foxes.get(lease.target)))):
+		game.hud.close_hack();lease.clear()
+	if windup>=0.:
+		if not _authority() or not _controls() or game.spell!=ID:windup=-1.
+		else:
+			game.show_tool(aim);windup+=real_dt
+			if windup>=WINDUP:windup=-1.;_launch()
+	_flight(sim_dt)

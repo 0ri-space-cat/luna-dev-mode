@@ -60,6 +60,7 @@ var channel_pulse:=0.
 var cooldowns:Dictionary={}
 var lightning_contact_fx:Node3D
 var projectiles:Array[Dictionary]=[]
+var hidden_hack:Node3D
 var channel_fx:Node3D
 var pull_target:RigidBody3D
 var pull_held:=false
@@ -79,12 +80,14 @@ var last_spell_contact:=""
 var releases:=0
 var rejected_edits:=0
 var inventory:Node3D
+var wands:Node
 var eye_hold:=false
 var eyes:Node
 var fx_nodes:Array[Node3D]=[]
 func setup(owner:Node3D):
 	world=owner
 	world_clock.install()
+	hidden_hack=preload("res://mechanics/hidden_hack_3d.gd").new();add_child(hidden_hack);hidden_hack.setup(self)
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	magic_stance=Stance.new();add_child(magic_stance)
@@ -108,6 +111,7 @@ func setup(owner:Node3D):
 		hud.set_spell_slots([0,1,2,3])
 	else:push_error("HybridHUD not installed")
 	inventory=preload("res://mechanics/artifact_custody_3d.gd").new();add_child(inventory);inventory.setup(world,self)
+	wands=preload("res://mechanics/wand_pair_3d.gd").new();add_child(wands);wands.setup(world,self)
 	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
@@ -177,10 +181,9 @@ func select_tool(id:String):
 	if id not in ["wand","remote","gravity-gun","compass","tamagotchi"]:show_tool(world.player.global_position+world.girl.global_basis.z)
 	if is_instance_valid(hud):hud.select_tool(id)
 func select_spell(id:int):
-	if id not in [0,1,2,3,12]:return
+	if not is_instance_valid(wands):return
 	if id!=spell and cast_button:cancel_pointer()
-	spell=id
-	if is_instance_valid(hud):hud.set_spell(id)
+	wands.choose_spell(id)
 func set_gravity_index(idx:int):
 	gravity_index=clampi(idx,0,GRAVITY_STRENGTHS.size()-1)
 	if is_instance_valid(hud):hud.set_gravity_index(gravity_index)
@@ -247,6 +250,8 @@ func _compass_spec()->Dictionary:
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
 	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func apply_hack(id:String,values:Dictionary):
+	if is_instance_valid(wands) and wands.is_identity(id):
+		wands.commit_other(id,values);return
 	if id=="HOURGLASS":
 		if values.is_empty():hud.close_hack();return
 		if values.size()!=1 or not values.has("AFFECTS_LUNA") or not values.AFFECTS_LUNA is bool:return
@@ -255,6 +260,7 @@ func apply_hack(id:String,values:Dictionary):
 	if is_instance_valid(world.lake) and world.lake.owns_clone(id):
 		world.lake.apply_hack(id,values);return
 	if id=="LUNA":
+		if is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id) and not hidden_hack.self_lease_valid():return
 		# The experimental self-hack is deliberately physical only.
 		var validated:Dictionary={}
 		var p:=Params.new()
@@ -275,7 +281,8 @@ func apply_hack(id:String,values:Dictionary):
 			if not gravity_groups.has(key) or not values[key] is bool:return
 		gravity_groups.merge(values,true);hud.close_hack();return
 	var body:RigidBody3D=foxes.get(id)
-	if not _near(body) or not body.apply_changes(values):
+	var leased:bool=is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id)
+	if (not hidden_hack.lease_valid(body) if leased else not _near(body)) or not body.apply_changes(values):
 		rejected_edits+=1
 		if is_instance_valid(hud.editor):hud.editor.validation_error="Недостаточно места или недопустимое значение."
 		return
@@ -388,6 +395,9 @@ func show_tool(aim:Vector3):
 	tool_show=.34
 func begin_spell():
 	if not tool_is_carried("wand"):return
+	if spell==11:
+		if is_instance_valid(hidden_hack):hidden_hack.begin(spell_aim(mouse_pos))
+		return
 	if pending_spell>=0 or spell not in SPELL_COST or float(cooldowns.get(spell,0.))>0. or mana<float(SPELL_COST[spell]):return
 	cast_button=true;cast_age=0.;cast_id=spell;cast_channel=false;channel_pulse=0.
 	click_goal=Vector3.INF
@@ -534,6 +544,7 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(hidden_hack):hidden_hack.cancel_authority()
 	pending_spell=-1
 	release_pull()
 	if cast_button:
@@ -564,12 +575,13 @@ func handle_input(e:InputEvent)->bool:
 			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
 		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
 		if not tool_is_carried(active_tool):return false
+		if e.keycode==KEY_H and active_tool=="wand" and wands.open_other(mouse_pos):return true
 		if active_tool=="portal-gun":
 			if e.keycode==KEY_X:portals.clear_pair();return true
 			if e.keycode==KEY_Q:
 				_portal_shot(mouse_pos,1);return true
 		if e.keycode==KEY_Q and active_tool=="wand":
-			var next:=12 if spell!=12 else 0
+			var next:int=12 if spell!=12 else wands.shortcut_return()
 			select_spell(next);return true
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool not in ["wand","remote","gravity-gun","compass","tamagotchi"]:
 			show_tool(aim_point(mouse_pos));tool_show=1.5;return true
@@ -609,6 +621,7 @@ func handle_input(e:InputEvent)->bool:
 		match active_tool:
 			"wand":
 				if magic_held or Input.is_key_pressed(KEY_SHIFT):begin_spell();return true
+				if wands.open_other(e.position):return true
 				if is_instance_valid(b):open_hack(b);return true
 				var p:=floor_point(aim_point(mouse_pos))
 				if p.is_finite():
@@ -670,7 +683,8 @@ func pose_tool(dt:float):
 	if portal_aim and portals.fired.is_empty():
 		tool_aim=portals.aimed.get("center",aim_point(mouse_pos))
 	var preparing:bool=active_tool=="wand" and magic_held and not modal() and eyes_open()
-	if active_tool=="wand" and pending_spell>=0:tool_aim=pending_aim
+	if active_tool=="wand" and is_instance_valid(hidden_hack) and hidden_hack.windup>=0.:tool_aim=hidden_hack.aim
+	elif active_tool=="wand" and pending_spell>=0:tool_aim=pending_aim
 	elif active_tool=="wand" and (cast_button or preparing):tool_aim=spell_aim(mouse_pos)
 	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible
 	var active:bool=portal_aim or preparing or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
@@ -693,6 +707,7 @@ func tick(dt:float):
 			_release_spell(id,pending_aim)
 	# Input latch/windup, cooldown and mana recovery are unscaled real time.
 	# Once launched, a projectile is an object in the advancing world.
+	if is_instance_valid(hidden_hack):hidden_hack.tick(dt,world_clock.sim_delta(dt))
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	ice_ground.advance(world_clock.sim_delta(dt))
 	portals.tick(dt)
