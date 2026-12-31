@@ -35,7 +35,7 @@ jobs:
             *element_lightning*) spell=2 ;;
             *fire_gas*) spell=0 ;;
             *love_*) spell=12 ;;
-            *spell_motion_3d.gd*) spell=14 ;;
+            *hidden_signal_art*|*spell_motion_3d.gd*) spell=11 ;;
             *) spell="" ;;
           esac
           echo "spell=$spell" >> "$GITHUB_OUTPUT"

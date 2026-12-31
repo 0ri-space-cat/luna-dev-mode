@@ -6,7 +6,7 @@ func _test():
 	Engine.physics_ticks_per_second = hz
 	root.size = Vector2i(1280,720)
 	var id := int(OS.get_environment("LUNA_PROBE_SPELL"))
-	assert(id in [0,1,2,12,14])
+	assert(id in [0,1,2,11,12,14])
 	w = Meadow.instantiate()
 	root.add_child(w)
 	current_scene = w
@@ -15,6 +15,37 @@ func _test():
 	for body in g.foxes.values(): body.capture()
 	if id in [0,1,2]: preload("res://qa/legacy_wand_profile_fixture.gd").install(g)
 	g.select_tool("wand")
+	if id == 11:
+		# Use the same wand authorization fixture as the hidden spell test.
+		var profile := preload("res://qa/hidden_hack_3d.gd").ProfileFixture.new()
+		g.hidden_hack.add_child(profile)
+		g.hidden_hack.profile_fixture = profile
+		profile.enabled = true
+		g.spell = 11
+		var fox:Node = g.foxes["MEADOWS_FOX"]
+		assert(fox.release_at(w.player.global_position + Vector3(-3.7,0.,-.20)))
+		fox.record.set_parameter("behavior_mode","IDLE")
+		fox.record.set_parameter("ai_enabled",false)
+		await frames(10)
+		var target:Vector2 = w.camera.unproject_position(fox.global_position+Vector3.UP*.4)
+		motion(target)
+		key(KEY_SHIFT,true)
+		await frames(6)
+		button(target,true)
+		button(target,false)
+		key(KEY_SHIFT,false)
+		for i in hz:
+			await physics_frame
+			if is_instance_valid(g.hidden_hack.shot): break
+		assert(is_instance_valid(g.hidden_hack.shot))
+		for i in hz*2:
+			await physics_frame
+			if not is_instance_valid(g.hidden_hack.shot): break
+		await frames(6)
+		assert(g.hud.editor.visible and g.hud.editor.id == fox.entity_id, str([g.hidden_hack.last_receiver,fox.global_position, target]))
+		print("PASS Meadow motion ", id, " display ",DisplayServer.get_name())
+		quit()
+		return
 	if id == 12:
 		key(KEY_Q,true)
 		key(KEY_Q,false)
