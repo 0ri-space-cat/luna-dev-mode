@@ -153,3 +153,21 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	for b:Node3D in gameplay.foxes.values():
 		if is_instance_valid(b):b.local_history_epoch+=1
 	return true
+
+# Internal one-hour REWIND adapter. The ordinary input/HUD stays disabled
+# until the complete world passport and cross-address transaction exist.
+# The same immutable history and validated atomic core are the sole source.
+const HOUR_SIM_SECONDS:=60.
+func restore_hour_core()->bool:
+	last_restore_rejection=""
+	if gameplay.active_tool!="time-button" or not gameplay.tool_is_carried("time-button"):
+		last_restore_rejection="time_button_custody";return false
+	if get_tree().paused or not restore_core._quiet():
+		last_restore_rejection="unsupported_active_state";return false
+	# Only the latest completed simulation tick can authorize this action.
+	# No calendar-phase approximation or interpolation of a missing record.
+	if not is_equal_approx(now,gameplay.world_clock.world_seconds):
+		last_restore_rejection="incomplete_tick";return false
+	var choice:=checkpoint(HOUR_SIM_SECONDS)
+	if choice.is_empty():last_restore_rejection="insufficient_history";return false
+	return restore_checkpoint(choice)
