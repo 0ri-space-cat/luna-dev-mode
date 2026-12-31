@@ -1724,7 +1724,9 @@ func draw_tools() -> void:
 					false, Color("#c1aacd") if cooldown > 0.0 else Color.WHITE)
 			else:
 				var label:String="Эхо" if spell==6 else ("Нова" if spell==owner_view.Magic.SUPERNOVA else owner_view.magic.catalogue()[spell].name)
-				draw_string(PIXEL,p+Vector2(-20,3),label,HORIZONTAL_ALIGNMENT_CENTER,40,9,Color("#c1aacd") if cooldown>0.0 else Color.WHITE)
+				var pt:=9
+				while pt>6 and PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,pt).x>40.:pt-=1
+				draw_string(PIXEL,p+Vector2(-20,3),label,HORIZONTAL_ALIGNMENT_CENTER,40,pt,Color("#c1aacd") if cooldown>0.0 else Color.WHITE)
 			if chosen:
 				draw_selected_ring(p, SPELL_RADIUS - .1, 1.65)
 			if cooldown > 0.0:

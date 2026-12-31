@@ -48,6 +48,9 @@ func save_editor():
 	await frames(2)
 func toggle(id:int):
 	var sw:CheckButton=ui.editor.controls["SPELL_ENABLED_"+str(id)]
+	var scroll:ScrollContainer=ui.editor._scroll
+	scroll.scroll_vertical=maxi(0,roundi(sw.get_parent().position.y-scroll.size.y*.42))
+	await frames(2)
 	assert(ui.editor._scroll.get_global_rect().has_point(sw.get_global_rect().get_center()),str([id,sw.get_global_rect(),ui.editor._scroll.get_global_rect()]))
 	click(sw.get_global_rect().get_center());await process_frame
 func _near_body(body_id:String,offset:=.68):
@@ -111,10 +114,10 @@ func _test():
 	assert(not ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_10":true,"SPELL_ENABLED_0":false}))
 	assert(ws.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
 	# Real checkboxes, not a direct state edit. First try a fifth slot.
-	toggle(12);await save_editor()
+	await toggle(12);await save_editor()
 	assert(ui.editor.visible and not ui.editor.validation_error.is_empty() and ws.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
 	await shot("03-rejected-fifth")
-	toggle(0);await save_editor()
+	await toggle(0);await save_editor()
 	assert(not ui.editor.visible and ws.magic.loadouts[Pair.DUPLICATE].slots==[12,1,2,3] and ws.magic.loadouts[Pair.ORIGINAL].slots==[0,1,2,3])
 	click(cp);await frames(2)
 	assert(ui.editor.visible and ui.editor.controls["SPELL_ENABLED_12"].button_pressed and not ui.editor.controls["SPELL_ENABLED_0"].button_pressed)
@@ -124,7 +127,7 @@ func _test():
 	if real_hack:
 		# The actual hidden row appears only with a real effect module.
 		# Enable it via the physical other-wand editor (no fixture).
-		toggle(3);toggle(11);await shot("04b-hidden-slot-enabled")
+		await toggle(3);await toggle(11);await shot("04b-hidden-slot-enabled")
 		await save_editor()
 		expected_copy=[12,1,2,11]
 		assert(not ui.editor.visible and ws.magic.loadouts[Pair.DUPLICATE].slots==expected_copy,str([ui.editor.visible,ws.magic.loadouts[Pair.DUPLICATE].slots,ui.editor.validation_error,ui.editor.pending]))

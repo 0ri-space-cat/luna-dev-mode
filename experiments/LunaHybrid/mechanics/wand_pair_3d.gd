@@ -5,7 +5,7 @@ extends Node
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Lake=preload("res://world/lake_stage.gd")
-const IMPLEMENTED:=[0,1,2,3,12,11]
+const IMPLEMENTED:=[0,1,2,3,12,4,5,11]
 const ORIGINAL_BODY:="wand"
 const COPY_BODY:="wand-copy"
 const EXCHANGE_REACH:=1.0
@@ -38,8 +38,11 @@ func present_profile():
 	gameplay.spell=int(config.selected)
 
 func supports_spell(id:int)->bool:
+	if id in [4,5]:return "spatial_wand" in gameplay and is_instance_valid(gameplay.get("spatial_wand"))
 	if id==Magic.HACK:return "hidden_hack" in gameplay and is_instance_valid(gameplay.get("hidden_hack"))
 	return id in IMPLEMENTED and gameplay.SPELL_COST.has(id)
+
+func supports_power(id:int)->bool:return id in [4,5] and supports_spell(id)
 
 func choose_spell(id:int)->bool:
 	if not supports_spell(id):return false
@@ -115,8 +118,10 @@ func open_other(screen:Vector2)->bool:
 	var fields:Array[Dictionary]=[{ "id":"SPELL_CATEGORY_ELEMENTS","label":"Элементальные","kind":"group"}]
 	for i:int in IMPLEMENTED:
 		if not supports_spell(i):continue
+		if i==4:fields.append({"id":"SPELL_CATEGORY_SPACE_TIME","label":"Пространственно-временные","kind":"group"})
 		if i==Magic.HACK:fields.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
 		fields.append({"id":"SPELL_ENABLED_"+str(i),"label":magic.catalogue()[i].name,"kind":"bool","glitch":i==Magic.HACK,"value":magic.loadouts[id].slots.has(i)})
+		if supports_power(i):fields.append({"id":"SPELL_POWER_"+str(i),"label":magic.catalogue()[i].id,"kind":"int","value":magic.loadouts[id].powers[i],"min":1,"max":magic.catalogue_limits()[i],"step":1})
 	var portrait:Texture2D=hud.tool_preview_texture("wand")
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
 	gameplay.click_goal=Vector3.INF;gameplay.click_run=false;gameplay.cancel_pointer()
@@ -128,7 +133,13 @@ func commit_other(id:String,values:Dictionary)->bool:
 	if not is_identity(id) or not hud.editor.visible or hud.editor.id!=id or not can_edit(body_id):return false
 	if values.is_empty():hud.close_hack();return true
 	var enabled:Dictionary={}
+	var proposed_powers:Dictionary={}
 	for k:String in values:
+		if k.begins_with("SPELL_POWER_") and k.trim_prefix("SPELL_POWER_").is_valid_int():
+			var p:=int(k.trim_prefix("SPELL_POWER_"))
+			if not supports_power(p) or not values[k] is int:return false
+			proposed_powers[p]=values[k]
+			continue
 		if not k.begins_with("SPELL_ENABLED_") or not k.trim_prefix("SPELL_ENABLED_").is_valid_int() or not values[k] is bool:return false
 		var i:=int(k.trim_prefix("SPELL_ENABLED_"))
 		if not supports_spell(i):return false
@@ -141,6 +152,8 @@ func commit_other(id:String,values:Dictionary)->bool:
 		if enabled[i] and not staged.set_enabled(id,i,true):
 			hud.editor.reject_value("SPELL_ENABLED_"+str(i),"Сначала освободи один из четырёх слотов.")
 			return false
+	for i in proposed_powers:
+		if not staged.set_power(id,i,proposed_powers[i]):return false
 	magic.loadouts[id]=staged.loadouts[id]
 	hud.close_hack()
 	return true
@@ -186,5 +199,6 @@ func pickup(body_id:String)->bool:
 func hack_wand_token()->String:return identity(retained_body)
 func hack_wand_developer()->bool:
 	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token())=="DEVELOPER"
-func can_cast_hidden_hack()->bool:
-	return duplicate_exists and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(Magic.HACK)
+func can_cast_profile_spell(id:int)->bool:
+	return duplicate_exists and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(id)
+func can_cast_hidden_hack()->bool:return can_cast_profile_spell(Magic.HACK)

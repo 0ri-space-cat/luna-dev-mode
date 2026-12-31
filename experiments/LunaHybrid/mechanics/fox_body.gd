@@ -52,6 +52,7 @@ var grounded:=false
 var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
 var _portal_pending:Dictionary={}
+var _local_pending:=Vector3.INF
 var _portal_grace:=0.
 var portal_in_transit:=false
 var _portal_layer:=4
@@ -263,7 +264,7 @@ func release_at(point:Vector3)->bool:
 	return true
 # RigidBody teleports are committed in the physics integration callback:
 # setting position from a render frame can be reverted by Godot's solver.
-func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty()
+func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
 	if stored or portal_in_transit:return
 	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
@@ -276,7 +277,16 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	# Actual transform and ejection velocity must be committed by the
 	# solver; never unhide at the obsolete entry position.
 	freeze=false
+func relocate_local(at:Vector3):
+	_local_pending=at
+	global_position=at;previous=at;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
+	reset_physics_interpolation();model.reset_motion();sleeping=false
+
 func _integrate_forces(state:PhysicsDirectBodyState3D):
+	if _local_pending.is_finite():
+		var pose:=state.transform;pose.origin=_local_pending;state.transform=pose
+		state.linear_velocity=Vector3.ZERO;state.angular_velocity=Vector3.ZERO;previous=_local_pending;_local_pending=Vector3.INF
 	if _portal_pending.is_empty():return
 	if not stored:
 		var tr:=state.transform;tr.origin=_portal_pending.position

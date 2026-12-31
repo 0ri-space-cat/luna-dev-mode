@@ -61,6 +61,7 @@ var cooldowns:Dictionary={}
 var lightning_contact_fx:Node3D
 var projectiles:Array[Dictionary]=[]
 var hidden_hack:Node3D
+var spatial_wand:Node3D
 var channel_fx:Node3D
 var pull_target:RigidBody3D
 var pull_held:=false
@@ -88,6 +89,7 @@ func setup(owner:Node3D):
 	world=owner
 	world_clock.install()
 	hidden_hack=preload("res://mechanics/hidden_hack_3d.gd").new();add_child(hidden_hack);hidden_hack.setup(self)
+	spatial_wand=preload("res://mechanics/spatial_wand_3d.gd").new();add_child(spatial_wand);spatial_wand.setup(self)
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	magic_stance=Stance.new();add_child(magic_stance)
@@ -395,6 +397,9 @@ func show_tool(aim:Vector3):
 	tool_show=.34
 func begin_spell():
 	if not tool_is_carried("wand"):return
+	if spell in [4,5]:
+		if is_instance_valid(spatial_wand):spatial_wand.begin(mouse_pos)
+		return
 	if spell==11:
 		if is_instance_valid(hidden_hack):hidden_hack.begin(spell_aim(mouse_pos))
 		return
@@ -543,6 +548,7 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(spatial_wand):spatial_wand.cancel()
 	if is_instance_valid(hidden_hack):hidden_hack.cancel_authority()
 	pending_spell=-1
 	release_pull()
@@ -707,6 +713,7 @@ func tick(dt:float):
 	# Input latch/windup, cooldown and mana recovery are unscaled real time.
 	# Once launched, a projectile is an object in the advancing world.
 	if is_instance_valid(hidden_hack):hidden_hack.tick(dt,world_clock.sim_delta(dt))
+	if is_instance_valid(spatial_wand):spatial_wand.tick()
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	ice_ground.advance(world_clock.sim_delta(dt))
 	portals.tick(dt)
