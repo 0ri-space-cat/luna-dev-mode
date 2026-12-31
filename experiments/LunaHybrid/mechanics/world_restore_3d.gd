@@ -92,6 +92,20 @@ func _extension_fingerprint()->Dictionary:
 func _fauna_snapshot(b:RigidBody3D)->Dictionary:
 	return {"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
 
+# Physical records are lazily allocated for tools already logically carried.
+# Retain a materialized hidden cache only if its current logical custody
+# agrees with the absent historical record. Never synthesize a past pose.
+func _artifact_snapshot(r:Dictionary)->Dictionary:
+	var b:RigidBody3D=r.body
+	return {"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(b.linear_velocity/maxf(.1,float(r.pace))),"angular":vec(b.angular_velocity/maxf(.1,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
+func _lazy_carried_record(id:String,r:Dictionary)->bool:
+	# Wand pair, deployed door and capsule have independent custody laws.
+	if id not in Tools.IDS or id in ["wand","wand-copy","luna-door","tamagotchi","tamagotchi-care"] or not r.get("carried",false) or not g.inventory.physical_carried(id):return false
+	var b:RigidBody3D=r.get("body");var m:Node3D=r.get("model")
+	if not is_instance_valid(b) or not is_instance_valid(m) or b.is_queued_for_deletion() or m.is_queued_for_deletion():return false
+	if b.get_parent()!=g.inventory or b.get_meta("artifact_id","")!=id or m.get_meta("artifact_id","")!=id or b.visible or not b.freeze or b.collision_layer!=0 or b.collision_mask!=0:return false
+	if m.get_parent()==b:return not m.visible
+	return m.get_parent()==w.girl.rig and m==g.held_mesh and g.held_name==id and g.active_tool==id
 func capture()->Dictionary:
 	if not _quiet():return {}
 	var p:CharacterBody3D=w.player
@@ -111,7 +125,7 @@ func capture()->Dictionary:
 	for id:String in g.inventory.records:
 		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		if not is_instance_valid(b):return {}
-		artifacts[id]={"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(b.linear_velocity/maxf(.1,float(r.pace))),"angular":vec(b.angular_velocity/maxf(.1,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
+		artifacts[id]=_artifact_snapshot(r)
 	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
 
 func _numbers(row:Dictionary,keys:Array)->bool:
@@ -196,7 +210,21 @@ func _validate(raw:Dictionary)->Dictionary:
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	if not player.has_all(["instance","position","velocity","yaw","size","size_goal","size_velocity","health","mana","stamina","speed","gravity","phase","amount","sprint","air","color","color_strength"]) or not _numbers(player,["yaw","speed","gravity","phase","amount","sprint","air","color_strength"]) or not player.color is String or not Color.html_is_valid(player.color):return _fail("player_schema")
-	if not _same_keys(artifacts,g.inventory.records):return _fail("roster")
+	# Absent version-1 records mean a known tool had not yet been rendered/equipped.
+	# Never bypass missing historical records, grounded extras, or special custody.
+	var materialized:Dictionary={}
+	for id:String in artifacts:
+		if not g.inventory.records.has(id):return _fail("roster")
+	for id:String in g.inventory.records:
+		if artifacts.has(id):continue
+		var r:Dictionary=g.inventory.records[id]
+		if not _lazy_carried_record(id,r):return _fail("roster")
+		materialized[id]={"state":_artifact_snapshot(r),"model":r.model.get_instance_id(),"rid":r.body.get_rid()}
+	if not materialized.is_empty():
+		# Only the separately validated apply plan retains the live hidden cache.
+		# The immutable historical row remains untouched, including its roster.
+		raw=raw.duplicate(true);artifacts=raw.artifacts
+		for id:String in materialized:artifacts[id]=materialized[id].state
 	if not raw.fauna_order is Array or raw.fauna_order.size()!=bodies.size():return _fail("roster_order")
 	var seen:Dictionary={}
 	for id in raw.fauna_order:
@@ -302,7 +330,7 @@ func _validate(raw:Dictionary)->Dictionary:
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -429,6 +457,10 @@ func _matches(plan:Dictionary)->bool:
 		var shape:CapsuleShape3D=b.shape_at(float(s.size))
 		if absf(b.collider.shape.radius-shape.radius)>.001 or absf(b.collider.shape.height-shape.height)>.001:return false
 		if b.global_position.distance_to(read_vec(s.position))>.003 or b.hp!=int(s.hp) or b.stored!=s.stored or absf(b.size_current-float(s.size))>.001 or b.sim_velocity().distance_to(read_vec(s.velocity))>.02 or _canon(_params(b))!=_canon(s.parameters) or b.collision_layer!=(0 if s.stored else 4):return false
+	if not _same_keys(raw.artifacts,g.inventory.records):return false
+	for id:String in plan.materialized:
+		var r:Dictionary=g.inventory.records[id];var cache:Dictionary=plan.materialized[id]
+		if not _lazy_carried_record(id,r) or r.body.get_rid()!=cache.rid or r.model.get_instance_id()!=cache.model or r.model.get_parent()!=r.body or r.model.visible:return false
 	for id:String in raw.artifacts:
 		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
 		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (r.body.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false
