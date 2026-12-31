@@ -167,6 +167,14 @@ func present_aggression(value:bool,attack_phase:String):
   head.rotation.x+=.12 if attack_phase=="WINDUP" else -.06 if attack_phase=="LUNGE" else .04
   head.rotation.y*=.35
 
+func present_joy(t:float,strength:float):
+ angry_brows.hide()
+ blink_stage=5
+ _show_blink_stage(5)
+ head.rotation.x-=.16*strength
+ head.rotation.z+=.16*sin(t*9.)*strength
+ tail.rotation.y+=.62*sin(t*21.)*strength
+
 func present_sleep()->void:
  blink_stage=5
  _show_blink_stage(5)

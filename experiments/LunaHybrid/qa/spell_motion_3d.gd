@@ -76,6 +76,30 @@ func _test():
 	key(KEY_SHIFT,false)
 	await frames(30 if id == 12 else 9)
 	assert(not g.cast_channel)
+	if id == 12:
+		var fox:Node = g.foxes["MEADOWS_FOX"]
+		assert(fox.release_at(w.player.global_position+Vector3(-3.16,0.,-.28)))
+		fox.record.set_parameter("behavior_mode","IDLE")
+		fox.record.set_parameter("ai_enabled",false)
+		await frames(hz)
+		p = w.camera.unproject_position(fox.global_position+Vector3.UP*.38)
+		var hp:int = fox.hp
+		motion(p)
+		key(KEY_SHIFT,true)
+		await frames(6)
+		button(p,true)
+		await frames(12)
+		assert(g.cast_channel and not is_instance_valid(fox.joy_fx))
+		for i in hz*2:
+			await physics_frame
+			if is_instance_valid(fox.joy_fx):break
+		assert(is_instance_valid(fox.joy_fx) and g.last_spell_contact == fox.entity_id)
+		button(p,false)
+		key(KEY_SHIFT,false)
+		await frames(12)
+		assert(fox.model.blink_stage==5 and fox.joy_fx.hearts.size()>2)
+		await frames(50)
+		assert(fox.hp==hp and not is_instance_valid(fox.joy_fx))
 	if id == 0:
 		# Compare the clean free jet with real target-bound smoke.
 		var fox:Node = g.foxes["MEADOWS_FOX"]

@@ -187,6 +187,20 @@ func _place_heart(i:int,p:Vector3,size_value:float,turn:float=0.,face:=Basis.IDE
  if size_value<.006:return
  var h:=_heart(i);h.show()
  h.global_transform=Transform3D((face*Basis(Vector3.UP,turn)*Basis(Vector3.BACK,.14*sin(turn*2.))).scaled_local(Vector3.ONE*size_value),p)
+# Render this burst on the recipient's clock, in its moving local frame.
+func joy_hearts(height:float,size_value:float,life:float):
+ _hide_all()
+ var facing:=camera.global_basis if is_instance_valid(camera) else Basis.IDENTITY
+ for i in 12:
+  var u:=(age-i*.078)/(life-.86)
+  if u<=0. or u>=1.:continue
+  var s:=1. if i%2==0 else -1.
+  var x:=s*(.14+.24*u+.12*sin(2.4*i+u*4.))
+  var y:=height+(.06+.64*u)*size_value
+  var center:=global_position+Vector3.UP*y+facing.x*x*size_value
+  var r:=(.15+.055*cos(2.7*i))*smoothstep(0.,.16,u)*(1.-smoothstep(.54,1.,u))
+  _place_heart(i,center,r*size_value,.25*sin(i+u*6.),facing)
+
 func projectile(_spell:int=12,variant:int=0):
  mode="projectile";critter_variant=posmod(variant,3);launch=global_position;axis=global_basis.z.normalized()
  short_heading=Vector3(axis.x,0.,axis.z).normalized()
@@ -213,13 +227,14 @@ func short_motion(dt:float,at:Vector3,stage:Node,remaining:float)->Vector3:
 func finish_short(point:Vector3,contact:bool):
  mode="vanish";age=0.;duration=VANISH_DURATION;short_terminal=point;short_terminal_hit=contact
  global_position=point
-func beam(_spell:int,a:Vector3,b:Vector3):
+var greeted:Node
+func beam(_spell:int,a:Vector3,b:Vector3,target:Node=null):
  mode="beam";beam_start=a;beam_end=b
  if not is_instance_valid(ribbon):ribbon=Ribbon.new();add_child(ribbon)
  var game:Node=get_parent()
  if is_instance_valid(game) and "world" in game:
   var excludes:Array[RID]=[game.world.player.get_rid()]
-  ribbon.configure(a,b,game.world.stage,game.world.get_world_3d().direct_space_state,excludes)
+  ribbon.configure(a,b,game.world.stage,game.world.get_world_3d().direct_space_state,excludes,target)
 
 func wind_down():
  if is_instance_valid(ribbon):ribbon.draining=true
@@ -271,6 +286,11 @@ func _channel(dt:float):
  var game:Node=get_parent()
  var stage:Node=game.world.stage if is_instance_valid(game) and "world" in game else null
  if not ribbon.advance(dt,stage):queue_free();return
+ # A held cast reaches the target when the rainbow arrives, once per pass.
+ if ribbon.front<ribbon.allowed_span:greeted=null
+ elif not ribbon.draining and is_instance_valid(ribbon.contact) and ribbon.contact!=greeted:
+  greeted=ribbon.contact
+  game.love_arrived(greeted,ribbon.heading)
  drawable=ribbon.visible
  visible_impulses=1 if drawable else 0
 func _impact(is_landing:bool):

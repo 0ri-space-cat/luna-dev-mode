@@ -671,6 +671,11 @@ func _electrify_hit(hit:Dictionary):
 		lightning_contact_fx=FX.new();add_child(lightning_contact_fx)
 	lightning_contact_fx.electrify(at,hit.normal,target)
 
+func love_arrived(body:Node,heading:Vector3):
+	if body is FoxBody and not body.stored and not body.portal_in_transit:
+		body.spell_contact(12,heading)
+		last_spell_contact=body.entity_id
+
 func _tick_magic(dt:float):
 	if not cast_button:return
 	cast_age+=dt
@@ -712,6 +717,9 @@ func _tick_magic(dt:float):
 		if ice_ground.paint(hit,ice_paint_previous,axis,world.get_world_3d().direct_space_state,[world.player.get_rid()]):
 			ice_paint_previous=hit.position
 		else:ice_paint_previous=Vector3.INF
+	if cast_id==12 and is_instance_valid(channel_fx):
+		channel_fx.beam(cast_id,start,end,hit.get("collider"))
+		return
 	if channel_pulse<=0.:
 		channel_pulse=.24
 		if cast_id==2 and not hit.is_empty():_electrify_hit(hit)
