@@ -34,6 +34,7 @@ var jump_queued:=false
 var steps:=0
 var reset_count:=0
 var physical_size:=1.0
+var portal_flight:=0.
 var size_goal:=1.0
 var size_velocity:=0.0
 var collider:CollisionShape3D
@@ -159,6 +160,7 @@ func set_fabric_color(value:Color,strength:float):
 func reset_player():
 	player.position=start_pos
 	player.velocity=Vector3.ZERO
+	portal_flight=0.
 	amount=0.
 	air=0.
 	phase=0.
@@ -204,10 +206,13 @@ func _physics_process(dt:float):
 	var base_speed:float=gameplay.luna_speed if is_instance_valid(gameplay) else WALK
 	var speed:=lerpf(base_speed,base_speed*(RUN/WALK),sprint)
 	if stage.in_water(player.position):speed*=.58
-	var planar:=Vector2(player.velocity.x,player.velocity.z).move_toward(input*speed,dt*(ACCEL if active else STOP))
+	portal_flight=maxf(0.,portal_flight-dt)
+	var planar:=Vector2(player.velocity.x,player.velocity.z)
+	if portal_flight<=0. or active:
+		planar=planar.move_toward(input*speed,dt*(ACCEL if active else STOP))
 	player.velocity.x=planar.x
 	player.velocity.z=planar.y
-	if player.is_on_floor():
+	if player.is_on_floor() and (portal_flight<=0. or player.velocity.y<=0.):
 		player.velocity.y=0.
 		if jump_queued:player.velocity.y=JUMP
 	else:
@@ -217,17 +222,24 @@ func _physics_process(dt:float):
 		if player.position.y>1.16 and player.velocity.y>0.:player.velocity.y=0.
 	jump_queued=false
 	var prev:=player.position
+	var incoming:=player.velocity
 	player.move_and_slide()
+	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
+	if teleported:prev=player.position
 	if player.position.y<-3.:
 		reset_player()
 		return
-	var real_velocity:Vector3=(player.position-prev)/maxf(.001,dt)
+	var real_velocity:Vector3=player.velocity if teleported else (player.position-prev)/maxf(.001,dt)
 	var travel:=Vector2(real_velocity.x,real_velocity.z)
 	if travel.length()>.12:
 		# The BODY follows the physical travel direction. A mild neck
 		# turn preserves the expressive 3/4 face without lateral skating.
 		var yaw:=atan2(travel.x,travel.y)
 		girl.rotation.y=lerp_angle(girl.rotation.y,yaw,1.-exp(-dt*12.))
+	elif is_instance_valid(gameplay) and gameplay.active_tool=="portal-gun" and gameplay.portals._aim_active() and not gameplay.portals.aimed.is_empty():
+		var aim:Vector3=gameplay.portals.aimed.center-player.position
+		if Vector2(aim.x,aim.z).length()>.15:
+			girl.rotation.y=lerp_angle(girl.rotation.y,atan2(aim.x,aim.z),1.-exp(-dt*12.))
 	var moved:=Vector2(player.position.x-prev.x,player.position.z-prev.z).length()
 	var effect:=clampf(moved/maxf(.001,dt*speed),0.,1.)
 	amount=move_toward(amount,effect,dt*9.)

@@ -184,6 +184,16 @@ func is_walkable(v:Vector3)->bool:
 func height_at(p:Vector2,fallback:=-4.)->float:
 	return 0. if is_walkable(Vector3(p.x,0.,p.y)) else fallback
 
+# Two measured dry rock faces on the authored image. The actual aperture
+# is still fitted against the underlying collision plane sample by sample;
+# the art mask only rejects painted foliage/water/sky on that plane.
+const PORTAL_CLIFFS:=[Rect2(400.,72.,76.,105.),Rect2(1045.,109.,151.,83.)]
+func portal_wall_visible(p:Vector3)->bool:
+	var pixel:=source_point(p)
+	for rect:Rect2 in PORTAL_CLIFFS:
+		if rect.has_point(pixel):return true
+	return false
+
 func in_water(v:Vector3)->bool:
 	if v.y>WATER_Y+.10 or not is_walkable(v):return false
 	var p:=source_point(Vector3(v.x,0.,v.z))

@@ -6,6 +6,7 @@ const FoxBody=preload("res://mechanics/fox_body.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
+const PortalPair=preload("res://mechanics/portal_pair_3d.gd")
 const Grip=preload("res://tools3d/tool_grip.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const PAINT_COLORS:=["#e2647b","#e99b69","#eac866","#a3c963","#69c183","#61c5b7","#8dbfff","#718ee2","#ac83e4","#e18fc5","#e2647b"]
@@ -19,6 +20,7 @@ const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
 var hud:CanvasLayer
+var portals:Node3D
 var foxes:Dictionary={}
 var serial:=0
 var fox_face_variant:=2
@@ -70,6 +72,7 @@ var fx_nodes:Array[Node3D]=[]
 func setup(owner:Node3D):
 	world=owner
 	name="SpatialMechanics"
+	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	var source:=load("res://ui/hybrid_hud.gd")
 	if source!=null:
 		hud=source.new()
@@ -82,6 +85,7 @@ func setup(owner:Node3D):
 		hud.remote_action.connect(remote_action)
 		hud.compass_changed.connect(set_gravity_index)
 		hud.hud_action.connect(handle_hud_action)
+		hud.utility_artifacts.portals=portals
 		hud.set_spell_slots([0,1,2,3])
 	else:push_error("HybridHUD not installed")
 	# Place the fox beside, not underneath, Luna, on real playable ground.
@@ -236,6 +240,8 @@ func delete_entity(id:String):
 	if pull_target==b:release_pull()
 	foxes.erase(id);b.queue_free();hud.close_hack()
 func handle_hud_action(action:String):
+	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
+		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
 	if action=="PORTRAIT" and active_tool=="wand":
 		click_goal=Vector3.INF
 		hud.show_hack("LUNA",_luna_spec(),world.camera.unproject_position(world.player.global_position+Vector3.UP*.8))
@@ -343,7 +349,7 @@ func finish_spell():
 		show_tool(pending_aim)
 func _muzzle(aim:Vector3)->Vector3:
 	if is_instance_valid(held_mesh) and held_mesh.visible:
-		return held_mesh.to_global(Vector3(.519,.855,0.)*.56) if active_tool=="wand" else held_mesh.to_global(Vector3(0.,0.,.20))
+		return held_mesh.to_global(Vector3(.519,.855,0.)*.56) if active_tool=="wand" else held_mesh.to_global(Vector3(0.,.14,.338) if active_tool=="portal-gun" else Vector3(0.,.146,.295) if active_tool=="gravity-gun" else Vector3(0.,0.,.20))
 	var pos:Vector3=world.player.global_position+Vector3.UP*(.65*world.physical_size)
 	var dir:=pos.direction_to(aim)
 	return pos+dir*.20
@@ -437,6 +443,10 @@ func _input(e:InputEvent):
 func handle_input(e:InputEvent)->bool:
 	if modal():return false
 	if e is InputEventKey and e.pressed and not e.echo:
+		if active_tool=="portal-gun":
+			if e.keycode==KEY_X:portals.clear_pair();return true
+			if e.keycode==KEY_Q:
+				_portal_shot(mouse_pos,1);return true
 		if e.keycode==KEY_Q and active_tool=="wand":
 			var next:=12 if spell!=12 else 0
 			select_spell(next);return true
@@ -462,6 +472,11 @@ func handle_input(e:InputEvent)->bool:
 		if not world.get_viewport().get_visible_rect().has_point(e.position):return false
 		if is_instance_valid(hud) and hud.is_pointer_over_ui(e.position):return false
 		mouse_pos=e.position
+		if active_tool=="portal-gun":
+			if e.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+				portals.adjust_aim(1. if e.button_index==MOUSE_BUTTON_WHEEL_UP else -1.);return true
+			if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
+				_portal_shot(e.position,0 if e.button_index==MOUSE_BUTTON_LEFT else 1);return true
 		var b:=target_fox(e.position)
 		if e.button_index==MOUSE_BUTTON_RIGHT and active_tool=="gravity-gun" and is_instance_valid(b):repel(b);return true
 		if e.button_index!=MOUSE_BUTTON_LEFT:return false
@@ -482,6 +497,14 @@ func handle_input(e:InputEvent)->bool:
 				if is_instance_valid(hud):hud.show_hack("GRAVITY_COMPASS",_compass_spec(),e.position);return true
 			"tamagotchi":start_capsule(e.position);return true
 	return false
+func _portal_shot(screen:Vector2,slot:int):
+	if portals.fire(screen,slot):
+		click_goal=Vector3.INF;click_run=false
+		show_tool(portals.mouths[slot].center);tool_show=.55
+	else:
+		var candidate:Dictionary=portals.candidate(screen)
+		if not candidate.is_empty():show_tool(candidate.center)
+
 func input_direction(raw:Vector2)->Vector2:
 	if modal():click_goal=Vector3.INF;return Vector2.ZERO
 	if raw.length_squared()>.01:click_goal=Vector3.INF;click_run=false;return raw
@@ -507,10 +530,14 @@ func pose_tool(dt:float):
 	if not is_instance_valid(held_mesh):return
 	tool_show=maxf(0.,tool_show-dt)
 	if pull_held and is_instance_valid(pull_target):show_tool(pull_target.global_position+Vector3.UP*.4)
-	var active:bool=tool_show>0. or cast_button or pull_held or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
+	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)
+	if portal_aim and portals.fired.is_empty():
+		tool_aim=portals.aimed.get("center",aim_point(mouse_pos))
+	var active:bool=portal_aim or tool_show>0. or cast_button or pull_held or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
 	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
 	held_mesh.visible=tool_blend>.08
 	grip.pose(world.girl,tool_aim,tool_blend)
+	if active_tool=="portal-gun" and held_mesh.visible:portals.emit_shot(_muzzle(tool_aim))
 func tick(dt:float):
 	physics_clock+=dt
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
@@ -521,6 +548,7 @@ func tick(dt:float):
 			var id:=pending_spell;pending_spell=-1
 			_release_spell(id,pending_aim)
 	_tick_magic(dt);_tick_projectiles(dt);_tick_capsule(dt)
+	portals.tick(dt)
 	if pull_held:
 		if not _near(pull_target):release_pull()
 		else:

@@ -304,7 +304,10 @@ func _input(event: InputEvent) -> void:
 			elif is_pointer_over_ui(event.position):
 				var id: String=hud.hit(event.position)
 				_owns_click=hud.mouse_down(event.position)
-				if id in ["PORTRAIT","HEALTH","MANA","STAMINA","LUNA_DIARY","CLOCK"]: hud_action.emit(id)
+				if id in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC","PORTAL_SIZE_DISPLAY"]:
+					_owns_click=true
+					if id!="PORTAL_SIZE_DISPLAY":hud_action.emit(id)
+				elif id in ["PORTRAIT","HEALTH","MANA","STAMINA","LUNA_DIARY","CLOCK"]: hud_action.emit(id)
 			if _owns_click:
 				_sync_selection()
 				get_viewport().set_input_as_handled()

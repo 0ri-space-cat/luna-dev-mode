@@ -9,6 +9,7 @@ var size_goal:=1.
 var size_velocity:=0.
 var speed:=1.25
 var gravity_scale_value:=1.
+var portal_flight:=0.
 var ai_enabled:=true
 var age:=0.
 var phase:=0.
@@ -110,12 +111,17 @@ func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
 	if dest.is_finite():direction=position.direction_to(Vector3(dest.x,position.y,dest.z))
 	if not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
 	var target:=direction*speed*(1.9 if running else .75)
-	velocity.x=move_toward(velocity.x,target.x,dt*22.)
-	velocity.z=move_toward(velocity.z,target.z,dt*22.)
-	if is_on_floor():velocity.y=0.
+	portal_flight=maxf(0.,portal_flight-dt)
+	if portal_flight<=0.:
+		velocity.x=move_toward(velocity.x,target.x,dt*22.)
+		velocity.z=move_toward(velocity.z,target.z,dt*22.)
+	if is_on_floor() and (portal_flight<=0. or velocity.y<=0.):velocity.y=0.
 	else:velocity.y-=19.*gravity_scale_value*dt
 	var previous:=position
+	var incoming:=velocity
 	move_and_slide()
+	var w:Node=get_parent()
+	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):previous=position
 	var actual:Vector3=(position-previous)/maxf(dt,.001)
 	var distance:=Vector2(actual.x,actual.z).length()*dt
 	if distance>.001:_face(actual,dt)

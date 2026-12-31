@@ -41,6 +41,8 @@ var gravity_multiplier:=1.
 var grounded:=false
 var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
+var _portal_pending:Dictionary={}
+var _portal_grace:=0.
 func setup(id:String,target:Node3D,overrides:Dictionary={},kind:="fox"):
 	species=kind
 	species_label={"fox":"Лиса","turtle":"Черепаха","axolotl":"Аксолотль"}.get(kind,"Лиса")
@@ -194,6 +196,7 @@ func spell_contact(spell:int,axis:Vector3):
 func capture():
 	if stored:return
 	stored=true
+	_portal_pending.clear()
 	held=false
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	freeze=true
@@ -210,9 +213,23 @@ func release_at(point:Vector3)->bool:
 	show()
 	model.reset_motion()
 	return true
+# RigidBody teleports are committed in the physics integration callback:
+# setting position from a render frame can be reverted by Godot's solver.
+func portal_pending()->bool:return not _portal_pending.is_empty()
+func queue_portal_transit(at:Vector3,v:Vector3):
+	if not stored:_portal_pending={"position":at,"velocity":v}
+func _integrate_forces(state:PhysicsDirectBodyState3D):
+	if _portal_pending.is_empty():return
+	if not stored:
+		var tr:=state.transform;tr.origin=_portal_pending.position
+		state.transform=tr;state.linear_velocity=_portal_pending.velocity
+		previous=tr.origin;_portal_grace=.35
+	_portal_pending.clear()
+
 func _physics_process(dt:float):
 	if not collision_ready or stored:return
 	phase_time+=dt
+	_portal_grace=maxf(0.,_portal_grace-dt)
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
 	# A critically near-damped spring with a small overshoot. Every visible
 	# step is also the actual capsule; growth never enters occupied geometry.
@@ -239,7 +256,7 @@ func _physics_process(dt:float):
 	var contact:=get_world_3d().direct_space_state.intersect_ray(query)
 	grounded=not contact.is_empty() and absf(linear_velocity.y)<.8
 	var travel:=Vector2(linear_velocity.x,linear_velocity.z)
-	if not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")

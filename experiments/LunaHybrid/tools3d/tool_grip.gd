@@ -104,8 +104,20 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 	elif kind in AIMED:
 		var forward:=pos.direction_to(local_aim)
 		if forward.length_squared()<.01:forward=Vector3.BACK
-		var axis:=Vector3(.519,.855,0.) if kind=="wand" else Vector3.FORWARD
-		basis=Basis(Quaternion(axis.normalized(),forward.normalized()))
+		if kind=="wand":
+			basis=Basis(Quaternion(Vector3(.519,.855,0.).normalized(),forward.normalized()))
+		else:
+			# The actual authored emitter sits on +Z (Godot FORWARD is -Z).
+			# Keep the instrument upright and refine the direction from the
+			# emitter itself, not the wrist, to prevent sideways/backwards casts.
+			var muzzle:Vector3={"portal-gun":Vector3(0.,.14,.338),"gravity-gun":Vector3(0.,.146,.295),"scanner":Vector3(0.,.155,.281)}.get(kind,Vector3.BACK*.25)
+			for i in 3:
+				var up:=Vector3.UP if absf(forward.dot(Vector3.UP))<.96 else Vector3.FORWARD
+				basis=Basis.looking_at(forward,up,true)
+				if pos.distance_to(local_aim)<.6:break
+				var next:= (pos+basis*muzzle*.72).direction_to(local_aim)
+				if next.is_zero_approx():break
+				forward=next
 	elif not dual:basis=Basis(Vector3.RIGHT,-.24)
 	var factor:=.72 if dual else .72
 	tool.basis=basis.scaled(Vector3.ONE*factor)

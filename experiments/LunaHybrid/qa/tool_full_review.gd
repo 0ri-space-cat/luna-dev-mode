@@ -33,7 +33,7 @@ func _test():
 	var w=Meadow.instantiate();root.add_child(w);current_scene=w
 	await frames(24)
 	var g=w.gameplay
-	for id in ["wand","laptop","catalog","bestiary","scanner","portal-gun","flute"]:
+	for id in ["wand","laptop","catalog","bestiary","scanner","portal-gun","gravity-gun","flute"]:
 		g.select_tool(id)
 		g.show_tool(w.player.global_position+Vector3(0,1.2,2))
 		g.tool_show=1.5
@@ -48,6 +48,12 @@ func _test():
 			wrist_error=maxf(wrist_error,wrist.distance_to(g.held_mesh.transform*anchor))
 		print(id," max wrist to modeled grip anchor ",wrist_error)
 		assert(wrist_error<.1,id)
+		if id in ["portal-gun","gravity-gun","scanner"]:
+			var muzzle:Vector3={"portal-gun":Vector3(0.,.14,.338),"gravity-gun":Vector3(0.,.146,.295),"scanner":Vector3(0.,.155,.281)}[id]
+			var origin:Vector3=g.held_mesh.to_global(muzzle)
+			var direction:Vector3=origin.direction_to(g.tool_aim)
+			assert(direction.dot(g.held_mesh.global_basis.z.normalized())>.93,id+" actual emitter must point towards target")
+
 		await snap("held-"+id)
-	print("PASS 19 volumetric tools, 7 actual scene held poses and wrist IK")
+	print("PASS 19 volumetric tools, 8 actual scene held poses, wrist IK and emitter aim")
 	quit()

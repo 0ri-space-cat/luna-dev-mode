@@ -47,6 +47,17 @@ func travel():
 	if world.gameplay.hud.has_method("set_location"):
 		world.gameplay.hud.set_location("DUPLICATION_LAKE" if inside else "MEADOWS")
 	return true
+# Keep the real player and momentum: unlike the ordinary gate, portal
+# travel changes region framing without resetting or recreating Luna.
+func arrive_via_portal(destination:Node3D):
+	inside=destination==cave
+	world.stage=destination
+	world.start_pos=Lake.ground_point(Lake.ENTRY)+Vector3.UP*.1 if inside else Stage.ground_point(MEADOW_RETURN)+Vector3.UP*.1
+	world.camera_pan=Vector2.ZERO
+	world.camera.size=Stage.HEIGHT if inside else Stage.HEIGHT*world.camera_ratio
+	world.camera.position=(Lake.FOCUS if inside else Stage.FOCUS)+world.camera.basis.z*Stage.DISTANCE
+	world.gameplay.hud.set_location("DUPLICATION_LAKE" if inside else "MEADOWS")
+
 func _input(e:InputEvent):
 	if not is_instance_valid(world) or world.gameplay.modal():return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
