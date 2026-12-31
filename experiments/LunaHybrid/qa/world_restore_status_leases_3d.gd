@@ -72,10 +72,10 @@ func run():
 	# An unsupported simultaneous effect still refuses without remapping.
 	var quiet_choice:Dictionary=history.checkpoint(.5)
 	assert(not quiet_choice.is_empty() and quiet_choice.state.core_restore_ready)
-	assert(a._apply(w.player,Recipes.effects("ALC-R10"),w.player.global_position,Vector3.RIGHT))
+	assert(a._apply(w.player,Recipes.effects("ALC-R27"),w.player.global_position,Vector3.RIGHT))
 	assert(not history.restore_core._quiet())
 	assert(not history.restore_checkpoint(quiet_choice) and history.last_restore_rejection=="unsupported_active_state")
-	# Clear unsupported tempo, expire the restored leases again, sample an
+	# Clear unsupported world haste, expire the restored leases again, sample an
 	# actual quiet checkpoint and prove the inverse direction too.
 	assert(a.apply_dose(Recipes.effects("ALC-R09")))
 	assert(g.world_clock.set_pace_scale(4.))
@@ -94,4 +94,4 @@ func run():
 	assert(not history.restore_core.restore(forged) and history.restore_core.last_rejection=="status_schema" and fox.get_meta("alchemy_social")=="RAGE")
 	assert(history.restore_checkpoint(before_rage),history.last_restore_rejection)
 	assert(not fox.has_meta("alchemy_social") and a.state.is_empty() and history.restore_core._status_capture().rows.is_empty() and fox.get_rid()==fox_rid)
-	print("PASS immutable real potion and flute lease checkpoint, expiry, postcondition rollback, restored same RIDs and ticking; unsafe tempo still refuses ",hz);quit()
+	print("PASS immutable real potion and flute lease checkpoint, expiry, postcondition rollback, restored same RIDs and ticking; unsafe world haste still refuses ",hz);quit()

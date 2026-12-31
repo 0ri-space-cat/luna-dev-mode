@@ -195,6 +195,8 @@ func set_time_pace(rate:float):
 	var ratio:=rate/time_pace
 	linear_velocity*=ratio
 	angular_velocity*=ratio
+	if not _world_restore_pending.is_empty():
+		_world_restore_pending.velocity*=ratio;_world_restore_pending.angular*=ratio
 	time_pace=rate
 	linear_damp=_base_linear_damp*rate
 	angular_damp=_base_angular_damp*rate

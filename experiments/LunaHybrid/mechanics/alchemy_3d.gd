@@ -347,10 +347,13 @@ func _finish_social(body:Node3D,s:Dictionary):
 	s.erase("social_remaining")
 func _start_tempo(body:Node3D,seconds:float):
 	var s:=_binding(body);_finish_tempo(s)
-	s.tempo=seconds;s.tempo_factor=LOCAL_SLOW if rng.randf()<.5 else LOCAL_FAST
+	_restore_tempo(body,s,seconds,LOCAL_SLOW if rng.randf()<.5 else LOCAL_FAST)
+func _restore_tempo(body:Node3D,s:Dictionary,seconds:float,factor:float):
+	s.tempo=seconds;s.tempo_factor=factor
 	var art:=preload("res://mechanics/alchemy_tempo_art.gd").new();art.rate=s.tempo_factor;body.add_child(art);s.tempo_art=art
 func _finish_tempo(s:Dictionary):
-	if is_instance_valid(s.get("tempo_art")):s.tempo_art.queue_free()
+	if is_instance_valid(s.get("tempo_art")):
+		s.tempo_art.hide();s.tempo_art.queue_free()
 	for key in ["tempo","tempo_factor","tempo_art"]:s.erase(key)
 func _in_water(body:Node3D)->bool:
 	var at:Vector3=body.global_position
