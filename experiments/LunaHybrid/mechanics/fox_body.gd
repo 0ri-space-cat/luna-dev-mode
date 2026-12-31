@@ -46,6 +46,8 @@ var wind_spin_base:=0.
 var wind_spin_axis:=Vector3.RIGHT
 var burned:=0.
 var burn_smoke:Node3D
+var joy_fx:Node3D
+const JOY_SECONDS:=1.65
 var burn_clock:=0.
 var phase:=0.
 var phase_time:=0.
@@ -302,7 +304,36 @@ func spell_contact(spell:int,axis:Vector3):
 		1:frozen=3.0
 		2:damage(8);sim_impulse(axis.normalized()*.20)
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
-		12:pass # Visual-only in F6; do not invent harm.
+		12:
+			if stored or hp<=0 or get_parameter("asleep"):return
+			if not is_instance_valid(joy_fx):
+				joy_fx=preload("res://mechanics/element_love_3d.gd").new()
+				add_child(joy_fx)
+				joy_fx.setup_art(get_viewport().get_camera_3d())
+				joy_fx.set_process(false)
+			joy_fx.age=0.
+
+func _end_joy():
+	if not is_instance_valid(joy_fx):return
+	joy_fx.hide()
+	joy_fx.queue_free()
+	joy_fx=null
+	model.position.y=.021
+
+func _present_joy(dt:float):
+	if not is_instance_valid(joy_fx):return
+	joy_fx.age+=dt
+	var t:float=joy_fx.age
+	if t>=JOY_SECONDS or hp<=0 or get_parameter("asleep"):
+		_end_joy()
+		return
+	# The creature keeps its true velocity, scale, behaviour and collider.
+	var strength:=1.-smoothstep(.85,1.35,t)
+	var bounce:=absf(sin(t*PI/.36))*strength
+	model.position.y=.021+.105*size_current*bounce
+	if strength>0.:model.present_joy(t,strength)
+	joy_fx.joy_hearts(collider.shape.height+.105*size_current*bounce,size_current,JOY_SECONDS)
+
 func wind_short_contact(axis:Vector3):
 	if stored or portal_in_transit or in_stasis() or earth_encased:return
 	spell_contact(3,axis)
@@ -312,6 +343,7 @@ func wind_short_contact(axis:Vector3):
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
 	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried or mounted:return
+	_end_joy()
 	local_history_epoch+=1;stored=true
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
@@ -462,3 +494,4 @@ func _physics_process(real_dt:float):
 	else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
 	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
 	if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)
+	_present_joy(dt)

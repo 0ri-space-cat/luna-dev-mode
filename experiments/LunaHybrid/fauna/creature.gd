@@ -228,6 +228,12 @@ func motion_pose(phase:float,strength:float,clock:float,_run:float,_air:float,_v
  var open:=1.-.92*maxf(0.,1.-absf(blink-.14)/.14)
  for eye in eyes:eye.scale.y=open
 
+func present_joy(t:float,strength:float):
+ angry_brows.hide()
+ for eye in eyes:eye.scale.y=.12
+ head.rotation.x-=.18*strength
+ tail.rotation.y+=.46*sin(t*20.)*strength
+
 func present_sleep()->void:
  for eye in eyes:eye.scale.y=.08
  head.rotation.x=.13

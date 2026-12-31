@@ -46,8 +46,8 @@ func _make_jet()->ImmediateMesh:
 	# pointed lance or orbiting ribbon.
 	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array[PackedVector3Array]=[]
-	const ALONG:=40
-	const AROUND:=24
+	const ALONG:=80
+	const AROUND:=32
 	for i in ALONG+1:
 		var t:=float(i)/ALONG
 		var grow:=lerpf(.29,1.,smoothstep(0.,.13,t))

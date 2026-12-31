@@ -108,6 +108,19 @@ func _test():
   await physics_frame
   if g.last_spell_contact==fox.entity_id:break
  assert(g.last_spell_contact==fox.entity_id and hp==fox.hp and m==fox.mass and fox.burned==0. and fox.frozen==0.)
+ await frames(ceili(.25*hz))
+ assert(is_instance_valid(fox.joy_fx) and fox.joy_fx.hearts.size()>=2 and fox.model.joy_face.visible and not fox.model.face_bank.visible)
+ await frames(ceili(1.55*hz))
+ assert(not is_instance_valid(fox.joy_fx) and fox.model.face_bank.visible and is_equal_approx(fox.model.position.y,.021))
+ for body in g.foxes.values():
+  if body.species=="fox":continue
+  await frames(2)
+  assert(body.release_at(w.player.global_position+Vector3(-.72,0.,-.75)),str([body.species,body.stored]))
+  body.spell_contact(12,Vector3.RIGHT)
+  await frames(ceili(.25*hz))
+  assert(is_instance_valid(body.joy_fx) and body.joy_fx.hearts.size()>=2)
+  body.capture()
+  assert(not is_instance_valid(body.joy_fx))
  fox.capture()
  await reset();p=point();motion(p);key(KEY_SHIFT,true);await frames(ceili(.22*hz));tap(KEY_SPACE);await frames(ceili(.17*hz))
  assert(not w.player.is_on_floor() and g.love_stance.leap_active and g.love_stance.hearts.size()>=95)

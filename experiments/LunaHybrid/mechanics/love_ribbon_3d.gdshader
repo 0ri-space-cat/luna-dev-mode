@@ -1,12 +1,13 @@
 shader_type spatial;
-render_mode unshaded,cull_disabled,depth_prepass_alpha,shadows_disabled,fog_disabled;
-varying vec4 pigment;
-varying vec3 nrm;
-void vertex(){pigment=COLOR;nrm=MODEL_NORMAL_MATRIX*NORMAL;}
+render_mode unshaded,cull_front,depth_draw_never,shadows_disabled,fog_disabled;
+
+// Four clean bands. Filter the seams in screen space, independent of arc size.
 void fragment(){
- float d=dot(normalize(nrm),normalize(vec3(-.35,.85,.39)));
- float edge=1.-smoothstep(.06,.24,abs(dot(normalize(NORMAL),normalize(VIEW))));
- vec3 silk=mix(pigment.rgb*vec3(.85,.76,.98),pigment.rgb,smoothstep(-.24,.15,d));
- ALBEDO=mix(silk,vec3(1.,.92,.88),.34*edge);
- ALPHA=pigment.a;
+ float t=UV.x;
+ float w=clamp(.65*fwidth(t),.006,.13);
+ vec3 color=mix(vec3(1.,.345,.60),vec3(1.,.805,.13),smoothstep(.25-w,.25+w,t));
+ color=mix(color,vec3(.39,.956,.405),smoothstep(.50-w,.50+w,t));
+ color=mix(color,vec3(.135,.754,.974),smoothstep(.75-w,.75+w,t));
+ ALBEDO=t>1.5 ? vec3(1.,.985,1.) : color;
+ ALPHA=UV.y;
 }

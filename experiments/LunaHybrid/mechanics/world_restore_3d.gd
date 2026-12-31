@@ -70,7 +70,7 @@ func _quiet()->bool:
 	for b:Node3D in g.foxes.values():
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
 		if ("music_sleep_remaining" in b and b.music_sleep_remaining>0.) or ("music_goal" in b and b.music_goal.is_finite()):return false
-		if b.frozen>0. or b.burned>0. or b.wind_spin_elapsed<b.WIND_SPIN_SECONDS or b.color_progress<1. or b.illusion_goal.is_finite():return false
+		if is_instance_valid(b.joy_fx) or b.frozen>0. or b.burned>0. or b.wind_spin_elapsed<b.WIND_SPIN_SECONDS or b.color_progress<1. or b.illusion_goal.is_finite():return false
 	return true
 
 # Unsupported persistent state is not silently left different after

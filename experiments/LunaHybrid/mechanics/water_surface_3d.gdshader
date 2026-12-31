@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://rendering/toon_edge_3d.gdshaderinc"
 uniform float water_time=0.;
 uniform float presence=1.;
 uniform float density=.2;
@@ -20,11 +21,12 @@ void vertex(){
 void fragment(){
 	vec3 n=normalize(NORMAL);
 	float f=abs(n.z);
-	float rim=1.-smoothstep(.28,.50,f);
-	float edge=1.-smoothstep(.055,.175,f);
+	float coverage=smoothstep(.0,max(.001,.75*fwidth(n.z)),f);
+	float rim=1.-luna_toon_edge(.28,.50,f);
+	float edge=1.-luna_toon_edge(.055,.175,f);
 	float shine=dot(n,normalize(vec3(-.44,.63,.54)));
-	vec3 col=mix(vec3(.13,.41,.83),vec3(.10,.784,.97),smoothstep(-.54,-.48,n.y));
-	col=mix(col,vec3(.36,.938,1.),smoothstep(.27,.40,n.y));
+	vec3 col=mix(vec3(.13,.41,.83),vec3(.10,.784,.97),luna_toon_edge(-.54,-.48,n.y));
+	col=mix(col,vec3(.36,.938,1.),luna_toon_edge(.27,.40,n.y));
 	float light=0.;
 	if(current){
 		float a=atan(local_p.y,local_p.x);
@@ -33,16 +35,16 @@ void fragment(){
 		// Elongated glints break and rejoin in the direction of travel.
 		float flow=s*14.8-t*5.8;
 		float path=a*3.+1.47*sin(s*7.-t*2.83)+s*4.;
-		float crest=smoothstep(.62,.85,cos(path))*smoothstep(-.47,.38,sin(flow+.65*cos(a)));
-		float curl=smoothstep(.9,.985,cos(path-1.6))*smoothstep(-.12,.24,sin(flow*1.61+a*2.));
-		float foam=smoothstep(.83,.88,s+.041*sin(a*5.+t*3.)+.033*cos(a*3.-t*1.7));
+		float crest=luna_toon_edge(.62,.85,cos(path))*luna_toon_edge(-.47,.38,sin(flow+.65*cos(a)));
+		float curl=luna_toon_edge(.9,.985,cos(path-1.6))*luna_toon_edge(-.12,.24,sin(flow*1.61+a*2.));
+		float foam=luna_toon_edge(.83,.88,s+.041*sin(a*5.+t*3.)+.033*cos(a*3.-t*1.7));
 		light=max(max(crest,curl*.87),foam*.94);
-		col=mix(col,vec3(.32,.33,.79),.24*(1.-smoothstep(-.70,-.31,n.y)));
+		col=mix(col,vec3(.32,.33,.79),.24*(1.-luna_toon_edge(-.70,-.31,n.y)));
 	} else {
-		light=smoothstep(.85,.9,shine);
+		light=luna_toon_edge(.85,.9,shine);
 	}
 	col=mix(col,vec3(.70,1.,1.),rim);
 	col=mix(col,vec3(.15,.33,.72),edge*.85);
 	ALBEDO=mix(col,vec3(.95,1.,1.),light);
-	ALPHA=clamp(density+.31*rim+.42*light,.0,1.)*presence;
+	ALPHA=clamp(density+.31*rim+.42*light,.0,1.)*presence*coverage;
 }

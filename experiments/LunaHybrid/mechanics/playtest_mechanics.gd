@@ -695,11 +695,18 @@ func _spell_ray(start:Vector3,end:Vector3,id:int)->Vector3:
 		hit.collider.spell_contact(id,start.direction_to(end))
 		last_spell_contact=hit.collider.entity_id
 	return hit.position
+# A missed ice shard can clear the physical perimeter above the walls.
+# Retire it outside its source stage, never at the held beam's range.
+func _ice_outside_stage(at:Vector3)->bool:
+	var stage:Node = world.stage
+	var ground := Vector3(at.x,0.,at.z)
+	return absf(at.y)>stage.VIEW.y*stage.UNIT or not Rect2(Vector2.ZERO,stage.VIEW).grow(96.).has_point(stage.source_point(ground))
+
 func _tick_projectiles(dt:float):
 	for i in range(projectiles.size()-1,-1,-1):
 		var r:Dictionary=projectiles[i]
 		var start:Vector3=r.pos
-		var delta:Vector3=(r.vel as Vector3).limit_length(float(r.left)/maxf(dt,.00001))*dt
+		var delta:Vector3=r.vel*dt if r.spell==1 else (r.vel as Vector3).limit_length(float(r.left)/maxf(dt,.00001))*dt
 		if r.spell==12:delta=r.node.short_motion(dt,start,world.stage,float(r.left))-start
 		var end:=start+delta
 		if r.spell==12 and delta.length_squared()<.0000001:
@@ -708,7 +715,13 @@ func _tick_projectiles(dt:float):
 			continue
 		var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
-		r.left-=delta.length();r.pos=end
+		r.pos=end
+		if r.spell==1:
+			if hit.is_empty() and _ice_outside_stage(end):
+				r.node.queue_free()
+				projectiles.remove_at(i)
+				continue
+		else:r.left-=delta.length()
 		if not hit.is_empty() or r.left<=0.:
 			if not hit.is_empty():
 				end=hit.position
@@ -739,6 +752,11 @@ func _electrify_hit(hit:Dictionary):
 	if not is_instance_valid(lightning_contact_fx) or not lightning_contact_fx.contact_matches(at,target):
 		lightning_contact_fx=FX.new();add_child(lightning_contact_fx)
 	lightning_contact_fx.electrify(at,hit.normal,target)
+
+func love_arrived(body:Node,heading:Vector3):
+	if body is FoxBody and not body.stored and not body.portal_in_transit:
+		body.spell_contact(12,heading)
+		last_spell_contact=body.entity_id
 
 func _tick_magic(dt:float):
 	if not cast_button:return
@@ -781,6 +799,9 @@ func _tick_magic(dt:float):
 		if ice_ground.paint(hit,ice_paint_previous,axis,world.get_world_3d().direct_space_state,[world.player.get_rid()]):
 			ice_paint_previous=hit.position
 		else:ice_paint_previous=Vector3.INF
+	if cast_id==12 and is_instance_valid(channel_fx):
+		channel_fx.beam(cast_id,start,end,hit.get("collider"))
+		return
 	if channel_pulse<=0.:
 		channel_pulse=.24
 		if cast_id==2 and not hit.is_empty():_electrify_hit(hit)

@@ -1,13 +1,12 @@
 extends MeshInstance3D
-## One continuously tessellated, closed rainbow ribbon. Only its sampled
-## front travels; the physical cross-section of the old tail tapers out.
-const COLORS=[Color("#623b7b"),Color("#fff0ef"),Color("#ac8df1"),Color("#6edafa"),Color("#81e5b7"),Color("#ffed91"),Color("#ffaf87"),Color("#f46290"),Color("#fff0ef"),Color("#623b7b")]
-const WIDTHS=[-.148,-.140,-.132,-.088,-.044,0.,.044,.088,.132,.140,.148]
-const FIRST_LENGTH:=1.00
-const ARCH_LENGTH:=1.08
+## The closed arcs share a continuous moving interval on the real terrain.
+const FIRST_LENGTH:=.96
+const ARCH_LENGTH:=1.36
 const SPEED:=3.25
-const WINDOW:=1.90
+const WINDOW:=2.04
 const STEPS:=48
+const SIDES:=12
+var contact:Node
 var from:=Vector3.ZERO
 var heading:=Vector3.RIGHT
 var side:=Vector3.BACK
@@ -38,13 +37,14 @@ func curve(x:float,stage:Node)->Vector3:
  var floor:=_floor(stage,p)+.16
  if x<FIRST_LENGTH:
   var u:=clampf(x/FIRST_LENGTH,0.,1.)
-  p.y=floor+(from.y-floor)*cos(u*PI*.50)+.13*sin(u*PI)
+  p.y=floor+(from.y-floor)*sqrt(maxf(0.,1.-u*u))+.18*sin(u*PI)
  else:
   var u:=fposmod((x-FIRST_LENGTH)/ARCH_LENGTH,1.)
-  p.y=floor+.55*sin(u*PI)
+  p.y=floor+.66*sqrt(maxf(0.,4.*u*(1.-u)))
  return p
 
-func configure(a:Vector3,b:Vector3,stage:Node,space:PhysicsDirectSpaceState3D,exclude:Array[RID]):
+func configure(a:Vector3,b:Vector3,stage:Node,space:PhysicsDirectSpaceState3D,exclude:Array[RID],target:Node=null):
+ contact=target
  from=a
  var d:=b-a
  var horizontal:=Vector3(d.x,0.,d.z)
@@ -61,6 +61,7 @@ func configure(a:Vector3,b:Vector3,stage:Node,space:PhysicsDirectSpaceState3D,ex
   var q:=PhysicsRayQueryParameters3D.create(previous,p,1|4|8);q.exclude=exclude
   var hit:=space.intersect_ray(q)
   if not hit.is_empty():
+   contact=hit.collider
    allowed_span=span*float(i-1)/STEPS+(hit.position-previous).dot(heading)
    allowed_span=clampf(allowed_span,0.,span)
    break
@@ -79,52 +80,84 @@ func advance(dt:float,stage:Node):
  _build(stage)
  return true
 
-func _section(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,ca:Color,cb:Color):
- var n:Vector3=(c-a).cross(b-a).normalized()
- for v in [a,b,c,a,c,d]:
-  st.set_normal(n)
-  st.set_color(ca if v==a or v==d else cb)
-  st.add_vertex(v)
+func _vertex(st:SurfaceTool,p:Vector3,u:float,alpha:float):
+ st.set_uv(Vector2(u,alpha))
+ st.add_vertex(p)
 
-func _taper(x:float)->float:
- var rear:=smoothstep(0.,.16 if tail<.001 else .32,x-tail)
- var nose:=smoothstep(0.,.17,front-x)
- return maxf(.009,rear*nose)
+# Four concave points. Each star flares once as the moving front
+# crosses a bounce, then flickers away independently of the trailing arc.
+func _shine(st:SurfaceTool,at:Vector3,r:float,view:Basis):
+ if r<.006:return
+ var center:=at+view.z*.14
+ var prev:=center+view.x*r
+ for i in range(1,25):
+  var a:=TAU*i/24.
+  var v:=Vector2(cos(a),sin(a))
+  var point:=center+(view.x*v.x*v.x*v.x+view.y*v.y*v.y*v.y*1.24)*r
+  _vertex(st,center,2.,1.)
+  _vertex(st,prev,2.,1.)
+  _vertex(st,point,2.,1.)
+  prev=point
 
 func _build(stage:Node):
  var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
- var samples:=maxi(2,ceili((front-tail)*27.))
- var sections:Array=[]
+ var view:=get_viewport().get_camera_3d().global_basis
  centerline.clear()
- for i in range(samples+1):
-  var x:=lerpf(tail,front,float(i)/samples)
-  var p:=curve(x,stage)
-  var tangent:=curve(minf(allowed_span,x+.014),stage)-curve(maxf(0.,x-.014),stage)
-  if tangent.is_zero_approx():tangent=heading
-  var cross:=tangent.normalized().cross(side).normalized()
-  var t:=_taper(x)
-  var alpha:=smoothstep(.0,.50,t)
-  var rows:Array=[]
-  for j in WIDTHS.size():
-   var width:float=WIDTHS[j]*t
-   var depth:float=(.036+.018*sin(float(j)/float(WIDTHS.size()-1)*PI))*t
-   rows.append([p+cross*width+side*depth,p+cross*width-side*depth])
-  sections.append({"rows":rows,"alpha":alpha})
-  centerline.append(p)
- for i in samples:
-  var a:Dictionary=sections[i];var b:Dictionary=sections[i+1]
-  for j in COLORS.size():
-   var c0:Color=COLORS[j];var c1:=c0;c0.a=a.alpha;c1.a=b.alpha
-   var u:Array=a.rows[j];var v:Array=a.rows[j+1];var x:Array=b.rows[j];var y:Array=b.rows[j+1]
-   _section(st,u[0],x[0],y[0],v[0],c0,c1)
-   _section(st,v[1],y[1],x[1],u[1],c0,c1)
-   if j==0:_section(st,u[1],x[1],x[0],u[0],c0,c1)
-   if j==COLORS.size()-1:_section(st,v[0],y[0],y[1],v[1],c0,c1)
- # End caps close the actual moving interval, not a fully formed arch.
- for i in [0,samples]:
-  var a:Dictionary=sections[i]
-  for j in COLORS.size():
-   var c:Color=COLORS[j];c.a=a.alpha
-   var u:Array=a.rows[j];var v:Array=a.rows[j+1]
-   _section(st,u[0],u[1],v[1],v[0],c,c)
- mesh=st.commit();section_count=samples;show()
+ section_count=0
+ var start:=0.
+ var finish:=FIRST_LENGTH
+ while start<front:
+  var left:=maxf(tail,start)
+  var right:=minf(front,finish)
+  var first:=start==0.
+  var half:=FIRST_LENGTH if first else ARCH_LENGTH*.5
+  var mid:=finish-half
+  if right>left:
+   # Sample each arch by angle. Its inner and outer edges are concentric,
+   # including the near-vertical last few degrees of each landing.
+   var a:=asin(clampf((left-mid)/half,-1.,1.))
+   var b:=asin(clampf((right-mid)/half,-1.,1.))
+   var count:=maxi(2,ceili((b-a)*16.))
+   var prev:=PackedVector3Array()
+   var last_alpha:=0.
+   for i in count+1:
+    var angle:=lerpf(a,b,float(i)/count)
+    var x:=clampf(mid+half*sin(angle),left,right)
+    var p:=curve(x,stage)
+    centerline.append(p)
+    var radial:=Vector3.UP*cos(angle)+heading*sin(angle)
+    var rear:=smoothstep(0.,lerpf(.18,.63,smoothstep(0.,.24,tail)),x-tail)
+    var nose:=smoothstep(0.,.14,front-x)
+    var alpha:=rear*nose
+    var width:=.222*sqrt(alpha)
+    var ring:=PackedVector3Array()
+    for j in SIDES:
+     var phi:=TAU*j/SIDES
+     var offset:Vector3=(radial*cos(phi)+side*.32*sin(phi))*width
+     # Don't paint through a solid clipped endpoint.
+     offset-=heading*maxf(0.,x+offset.dot(heading)-allowed_span)
+     ring.append(p+offset)
+    if i>0:
+     for j in SIDES:
+      var k:=(j+1)%SIDES
+      var u:=.5+.5*cos(TAU*j/SIDES)
+      var v:=.5+.5*cos(TAU*k/SIDES)
+      _vertex(st,prev[j],u,last_alpha);_vertex(st,ring[j],u,alpha);_vertex(st,ring[k],v,alpha)
+      _vertex(st,prev[j],u,last_alpha);_vertex(st,ring[k],v,alpha);_vertex(st,prev[k],v,last_alpha)
+     section_count+=1
+    prev=ring
+    last_alpha=alpha
+   var crown:=mid+half*.20
+   var twinkle:=smoothstep(0.,.18,front-crown)*(1.-smoothstep(.0,.57,progress-crown))*smoothstep(0.,.28,crown-tail)
+   _shine(st,curve(crown,stage)+Vector3.UP*.20,.10*twinkle,view)
+  if front>=finish and tail<finish:
+   var touch:=curve(finish,stage)
+   var life:=clampf((progress-finish)/1.85,0.,1.)
+   var size:=(1.-smoothstep(.27,1.,life))*smoothstep(0.,.34,finish-tail)
+   _shine(st,touch+Vector3.UP*(.16+.27*life),.204*size,view)
+   _shine(st,touch+Vector3.UP*(.51+.12*life),.114*size,view)
+   for sign_x in [-1.,1.]:
+    _shine(st,touch+heading*sign_x*(.11+.17*life)+Vector3.UP*(.37+.28*life+.084*sign_x),.108*size,view)
+  start=finish
+  finish+=ARCH_LENGTH
+ mesh=st.commit();show()

@@ -122,7 +122,23 @@ func _test():
 	await frames(2)
 	check(fox)
 	await capture_frame("04-water-side")
-	if not logic_only:
+	g.select_tool("prism")
+	g.show_tool(aim)
+	g.tool_show = 4.
+	await frames(20)
+	assert(g.active_tool == "prism" and g.held_name == "prism" and g.held_mesh.visible)
+	await capture_frame("05-gameplay-prism")
+	key(KEY_2,true)
+	key(KEY_2,false)
+	await frames(30)
+	assert(is_equal_approx(w.camera.size,close_size))
+	await capture_frame("06-close-prism")
+	key(KEY_1,true)
+	key(KEY_1,false)
+	g.select_tool("wand")
+	await frames(30)
+	var matched := OS.get_environment("LUNA_RENDER_MATCHED") == "1"
+	if not logic_only and not matched:
 		# Timing follows all screenshots, so benchmarking cannot shift the visual sequence.
 		for i in 12*hz:
 			if water.bubbles.is_empty():break
@@ -131,7 +147,8 @@ func _test():
 		await frames(2*hz)
 		g.show_tool(fox.global_position+Vector3.UP*.4*fox.size_current)
 		await measure_steady_scene()
-		var meta := {"requested_renderer":requested_renderer,"renderer":actual,
+	if not logic_only:
+		var meta := {"matched":matched,"requested_renderer":requested_renderer,"renderer":actual,
 			"driver":RenderingServer.get_current_rendering_driver_name(),
 			"display":DisplayServer.get_name(),"gpu":RenderingServer.get_video_adapter_name(),
 			"size":[SIZE.x,SIZE.y],"physics_hz":hz,"frames":stats,
@@ -139,6 +156,6 @@ func _test():
 		var f := FileAccess.open(proof.path_join("render.json"),FileAccess.WRITE)
 		assert(f != null)
 		f.store_string(JSON.stringify(meta,"  "))
-		assert(stats.size()==4)
+		assert(stats.size()==6)
 	print("PASS RENDER CONTRACT ", "LOGIC ONLY — no visual result" if logic_only else actual+" native frames")
 	quit()

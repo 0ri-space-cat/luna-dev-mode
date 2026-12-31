@@ -4,39 +4,14 @@ uniform float stroke = 1.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
 uniform float join_detail : hint_range(0.0,1.0) = 1.0;
 varying float stroke_width;
-uniform bool portal_clipping = false;
-uniform vec3 portal_plane_origin;
-uniform vec3 portal_plane_normal;
-uniform bool portal_floor_arc = false;
-uniform vec3 portal_axis_x;
-uniform vec3 portal_axis_y;
-uniform vec2 portal_radii;
-uniform float portal_depth_bias = 0.0;
-varying vec3 portal_world_pos;
-// Perspective of the real aperture: intersect the camera ray with the
-// floor plane, then clip against the FRONT INNER ELLIPSE arc, not its
-// horizontal centerline. The ink and painted surface use identical math.
-bool beyond_portal_rim(vec3 world_pos, vec3 toward_camera) {
-	float h=dot(world_pos-portal_plane_origin,portal_plane_normal);
-	if(!portal_floor_arc) return h<0.;
-	float normal_component=dot(toward_camera,portal_plane_normal);
-	if(abs(normal_component)<.001) return h<0.;
-	vec3 point=world_pos-toward_camera*h/normal_component-portal_plane_origin;
-	vec2 uv=vec2(dot(point,portal_axis_x),dot(point,portal_axis_y))/portal_radii;
-	vec2 front=normalize(vec2(dot(toward_camera,portal_axis_x),dot(toward_camera,portal_axis_y))/portal_radii);
-	vec2 side=vec2(-front.y,front.x);
-	float lateral=dot(uv,side);
-	// The colored lower rim begins at .83. Outside the horizontal
-	// aperture, its tangent stays at the center height.
-	float arc=sqrt(max(0.,.83*.83-lateral*lateral));
-	return dot(uv,front)>arc;
-}
+#include "res://rendering/portal_clip_3d.gdshaderinc"
+#include "res://rendering/toon_style_3d.gdshaderinc"
 void vertex(){
 	portal_world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	vec3 n = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
 	vec4 pos = MODELVIEW_MATRIX * vec4(VERTEX,1.);
-	float pixels_per_m = .5 * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]);
-	float pixels = clamp(pixels_per_m * .020,1.85,3.4);
+	float pixels_per_m = luna_toon_pixels_per_metre(VIEWPORT_SIZE.y,PROJECTION_MATRIX[1][1]);
+	float pixels = luna_toon_ink_px(pixels_per_m,.020,1.85,3.4);
 	float inner = max(0.0,UV2.y) * sleeve_detail;
 	float detail = max(0.0,-UV2.y);
 	float pom = step(2.5,detail)*(1.-step(4.,detail))*join_detail;
@@ -60,7 +35,6 @@ void vertex(){
 	if(portal_clipping && portal_floor_arc) pos.z+=portal_depth_bias;
 	POSITION = PROJECTION_MATRIX*pos;
 }
-uniform vec3 daylight_ambient=vec3(1.0);
 void fragment(){
 	if(portal_clipping && beyond_portal_rim(portal_world_pos,normalize(INV_VIEW_MATRIX[2].xyz))) discard;
 	if(stroke_width<.025){discard;}
