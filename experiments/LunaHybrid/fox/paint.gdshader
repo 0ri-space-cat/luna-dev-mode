@@ -20,6 +20,7 @@ void vertex() {
  fur = UV.y;
  height = (MODEL_MATRIX * vec4(VERTEX,1.)).y;
 }
+uniform vec3 daylight_ambient=vec3(1.0);
 void fragment() {
  vec3 n=normalize(world_n);
  vec3 luma=vec3(.2126,.7152,.0722);
@@ -38,4 +39,6 @@ void fragment() {
  vec3 final_color=mix(shade,local_base,1.-UV.x);
  vec3 ember_tint=vec3(1.0,final_color.g*.46+.10,final_color.b*.49+.09);
  ALBEDO=mix(final_color,ember_tint,clamp(burn_tint*fur*.22,0.,.22));
+
+ ALBEDO*=daylight_ambient;
 }

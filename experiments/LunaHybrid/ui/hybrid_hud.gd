@@ -407,6 +407,11 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return
 	var mechanics:Node=get_parent().gameplay
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return
+	# Both hands are physically occupied. Escape retains the normal pause;
+	# other gameplay gestures bypass tool/food HUD and are routed by carry.
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.hand_carry) and mechanics.hand_carry.busy():
+		if event is InputEventMouseButton and is_pointer_over_ui(event.position):get_viewport().set_input_as_handled();return
+		if not (event is InputEventKey and event.keycode==KEY_ESCAPE):return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.flute) and mechanics.flute.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.phantom_wand) and mechanics.phantom_wand.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.camera_runtime) and mechanics.camera_runtime.route_released_input(event):get_viewport().set_input_as_handled();return

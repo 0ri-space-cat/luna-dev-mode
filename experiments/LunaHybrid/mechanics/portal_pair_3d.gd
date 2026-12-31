@@ -74,6 +74,7 @@ func _disc()->MeshInstance3D:
 	return model
 
 func _aim_active()->bool:
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry) and gameplay.hand_carry.busy():return false
 	return not player_transit.active() and is_instance_valid(gameplay) and is_instance_valid(gameplay.hud) and gameplay.eyes_open() and gameplay.tool_is_carried("portal-gun") and gameplay.active_tool=="portal-gun" and gameplay.hud.hud.active_tool()=="portal-gun" and not gameplay.hud._selected_pocket() and not gameplay.modal() and not gameplay.hud.hud.bag_open
 
 func pair_mask()->int:
@@ -475,6 +476,7 @@ func _block(body:Node3D,slot:int,reason:String):
 	blocked_until[slot]=clock+.20
 
 func step_player(previous:Vector3,incoming:Vector3)->bool:
+	if is_instance_valid(gameplay.hand_carry) and gameplay.hand_carry.busy():return false
 	player_transit.consider_reentry(previous,incoming)
 	var result:=_transfer(world.player,previous,incoming,true)
 	if result.is_empty():return false

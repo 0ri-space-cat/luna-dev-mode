@@ -15,6 +15,7 @@ const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
 var stage:Node3D
+var daylight:Node
 var gameplay:Node3D
 var lake:Node3D
 var camera:Camera3D
@@ -102,6 +103,7 @@ func _ready():
 	add_child(gameplay)
 	gameplay.setup(self)
 	lake=LakeRuntime.new();add_child(lake);lake.setup(self)
+	daylight=preload("res://world/daylight_3d.gd").new();add_child(daylight);daylight.setup(self)
 
 func _element_magic_landed(kind:int,at:Vector3,size_value:float):
 	if kind not in [0,1,2]:return
@@ -174,6 +176,7 @@ func set_fabric_color(value:Color,strength:float):
 
 func reset_player():
 	if is_instance_valid(gameplay):
+		if is_instance_valid(gameplay.hand_carry):gameplay.hand_carry.force_detach()
 		gameplay.portals.player_transit.cancel();gameplay.portals.player_transit.reset_flip()
 	player.position=start_pos
 	player.velocity=Vector3.ZERO
@@ -336,6 +339,7 @@ func _finish_frame(dt:float):
 	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
 	stage.animate(gameplay.world_clock.world_seconds if is_instance_valid(gameplay) else clock)
 	if is_instance_valid(lake):lake.tick(dt,gameplay.world_clock.simulation_scale() if is_instance_valid(gameplay) else 1.)
+	if is_instance_valid(daylight):daylight.present(dt)
 	if is_instance_valid(gameplay):gameplay.world_history.observe()
 	_update_camera(dt)
 

@@ -60,9 +60,12 @@ void vertex(){
 	if(portal_clipping && portal_floor_arc) pos.z+=portal_depth_bias;
 	POSITION = PROJECTION_MATRIX*pos;
 }
+uniform vec3 daylight_ambient=vec3(1.0);
 void fragment(){
 	if(portal_clipping && beyond_portal_rim(portal_world_pos,normalize(INV_VIEW_MATRIX[2].xyz))) discard;
 	if(stroke_width<.025){discard;}
 	vec3 ink = mix(vec3(.17,.088,.207),vec3(.245,.128,.255),UV2.x*.62);
 	ALBEDO = mix(mix(ink,vec3(.26,.143,.29),max(0.0,UV2.y)*sleeve_detail*.25),vec3(.19,.095,.23),clamp(-UV2.y,0.0,1.0)*join_detail*.65);
+
+ ALBEDO*=daylight_ambient;
 }

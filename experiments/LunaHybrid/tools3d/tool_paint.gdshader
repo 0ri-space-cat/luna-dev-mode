@@ -7,6 +7,7 @@ uniform bool use_vertex_ink = false;
 varying vec3 world_n;
 varying vec3 vertex_ink;
 void vertex(){ world_n=MODEL_NORMAL_MATRIX*NORMAL; vertex_ink=COLOR.rgb; }
+uniform vec3 daylight_ambient=vec3(1.0);
 void fragment(){
  vec3 original=use_vertex_ink ? vertex_ink : ink.rgb;
  vec3 base=mix(original, original*tint.rgb,recolor_strength);
@@ -14,4 +15,6 @@ void fragment(){
  vec3 shade=mix(base*vec3(.69,.60,.77)+vec3(.012,.006,.02),base,smoothstep(-.22,-.01,d));
  shade=mix(shade,base*vec3(1.05,1.04,1.06)+vec3(.008,.003,.008),smoothstep(.48,.67,d));
  ALBEDO=shade;
+
+ ALBEDO*=daylight_ambient;
 }

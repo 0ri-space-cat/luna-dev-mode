@@ -9,7 +9,10 @@ void vertex(){
  pos.z -= .028;
  POSITION = PROJECTION_MATRIX*pos;
 }
+uniform vec3 daylight_ambient=vec3(1.0);
 void fragment(){
  if(UV.x<.025){discard;}
  ALBEDO=vec3(.17,.088,.207);
+
+ ALBEDO*=daylight_ambient;
 }

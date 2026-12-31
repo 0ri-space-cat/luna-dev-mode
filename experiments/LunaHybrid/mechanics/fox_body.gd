@@ -25,6 +25,7 @@ var size_goal:=1.
 var size_velocity:=0.
 var stored:=false
 var held:=false
+var hand_carried:=false
 var hp:=100
 var comic_nudge_grace:=0.
 var frozen:=0.
@@ -194,13 +195,13 @@ func get_parameter(key:String)->Variant:
 	if key=="health":return hp
 	if key=="asleep" and music_sleep_remaining>0.:return true
 	return record.get_parameter(key) if record!=null else null
-const EDITABLE:=["alive","asleep","max_health","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
+const EDITABLE:=["alive","asleep","max_health","pickable","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
 func target_schema()->Dictionary:
 	var tabs:Dictionary={}
 	for tab:String in ["Общее","Физика","Разум","Поведение","Отношения"]:
 		var keys:Array=[]
 		match tab:
-			"Общее":keys=["alive","max_health","asleep"]
+			"Общее":keys=["alive","max_health","asleep","pickable"]
 			"Физика":keys=["size","speed","mass","bounciness","gravity_scale"]
 			"Разум":keys=["ai_enabled"]
 			"Поведение":keys=["behavior_mode"]
@@ -220,7 +221,7 @@ func target_schema()->Dictionary:
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
-	if stored or portal_in_transit or changes.is_empty():return false
+	if stored or portal_in_transit or hand_carried or changes.is_empty():return false
 	var normalized:Dictionary={}
 	for raw in changes:
 		var key:String=Params.storage_id(str(raw))
@@ -289,7 +290,7 @@ func wind_short_contact(axis:Vector3):
 	wind_spin_axis=Vector3(axis.x,0.,axis.z).normalized()
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
-	if stored or portal_in_transit or in_stasis():return
+	if stored or portal_in_transit or in_stasis() or hand_carried:return
 	local_history_epoch+=1;stored=true
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()

@@ -8,6 +8,7 @@ void vertex(){
 	local_p=VERTEX;
 	world_n=MODEL_NORMAL_MATRIX*NORMAL;
 }
+uniform vec3 daylight_ambient=vec3(1.0);
 void fragment(){
 	vec3 n=normalize(NORMAL);
 	float edge=smoothstep(.35,.68,abs(n.z));
@@ -22,4 +23,6 @@ void fragment(){
 	// A soft continuous glint follows the actual glass normals.
 	float reflection=pow(max(0.,dot(n,normalize(vec3(-.43,.44,.78)))),25.);
 	ALBEDO=mix(painted,vec3(.99,.99,1.),reflection*.85);
+
+ ALBEDO*=daylight_ambient;
 }

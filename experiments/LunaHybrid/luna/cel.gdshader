@@ -47,6 +47,7 @@ void vertex() {
 	if(portal_clipping && portal_floor_arc) projected.z+=portal_depth_bias;
 	POSITION=PROJECTION_MATRIX*projected;
 }
+uniform vec3 daylight_ambient=vec3(1.0);
 void fragment() {
 	if(portal_clipping && beyond_portal_rim(portal_world_pos,normalize(INV_VIEW_MATRIX[2].xyz))) discard;
 	vec3 n = normalize(world_n);
@@ -74,4 +75,6 @@ void fragment() {
 	float join = smoothstep(.18,.70,mask)*(1.-smoothstep(.065,mix(.19,.28,strong),abs(normalize(NORMAL).z)))*(1.-pom);
 	float lip=smoothstep(mix(.10,.55,band),mix(.60,.67,band),mask-1.)*(1.-pom);
 	ALBEDO = mix(mix(painted, vec3(.225,.105,.254), seam*sleeve_detail*.82),vec3(.20,.10,.245),max(join*mix(.76,.88,strong)*(1.-band),lip*mix(.94,.60,band))*join_detail);
+
+ ALBEDO*=daylight_ambient;
 }

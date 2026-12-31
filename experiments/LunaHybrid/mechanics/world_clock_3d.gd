@@ -67,3 +67,8 @@ func begin_tick(real_dt:float):
 func sim_delta(real_dt:float)->float:return maxf(0.,real_dt)*_effective_rate
 func luna_delta(real_dt:float)->float:return maxf(0.,real_dt)*luna_scale()
 func minute_of_day()->int:return int(day_minute)
+
+func precise_minute_of_day()->float:return day_minute
+func set_time_of_day(minute:float)->bool:
+	if not is_finite(minute) or minute<0. or minute>=1440.:return false
+	day_minute=minute;return true

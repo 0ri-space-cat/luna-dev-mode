@@ -54,6 +54,9 @@ const WET_STREAM = [[830,136],[866,123],[918,122],[962,128],[989,143],[978,153],
 var adapted_art:=false
 var art_variant:=0
 var alternative_material:StandardMaterial3D
+var alternative_grade:ShaderMaterial
+var reserve_material:StandardMaterial3D
+var reserve_grade:ShaderMaterial
 var alternative_plate:MeshInstance3D
 var camera:Camera3D
 var collision_bodies:Array[StaticBody3D]=[]
@@ -86,12 +89,13 @@ func setup(cam:Camera3D):
 	river_polys.assign([as_points(WET_LEFT),as_points(WET_FAR),as_points(WET_STREAM)])
 	# Full, seamless reserve behind the original artwork, used only during
 	# camera tracking. No generated geometry or placeholder paint is visible.
-	var margin:=StandardMaterial3D.new()
+	var margin:=StandardMaterial3D.new();reserve_material=margin
 	margin.albedo_texture=MARGIN
 	margin.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	margin.cull_mode=BaseMaterial3D.CULL_DISABLED
 	margin.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	_plate("CameraReserve",ART_BOUNDS,-20.,margin)
+	reserve_grade=ShaderMaterial.new();reserve_grade.shader=preload("res://world/daylight_plate_3d.gdshader");reserve_grade.set_shader_parameter("plate",MARGIN)
 	var paint:=ShaderMaterial.new()
 	paint.shader=PAINT_SHADER
 	paint.set_shader_parameter("plate",SOURCE)
@@ -103,6 +107,7 @@ func setup(cam:Camera3D):
 	_waterfall("PaintedNearWaterfall",Rect2(106,195,145,142),NEAR)
 	var flat:=StandardMaterial3D.new()
 	alternative_material=flat
+	alternative_grade=ShaderMaterial.new();alternative_grade.shader=preload("res://world/daylight_plate_3d.gdshader");alternative_grade.set_shader_parameter("plate",CEL_ADAPTATION)
 	flat.albedo_texture=CEL_ADAPTATION
 	flat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	flat.cull_mode=BaseMaterial3D.CULL_DISABLED
@@ -261,6 +266,7 @@ func set_art_variant(index:int):
 	art_variant=posmod(index,4)
 	adapted_art=art_variant!=0
 	alternative_material.albedo_texture=[CEL_ADAPTATION,CEL_ADAPTATION,CEL_ADAPTATION_2,CEL_ADAPTATION_3][art_variant]
+	alternative_grade.set_shader_parameter("plate",alternative_material.albedo_texture)
 	_update_art_visibility()
 
 func cycle_art():
@@ -271,3 +277,16 @@ func _update_art_visibility():
 		var art:=get_node_or_null(n)
 		if is_instance_valid(art):art.visible=not underlayer_visible and not adapted_art
 	if is_instance_valid(alternative_plate):alternative_plate.visible=adapted_art and not underlayer_visible
+
+func set_daylight(night:float,warmth:float,ambient:Color):
+	var v:=Vector3(ambient.r,ambient.g,ambient.b)
+	var daylight:=night==0. and warmth==0. and ambient==Color.WHITE
+	# At full day use the exact original unshaded StandardMaterial3D,
+	# preserving the approved variant even if shader rounding differs.
+	alternative_plate.material_override=alternative_material if daylight else alternative_grade
+	get_node("CameraReserve").material_override=reserve_material if daylight else reserve_grade
+	var materials:Array[ShaderMaterial]=[alternative_grade,reserve_grade,get_node("OriginalMeadow").material_override]
+	materials.append_array(falls)
+	for mat in materials:
+		mat.set_shader_parameter("daylight_night",night);mat.set_shader_parameter("daylight_warmth",warmth);mat.set_shader_parameter("daylight_ambient",v)
+	wet_material.set_shader_parameter("daylight_ambient",v)

@@ -54,6 +54,8 @@ func _quiet()->bool:
 	if "flute" in g and is_instance_valid(g.flute) and (g.flute.playing or g.flute.attraction_remaining>0.):return false
 	if "notebook" in g and is_instance_valid(g.notebook) and (g.notebook.owns_pause or not g.notebook.program.is_empty()):return false
 	if "prism" in g and is_instance_valid(g.prism) and g.prism.held():return false
+	if "hand_carry" in g and is_instance_valid(g.hand_carry) and g.hand_carry.busy():return false
+	if "self_hack" in g and is_instance_valid(g.self_hack) and (g.self_hack.elapsed>=0. or g.self_hack.windup>=0.):return false
 	if not g.inventory.dragging_id.is_empty() or g.inventory.candidate_id!="":return false
 	# This first restore core supports real fauna and player, not yet
 	# reconstruction/AI state of the independently acting lake Luna copies.
