@@ -30,6 +30,60 @@ func _params(b:RigidBody3D)->Dictionary:
 	for k:String in out:
 		if out[k] is Color:out[k]=(out[k] as Color).to_html()
 	return out
+# Restricted reversible status passport. No alchemy recipe, inventory
+# consumption, RNG, active flight, size, fire or tempo transaction is
+# silently rewound by this adapter. Both current and historical rows must
+# contain only these self-contained fauna leases.
+func _status_capture()->Dictionary:
+	var rows:Dictionary={}
+	for id:String in g.foxes:
+		var b:RigidBody3D=g.foxes[id]
+		if not is_instance_valid(b) or b.is_queued_for_deletion():return {}
+		var a:Dictionary=g.alchemy.state.get(b.get_instance_id(),{})
+		var social:Variant=b.get_meta("alchemy_social","")
+		var music:float=b.music_sleep_remaining
+		var sleep_active:bool=b.has_meta("alchemy_sleep_active")
+		var cooldown:float=b.pursuit.social_shove_cooldown
+		if not a.is_empty():
+			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining"]) or a.get("regen")!=0.:return {}
+			if not a.has("sleep_remaining") and not a.has("social_remaining"):return {}
+		if sleep_active!=a.has("sleep_remaining") or (sleep_active and b.get_meta("alchemy_sleep_active")!=true) or (social!="")!=a.has("social_remaining"):return {}
+		var row:Dictionary={"music":music,"sleep":a.get("sleep_remaining",0.),"social":social,"social_remaining":a.get("social_remaining",0.),"shove_cooldown":cooldown}
+		if not _valid_status(row):return {}
+		if music>0. or sleep_active or social!="":
+			if not bool(b.record.get_parameter("alive")):return {}
+			rows[id]=row
+	for key in g.alchemy.state:
+		var a:Dictionary=g.alchemy.state[key];var b:Node=a.get("body")
+		if not is_instance_valid(b) or b==w.player or not "entity_id" in b or g.foxes.get(b.entity_id)!=b or b.get_instance_id()!=key or not rows.has(b.entity_id):return {}
+	return {"rows":rows}
+func _valid_status(row:Variant)->bool:
+	if not row is Dictionary or row.size()!=5 or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]):return false
+	if not bound(row.music,0.,30.) or not bound(row.sleep,0.,40.) or not row.social is String or row.social not in ["","CHARM","RAGE"]:return false
+	if row.social=="":return row.social_remaining==0. and row.shove_cooldown==0.
+	return bound(row.social_remaining,.000001,22. if row.social=="CHARM" else 18.) and bound(row.shove_cooldown,0.,1.5 if row.social=="RAGE" else 0.)
+func _apply_statuses(rows:Dictionary):
+	# A validated plan contains no unsupported alchemy state. Restore
+	# exactly once after physical identity and persistent fields are set.
+	g.alchemy.state.clear()
+	for id:String in g.foxes:
+		var b:RigidBody3D=g.foxes[id]
+		if b.has_meta("alchemy_sleep_active"):b.remove_meta("alchemy_sleep_active")
+		if b.has_meta("alchemy_social"):b.remove_meta("alchemy_social")
+		b.music_sleep_remaining=0.;b.pursuit.social_shove_cooldown=0.;b.pursuit.social_target_id=""
+		if not rows.has(id):
+			if bool(b.get_parameter("asleep")) and b.model.has_method("present_sleep"):b.model.present_sleep()
+			continue
+		var row:Dictionary=rows[id]
+		b.music_sleep_remaining=float(row.music)
+		if float(row.sleep)>0.:
+			g.alchemy._binding(b).sleep_remaining=float(row.sleep)
+			b.set_meta("alchemy_sleep_active",true)
+		if row.social!="":
+			g.alchemy._binding(b).social_remaining=float(row.social_remaining)
+			b.set_meta("alchemy_social",row.social)
+			b.pursuit.social_shove_cooldown=float(row.shove_cooldown)
+		if bool(b.get_parameter("asleep")) and b.model.has_method("present_sleep"):b.model.present_sleep()
 func _quiet()->bool:
 	if is_instance_valid(g.ride) and g.ride.busy():return false
 	for service in [g.earth_spell,g.water_spell,g.flora_spell]:
@@ -54,7 +108,7 @@ func _quiet()->bool:
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
-		if not g.alchemy.state.is_empty() or not g.alchemy.flights.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0.:return false
+		if not g.alchemy.flights.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
 		if not is_equal_approx(g.world_clock._world_haste,1.) or not is_equal_approx(g.world_clock._luna_local,1.) or not is_equal_approx(g.world_clock._fauna_local_max,1.):return false
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
 		if g.tama_runtime.owns_pause or g.tama_runtime.busy():return false
@@ -69,7 +123,7 @@ func _quiet()->bool:
 	if not w.lake.clones.is_empty():return false
 	for b:Node3D in g.foxes.values():
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
-		if ("music_sleep_remaining" in b and b.music_sleep_remaining>0.) or ("music_goal" in b and b.music_goal.is_finite()):return false
+		if "music_goal" in b and b.music_goal.is_finite():return false
 		if is_instance_valid(b.joy_fx) or b.frozen>0. or b.burned>0. or b.wind_spin_elapsed<b.WIND_SPIN_SECONDS or b.color_progress<1. or b.illusion_goal.is_finite():return false
 	return true
 
@@ -126,7 +180,7 @@ func capture()->Dictionary:
 		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
-	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
 
 func _numbers(row:Dictionary,keys:Array)->bool:
 	for k in keys:
@@ -244,6 +298,20 @@ func _validate(raw:Dictionary)->Dictionary:
 	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
 	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
 	if not _compatible_extensions(raw,creating,removing):return _fail("unsupported_extension_change")
+	var statuses:Variant=raw.get("temporary_statuses",{})
+	if not statuses is Dictionary:return _fail("status_schema")
+	var live_statuses:Dictionary=_status_capture().rows
+	# Structural body reconstruction remains independent; a timed lease
+	# is allowed only on identities present in both physical plans.
+	for id:String in creating:
+		if statuses.has(id):return _fail("status_identity")
+	for id:String in removing:
+		if live_statuses.has(id):return _fail("status_identity")
+	for id in statuses:
+		if not id is String or not bodies.has(id) or not g.foxes.has(id) or not bodies[id] is Dictionary or not bodies[id].get("parameters") is Dictionary or not _valid_status(statuses[id]):return _fail("status_schema")
+		var status:Dictionary=statuses[id]
+		var state:Dictionary=bodies[id]
+		if not bool(state.get("parameters",{}).get("alive",false)) or (status.music<=0. and status.sleep<=0. and status.social==""):return _fail("status_schema")
 	if _canon(raw.get("pockets",{}))!=_canon(g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {}):return _fail("unsupported_pocket_change")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
@@ -368,6 +436,7 @@ func _apply(plan:Dictionary):
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
 		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
 		if b.stored:g.capsule=b
+	_apply_statuses(raw.get("temporary_statuses",{}))
 	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained
 	for id:String in raw.artifacts:
 		var state:Dictionary=raw.artifacts[id];var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
@@ -442,6 +511,8 @@ func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
+	var actual_statuses:=_status_capture()
+	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
 	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
 	if absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
