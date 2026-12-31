@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: experiments/LunaHybrid
-          fetch-depth: 16
+          fetch-depth: 20
           persist-credentials: false
       - name: Install official Godot 4.8 and virtual display
         run: |
@@ -61,15 +61,24 @@ jobs:
         if: steps.probe.outputs.spell == ''
         run: |
           project=experiments/LunaHybrid
-          for rev in 8e632541e473930eac8e15f3db3e464306de22bc fd1941fead8bbcf8da6fa22c8e30c11b7782306a HEAD; do
+          for rev in fd1941fead8bbcf8da6fa22c8e30c11b7782306a HEAD; do
             dir="$RUNNER_TEMP/$rev"
             mkdir -p "$dir"
             git archive "$rev:$project" | tar -xf - -C "$dir"
             cp "$project/qa/render_contract_3d.gd" "$dir/qa/"
             cp "$project/tools/render_compare_3d.py" "$dir/tools/"
             godot --headless --path "$dir" --import > "$dir/import.log" 2>&1
-            xvfb-run -a -s '-screen 0 1280x720x24' python3 "$dir/tools/render_compare_3d.py" --timeout 240 --renderers gl_compatibility --out "$GITHUB_WORKSPACE/frames/$rev"
+            xvfb-run -a -s '-screen 0 1280x720x24' python3 "$dir/tools/render_compare_3d.py" --matched --timeout 240 --renderers gl_compatibility --out "$GITHUB_WORKSPACE/frames/$rev"
           done
+          # Control on the last disposable checkout only, never on project.godot.
+          printf '[rendering]\nanti_aliasing/quality/msaa_3d=0\n' > "$dir/override.cfg"
+          xvfb-run -a -s '-screen 0 1280x720x24' python3 "$dir/tools/render_compare_3d.py" --matched --timeout 240 --renderers gl_compatibility --out "$GITHUB_WORKSPACE/frames/no-msaa"
+          python3 - <<'PY'
+          import json, pathlib
+          runs = [json.loads(p.read_text()) for p in pathlib.Path("frames").glob("*/gl_compatibility/render.json")]
+          assert len(runs) == 3 and sorted(r["msaa_3d"] for r in runs) == [0,3,3]
+          assert len({tuple(f["camera_size"] for f in r["frames"]) for r in runs}) == 1
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

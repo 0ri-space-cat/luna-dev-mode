@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--renderers", nargs="+", choices=RENDERERS, default=list(RENDERERS))
     parser.add_argument("--logic-only", action="store_true", help="Headless interaction check; explicitly not a comparison of rendered frames")
+    parser.add_argument("--matched", action="store_true", help="Lock capture steps to 30 FPS and omit the performance benchmark")
     parser.add_argument("--timeout", type=int, default=120)
     args = parser.parse_args()
     args.out = args.out.resolve()
@@ -34,7 +35,8 @@ def main():
         for fname in [*(f"{f}.png" for f in FRAMES), "render.json"]:
             (directory/fname).unlink(missing_ok=True)
         renderer = "gl_compatibility" if args.logic_only else mode
-        env.update(LUNA_RENDER_EXPECTED=renderer,LUNA_RENDER_LOGIC_ONLY="1" if args.logic_only else "0",
+        env.update(LUNA_RENDER_MATCHED="1" if args.matched else "0",
+                   LUNA_RENDER_EXPECTED=renderer,LUNA_RENDER_LOGIC_ONLY="1" if args.logic_only else "0",
                    LUNA_RENDER_PROBE_OUT=str(directory))
         cmd = [args.godot, "--path", str(ROOT), "--rendering-method", renderer,
                "--resolution", "1280x720", "--script", "res://qa/render_contract_3d.gd"]
@@ -42,6 +44,8 @@ def main():
             cmd.insert(1, "--headless")
         else:
             cmd[1:1] = ["--disable-vsync", "--max-fps", "0"]
+        if args.matched:
+            cmd[1:1] = ["--fixed-fps", "30", "--audio-driver", "Dummy"]
         start = time.monotonic()
         row = {"mode":mode}
         with (directory/"godot.log").open("w") as log:
