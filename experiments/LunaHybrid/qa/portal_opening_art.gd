@@ -50,9 +50,9 @@ func capture_opening(at:Vector3,slot:int):
 			await snap("%d-01-flight"%slot);stage=1
 		if stage<=1 and amount>=.12:
 			assert(p.surfaces[slot].visible and not p.portal_ready(slot))
-			await snap("%d-02-unfurl"%slot);stage=2
+			await snap("%d-02-opening"%slot);stage=2
 		if stage==2 and amount>=.5:
-			await snap("%d-03-spiral"%slot);stage=3
+			await snap("%d-03-expanded"%slot);stage=3
 		if amount>=1.:break
 	assert(p.portal_ready(slot))
 	assert(elapsed>=hz*.48 and elapsed<hz*1.1)

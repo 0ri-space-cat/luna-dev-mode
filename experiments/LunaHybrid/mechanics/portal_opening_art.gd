@@ -5,8 +5,6 @@ extends Node3D
 const LAYER:=1<<19
 var flight_mesh:ImmediateMesh
 var flight_model:MeshInstance3D
-var impact_mesh:ImmediateMesh
-var impact_model:MeshInstance3D
 var start:Vector3
 var end:Vector3
 var color:Color
@@ -14,13 +12,12 @@ var axis:Vector3
 var side:Vector3
 var up:Vector3
 var camera:Camera3D
-var mouth:Dictionary
 var age:=0.
 var duration:=.15
-const UNFURL:=.48
+const OPEN_DURATION:=.48
 
-func setup(from:Vector3,to:Vector3,cam:Camera3D,hue:Color,aperture:Dictionary):
-	start=from;end=to;camera=cam;color=hue;mouth=aperture
+func setup(from:Vector3,to:Vector3,cam:Camera3D,hue:Color,_aperture:Dictionary):
+	start=from;end=to;camera=cam;color=hue
 	axis=(end-start).normalized()
 	if axis.length_squared()<.001:axis=Vector3.UP
 	var cross:=axis.cross(Vector3.UP)
@@ -29,9 +26,6 @@ func setup(from:Vector3,to:Vector3,cam:Camera3D,hue:Color,aperture:Dictionary):
 	duration=clampf(start.distance_to(end)/25.,.085,.30)
 	flight_mesh=ImmediateMesh.new()
 	flight_model=_instance(flight_mesh)
-	impact_mesh=ImmediateMesh.new()
-	impact_model=_instance(impact_mesh)
-	impact_model.hide()
 	_draw_flight(0.)
 
 func _instance(mesh:ImmediateMesh)->MeshInstance3D:
@@ -90,37 +84,6 @@ func _draw_flight(t:float):
 		_ribbon(flight_mesh,pts,widths,cols)
 	flight_mesh.surface_end()
 
-func _draw_impact(t:float):
-	impact_mesh.clear_surfaces()
-	impact_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
-	var basis:Basis=mouth.basis
-	var radius:Vector2=mouth.radii
-	var center:Vector3=mouth.center+mouth.normal*.063
-	var envelope:=sin(PI*t)
-	# Three fine arcs chase the active spiral seam and lift subtly
-	# from the surface. They stay inside the fitted ellipse.
-	for arm in 3:
-		var pts:=PackedVector3Array();var widths:=PackedFloat32Array();var cols:=PackedColorArray()
-		for j in 15:
-			var u:=float(j)/14.
-			var angle:=TAU*(t*1.4+arm/3.-u*.24)
-			var r:=clampf(lerpf(.08,.99,smoothstep(0.,.9,t)+u*.10),.05,1.)
-			pts.append(center+basis.x*cos(angle)*radius.x*r+basis.y*sin(angle)*radius.y*r+mouth.normal*(.035*sin(u*PI)+.028*envelope))
-			widths.append(.023*envelope*sin(u*PI)+.001)
-			var tint:=color.lerp(Color.WHITE,.70);tint.a=envelope*.90;cols.append(tint)
-		_ribbon(impact_mesh,pts,widths,cols)
-	# Tiny tapered rays mark the exact impact while the aperture opens.
-	if t<.52:
-		for spark in 8:
-			var theta:=TAU*float(spark)/8.+.35
-			var direction:=basis.x*cos(theta)+basis.y*sin(theta)
-			var r:=radius.x*.52*smoothstep(0.,.52,t)
-			var a:Vector3=center+direction*r+mouth.normal*.08*sin(t*PI)
-			var b:Vector3=a+direction*.10*(1.-2.*t)
-			var tint:=color.lerp(Color.WHITE,.72);tint.a=1.-t*1.8
-			_ribbon(impact_mesh,PackedVector3Array([a,a.lerp(b,.40),b]),PackedFloat32Array([.001,.018,.001]),PackedColorArray([tint,tint,tint]))
-	impact_mesh.surface_end()
-
 ## -1 means the energy has not reached the fitted plane; 0..1 describes
 ## the actual aperture's reveal. Clocked by gameplay dt, not wall time.
 func advance(dt:float)->float:
@@ -128,9 +91,4 @@ func advance(dt:float)->float:
 	if age<duration:
 		_draw_flight(age/duration);return -1.
 	flight_model.hide()
-	var t:=clampf((age-duration)/UNFURL,0.,1.)
-	if t<1.:
-		impact_model.show();_draw_impact(t)
-	else:
-		impact_model.hide()
-	return t
+	return clampf((age-duration)/OPEN_DURATION,0.,1.)

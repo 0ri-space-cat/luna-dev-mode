@@ -20,10 +20,11 @@ void fragment() {
 		ALPHA=.12+.80*edge;
 	}else{
 		float o=clamp(opening,0.,1.);
-		float extent=mix(.055,1.,smoothstep(0.,.83,o));
+		float growth=1.-pow(1.-smoothstep(0.,1.,o),1.25);
+		float extent=mix(.045,1.,growth);
 		if(r>extent) discard;
 		float rr=r/max(extent,.001);
-		vec3 ink=mix(ring_color.rgb*.17,ring_color.rgb*.55,.36+.22*cos(a*3.+r*7.-time_value*2.));
+		vec3 ink=mix(ring_color.rgb*.17,ring_color.rgb*.55,.24+.35*rr*rr);
 		vec3 view=texture(other_view,UV).rgb;
 		vec3 open=mix(view,ring_color.rgb,.10+.13*smoothstep(.55,.88,r));
 		float edge=smoothstep(.79,.83,rr);
@@ -33,18 +34,14 @@ void fragment() {
 		ALBEDO=mix(ALBEDO,ring_color.rgb,.20*smoothstep(.65,.78,r)*(1.-smoothstep(.78,.83,r)));
 		ALBEDO=mix(ALBEDO,vec3(.99,.97,1.),.66*core*max(0.,sin(a*2.-time_value*3.)));
 		ALBEDO=mix(ALBEDO,vec3(1.,.25,.36),blocked*core*.92);
-		// An unfurling two-turn energy ribbon expands from the seed.
-		// Its bright tip sweeps around the real ellipse and dissolves as
-		// the stable live rim takes over. The disc behind follows the seam
-		// rather than popping onto the surface before the pulse arrives.
-		float fade=1.-smoothstep(.69,1.,o);
-		float phase=a-rr*10.4-o*13.8;
-		float filament=pow(max(0.,cos(phase)),13.);
-		float faint=pow(max(0.,cos(phase+2.10)),6.)*.42;
-		float rim=core*(.65+.35*cos(a-o*16.));
-		vec3 energy=mix(ring_color.rgb,vec3(.99,.97,1.),clamp(filament*.84+rim*.27,0.,1.));
-		float intensity=clamp(filament+faint+rim+.18,0.,1.);
-		ALBEDO=mix(ALBEDO,energy,fade*intensity);
-		ALPHA=mix(.30+.70*intensity,1.,smoothstep(.45,1.,o));
+		// The arrival is a brief flash at one point, then the whole
+		// fitted ellipse expands together: no rotating or winding seam.
+		float flash=1.-smoothstep(.0,.24,o);
+		float settle=1.-smoothstep(.10,.82,o);
+		float soft_rim=smoothstep(.64,.90,rr)*(1.-smoothstep(.94,1.,rr));
+		float seed=(1.-smoothstep(.08,.95,rr))*flash;
+		ALBEDO=mix(ALBEDO,ring_color.rgb,seed*.70+soft_rim*settle*.22);
+		ALBEDO=mix(ALBEDO,vec3(.99,.97,1.),clamp(seed*.86+core*settle*.75,0.,1.));
+		ALPHA=mix(.78,1.,smoothstep(.0,.17,o));
 	}
 }
