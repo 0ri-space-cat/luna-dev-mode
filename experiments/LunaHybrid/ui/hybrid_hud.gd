@@ -93,6 +93,7 @@ var bestiary:Control
 var scanner_panel:Control
 var stamp_panel:Control
 var ori_catalog:Control
+var tamagotchi_panel:Control
 var _records:Array[Dictionary]=[]
 var _preview_nodes:Dictionary={}
 var _location_id:="MEADOWS"
@@ -146,6 +147,8 @@ func _process(dt: float) -> void:
 	if utility_artifacts.hourglass_dragging and not _hourglass_allowed():_cancel_hourglass_drag(true)
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),not is_modal_open(),dt)
 	hud.refresh_map_player()
+	var g:Node=get_parent().get("gameplay")
+	if is_instance_valid(g) and is_instance_valid(g.pockets):g.pockets.update_offer()
 	hud.queue_redraw()
 	_sync_selection()
 
@@ -270,9 +273,14 @@ func show_remote_spawner(entries: Array[Dictionary]) -> void:
 func close_remote() -> void:
 	if is_instance_valid(remote): remote.hide()
 func is_modal_open() -> bool:
+	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return true
+	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return true
 	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or (is_instance_valid(scanner_panel) and scanner_panel.visible) or (is_instance_valid(stamp_panel) and stamp_panel.visible) or (is_instance_valid(ori_catalog) and ori_catalog.visible) or hud.map_large or hud.wheel_open or hud.catalog_open)
 func is_pointer_over_ui(point: Vector2) -> bool:
 	if not is_instance_valid(hud): return false
+	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return true
 	if not hud.dragged_item.is_empty():return true
 	if remote.visible or pause_menu.visible or bestiary.visible or (is_instance_valid(scanner_panel) and scanner_panel.visible) or (is_instance_valid(stamp_panel) and stamp_panel.visible) or (is_instance_valid(ori_catalog) and ori_catalog.visible) or hud.map_large or hud.wheel_open or hud.catalog_open: return true
 	if editor.visible and editor.get_global_rect().has_point(point): return true
@@ -395,16 +403,20 @@ func _notification(what:int):
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
 	if (is_instance_valid(scanner_panel) and scanner_panel.visible) or (is_instance_valid(stamp_panel) and stamp_panel.visible) or (is_instance_valid(ori_catalog) and ori_catalog.visible):return
+	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return
 	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.flute) and mechanics.flute.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.phantom_wand) and mechanics.phantom_wand.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.camera_runtime) and mechanics.camera_runtime.route_released_input(event):get_viewport().set_input_as_handled();return
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.pockets) and mechanics.pockets.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.inventory) and mechanics.inventory.route(event):get_viewport().set_input_as_handled();return
 	if _route_compass(event) or _route_hourglass(event):get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
 			if pause_menu.visible:return # Menu owns escape while tree is paused.
 			if bestiary.visible:bestiary.hide()
+			elif not is_modal_open() and hud.bag_open:hud.toggle_bag()
 			elif not is_modal_open():open_pause()
 			else:
 				if editor.visible: close_hack()
@@ -413,11 +425,13 @@ func _input(event: InputEvent) -> void:
 				elif hud.wheel_open: hud.wheel_open=false;hud.cancel_wheel_press()
 				elif hud.map_large: hud.toggle_world_map()
 			get_viewport().set_input_as_handled()
-		elif event.keycode in [KEY_E,KEY_ENTER] and hud.active_tool()=="bestiary" and tool_is_carried("bestiary") and not is_modal_open():
+		elif event.keycode in [KEY_E,KEY_ENTER] and not _selected_pocket() and hud.active_tool()=="bestiary" and tool_is_carried("bestiary") and not is_modal_open():
 			var physical_pick:bool=event.keycode==KEY_E and is_instance_valid(mechanics.inventory) and not mechanics.inventory.pointed_tool(mechanics.mouse_pos).is_empty()
 			if not physical_pick:open_bestiary();get_viewport().set_input_as_handled()
+		elif event.keycode==KEY_I and not is_modal_open():
+			hud.toggle_bag();get_viewport().set_input_as_handled()
 		elif event.keycode==KEY_TAB and not editor.visible and not remote.visible and not hud.map_large and not bestiary.visible:
-			hud.wheel_open=not hud.wheel_open;hud.cancel_wheel_press()
+			hud.wheel_open=not hud.wheel_open;hud.cancel_wheel_press();hud.slot_selected=-1
 			get_viewport().set_input_as_handled()
 		elif event.keycode==KEY_M and not editor.visible and not remote.visible and not bestiary.visible:
 			hud.toggle_world_map();get_viewport().set_input_as_handled()
@@ -450,8 +464,12 @@ func tool_is_carried(id: String) -> bool:
 	var mechanics:Node=get_parent().get("gameplay")
 	return mechanics.tool_is_carried(id) if is_instance_valid(mechanics) else TOOLS.has(id)
 func active_character_key() -> String: return "LUNA"
-func _selected_pocket() -> bool: return false
-func clear_tool_use_pose() -> void: pass
+func _selected_pocket() -> bool:
+	var g:Node=get_parent().get("gameplay")
+	return is_instance_valid(g) and is_instance_valid(g.pockets) and g.pockets.selected()
+func clear_tool_use_pose() -> void:
+	var g:Node=get_parent().get("gameplay")
+	if is_instance_valid(g):g.cancel_pointer();g.tool_show=0.;g.tool_blend=0.
 func luna_screen() -> Vector2: return _screen_point
 func map_points() -> Dictionary: return _map_marks
 func _entity_location(_position: Vector2) -> String: return _location_id
@@ -478,8 +496,12 @@ func creature_health_marks() -> Array:
 			marks.append({"pin":pin,"hp":hp,"max":maximum})
 	return marks
 func pocket_fauna_texture(_id: String) -> Texture2D: return null
-func pocket_portions(_id: String) -> int: return 0
-func _pointer_for_action() -> Vector2: return get_viewport().get_mouse_position()
+func pocket_portions(id: String) -> int:
+	var g:Node=get_parent().get("gameplay")
+	return g.pockets.portions(id) if is_instance_valid(g) and is_instance_valid(g.pockets) else 0
+func _pointer_for_action() -> Vector2:
+	var g:Node=get_parent().get("gameplay")
+	return g.pockets.pointer if is_instance_valid(g) and is_instance_valid(g.pockets) and g.pockets.pointer.is_finite() else get_viewport().get_mouse_position()
 
 func tool_preview_texture(id:String)->Texture2D:
 	var preview:Variant=_preview_nodes.get(id)
@@ -501,6 +523,10 @@ func _build_preview(id:String,source:Script)->void:
 	preview.size=Vector2(256,256)
 	preview.set_tool(id)
 	_preview_nodes[id]=preview
+	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.tama_runtime):
+		mechanics.tama_runtime.apply_model(id,preview.model)
+		preview.viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
 
 # Original camera render is generously padded; trim both channels by
 # precisely the same alpha bounds to keep the actual pigment registration.

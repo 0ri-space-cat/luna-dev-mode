@@ -1,0 +1,297 @@
+extends Node3D
+## Original F6 Quiet Shelf, finite actual backpack portions, world-bound
+## dose flight and effects. The catalogue is author data, not a promise that
+## all 64 effects are present. Only effects with real 3D laws are enabled.
+const Recipe=preload("res://mechanics/alchemy_recipes_3d.gd")
+const Profile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
+const LabPanel=preload("res://ui/meadows_slice/meadow_mia_lab_panel.gd")
+const Stage=preload("res://world/hybrid_stage.gd")
+const Tools=preload("res://tools3d/held_tools.gd")
+const FX=preload("res://mechanics/spatial_fx.gd")
+const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
+const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW"]
+const MAX_FLIGHTS:=12
+const FLIGHT_LIFETIME:=3.0
+const FLIGHT_SPEED:=310.*Stage.UNIT
+const FLIGHT_RISE:=105.*Stage.UNIT
+const FLIGHT_GRAVITY:=9.8
+const FLIGHT_RADIUS:=.055
+const WIND_REACH:=150.*Stage.UNIT
+const WIND_HEIGHT:=44.*Stage.UNIT
+var gameplay:Node
+var world:Node3D
+var panel:Control
+var layer:CanvasLayer
+var mix:Tween
+var learned:Dictionary={}
+var serial:=0
+var initial_bound:=false
+var state:Dictionary={}
+var flights:Array[Dictionary]=[]
+var last_contacts:Array[String]=[]
+var last_launch_hit:Dictionary={}
+var rng:=RandomNumberGenerator.new()
+var previous_hud_visible:=true
+func setup(g:Node):
+	gameplay=g;world=g.world;name="Laboratory3D"
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	layer=CanvasLayer.new();layer.layer=64;add_child(layer);panel=LabPanel.new();layer.add_child(panel)
+	panel.recipe_changed.connect(_refresh);panel.brew_requested.connect(_request);panel.dismissed.connect(dismiss)
+	rng.seed=18021
+	call_deferred("bind_pockets")
+func pockets()->Node:return gameplay.get("pockets") if "pockets" in gameplay else null
+func bind_pockets():
+	var p:=pockets()
+	if not is_instance_valid(p) or initial_bound:return
+	initial_bound=true
+	# The original physical starting potion, not a HUD placeholder. If the
+	# slot is occupied do not conjure another item or overwrite it.
+	p.create_consumable("HEALTH_POTION","drink",Recipe.effects("ALC-R12"),0)
+func active()->bool:return is_instance_valid(panel) and panel.visible
+func held()->bool:return gameplay.active_tool=="mia-lab" and gameplay.tool_is_carried("mia-lab")
+func available()->bool:
+	return held() and (not is_instance_valid(pockets()) or not pockets().busy()) and not gameplay.modal() and not get_tree().paused and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and not gameplay.door_runtime.busy() and not gameplay.phantom_wand.active() and not gameplay.camera_runtime.released_luna and not gameplay.script_recovery.busy()
+func open()->bool:
+	if not available():return false
+	gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
+	gameplay.inventory.cancel_drag();gameplay.magic_held=false;world.player.velocity=Vector3.ZERO
+	previous_hud_visible=gameplay.hud.hud.visible;gameplay.hud.hud.hide()
+	var entries:Array[Dictionary]=[]
+	# The development sandbox exposes the original fifteen rune stones;
+	# production rune discovery will supply this list from actual studies.
+	for id in Recipe.ELEMENTS:entries.append({"id":id,"label":id})
+	panel.present(entries);get_tree().paused=true
+	return true
+func dismiss():
+	if not active():return
+	if mix!=null:mix.kill();mix=null
+	panel.set_mixing(false);panel.hide();gameplay.hud.hud.visible=previous_hud_visible;get_tree().paused=false
+func _input(e:InputEvent):
+	if not active():return
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_ESCAPE:
+		dismiss();get_viewport().set_input_as_handled()
+func _refresh(elements:Array[String]):
+	var id:=Recipe.resolve(elements);var effects:=Recipe.effects(id);var enabled:=supports_dose(effects) and is_instance_valid(pockets())
+	panel.set_result(Recipe.NAMES[id] if enabled else "",VIAL if enabled else null,enabled)
+	if enabled:panel._chamber.set_fill(elements.size(),dose_color(effects))
+	if not elements.is_empty() and id.is_empty():panel.set_note("Не сочетаются")
+func _request(elements:Array[String]):
+	var p:=pockets();var id:=Recipe.resolve(elements);var effects:=Recipe.effects(id)
+	if not active() or not held() or mix!=null or elements!=panel._picks or not supports_dose(effects) or not is_instance_valid(p):return
+	if p.first_free_slot()<0:panel.set_note("Рюкзак полон");return
+	panel.set_mixing(true);mix=create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	mix.tween_method(panel.set_brew_progress,0.,1.,.62);mix.tween_callback(_finish_brew.bind(id,effects))
+func _finish_brew(recipe:String,effects:Array):
+	mix=null;panel.set_mixing(false)
+	var p:=pockets()
+	if not active() or not held() or not is_instance_valid(p):return
+	var slot:int=p.first_free_slot()
+	if slot<0:panel.set_note("Рюкзак полон");return
+	var id:="BREWED_VIAL_%d"%(serial+1)
+	if not p.create_consumable(id,"drink",effects,slot):panel.set_note("Не получилось");return
+	serial+=1;learned[recipe]=true;dismiss()
+	gameplay.hud.hud.bag_open=true
+	if p.has_method("select_slot"):p.select_slot(slot)
+	else:gameplay.hud.hud.slot_selected=slot
+	gameplay.hud.hud.queue_redraw()
+func recipe_brewed(id:String)->bool:return learned.has(id)
+func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="HEAL" or e.id=="REGEN"):return Color("#e9add1")
+	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
+	if effects.any(func(e):return e.id=="CLEAR"):return Color("#a88bc9")
+	if effects.any(func(e):return e.id=="SHRINK"):return Color("#a88bc9").lerp(Color("#8cabed"),.5)
+	if effects.any(func(e):return e.id=="GROW"):return Color("#ef9fca").lerp(Color("#8cabed"),.5)
+	return Color("#8cabed")
+func supports_dose(effects:Array)->bool:
+	if effects.is_empty() or not Profile.valid_effects(effects,false):return false
+	for e in effects:
+		if e.id not in LIVE_EFFECTS:return false
+	# A single clear cannot implicitly erase a simultaneous contradictory
+	# effect. Accept the schema's applicable combinations atomically.
+	if effects.any(func(e):return e.id=="CLEAR") and effects.size()!=1:return false
+	return true
+func _alive(body:Node3D)->bool:
+	return is_instance_valid(body) and (gameplay.health>0. if body==world.player else body is RigidBody3D and "record" in body and bool(body.get_parameter("alive")) and not body.stored and not body.portal_pending() and not body.in_stasis())
+func _size(body:Node3D)->float:return world.physical_size if body==world.player else body.size_current
+func _goal(body:Node3D)->float:return world.size_goal if body==world.player else body.size_goal
+func _base(body:Node3D)->float:return float(state[body.get_instance_id()].baseline) if state.has(body.get_instance_id()) and state[body.get_instance_id()].has("baseline") else _goal(body)
+func _desired(body:Node3D,mode:String)->float:
+	var baseline:=_base(body)
+	var limit:Dictionary={"min":.55,"max":1.55} if body==world.player else body.parameters.get_spec(body.species,"size")
+	return clampf(minf(baseline*.5,.5) if mode=="SHRINK" else maxf(baseline,baseline*1.6),float(limit.min),minf(float(limit.max),3.))
+func _can_resize(body:Node3D,value:float)->bool:
+	return value<=_size(body)+.001 or (world._can_fit_size(value) if body==world.player else body.can_place(body.global_position,value))
+func _set_goal(body:Node3D,value:float):
+	if body==world.player:world.set_body_size(value)
+	else:body.size_goal=value
+func _binding(body:Node3D)->Dictionary:
+	var key:=body.get_instance_id()
+	if not state.has(key):state[key]={"body":body,"regen":0.}
+	return state[key]
+func _heal(body:Node3D,amount:int):
+	var prior:float=gameplay.health if body==world.player else float(body.hp)
+	if body==world.player:gameplay.health=minf(100.,gameplay.health+float(amount))
+	elif body.has_method("heal_body"):body.heal_body(amount)
+	else:
+		body.hp=mini(int(body.get_parameter("max_health")),body.hp+amount);body.record.set_parameter("health",body.hp)
+	var after:float=gameplay.health if body==world.player else float(body.hp)
+	if amount>1 and after>prior:_heal_glimmer(body)
+func _heal_glimmer(body:Node3D):
+	var group:=Node3D.new();group.process_mode=Node.PROCESS_MODE_PAUSABLE;body.add_child(group)
+	var scale_value:=_size(body);var facing:Basis=world.camera.global_basis.orthonormalized()
+	for j in 7:
+		var a:=TAU*float(j)/7.;var star:=Node3D.new();group.add_child(star)
+		star.position=Vector3(cos(a)*.32,.22+float(j%3)*.10,sin(a)*.32)*scale_value
+		Tools._star(star,Vector3.ZERO,.045*scale_value,"f6c6d9" if j%2 else "fff0c7",.002,facing)
+		var tw:=star.create_tween();tw.parallel().tween_property(star,"position",star.position+Vector3.UP*.43*scale_value,.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT);tw.parallel().tween_property(star,"scale",Vector3.ONE*.05,.48).set_ease(Tween.EASE_IN)
+	get_tree().create_timer(.50,false).timeout.connect(func():if is_instance_valid(group):group.queue_free())
+func _clear(body:Node3D):
+	var key:=body.get_instance_id()
+	if not state.has(key):return
+	var s:Dictionary=state[key];s.regen=0.
+	if s.has("baseline"):s.remaining=0.
+func _plan(body:Node3D,effects:Array)->Dictionary:
+	if not _alive(body) or not supports_dose(effects):return {}
+	var result:Dictionary={"ok":true}
+	for effect in effects:
+		if effect.id not in ["SHRINK","GROW","COSMO"]:continue
+		var modes:Array=["SHRINK","GROW"] if effect.id=="COSMO" else [str(effect.id)]
+		if effect.id=="COSMO" and rng.randf()<.5:modes.reverse()
+		var mode:String=modes[0];var value:=_desired(body,mode)
+		if not _can_resize(body,value):return {}
+		result.mode=mode;result.size=value
+	return result
+func apply_dose(effects:Array)->bool:
+	if not gameplay.eyes_open() or gameplay.door_runtime.busy() or gameplay.phantom_wand.active() or gameplay.portals.player_transit.active() or gameplay.camera_runtime.released_luna:return false
+	var aim:Vector3=world.girl.global_basis.z
+	return _apply(world.player,effects,world.player.global_position,aim)
+func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)->bool:
+	var plan:=_plan(body,effects)
+	if plan.is_empty():return false
+	for e in effects:
+		match String(e.id):
+			"HEAL":_heal(body,int(e.value))
+			"REGEN":
+				var s:=_binding(body);s.regen=maxf(float(s.regen),float(e.value))
+			"CLEAR":_clear(body)
+			"WIND":_gust(body.global_position+Vector3.UP*(10.*Stage.UNIT),heading,null if thrown else body,int(e.value))
+			"SHRINK","GROW","COSMO":
+				var s:=_binding(body)
+				if not s.has("baseline"):s.baseline=_goal(body)
+				s.remaining=maxf(float(s.get("remaining",0.)),float(e.value)) if s.get("mode","")==plan.mode else float(e.value)
+				s.mode=plan.mode;s.expected=plan.size
+				body.set_meta("alchemy_size_active",true);_set_goal(body,float(plan.size))
+	return true
+func _ray_clear(start:Vector3,finish:Vector3,except:Array[RID])->bool:
+	var q:=PhysicsRayQueryParameters3D.create(start,finish,1|8);q.exclude=except
+	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+func _gust(at:Vector3,heading:Vector3,emitter:Node3D,power:int):
+	var axis:=Vector3(heading.x,0.,heading.z).normalized()
+	if axis.is_zero_approx():axis=Vector3(world.girl.global_basis.z.x,0.,world.girl.global_basis.z.z).normalized()
+	if axis.is_zero_approx():return
+	last_contacts.clear()
+	for id in gameplay.foxes:
+		var b:RigidBody3D=gameplay.foxes[id]
+		if not _alive(b) or b==emitter or b.held or b.mass>4. or (b.global_position.x>20.)!=(at.x>20.):continue
+		var center:Vector3=b.global_position+Vector3.UP*(b.collider.shape.height*.55)
+		var offset:=Vector3(center.x-at.x,0.,center.z-at.z);var ahead:=offset.dot(axis)
+		if ahead< -b.collider.shape.radius or ahead>WIND_REACH or (offset-axis*ahead).length()>18.*Stage.UNIT+maxf(ahead,0.)*.48 or absf(center.y-at.y)>WIND_HEIGHT:continue
+		if not _ray_clear(at,center,[b.get_rid(),world.player.get_rid()]):continue
+		var force:=11.*float(power)*Stage.UNIT*lerpf(1.,.35,maxf(ahead,0.)/WIND_REACH)
+		b.sim_impulse(axis*minf(force,b.mass*210.*Stage.UNIT));last_contacts.append(id)
+	for id in gameplay.inventory.records:
+		var r:Dictionary=gameplay.inventory.records[id];var b:RigidBody3D=r.body
+		if r.carried or not is_instance_valid(b) or b.freeze or b.mass>4. or (b.global_position.x>20.)!=(at.x>20.):continue
+		var offset:=Vector3(b.global_position.x-at.x,0.,b.global_position.z-at.z);var ahead:=offset.dot(axis)
+		if ahead<0. or ahead>WIND_REACH or (offset-axis*ahead).length()>18.*Stage.UNIT+ahead*.48 or absf(b.global_position.y-at.y)>WIND_HEIGHT:continue
+		if not _ray_clear(at,b.global_position,[b.get_rid(),world.player.get_rid()]):continue
+		var force:=11.*float(power)*Stage.UNIT*lerpf(1.,.35,ahead/WIND_REACH)
+		b.apply_central_impulse(axis*minf(force,b.mass*210.*Stage.UNIT)*float(r.pace));last_contacts.append(id)
+	var p:=pockets()
+	if is_instance_valid(p):
+		for id in p.records:
+			var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
+			if r.slot>=0 or not is_instance_valid(b) or not b.visible or b.freeze or b.mass>4. or (b.global_position.x>20.)!=(at.x>20.):continue
+			var offset:=Vector3(b.global_position.x-at.x,0.,b.global_position.z-at.z);var ahead:=offset.dot(axis)
+			if ahead<0. or ahead>WIND_REACH or (offset-axis*ahead).length()>18.*Stage.UNIT+ahead*.48 or absf(b.global_position.y-at.y)>WIND_HEIGHT:continue
+			if not _ray_clear(at,b.global_position,[b.get_rid(),world.player.get_rid()]):continue
+			var force:=11.*float(power)*Stage.UNIT*lerpf(1.,.35,ahead/WIND_REACH)
+			b.apply_central_impulse(axis*minf(force,b.mass*210.*Stage.UNIT)*float(r.pace));last_contacts.append(id)
+	var fx:=FX.new();fx.process_mode=Node.PROCESS_MODE_PAUSABLE;add_child(fx);fx.setup_art(world.camera);fx.beam(3,at,at+axis*WIND_REACH)
+	# The real gust is an impulse, never a repeated beam contact.
+	get_tree().create_timer(.38,false).timeout.connect(func():if is_instance_valid(fx):fx.queue_free())
+func _dose_model(effects:Array)->Node3D:
+	var p:=pockets()
+	if is_instance_valid(p) and p.has_method("make_dose_model"):return p.make_dose_model(effects)
+	return null # no invisible/fabricated projectile on absent custody
+func launch_dose(effects:Array,aim:Vector3)->bool:
+	if not supports_dose(effects) or flights.size()>=MAX_FLIGHTS or not aim.is_finite() or not gameplay.eyes_open() or gameplay.modal() or gameplay.portals.player_transit.active() or gameplay.door_runtime.busy() or gameplay.phantom_wand.active() or gameplay.camera_runtime.released_luna or gameplay.health<=0.:return false
+	var rig:Skeleton3D=world.girl.rig
+	var wrist:Vector3=rig.to_global(rig.get_bone_global_pose(world.girl.joints.WristR).origin)
+	var start:Vector3=wrist+Vector3.UP*.04
+	var flat:=Vector3(aim.x-start.x,0.,aim.z-start.z).normalized()
+	if flat.is_zero_approx():return false
+	var model:=_dose_model(effects)
+	if model==null:return false
+	add_child(model);model.global_position=start+flat*.12
+	# Ballistic launch, not target homing. Aim at the actual clicked world
+	# height from the wrist while retaining finite F6-scale speed/rise.
+	var distance:=Vector2(aim.x-model.global_position.x,aim.z-model.global_position.z).length()
+	var t:=clampf(distance/FLIGHT_SPEED,.14,.80)
+	var rise:=clampf((aim.y-model.global_position.y)/t+.5*FLIGHT_GRAVITY*t,-FLIGHT_SPEED,FLIGHT_RISE)
+	flights.append({"node":model,"pos":model.global_position,"velocity":flat*FLIGHT_SPEED+Vector3.UP*rise,"age":0.,"effects":effects.duplicate(true),"heading":flat,"bounced":false,"region":start.x>20.})
+	return true
+func _step_flights(dt:float):
+	for i in range(flights.size()-1,-1,-1):
+		var f:Dictionary=flights[i];f.age+=dt
+		if not is_instance_valid(f.node) or f.age>=FLIGHT_LIFETIME:_end_flight(i);continue
+		var start:Vector3=f.pos;f.velocity+=Vector3.DOWN*FLIGHT_GRAVITY*dt;var finish:=start+Vector3(f.velocity)*dt
+		var q:=PhysicsRayQueryParameters3D.create(start,finish,1|4|8);q.exclude=[world.player.get_rid()]
+		var space:=world.get_world_3d().direct_space_state
+		var hit:=space.intersect_ray(q)
+		# Real sphere sweep prevents the narrow center ray from letting the
+		# rendered flask pass grazing edges or a thin collider between ticks.
+		var sphere:=SphereShape3D.new();sphere.radius=FLIGHT_RADIUS
+		var shape:=PhysicsShapeQueryParameters3D.new();shape.shape=sphere;shape.transform=Transform3D(Basis.IDENTITY,start);shape.motion=finish-start;shape.collision_mask=1|4|8;shape.exclude=[world.player.get_rid()]
+		var fractions:=space.cast_motion(shape)
+		if fractions.size()==2 and fractions[0]<1.:
+			shape.motion=Vector3.ZERO;shape.transform.origin=start.lerp(finish,minf(1.,fractions[1]+.015))
+			var rest:=space.get_rest_info(shape)
+			if not rest.is_empty() and (hit.is_empty() or start.distance_to(rest.point)<start.distance_to(hit.position)):
+				var collider:=instance_from_id(rest.collider_id) as Node3D
+				if is_instance_valid(collider):hit={"position":rest.point,"normal":rest.normal,"collider":collider}
+		if hit.is_empty():
+			f.pos=finish;f.node.global_position=finish;f.node.rotate_y(dt*7.);continue
+		var at:Vector3=hit.position;var body:Node3D=hit.collider
+		if not f.bounced and body.get_meta("reflects_projectiles",false)==true and absf(hit.normal.y)<.6:
+			f.bounced=true;f.velocity=Vector3(f.velocity).bounce(hit.normal)*.66;f.pos=at+Vector3(hit.normal)*.025;f.node.global_position=f.pos;continue
+		last_launch_hit={"point":at,"target":body.get("entity_id") if "entity_id" in body else "terrain"}
+		if _alive(body):_apply(body,f.effects,at,f.heading,true)
+		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
+		_end_flight(i)
+func _end_flight(i:int):
+	if is_instance_valid(flights[i].node):flights[i].node.queue_free()
+	flights.remove_at(i)
+func tick(dt:float):
+	if dt<=0.:return
+	bind_pockets();_step_flights(gameplay.world_clock.sim_delta(dt))
+	for key in state.keys():
+		var s:Dictionary=state[key];var body:Node3D=s.body
+		if not is_instance_valid(body):state.erase(key);continue
+		if not _alive(body):continue
+		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		var regen:float=s.regen;s.regen=maxf(0.,regen-pace);var restored:=ceili(regen)-ceili(s.regen)
+		if restored>0:_heal(body,restored)
+		if s.has("baseline"):
+			# An explicit external edit or portal change takes precedence over
+			# the temporary dose and is not later overwritten by its expiry.
+			if absf(_goal(body)-float(s.expected))>.01 and s.remaining>0.:
+				body.remove_meta("alchemy_size_active");_forget_size(s)
+			else:
+				s.remaining=maxf(0.,float(s.remaining)-pace)
+				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
+					_set_goal(body,float(s.baseline));s.expected=s.baseline
+					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
+		if s.regen<=0. and not s.has("baseline"):state.erase(key)
+func _forget_size(s:Dictionary):
+	for k in ["baseline","remaining","mode","expected"]:s.erase(k)

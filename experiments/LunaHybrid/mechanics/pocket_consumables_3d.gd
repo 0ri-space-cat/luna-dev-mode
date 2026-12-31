@@ -1,0 +1,433 @@
+extends Node3D
+## Six ordinary F6 pockets; each contains one persistent rigid body or is
+## empty. The approved HUD projects IDs, never creates inventory objects.
+const Models=preload("res://mechanics/consumable_models_3d.gd")
+const Tools=preload("res://tools3d/held_tools.gd")
+const Profile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
+const Stage=preload("res://world/hybrid_stage.gd")
+const DRAG_SLOP:=12.
+const REACH:=1.6
+const BITE_TIME:=.26
+const END_TIME:=.49
+var world:Node3D
+var gameplay:Node
+var ui:Node
+var slots:Array[String]=["","","","","",""]
+var records:Dictionary={}
+var pointer:=Vector2.INF
+var candidate:Dictionary={}
+var drag:Dictionary={}
+var offer_press:Dictionary={}
+var throw_press:Dictionary={}
+var switch_press:=false
+var eating:Dictionary={}
+var pickup_flight:Dictionary={}
+var consumed:=0
+var last_consumed:=""
+var last_rejection:=""
+
+func setup(owner:Node3D,g:Node):
+ world=owner;gameplay=g;ui=g.hud;name="PhysicalPocketConsumables"
+ # The ordinary F6 donut carries no effects until deliberately edited.
+ create_consumable("DONUT","food",[],1)
+ _sync()
+
+func owns(id:String)->bool:return records.has(id)
+func first_free_slot()->int:return slots.find("")
+func active_id()->String:
+ var i:int=ui.hud.slot_selected
+ return slots[i] if i>=0 and i<slots.size() and owns(slots[i]) and records[slots[i]].slot==i else ""
+func selected()->bool:return not active_id().is_empty()
+func active_record()->Dictionary:return records.get(active_id(),{})
+func busy()->bool:return not eating.is_empty()
+func portions(id:String)->int:return int(records[id].portions) if owns(id) else 0
+func _alchemy()->Node:
+ return gameplay.get("alchemy") if "alchemy" in gameplay else null
+func _supports(kind:String,effects:Array)->bool:
+ if kind=="food":
+  return Profile.valid_effects(effects,true) and effects.all(func(e):return e.id=="HEAL")
+ var a:=_alchemy()
+ return kind=="drink" and Profile.valid_effects(effects,false) and is_instance_valid(a) and a.has_method("supports_dose") and a.supports_dose(effects)
+func make_dose_model(effects:Array)->Node3D:
+ var a:=_alchemy()
+ var color:=Color("#e83667")
+ if is_instance_valid(a) and a.has_method("dose_color"):color=a.dose_color(effects)
+ return Models.vial(color)
+func _sync():
+ ui.hud.items.assign(slots)
+ for id:String in records:ui.hud.instance_item_art[id]="donut" if records[id].kind=="food" else "potion"
+ if not selected():ui.hud.slot_selected=-1
+ ui.hud.queue_redraw()
+
+func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:Vector3=Vector3.INF,portions_value:int=1)->bool:
+ if not id.is_valid_identifier() or owns(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
+ if slot>=slots.size() or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
+ var model:=Models.donut() if kind=="food" else make_dose_model(effects)
+ var body:=RigidBody3D.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
+ body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.continuous_cd=true
+ body.contact_monitor=true;body.max_contacts_reported=6;body.linear_damp=.6;body.angular_damp=1.5
+ var mat:=PhysicsMaterial.new();mat.friction=.82;mat.bounce=.55 if kind=="food" else .24;body.physics_material_override=mat
+ add_child(body);body.add_child(model);body.global_position=world.player.global_position;body.hide()
+ var orientation:=Basis.IDENTITY if kind=="food" else Basis(Vector3.RIGHT,PI*.5)
+ var placed:=Transform3D(orientation,Vector3.ZERO)*Tools.bounds(model)
+ var shape:=BoxShape3D.new();shape.size=placed.size.max(Vector3(.10,.18,.10))
+ var c:=CollisionShape3D.new();c.shape=shape;body.add_child(c)
+ body.mass=.78 if kind=="food" else 1.55
+ var transform:=Transform3D(orientation,-placed.get_center()+Vector3.DOWN*(shape.size.y-placed.size.y)*.5)
+ model.transform=transform
+ var row:Dictionary={"id":id,"kind":kind,"effects":effects.duplicate(true),"edible":true,"portions":portions_value,"slot":slot,"body":body,"model":model,"collider":c,"ground_transform":transform,"pace":1.,"last_support":Vector3.INF}
+ records[id]=row
+ if slot>=0:slots[slot]=id
+ else:
+  var anchor:=_floor_anchor(row,position)
+  if not anchor.is_finite():records.erase(id);body.queue_free();return false
+  _place(row,anchor)
+ _sync()
+ return true
+
+func _stage_for(point:Vector3)->Node3D:return world.lake.cave if point.x>20. else world.lake.meadow
+func _same_region(p:Vector3)->bool:return (p.x>20.)==(world.player.global_position.x>20.)
+func _clear_line(to:Vector3,body:RigidBody3D)->bool:
+ var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,to,1|4|8);q.exclude=[world.player.get_rid(),body.get_rid()]
+ return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+func _reachable(r:Dictionary)->bool:
+ var b:RigidBody3D=r.body
+ return r.slot<0 and is_instance_valid(b) and not b.freeze and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(b.linear_velocity.y)<.8 and Vector2(b.linear_velocity.x,b.linear_velocity.z).length()<.7 and _clear_line(b.global_position,b)
+func pointed(screen:Vector2)->String:
+ if not screen.is_finite():return ""
+ var h:Dictionary=gameplay.cursor_ray(screen)
+ if h.is_empty() or not h.collider.has_meta("pocket_id"):return ""
+ var id:String=h.collider.get_meta("pocket_id")
+ return id if owns(id) and records[id].body==h.collider else ""
+func _floor_anchor(r:Dictionary,p:Vector3)->Vector3:
+ if not p.is_finite() or not _same_region(p) or p.distance_to(world.player.global_position)>REACH or not world.stage.is_walkable(p) or world.stage.in_water(p) or not _clear_line(p+Vector3.UP*.14,r.body):return Vector3.INF
+ var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.20,p-Vector3.UP*.15,1);q.exclude=[r.body.get_rid()]
+ var h:=world.get_world_3d().direct_space_state.intersect_ray(q)
+ if h.is_empty() or not h.collider is StaticBody3D or h.normal.y<.65 or absf(h.position.y-p.y)>.12:return Vector3.INF
+ var at:Vector3=h.position+Vector3.UP*(r.collider.shape.size.y*.5+.075)
+ var check:=PhysicsShapeQueryParameters3D.new();check.shape=r.collider.shape;check.transform=Transform3D(Basis.IDENTITY,at);check.collision_mask=1|2|4|8;check.exclude=[r.body.get_rid()]
+ if not world.get_world_3d().direct_space_state.intersect_shape(check,1).is_empty():return Vector3.INF
+ return at
+func _surface(r:Dictionary,screen:Vector2)->Vector3:
+ if not get_viewport().get_visible_rect().has_point(screen) or not ui.hud.hit(screen).is_empty():return Vector3.INF
+ var p:Vector3=world.camera.project_ray_origin(screen)
+ var q:=PhysicsRayQueryParameters3D.create(p,p+world.camera.project_ray_normal(screen)*70.,1|4);q.exclude=[world.player.get_rid(),r.body.get_rid()]
+ var h:=world.get_world_3d().direct_space_state.intersect_ray(q)
+ return _floor_anchor(r,h.position) if not h.is_empty() and h.collider is StaticBody3D and h.normal.y>=.65 else Vector3.INF
+func _park(r:Dictionary):
+ var m:Node3D=r.model;var b:RigidBody3D=r.body
+ if m.get_parent()!=b:m.reparent(b,false)
+ m.transform=r.ground_transform;m.show()
+func _place(r:Dictionary,p:Vector3):
+ _finish_pickup()
+ var b:RigidBody3D=r.body
+ if r.slot>=0:slots[r.slot]=""
+ r.slot=-1;r.last_support=p
+ _park(r)
+ b.freeze=true;b.global_transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*(13. if r.kind=="food" else 10.)*Stage.UNIT)
+ b.collision_layer=4;b.collision_mask=1|2|4|8;b.show();b.freeze=false;b.sleeping=false
+ b.linear_velocity=Vector3.DOWN*8.*Stage.UNIT;b.angular_velocity=Vector3.ZERO
+ if ui.hud.slot_selected>=0 and not selected():ui.hud.slot_selected=-1
+func _store(r:Dictionary,slot:int)->bool:
+ if slot<0 or slot>=slots.size() or not slots[slot].is_empty() or not _reachable(r):return false
+ _finish_pickup()
+ var b:RigidBody3D=r.body;var m:Node3D=r.model
+ var origin:Transform3D=m.global_transform
+ b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO
+ m.reparent(self,true);m.global_transform=origin;m.show();b.hide()
+ r.slot=slot;slots[slot]=r.id;pickup_flight={"id":r.id,"origin":origin,"age":0.}
+ _select(slot);_sync();return true
+func _finish_pickup():
+ if pickup_flight.is_empty():return
+ var r:Dictionary=records.get(pickup_flight.id,{})
+ if not r.is_empty():_park(r)
+ pickup_flight={}
+func pick_pointed(screen:Vector2)->bool:
+ var id:=pointed(screen)
+ if id.is_empty():return false
+ if _available() and not busy():_store(records[id],first_free_slot())
+ return true # a rejected deliberate item action never becomes a tool action
+func _select(slot:int):
+ gameplay.cancel_pointer();gameplay.tool_show=0.;gameplay.tool_blend=0.
+ if is_instance_valid(gameplay.held_mesh):gameplay.held_mesh.hide()
+ gameplay.grip.restore(world.girl,true)
+ ui.hud.slot_selected=slot;ui._cancel_compass_drag();ui._cancel_hourglass_drag(true);ui.hud.queue_redraw()
+func select_slot(slot:int)->bool:
+ if slot<0 or slot>=slots.size() or not owns(slots[slot]):return false
+ _select(slot);return true
+func deselect():
+ ui.hud.slot_selected=-1;ui.hud.queue_redraw()
+func _available()->bool:
+ return gameplay.eyes_open() and not gameplay.modal() and (not is_instance_valid(gameplay.camera_runtime) or not gameplay.camera_runtime.released_luna) and not gameplay.magic_held and not Input.is_key_pressed(KEY_SHIFT) and not gameplay.portals.player_transit.active() and not gameplay.door_runtime.busy() and not gameplay.phantom_wand.active() and not gameplay.slap.busy() and gameplay.inventory.dragging_id.is_empty() and gameplay.health>0. and not ui.hud.wheel_open and not ui.hud.catalog_open and not ui.hud.map_large
+func _valid_dose(r:Dictionary)->bool:
+ return not r.is_empty() and bool(r.edible) and int(r.portions)>0 and _supports(r.kind,r.effects) and (r.slot>=0 and slots[r.slot]==r.id and active_id()==r.id or _reachable(r))
+func consume_active()->bool:return _begin_consume(active_id())
+func _begin_consume(id:String)->bool:
+ var r:Dictionary=records.get(id,{})
+ if busy() or not _available() or (selected() and active_id()!=id) or not _valid_dose(r):return false
+ _finish_pickup();gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
+ gameplay.tool_show=0.;gameplay.tool_blend=0.
+ if is_instance_valid(gameplay.held_mesh):gameplay.held_mesh.hide()
+ gameplay.grip.restore(world.girl,true)
+ var b:RigidBody3D=r.body;var m:Node3D=r.model
+ eating={"id":id,"kind":r.kind,"slot":r.slot,"age":0.,"bitten":false,"was_ground":r.slot<0,"origin":b.global_transform}
+ if r.slot<0:b.freeze=true;b.collision_layer=0;b.collision_mask=0
+ m.reparent(world.girl.rig,false);m.show();b.hide()
+ ui._consume_offer={}
+ return true
+func _still_valid(r:Dictionary)->bool:
+ if r.is_empty() or not bool(r.edible) or r.portions<=0 or not _supports(r.kind,r.effects):return false
+ if eating.was_ground:return r.slot<0 and _same_region(r.body.global_position) and r.body.global_position.distance_to(world.player.global_position)<=REACH and _clear_line(r.body.global_position,r.body)
+ return r.slot==eating.slot and active_id()==r.id
+func _apply(r:Dictionary)->bool:
+ if r.kind=="drink":
+  var a:=_alchemy()
+  return is_instance_valid(a) and a.apply_dose(r.effects)
+ for e:Dictionary in r.effects:
+  if e.id=="HEAL":gameplay.health=minf(100.,gameplay.health+float(e.value))
+ return true
+func _spend(r:Dictionary):
+ r.portions-=1;consumed+=1;last_consumed=r.id
+ if r.portions==0:
+  if r.slot>=0:slots[r.slot]=""
+  records.erase(r.id);ui.hud.instance_item_art.erase(r.id)
+  r.model.hide();r.model.queue_free();r.body.hide();r.body.queue_free()
+ _sync()
+func _end_use():
+ if eating.is_empty():return
+ var r:Dictionary=records.get(eating.id,{})
+ if not r.is_empty():
+  _park(r)
+  var b:RigidBody3D=r.body
+  if eating.was_ground:
+   b.global_transform=eating.origin;b.collision_layer=4;b.collision_mask=1|2|4|8;b.freeze=false;b.show();b.sleeping=false
+  else:b.hide()
+ eating={};gameplay.grip.restore(world.girl,true)
+func _cancel_gestures():
+ candidate={};drag={};offer_press={};throw_press={};switch_press=false
+ if is_instance_valid(ui) and is_instance_valid(ui.hud):ui.hud.dragged_item="";ui.hud.drag_world_blend=0.;ui.hud.queue_redraw()
+
+func tick_pose(dt:float)->bool:
+ if not busy():return false
+ var r:Dictionary=records.get(eating.id,{})
+ if not _available() or (not eating.bitten and not _still_valid(r)):_end_use();return false
+ var before:float=eating.age;eating.age+=gameplay.world_clock.luna_delta(dt)
+ if before<BITE_TIME and eating.age>=BITE_TIME and not eating.bitten:
+  if not _apply(r):_end_use();return false
+  eating.bitten=true;_spend(r)
+ if eating.age>=END_TIME:_end_use();return false
+ if is_instance_valid(gameplay.held_mesh):gameplay.held_mesh.hide()
+ gameplay.grip.restore(world.girl,true)
+ var girl:Node3D=world.girl;var rig:Skeleton3D=girl.rig
+ var u:=smoothstep(0.,.20,float(eating.age))*(1.-smoothstep(.31,END_TIME,float(eating.age)))
+ var head:Transform3D=rig.get_bone_global_pose(girl.joints.Head)
+ var mouth:=head*Vector3(.015,.07,.29)
+ var goal:=Vector3(.22,1.08,.24).lerp(mouth-Vector3(.10,.055,-.035),u)
+ girl.rot("Head",-.15+.13*u,.035*u)
+ gameplay.grip._arm(girl,"R",goal,u*.85+.15)
+ rig.force_update_all_bone_transforms()
+ var wrist_i:int=girl.joints.WristR
+ var wrist:Vector3=rig.get_bone_global_pose(wrist_i).origin
+ var dir:Vector3=(mouth-wrist).normalized()
+ var eb:=rig.get_bone_global_pose(girl.joints.ElbowR).basis
+ rig.set_bone_pose_rotation(wrist_i,(eb.inverse()*Basis(Quaternion(Vector3.DOWN,dir))).orthonormalized().get_rotation_quaternion())
+ rig.force_update_all_bone_transforms()
+ if not r.is_empty() and is_instance_valid(r.model):
+  var m:Node3D=r.model
+  var basis:=Basis(Vector3.RIGHT,lerpf(.25,1.25,u)) if eating.kind=="food" else Basis(Vector3.RIGHT,lerpf(.06,-.88,u))
+  m.basis=basis.scaled(Vector3.ONE/maxf(.25,girl.scale.x));m.position=wrist+dir*.095
+ return true
+
+func sync_field(dt:float):
+ if not pickup_flight.is_empty():
+  var r:Dictionary=records.get(pickup_flight.id,{})
+  if r.is_empty():pickup_flight={}
+  else:
+   pickup_flight.age+=dt
+   var u:=smoothstep(0.,.24,float(pickup_flight.age))
+   var target:Vector3=world.player.global_position+Vector3.UP*.65*world.physical_size
+   var m:Node3D=r.model;var origin:Transform3D=pickup_flight.origin
+   m.global_transform=Transform3D(origin.basis.scaled(Vector3.ONE*maxf(.05,1.-u*.85)),origin.origin.lerp(target,u)+Vector3.UP*.20*sin(PI*u))
+   if u>=1.:_finish_pickup()
+ for r:Dictionary in records.values():
+  if r.slot>=0 or (busy() and r.id==eating.id):continue
+  var b:RigidBody3D=r.body
+  var pace:float=gameplay.world_clock.simulation_scale()
+  if not is_equal_approx(pace,float(r.pace)):
+   b.linear_velocity*=pace/float(r.pace);b.angular_velocity*=pace/float(r.pace);r.pace=pace
+  b.gravity_scale=gameplay.gravity_for("AFFECTS_OBJECTS")*pace*pace
+  b.linear_damp=.6*pace
+  if b.global_position.y< -3. and r.last_support.is_finite():
+   b.global_position=r.last_support;b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO
+
+func _slot_at(point:Vector2)->int:
+ if not ui.hud.bag_open:return -1
+ for i in slots.size():
+  if ui.hud.slot_visual_rect(i).has_point(point):return i
+ return -1
+func update_offer():
+ if not _available() or busy() or not drag.is_empty():
+  ui._consume_offer={};return
+ var id:=active_id();var r:Dictionary=records.get(id,{})
+ var bounds:=Rect2()
+ if not id.is_empty():
+  if not ui.hud.bag_open:ui._consume_offer={};return
+  if _valid_dose(r):
+   bounds=ui.hud.slot_visual_rect(r.slot)
+   for i in range(r.slot%ui.hud.BAG_COLUMNS,slots.size(),ui.hud.BAG_COLUMNS):bounds=bounds.merge(ui.hud.slot_visual_rect(i))
+ else:
+  var former:Dictionary=records.get(str(ui._consume_offer.get("id","")),{})
+  if not former.is_empty() and former.slot<0 and _valid_dose(former) and (ui._consume_offer.get("hover",Rect2()) as Rect2).has_point(pointer):r=former
+  else:r=records.get(pointed(pointer),{}) if ui.hud.hit(pointer).is_empty() else {}
+  if not r.is_empty() and r.slot<0 and _valid_dose(r):
+   var p:Vector2=world.camera.unproject_position(r.body.global_position)
+   bounds=Rect2(p-Vector2(23.,30.),Vector2(46.,50.))
+ if r.is_empty() or not _valid_dose(r) or not bounds.has_area():
+  ui._consume_offer={};return
+ var k:float=ui.hud.vitals_scale(get_viewport().get_visible_rect().size)
+ var label:String="Съесть" if r.kind=="food" else "Выпить"
+ var title_width:float=ui.hud.PIXEL.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,maxi(12,roundi(15.*k))).x
+ var size:=Vector2(maxf(86.*k,title_width+18.*k),28.*k)
+ var point:=Vector2(bounds.get_center().x-size.x*.5,bounds.position.y-size.y-6.*k)
+ point=point.clamp(Vector2.ONE*4.,get_viewport().get_visible_rect().size-size-Vector2.ONE*4.)
+ var rect:=Rect2(point,size)
+ ui._consume_offer={"id":r.id,"slot":r.slot,"rect":rect,"hover":rect.merge(bounds).grow(5.*k),"label":label}
+
+func _start_drag():
+ if candidate.is_empty():return
+ drag=candidate.duplicate();candidate={}
+ gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
+ ui._consume_offer={};ui._owns_click=false
+ ui.hud.dragged_item=drag.id;ui.hud.drag_screen=pointer;ui.hud.drag_world_blend=0.;ui.hud.queue_redraw()
+func _finish_drag(screen:Vector2):
+ var r:Dictionary=records.get(drag.get("id",""),{})
+ if r.is_empty() or not _available():return
+ _finish_pickup()
+ var to:=_slot_at(screen)
+ var from:int=drag.slot
+ if to>=0:
+  if to==from:return
+  if from>=0 and r.slot==from and slots[from]==r.id:
+   var other:String=slots[to]
+   slots[to]=r.id;slots[from]=other;r.slot=to
+   if owns(other):records[other].slot=from
+   _select(to)
+  elif from<0 and slots[to].is_empty():_store(r,to)
+ else:
+  if not ((from>=0 and r.slot==from and slots[from]==r.id) or (from<0 and _reachable(r))):return
+  var p:=_surface(r,screen)
+  if p.is_finite():_place(r,p)
+ _sync()
+func _launch_selected(screen:Vector2,expected:String)->bool:
+ if not _available() or active_id()!=expected:return false
+ var r:=active_record()
+ if r.is_empty() or r.kind!="drink" or not _valid_dose(r):return false
+ var a:=_alchemy()
+ if not is_instance_valid(a) or not a.has_method("launch_dose"):return false
+ if not a.launch_dose(r.effects,gameplay.aim_point(screen)):return false
+ _spend(r);return true
+
+func route(event:InputEvent)->bool:
+ if event is InputEventMouse: pointer=event.position
+ if event is InputEventKey and event.pressed and not event.echo:
+  if not candidate.is_empty() or not drag.is_empty() or not throw_press.is_empty() or not offer_press.is_empty():_cancel_gestures()
+  if busy() and event.keycode in [KEY_ESCAPE,KEY_TAB,KEY_I,KEY_M,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:_end_use()
+  return false
+ if event is InputEventMouseMotion:
+  if not (event.button_mask&MOUSE_BUTTON_MASK_LEFT):
+   if not drag.is_empty() or not candidate.is_empty() or not offer_press.is_empty() or not throw_press.is_empty():_cancel_gestures()
+  elif not candidate.is_empty() and event.position.distance_to(candidate.start)>=DRAG_SLOP:_start_drag()
+  if not drag.is_empty():
+   ui.hud.drag_screen=pointer;ui.hud.queue_redraw();return true
+  return false
+ if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT:return false
+ if not event.pressed:
+  if switch_press:switch_press=false;return true
+  if not drag.is_empty():
+   if not event.canceled:_finish_drag(event.position)
+   _cancel_gestures();return true
+  if not candidate.is_empty():
+   if not event.canceled and event.position.distance_to(candidate.start)>=DRAG_SLOP:
+    _start_drag();_finish_drag(event.position)
+   _cancel_gestures();return true
+  if not offer_press.is_empty():
+   var id:String=offer_press.id;offer_press={}
+   update_offer()
+   if not event.canceled and id==ui._consume_offer.get("id","") and (ui._consume_offer.get("rect",Rect2()) as Rect2).has_point(pointer):_begin_consume(id)
+   return true
+  if not throw_press.is_empty():
+   var id:String=throw_press.id;throw_press={}
+   if not event.canceled and not event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed and get_viewport().get_visible_rect().has_point(pointer) and not ui.is_pointer_over_ui(pointer):_launch_selected(pointer,id)
+   return true
+  return false
+ if busy():
+  if ui.hud.hit(pointer) in ["BACKPACK","WAND_SLOT"] or _slot_at(pointer)>=0:_end_use()
+  else:return true
+ if not _available():return false
+ update_offer()
+ if (ui._consume_offer.get("rect",Rect2()) as Rect2).has_point(pointer):
+  offer_press={"id":ui._consume_offer.id};return true
+ if selected() and ui.hud.hit(pointer)=="WAND_SLOT":
+  deselect();switch_press=true;return true
+ var slot:=_slot_at(pointer)
+ if slot>=0 and owns(slots[slot]):
+  _select(slot);candidate={"id":slots[slot],"slot":slot,"start":pointer};return true
+ if selected() and active_record().kind=="drink" and ui.hud.hit(pointer).is_empty():
+  if not event.shift_pressed and not event.ctrl_pressed and not event.alt_pressed and not event.meta_pressed:throw_press={"id":active_id()}
+  return true
+ if ui.hud.bag_open and ui.hud.hit(pointer).is_empty():
+  var id:=pointed(pointer)
+  if owns(id) and _reachable(records[id]):
+   candidate={"id":id,"slot":-1,"start":pointer};return true
+ return false
+
+func open_editor(screen:Vector2)->bool:
+ var id:=pointed(screen)
+ if not owns(id):return false
+ var r:Dictionary=records[id]
+ if r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_developer() or gameplay.active_tool!="wand" or not gameplay.eyes_open():return true
+ var fields:Array[Dictionary]=[{"id":"edible","label":"EDIBLE","caption_ru":"Съедобность","kind":"bool","value":r.edible},{"id":"portions","label":"PORTIONS","caption_ru":"Количество","kind":"int","min":0,"max":16,"step":1,"value":r.portions}]
+ var has_heal:bool=not r.effects.is_empty()
+ var dose:int=int(r.effects[0].value) if has_heal else 1
+ fields.append({"id":"FOOD_EFFECTS","label":"Эффекты","kind":"group"})
+ fields.append({"id":"HEAL_ENABLED","label":"HEAL","kind":"bool","value":has_heal})
+ fields.append({"id":"HEAL_AMOUNT","label":"HEAL · AMOUNT","kind":"int","min":1,"max":100,"step":1,"value":dose})
+ gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.show_tool(r.body.global_position)
+ ui.show_hack(id,{"title":"Пончик","portrait":preload("res://assets/meadows_slice/ui/inventory/items/donut.webp"),"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},screen)
+ return true
+func commit(id:String,values:Dictionary)->bool:
+ var r:Dictionary=records.get(id,{})
+ if r.is_empty() or r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_developer() or not gameplay.eyes_open() or gameplay.active_tool!="wand" or not ui.editor.visible or ui.editor.id!=id:return false
+ var edible:bool=r.edible;var n:int=r.portions
+ var enabled:bool=not r.effects.is_empty()
+ var value:int=int(r.effects[0].value) if enabled else 1
+ for k:String in values:
+  match k:
+   "edible":
+    if not values[k] is bool:return false
+    edible=values[k]
+   "portions":
+    if not Profile.whole_in_range(values[k],0,16):return false
+    n=int(values[k])
+   "HEAL_ENABLED":
+    if not values[k] is bool:return false
+    enabled=values[k]
+   "HEAL_AMOUNT":
+    if not Profile.whole_in_range(values[k],1,100):return false
+    value=int(values[k])
+   _:return false
+ var effects:Array=[{"id":"HEAL","value":value}] if enabled else []
+ if not _supports("food",effects):return false
+ r.edible=edible;r.portions=n;r.effects=effects;ui.close_hack();_sync();return true
+
+func snapshot()->Dictionary:
+ var items:Array=[]
+ for r:Dictionary in records.values():
+  var b:RigidBody3D=r.body
+  var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=b.linear_velocity/maxf(.1,float(r.pace));var av:Vector3=b.angular_velocity/maxf(.1,float(r.pace))
+  items.append({"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z]})
+ return {"slots":slots.duplicate(),"items":items,"busy":busy() or not candidate.is_empty() or not drag.is_empty() or not pickup_flight.is_empty() or not throw_press.is_empty() or not offer_press.is_empty() or switch_press}
+
+func _notification(what:int):
+ if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(ui):
+  _cancel_gestures();_end_use()

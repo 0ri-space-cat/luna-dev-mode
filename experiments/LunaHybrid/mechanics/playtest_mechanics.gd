@@ -24,6 +24,7 @@ const SPELL_REACH:=4.0
 const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
+var tama_runtime:Node
 var camera_runtime:Node
 var ice_ground:Node3D
 var ice_prisons:Dictionary={}
@@ -93,6 +94,8 @@ var last_spell_contact:=""
 var releases:=0
 var rejected_edits:=0
 var inventory:Node3D
+var pockets:Node3D
+var alchemy:Node3D
 var door_runtime:Node3D
 var module_bank:RefCounted
 var scanner:Node
@@ -141,6 +144,7 @@ func setup(owner:Node3D):
 	else:push_error("HybridHUD not installed")
 	inventory=preload("res://mechanics/artifact_custody_3d.gd").new();add_child(inventory);inventory.setup(world,self)
 	wands=preload("res://mechanics/wand_pair_3d.gd").new();add_child(wands);wands.setup(world,self)
+	pockets=preload("res://mechanics/pocket_consumables_3d.gd").new();add_child(pockets);pockets.setup(world,self)
 	door_runtime=preload("res://mechanics/door_runtime_3d.gd").new();add_child(door_runtime);door_runtime.setup(self)
 	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
 	camera_runtime=preload("res://mechanics/camera_runtime_3d.gd").new();add_child(camera_runtime);camera_runtime.setup(self)
@@ -149,6 +153,8 @@ func setup(owner:Node3D):
 	stamp_runtime=preload("res://mechanics/stamp_runtime_3d.gd").new();add_child(stamp_runtime);stamp_runtime.setup(self,module_bank)
 	catalog=preload("res://mechanics/catalog_runtime_3d.gd").new();add_child(catalog);catalog.setup(self,module_bank)
 	flute=preload("res://mechanics/flute_runtime_3d.gd").new();add_child(flute);flute.setup(self)
+	tama_runtime=preload("res://mechanics/tamagotchi_runtime_3d.gd").new();add_child(tama_runtime);tama_runtime.setup(self)
+	alchemy=preload("res://mechanics/alchemy_3d.gd").new();add_child(alchemy);alchemy.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -163,6 +169,7 @@ func _exit_tree():
 func begin_world_tick(real_dt:float):
 	world_clock.begin_tick(real_dt)
 	if is_instance_valid(inventory):inventory.sync_field()
+	if is_instance_valid(pockets):pockets.sync_field(world_clock.sim_delta(real_dt))
 	for body:RigidBody3D in foxes.values():
 		if is_instance_valid(body):body.set_time_pace(world_clock.simulation_scale())
 
@@ -213,6 +220,7 @@ func floor_point(at:Vector3)->Vector3:
 func tool_is_carried(id:String)->bool:return inventory.carried(id) if is_instance_valid(inventory) else id in Tools.IDS
 func select_tool(id:String):
 	if id not in Tools.IDS or not tool_is_carried(id):return
+	if is_instance_valid(pockets):pockets.deselect()
 	active_tool=id
 	cancel_pointer()
 	if id not in ["wand","remote","gravity-gun","compass","tamagotchi"]:show_tool(world.player.global_position+world.girl.global_basis.z)
@@ -298,6 +306,7 @@ func _compass_spec()->Dictionary:
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
 	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func apply_hack(id:String,values:Dictionary):
+	if is_instance_valid(pockets) and pockets.owns(id):pockets.commit(id,values);return
 	if id=="CAMERA":camera_runtime.commit(values);return
 	if is_instance_valid(door_runtime) and door_runtime.owns(id):door_runtime.commit(id,values);return
 	if is_instance_valid(wands) and wands.is_identity(id):
@@ -415,6 +424,7 @@ func start_capsule(screen:Vector2):
 	capsule_node=Tools.make("pokeball")
 	if not is_instance_valid(capsule_node):capsule_flight.clear();return
 	add_child(capsule_node)
+	if is_instance_valid(tama_runtime):tama_runtime.apply_model("tamagotchi",capsule_node)
 	capsule_node.global_position=start
 	click_goal=Vector3.INF
 	show_tool(capsule_flight.end)
@@ -436,6 +446,7 @@ func _tick_capsule(dt:float):
 	var e:=FX.new();add_child(e);e.burst(12,dest)
 	_cancel_ball()
 	hud.set_ball_occupied(is_instance_valid(capsule))
+	if is_instance_valid(tama_runtime):tama_runtime.refresh_appearance()
 func _cancel_ball():
 	capsule_flight.clear()
 	if is_instance_valid(capsule_node):capsule_node.queue_free()
@@ -444,6 +455,7 @@ func show_tool(aim:Vector3):
 	tool_aim=aim
 	tool_show=.34
 func begin_spell():
+	if is_instance_valid(pockets) and (pockets.selected() or pockets.busy()):return
 	if is_instance_valid(slap) and slap.busy():return
 	if not tool_is_carried("wand"):return
 	if spell in [4,5]:
@@ -641,7 +653,7 @@ func _input(e:InputEvent):
 	if e is InputEventMouseMotion:mouse_pos=e.position
 	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
 		if is_instance_valid(camera_runtime) and camera_runtime.released_luna:magic_held=false;return
-		magic_held=e.pressed and eyes_open()
+		magic_held=e.pressed and eyes_open() and not (is_instance_valid(pockets) and pockets.selected())
 		if not magic_held and cast_button:
 			if cast_channel:finish_spell()
 			else:cast_button=false
@@ -659,11 +671,17 @@ func handle_input(e:InputEvent)->bool:
 		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
 			var index:=int(e.keycode-KEY_3)
 			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
+		if is_instance_valid(pockets) and pockets.busy():return true
+		if is_instance_valid(pockets) and pockets.selected() and e.keycode in [KEY_E,KEY_Q,KEY_H,KEY_F,KEY_R,KEY_ENTER,KEY_X,KEY_1,KEY_2,KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
+			if e.keycode==KEY_E:pockets.consume_active()
+			return true
 		if is_instance_valid(stamp_runtime) and stamp_runtime.route_key(e):return true
 		if e.keycode==KEY_E and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
+		if e.keycode==KEY_E and is_instance_valid(pockets) and pockets.pick_pointed(mouse_pos):return true
 		if e.keycode==KEY_X and is_instance_valid(door_runtime) and door_runtime.pickup_or_collapse():return true
 		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
 		if not tool_is_carried(active_tool):return false
+		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(pockets) and pockets.open_editor(mouse_pos):return true
 		if e.keycode==KEY_E and active_tool=="flute":return flute.begin()
 		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(door_runtime) and door_runtime.open_editor(mouse_pos):return true
 		if e.keycode==KEY_H and active_tool=="wand" and wands.open_other(mouse_pos):return true
@@ -678,6 +696,9 @@ func handle_input(e:InputEvent)->bool:
 			var next:int=12 if spell!=12 else wands.shortcut_return()
 			select_spell(next);return true
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool=="catalog":return catalog.open()
+		if e.keycode in [KEY_E,KEY_ENTER,KEY_KP_ENTER] and active_tool=="tamagotchi-care":
+			tama_runtime.open();return true
+		if e.keycode in [KEY_E,KEY_ENTER] and active_tool=="mia-lab" and is_instance_valid(alchemy):return alchemy.open()
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool not in ["wand","remote","gravity-gun","compass","tamagotchi"]:
 			show_tool(aim_point(mouse_pos));tool_show=1.5;return true
 		if e.keycode==KEY_E:
@@ -697,6 +718,11 @@ func handle_input(e:InputEvent)->bool:
 		if not world.get_viewport().get_visible_rect().has_point(e.position):return false
 		if is_instance_valid(hud) and hud.is_pointer_over_ui(e.position):return false
 		mouse_pos=e.position
+		if is_instance_valid(pockets) and (pockets.busy() or pockets.selected()):
+			if not pockets.busy() and e.button_index==MOUSE_BUTTON_LEFT and pockets.active_record().get("kind","")=="food":
+				var p:=floor_point(aim_point(mouse_pos))
+				if p.is_finite():click_goal=p;click_run=e.double_click
+			return true
 		if e.button_index==MOUSE_BUTTON_LEFT and is_instance_valid(slap) and slap.busy():return true
 		if e.button_index==MOUSE_BUTTON_RIGHT and not (active_tool=="portal-gun" and tool_is_carried(active_tool)):
 			return slap.begin(e.position) if is_instance_valid(slap) else false
@@ -718,6 +744,7 @@ func handle_input(e:InputEvent)->bool:
 		match active_tool:
 			"wand":
 				if magic_held or Input.is_key_pressed(KEY_SHIFT):begin_spell();return true
+				if is_instance_valid(pockets) and pockets.open_editor(e.position):return true
 				if is_instance_valid(door_runtime) and door_runtime.open_editor(e.position):return true
 				if wands.open_other(e.position):return true
 				if camera_runtime.try_open(e.position):return true
@@ -780,6 +807,11 @@ func _ensure_held():
 	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
 	_ensure_held()
+	if is_instance_valid(pockets) and (pockets.tick_pose(dt) or pockets.selected()):
+		if is_instance_valid(held_mesh):held_mesh.hide()
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
+		return
 	if is_instance_valid(slap) and slap.tick_pose(dt):
 		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
 		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
@@ -824,6 +856,7 @@ func _sync_ice_prisons(dt:float):
 
 func tick(dt:float):
 	if is_instance_valid(flute):flute.tick(world_clock.sim_delta(dt),dt)
+	if is_instance_valid(alchemy):alchemy.tick(dt)
 	if is_instance_valid(phantom_wand):phantom_wand.tick(dt)
 	if is_instance_valid(door_runtime):door_runtime.tick()
 	physics_clock+=dt

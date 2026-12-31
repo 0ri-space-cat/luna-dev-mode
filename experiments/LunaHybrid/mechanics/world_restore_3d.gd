@@ -1,0 +1,313 @@
+extends RefCounted
+## Scoped, transactional physical checkpoint restore. No public Time Button
+## until all world topology and active transients have real restore adapters.
+## The current scope requires the same stable physical roster and address.
+const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
+const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
+const Tools=preload("res://tools3d/held_tools.gd")
+const Fox=preload("res://mechanics/fox_body.gd")
+const MASK:=1|2|4|8
+var history:Node
+var g:Node
+var w:Node3D
+var last_rejection:=""
+func setup(owner:Node):
+	history=owner;g=owner.gameplay;w=owner.world
+func vec(value:Vector3)->Variant:return [value.x,value.y,value.z] if value.is_finite() else null
+func read_vec(value:Variant)->Vector3:
+	if not value is Array or value.size()!=3:return Vector3.INF
+	for v in value:
+		if not number(v):return Vector3.INF
+	return Vector3(float(value[0]),float(value[1]),float(value[2]))
+func number(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
+func bound(v:Variant,lo:float,hi:float)->bool:return number(v) and float(v)>=lo and float(v)<=hi
+func _canon(v:Variant)->String:return JSON.stringify(JSON.parse_string(JSON.stringify(v,"",true,true)),"",true,true)
+func _params(b:RigidBody3D)->Dictionary:
+	var out:Dictionary=b.record.parameters.duplicate(true)
+	for k:String in out:
+		if out[k] is Color:out[k]=(out[k] as Color).to_html()
+	return out
+func _quiet()->bool:
+	# Active mechanics without a complete restore contract are not silently
+	# cleared or carried through a rewind; both endpoints must be quiet.
+	if not is_instance_valid(g.door_runtime) or g.door_runtime.busy() or not g.door_runtime.root_row.is_empty() or not g.door_runtime.ends.is_empty():return false
+	if g.portals.player_transit.active() or not g.portals.other_routes.is_empty() or not g.portals.reservations.is_empty() or not g.portals.fired.is_empty():return false
+	for m:Dictionary in g.portals.mouths:
+		if not m.is_empty():return false
+	if g.cast_button or g.cast_channel or g.pending_spell>=0 or g.magic_held or g.eye_hold or g.modal() or g.wands.legacy_preview or g.pull_held or not g.capsule_flight.is_empty() or not g.projectiles.is_empty():return false
+	if g.script_recovery.busy() or g.supernova.age<g.supernova.FLASH_SECONDS or g.illusion_wand.remaining>0. or g.phantom_wand.active() or g.hidden_hack.windup>=0. or is_instance_valid(g.hidden_hack.shot) or not g.hidden_hack.lease.is_empty():return false
+	if not g.time_echo.request.is_empty() or not g.spatial_wand.request.is_empty() or g.slap.age>=0. or g.camera_runtime.mode!=g.camera_runtime.FOLLOW or g.camera_runtime.released_luna:return false
+	# CharacterBody floor-contact itself is not serializable yet. Only
+	# grounded Luna is accepted here; airborne rigid fauna retain momentum.
+	if not w.player.is_on_floor():return false
+	if not g.ice_ground.groups.is_empty() or not g.ice_prisons.is_empty() or not w.lake.births.is_empty() or w.stage.underlayer_visible or w.magic_jump_kind>=0 or w.portal_flight>0.:return false
+	if "pockets" in g and is_instance_valid(g.pockets):
+		if g.pockets.busy() or g.pockets.snapshot().get("busy",false) or not g.pockets.active_id().is_empty():return false
+	if "stamp_runtime" in g and is_instance_valid(g.stamp_runtime):
+		if not g.stamp_runtime.marks.is_empty() or not g.module_bank.stamp_slot().is_empty() or g.stamp_runtime.hold_elapsed>=0. or g.stamp_runtime.owns_pause:return false
+	if "catalog" in g and is_instance_valid(g.catalog):
+		if not g.catalog.pending.is_empty() or g.catalog.owns_pause:return false
+	if "alchemy" in g and is_instance_valid(g.alchemy):
+		if not g.alchemy.state.is_empty() or not g.alchemy.flights.is_empty() or g.alchemy.active() or g.alchemy.mix!=null:return false
+	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
+		if g.tama_runtime.owns_pause or g.tama_runtime.busy():return false
+	if "flute" in g and is_instance_valid(g.flute) and (g.flute.playing or g.flute.attraction_remaining>0.):return false
+	if not g.inventory.dragging_id.is_empty() or g.inventory.candidate_id!="":return false
+	# This first restore core supports real fauna and player, not yet
+	# reconstruction/AI state of the independently acting lake Luna copies.
+	if not w.lake.clones.is_empty():return false
+	for b:Node3D in g.foxes.values():
+		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
+		if ("music_sleep_remaining" in b and b.music_sleep_remaining>0.) or ("music_goal" in b and b.music_goal.is_finite()):return false
+		if b.frozen>0. or b.burned>0. or b.wind_spin_elapsed<b.WIND_SPIN_SECONDS or b.color_progress<1. or b.illusion_goal.is_finite():return false
+	return true
+
+# Unsupported persistent state is not silently left different after
+# rewinding physical data. Unchanged extension records retain identity.
+func _extension_fingerprint()->Dictionary:
+	var out:Dictionary={}
+	if "catalog" in g and is_instance_valid(g.catalog):out.catalog=g.catalog.known.duplicate(true)
+	if "alchemy" in g and is_instance_valid(g.alchemy):
+		out.alchemy={"learned":g.alchemy.learned.duplicate(true),"serial":g.alchemy.serial,"initial_bound":g.alchemy.initial_bound,"rng":str(g.alchemy.rng.state)}
+	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
+		var pets:Dictionary={}
+		for id:String in g.foxes:
+			var b:RigidBody3D=g.foxes[id]
+			var meters:Vector2=g.tama_runtime.meters(b)
+			pets[id]={"care":[meters.x,meters.y],"has_care":b.has_meta(&"handheld_care"),"cared":bool(b.get_meta(&"handheld_cared_pet",false)),"has_cared":b.has_meta(&"handheld_cared_pet")}
+		out.tama={"ball":g.tama_runtime.colors.selected("ball"),"handheld":g.tama_runtime.colors.selected("handheld"),"pets":pets}
+	return out
+
+func capture()->Dictionary:
+	if not _quiet():return {}
+	var p:CharacterBody3D=w.player
+	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
+	var tint:Variant=mat.get_shader_parameter("fabric_tint")
+	var strength:Variant=mat.get_shader_parameter("recolor_strength")
+	var player:Dictionary={"instance":str(p.get_instance_id()),"position":vec(p.global_position),"velocity":vec(p.velocity),"yaw":w.girl.rotation.y,"size":w.physical_size,"size_goal":w.size_goal,"size_velocity":w.size_velocity,"health":g.health,"mana":g.mana,"stamina":g.stamina,"speed":g.luna_speed,"gravity":g.luna_gravity,"phase":w.phase,"amount":w.amount,"sprint":w.sprint,"air":w.air,"color":(tint if tint is Color else Color(.57,.30,.76,1.)).to_html(),"color_strength":float(strength) if strength!=null else 0.}
+	var bodies:Dictionary={}
+	for id:String in g.foxes:
+		var b:RigidBody3D=g.foxes[id]
+		bodies[id]={"instance":str(b.get_instance_id()),"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace}
+	var stored_ids:Array=[]
+	for id:String in bodies:
+		if bodies[id].stored:stored_ids.append(id)
+	if stored_ids.size()>1 or (stored_ids.is_empty() and is_instance_valid(g.capsule)) or (not stored_ids.is_empty() and (not is_instance_valid(g.capsule) or g.capsule.entity_id!=stored_ids[0])):return {}
+	var artifacts:Dictionary={}
+	for id:String in g.inventory.records:
+		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
+		if not is_instance_valid(b):return {}
+		artifacts[id]={"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(b.linear_velocity/maxf(.1,float(r.pace))),"angular":vec(b.angular_velocity/maxf(.1,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
+	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"extensions":_extension_fingerprint(),"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+
+func _numbers(row:Dictionary,keys:Array)->bool:
+	for k in keys:
+		if not number(row.get(k)):return false
+	return true
+func _numeric_map(v:Variant)->bool:
+	if not v is Dictionary:return false
+	for k in v:
+		if not bound(v[k],0.,1.e12):return false
+	return true
+func _same_keys(a:Dictionary,b:Dictionary)->bool:
+	return a.size()==b.size() and a.keys().all(func(k):return b.has(k))
+func _capsule(radius:float,height:float)->CapsuleShape3D:
+	var s:=CapsuleShape3D.new();s.radius=maxf(.01,radius-.012);s.height=maxf(s.radius*2.,height-.024);return s
+func _add_geometry(plans:Array[Dictionary],shape:Shape3D,pose:Transform3D,bounds:AABB,excluded:Array[RID])->bool:
+	var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.transform=pose;q.collision_mask=MASK;q.exclude=excluded;q.margin=.001
+	if not w.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return false
+	for row:Dictionary in plans:
+		var other:AABB=row.bounds
+		# Conservative AABB for arbitrary rotated artifact, exact cylinder
+		# envelope for vertical capsules. Reject touching envelopes rather
+		# than pushing one restored identity away to manufacture a fit.
+		if other.grow(-.01).intersects(bounds.grow(-.01)):
+			if shape is CapsuleShape3D and row.shape is CapsuleShape3D:
+				var p:Vector3=pose.origin;var o:Vector3=row.pose.origin
+				var horizontal:=Vector2(p.x-o.x,p.z-o.z).length()
+				if horizontal>=shape.radius+row.shape.radius-.012:continue
+			return false
+	plans.append({"shape":shape,"pose":pose,"bounds":bounds});return true
+func _position(p:Vector3)->bool:
+	if not p.is_finite() or p.y< -2. or p.y>20.:return false
+	var stage:Node3D=w.lake.cave if p.x>20. else w.lake.meadow
+	return stage.is_walkable(p)
+func _capsule_geometry(plans:Array[Dictionary],p:Vector3,radius:float,height:float,excluded:Array[RID])->bool:
+	if not _position(p):return false
+	var shape:=_capsule(radius,height)
+	var center:=p+Vector3.UP*(height*.5+.018)
+	var bounds:=AABB(center-Vector3(radius,height*.5,radius),Vector3(radius*2.,height,radius*2.))
+	return _add_geometry(plans,shape,Transform3D(Basis.IDENTITY,center),bounds,excluded)
+func _fail(reason:String)->Dictionary:
+	last_rejection=reason;return {}
+func _validate(raw:Dictionary)->Dictionary:
+	last_rejection=""
+	if not _quiet():return _fail("unsupported_active_state")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position):return _fail("region_or_schema")
+	if not raw.has_all(["player","fauna","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
+	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
+		if not raw[key] is Dictionary:return _fail("schema")
+	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
+	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
+	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
+	if not player.has_all(["instance","position","velocity","yaw","size","size_goal","size_velocity","health","mana","stamina","speed","gravity","phase","amount","sprint","air","color","color_strength"]) or not _numbers(player,["yaw","speed","gravity","phase","amount","sprint","air","color_strength"]) or not player.color is String or not Color.html_is_valid(player.color):return _fail("player_schema")
+	if not _same_keys(bodies,g.foxes) or not _same_keys(artifacts,g.inventory.records):return _fail("roster")
+	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
+	if _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return _fail("unsupported_extension_change")
+	if _canon(raw.get("pockets",{}))!=_canon(g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {}):return _fail("unsupported_pocket_change")
+	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
+	var clock:Dictionary=raw.clock
+	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
+	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,.10,8.) or not bound(clock.effective,.10,8.) or not clock.affects_luna is bool:return _fail("clock")
+	if not bound(player.size,.55,1.55) or not bound(player.size_goal,.55,1.55) or not number(player.size_velocity) or not bound(player.health,0.,100.) or not bound(player.mana,0.,100.) or not bound(player.stamina,0.,100.) or not read_vec(player.velocity).is_finite():return _fail("player")
+	var magic:=Magic.new(true)
+	if not magic.restore(raw.wand) or raw.wand_retained not in ["wand","wand-copy"] or magic.retained!=(Pair.DUPLICATE if raw.wand_retained=="wand-copy" else Pair.ORIGINAL):return _fail("wand_profile")
+	if raw.active_tool not in Tools.IDS or not bound(raw.gravity_index,0.,g.GRAVITY_STRENGTHS.size()-1):return _fail("selection")
+	var excluded:Array[RID]=[w.player.get_rid()]
+	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
+	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
+	var planned:Array[Dictionary]=[]
+	var p:=read_vec(player.position)
+	var factor:float=float(player.size)*w.BASE_SCALE/1.05
+	if not _capsule_geometry(planned,p,.21*factor,1.42*factor,excluded):return _fail("player_geometry")
+	var stored_ids:Array[String]=[]
+	var normalized:Dictionary={}
+	for id:String in bodies:
+		if not bodies[id] is Dictionary:return _fail("fauna_schema")
+		var b:RigidBody3D=g.foxes[id];var state:Dictionary=bodies[id]
+		if not state.has_all(["instance","species","position","velocity","angular","yaw","parameters","components","roles","tags","size","goal","spring","hp","stored","color","hue","phase","phase_time","wander_dir","wander_timer","rng","grace","comic_grace"]) or not state.parameters is Dictionary or not _numbers(state,["yaw","hue","phase","phase_time","wander_timer","grace","comic_grace"]) or not state.color is String or not Color.html_is_valid(state.color) or not state.rng is String or not state.rng.is_valid_int() or not read_vec(state.position).is_finite() or not read_vec(state.wander_dir).is_finite():return _fail("fauna_schema")
+		if state.instance!=str(b.get_instance_id()) or state.species!=b.species:return _fail("identity")
+		if _canon(state.components)!=_canon(b.record.get_components()) or _canon(state.roles)!=_canon(b.record.get_stored_roles()) or _canon(state.tags)!=_canon(b.record.get_tags()):return _fail("unsupported_components")
+		if not _same_keys(state.parameters,b.record.parameters):return _fail("parameters")
+		var params:Dictionary={}
+		for key:String in state.parameters:
+			var value:Variant=state.parameters[key]
+			# JSON decodes integers as floats. Use authoritative entity
+			# normalizer, not unvalidated dictionary replacement.
+			if b.record.parameters[key] is Color and value is String:value=Color.html(value)
+			if b.record.parameters[key] is int and number(value) and floorf(float(value))==float(value):value=int(value)
+			var n:Dictionary=b.parameters.normalize(b.species,key,value)
+			if not n.get("ok",false):return _fail("parameter_"+key)
+			params[key]=float(value) if b.record.parameters[key] is float else n.value
+		normalized[id]=params
+		var spec:Dictionary=b.parameters.get_spec(b.species,"size")
+		if not bound(state.size,float(spec.min),float(spec.max)) or not bound(state.goal,float(spec.min),float(spec.max)) or not number(state.spring) or not bound(state.hp,0.,float(params.max_health)) or not state.stored is bool or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("fauna")
+		if state.stored:
+			stored_ids.append(id);continue
+		var shape:CapsuleShape3D=b.shape_at(float(state.size))
+		if not _capsule_geometry(planned,read_vec(state.position),shape.radius,shape.height,excluded):return _fail("fauna_geometry")
+	if stored_ids.size()>1 or (stored_ids.is_empty() and raw.capsule!="") or (not stored_ids.is_empty() and raw.capsule!=stored_ids[0]):return _fail("capsule_custody")
+	for id:String in artifacts:
+		if not artifacts[id] is Dictionary:return _fail("artifact_schema")
+		var state:Dictionary=artifacts[id];var r:Dictionary=g.inventory.records[id]
+		if not state.has_all(["instance","carried","position","rotation","velocity","angular","last_support"]):return _fail("artifact_schema")
+		if state.instance!=str(r.body.get_instance_id()) or not state.carried is bool:return _fail("artifact_identity")
+		if not read_vec(state.position).is_finite() or not read_vec(state.rotation).is_finite() or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("artifact_state")
+		if state.carried:continue
+		var at:=read_vec(state.position)
+		if not _position(at):return _fail("artifact_position_"+id)
+		var box:=BoxShape3D.new();box.size=(r.collider.shape.size-Vector3.ONE*.016).max(Vector3.ONE*.02)
+		# Permit only the actual upward surface supporting the native box.
+		# A tilted wand can contact a triangulated floor at a corner; its
+		# resting shape is not a forbidden wall overlap. The probe ignores
+		# that one support RID only when its height agrees with the real
+		# bottom within the solver's contact tolerance. Other geometry
+		# remains blocking, and pair bounds use the real, unlifted pose.
+		var tr:=Transform3D(Basis.from_euler(read_vec(state.rotation)),at)
+		var bounds:=tr*AABB(-box.size*.5,box.size)
+		var local_excluded:Array[RID]=excluded.duplicate()
+		var ray:=PhysicsRayQueryParameters3D.create(Vector3(at.x,bounds.end.y+.16,at.z),Vector3(at.x,bounds.position.y-.12,at.z),1|2|8)
+		ray.exclude=excluded
+		var support:=w.get_world_3d().direct_space_state.intersect_ray(ray)
+		if not support.is_empty() and support.collider is StaticBody3D and (support.normal as Vector3).y>.7 and absf(float(support.position.y)-bounds.position.y)<=.10:
+			local_excluded.append(support.rid)
+		if not _add_geometry(planned,box,tr,bounds,local_excluded):return _fail("artifact_geometry_"+id)
+
+	var retained:String=raw.wand_retained
+	if raw.wand_duplicate and (not artifacts.has("wand") or not artifacts.has("wand-copy") or not artifacts[retained].carried or artifacts["wand-copy" if retained=="wand" else "wand"].carried):return _fail("wand_custody")
+	# Active selected slot may be currently grounded; this is legitimate
+	# only if its physical record already exists (no hidden new instance).
+	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
+	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
+	return {"raw":raw,"normalized":normalized,"magic":magic}
+
+func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
+	var tr:=Transform3D(Basis.from_euler(rotation),at)
+	b.global_transform=tr;b.linear_velocity=v;b.angular_velocity=angular
+	PhysicsServer3D.body_set_state(b.get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,tr)
+	PhysicsServer3D.body_set_state(b.get_rid(),PhysicsServer3D.BODY_STATE_LINEAR_VELOCITY,v)
+	PhysicsServer3D.body_set_state(b.get_rid(),PhysicsServer3D.BODY_STATE_ANGULAR_VELOCITY,angular)
+	b.reset_physics_interpolation()
+func _apply(plan:Dictionary):
+	var raw:Dictionary=plan.raw;var clock:Dictionary=raw.clock
+	g.cancel_pointer();g._retire_held();g.held_name="";g.tool_show=0.;g.tool_blend=0.
+	g.world_clock._rate=float(clock.rate);g.world_clock._effective_rate=float(clock.effective);g.world_clock.world_seconds=float(clock.seconds);g.world_clock.day_minute=float(clock.minute);g.world_clock.affects_luna=clock.affects_luna
+	g.gravity_index=int(raw.gravity_index);g.gravity_groups=raw.gravity_groups.duplicate(true)
+	var player:Dictionary=raw.player
+	w._write_body_size(float(player.size));w.size_goal=float(player.size_goal);w.size_velocity=float(player.size_velocity)
+	w.player.global_position=read_vec(player.position);w.player.velocity=read_vec(player.velocity);w.player.reset_physics_interpolation()
+	w.girl.rotation.y=float(player.yaw);w.girl.reset_motion()
+	w.phase=float(player.phase);w.amount=float(player.amount);w.sprint=float(player.sprint);w.air=float(player.air)
+	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
+	mat.set_shader_parameter("fabric_tint",Color.html(player.color));mat.set_shader_parameter("recolor_strength",float(player.color_strength))
+	g.health=float(player.health);g.mana=float(player.mana);g.stamina=float(player.stamina);g.luna_speed=float(player.speed);g.luna_gravity=float(player.gravity)
+	w.jump_queued=false;w.magic_jump_kind=-1;w.last_input=Vector2.ZERO;w.portal_flight=0.;g.click_goal=Vector3.INF;g.click_run=false
+	g.capsule=null
+	for id:String in raw.fauna:
+		var state:Dictionary=raw.fauna[id];var b:RigidBody3D=g.foxes[id]
+		b.record.parameters=plan.normalized[id].duplicate(true);b.hp=int(state.hp);b.size_goal=float(state.goal);b.size_velocity=float(state.spring);b._write_size(float(state.size))
+		b._world_restore_pending.clear();b.stored=state.stored;b.held=false;b.freeze=b.stored;b.collision_layer=0 if b.stored else 4;b.collision_mask=0 if b.stored else MASK;b.visible=not b.stored
+		b.set_time_pace(float(clock.effective));b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
+		var at:=read_vec(state.position);var vel:Vector3=read_vec(state.velocity)*b.time_pace;var ang:Vector3=read_vec(state.angular)*b.time_pace
+		_rigid_pose(b,at,Vector3.ZERO,vel,ang);b.previous=at
+		if not b.stored:b._world_restore_pending={"position":at,"velocity":vel,"angular":ang};b.sleeping=false
+		b.phase=float(state.phase);b.phase_time=float(state.phase_time);b.wander_dir=read_vec(state.wander_dir);b.wander_timer=float(state.wander_timer);b.rng.state=str(state.rng).to_int()
+		b._portal_grace=float(state.grace);b.comic_nudge_grace=float(state.comic_grace);b.model.rotation.y=float(state.yaw);b.model.reset_motion()
+		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
+		if b.stored:g.capsule=b
+	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained
+	for id:String in raw.artifacts:
+		var state:Dictionary=raw.artifacts[id];var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
+		r.carried=state.carried;r.pace=float(clock.effective);r.last_support=read_vec(state.last_support)
+		g.inventory.park(id,r.model)
+		b.freeze=r.carried;b.collision_layer=0 if r.carried else 4;b.collision_mask=0 if r.carried else MASK;b.visible=not r.carried;r.model.visible=not r.carried
+		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*r.pace,read_vec(state.angular)*r.pace)
+		if not r.carried:b.sleeping=false
+	g.inventory.sync_field()
+	for b:RigidBody3D in g.foxes.values():
+		b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
+	g.active_tool=raw.active_tool;g.wands.present_profile();g._ensure_held()
+	g.cooldowns.clear()
+	for k in raw.cooldowns:g.cooldowns[int(k)]=float(raw.cooldowns[k])
+	g.serial=int(raw.serial);w.lake.serial=int(raw.lake_serial);w.lake.fauna_count=int(raw.lake_fauna_count);w.lake.cooldowns=raw.lake_cooldowns.duplicate(true);w.lake.global_cooldown=float(raw.lake_global_cooldown);w.lake.rng.state=str(raw.lake_rng).to_int()
+	g.module_bank.phases=raw.module_phases.duplicate(true)
+	g.hud.select_tool(g.active_tool);g.hud.set_gravity_index(g.gravity_index);g.hud.set_ball_occupied(is_instance_valid(g.capsule));g.hud.projection.carried=g.inventory.carried("wand");g.hud.hud.queue_redraw()
+	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):g.tama_runtime.refresh_appearance()
+	g.hud.set_status([g.health,g.mana,g.stamina],[100.,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
+	for id in Magic.MEADOWS_SPELLS.size():g.hud.set_spell_cooldown(id,float(g.cooldowns.get(id,0.)))
+func _matches(plan:Dictionary)->bool:
+	var raw:Dictionary=plan.raw
+	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
+	if absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
+	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
+	if (g.capsule.entity_id if is_instance_valid(g.capsule) else "")!=raw.capsule:return false
+	for id:String in raw.fauna:
+		var b:RigidBody3D=g.foxes[id];var s:Dictionary=raw.fauna[id]
+		if b.global_position.distance_to(read_vec(s.position))>.003 or b.hp!=int(s.hp) or b.stored!=s.stored or absf(b.size_current-float(s.size))>.001 or b.sim_velocity().distance_to(read_vec(s.velocity))>.02 or _canon(_params(b))!=_canon(s.parameters) or b.collision_layer!=(0 if s.stored else 4):return false
+	for id:String in raw.artifacts:
+		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
+		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (r.body.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false
+	return true
+func restore(immutable:Dictionary)->bool:
+	var plan:=_validate(immutable)
+	if plan.is_empty():return false
+	# Capture and validate current rollback before any mutation. A refused
+	# rollback means no mutation is attempted, even if target was valid.
+	var rollback:=_validate(capture())
+	if rollback.is_empty():last_rejection="rollback_preflight";return false
+	_apply(plan)
+	if not _matches(plan):
+		_apply(rollback)
+		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
+		return false
+	return true

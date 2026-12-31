@@ -144,9 +144,35 @@ func _present_mark(id:String):
 		if mesh.is_queued_for_deletion() or mark.overlay.has(mesh.get_instance_id()):continue
 		mark.overlay[mesh.get_instance_id()]=[weakref(mesh),mesh.material_overlay];mesh.material_overlay=outline
 	if not is_instance_valid(mark.icon):
-		var icon:=Sprite3D.new();icon.name="TemporaryRegeneration";icon.texture=Properties.icon(mark.ability);icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED;icon.pixel_size=.0025;icon.shaded=false;icon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(icon);mark.icon=icon
+		var icon:=Sprite3D.new();icon.name="TemporaryRegeneration";icon.texture=Properties.icon(mark.ability);icon.billboard=BaseMaterial3D.BILLBOARD_ENABLED;icon.pixel_size=.0018;icon.shaded=false;icon.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(icon);mark.icon=icon
 	var size:float=game.world.physical_size if hero else body.size_current
-	mark.icon.global_position=body.global_position+Vector3.UP*((1.5 if hero else .98)*size+.12)
+	var cam:Camera3D=game.world.camera
+	var viewport_size:Vector2=get_viewport().get_visible_rect().size
+	var world_per_pixel:float=cam.size/maxf(1.,viewport_size.y)
+	var scale_px:float=game.hud.hud.vitals_scale(viewport_size)
+	var half_icon:float=mark.icon.texture.get_height()*mark.icon.pixel_size*.5
+	var vertical:float=maxf(.1,absf(cam.global_basis.y.dot(Vector3.UP)))
+	if hero:
+		# The hat extends above the collision capsule. Anchor to the actual
+		# model's projected bounds (not a fixed body-size approximation),
+		# including a small reserve for its secondary-motion sway.
+		var anchor:Vector3=body.global_position+Vector3.UP*(1.5*size+.12)
+		var top:float=cam.unproject_position(anchor).y
+		for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+			if not mesh.is_visible_in_tree() or mesh.mesh==null:continue
+			var bounds:AABB=mesh.get_aabb()
+			for corner in 8:
+				top=minf(top,cam.unproject_position(mesh.global_transform*bounds.get_endpoint(corner)).y)
+		var target_y:float=top-half_icon/world_per_pixel-8.*scale_px
+		var rise:float=maxf(0.,cam.unproject_position(anchor).y-target_y)*world_per_pixel/vertical
+		mark.icon.global_position=anchor+Vector3.UP*rise
+	else:
+		# Use the same physical pin as HybridHUD's creature health label.
+		# Reserve its upper text row, icon half-height and a small visual gap
+		# at any camera zoom/viewport, whether injured or currently full.
+		var pin:Vector3=body.collider.global_position+Vector3.UP*(body.collider.shape.height*.5+.10)
+		var clearance:float=(28.*scale_px*world_per_pixel+half_icon)/vertical
+		mark.icon.global_position=pin+Vector3.UP*clearance
 	mark.icon.show()
 func tick(real_dt:float,sim_dt:float):
 	if hold_elapsed>=0.:

@@ -15,8 +15,11 @@ var _next:=0.
 var _records:Array[Dictionary]=[]
 var gameplay:Node
 var world:Node3D
+var restore_core:RefCounted
+var last_restore_rejection:=""
 func setup(g:Node):
 	gameplay=g;world=g.world;name="WorldHistory3D"
+	restore_core=preload("res://mechanics/world_restore_3d.gd").new();restore_core.setup(self)
 func count()->int:return _records.size()
 func reset():
 	_records.clear();bytes=0;now=0.;_next=0.;branch+=1
@@ -67,6 +70,10 @@ func _capture()->Dictionary:
 		if m.is_empty():mouths.append({});continue
 		mouths.append({"center":_v(m.center),"normal":_v(m.normal),"size":m.size,"address":address(m.center)})
 	var state:Dictionary={"schema":1,"restore_ready":false,"world":{"entities":entities,"artifacts":tools,"portals":mouths,"region":address(world.player.global_position),"lake_serial":world.lake.serial,"lake_cooldowns":world.lake.cooldowns.duplicate(true),"clock":{"seconds":gameplay.world_clock.world_seconds,"minute":gameplay.world_clock.day_minute,"scale":gameplay.world_clock.scale(),"affects_luna":gameplay.world_clock.affects_luna},"gravity_index":gameplay.gravity_index,"gravity_groups":gameplay.gravity_groups.duplicate(true),"capsule":gameplay.capsule.entity_id if is_instance_valid(gameplay.capsule) else "","active_tool":gameplay.active_tool,"spell_cooldowns":gameplay.cooldowns.duplicate(true),"wand_profiles":gameplay.wands.magic.loadouts.duplicate(true),"retained_wand":gameplay.wands.retained_body,"duplicate_exists":gameplay.wands.duplicate_exists,"technical":gameplay.script_recovery.snapshot()}}
+	if "pockets" in gameplay and is_instance_valid(gameplay.pockets):state.world["pockets"]=gameplay.pockets.snapshot()
+	var core:Dictionary=restore_core.capture()
+	state.core_restore_ready=not core.is_empty()
+	if not core.is_empty():state.core=core
 	return {"state":state,"witnesses":witnesses}
 func observe():
 	# Called at the end of real physics/world work, after lake actors move.
@@ -121,3 +128,28 @@ func echo_position(b:Node3D,seconds:float)->Vector3:
 			return Vector3(float(p[0]),float(p[1]),float(p[2]))
 		return Vector3.INF
 	return Vector3.INF
+
+
+# Only the immutable history choice, never the caller's mutable decoded
+# copy, can authorize an atomic restore. Full-world UI remains disabled.
+func restore_checkpoint(choice:Dictionary)->bool:
+	last_restore_rejection=""
+	if choice.get("branch")!=branch or not (choice.get("stamp") is float or choice.get("stamp") is int):
+		last_restore_rejection="stale_choice";return false
+	var selected:Dictionary={}
+	for row:Dictionary in _records:
+		if row.stamp==choice.stamp:selected=row;break
+	if selected.is_empty():last_restore_rejection="missing_choice";return false
+	var decoded:Variant=JSON.parse_string(selected.encoded.get_string_from_utf8())
+	if not decoded is Dictionary or not decoded.get("core_restore_ready",false):
+		last_restore_rejection="unsupported_checkpoint";return false
+	if not restore_core.restore(decoded.core):
+		last_restore_rejection=restore_core.last_rejection;return false
+	# Successful commit changes branch and time; future checkpoints are
+	# destroyed only now. Process witnesses never cross the time branch.
+	while not _records.is_empty() and float(_records.back().stamp)>float(selected.stamp):
+		bytes-=int(_records.pop_back().bytes)
+	branch+=1;now=float(decoded.core.clock.seconds);_next=now+INTERVAL
+	for b:Node3D in gameplay.foxes.values():
+		if is_instance_valid(b):b.local_history_epoch+=1
+	return true

@@ -52,6 +52,48 @@ static func recolor(root: Node3D, tint: Color, strength: float = 1.0) -> void:
 				mat.set_shader_parameter("tint",tint)
 				mat.set_shader_parameter("recolor_strength",clampf(strength,0.,1.))
 
+# Exact authored F6 colourway families, mapped to the true 3D surfaces.
+# The selected solar palette preserves the already approved geometry colours.
+const TAMA_COATS:={"solar":["f9ca4e","fac72e","ff9d40","c38628","ffdf8d"],
+	"rose":["ff9ec2","ffa5c4","df6e9a","ce6597","ffd6eb"],
+	"lilac":["c5a0e9","d0a6f1","a06acb","9958ca","e6ceff"],
+	"sky":["75cceb","87d5f7","4a8fcb","458abf","d4f5ff"],
+	"mint":["a4e7bd","a0e5b6","ff9d40","39a67d","b8ffdf"],
+	"coral":["f97176","ff8174","ff9d40","d65b50","ffd1bb"],
+	"pearl":["c5cfdf","ffebc1","ff9d40","bc9b71","fff4d8"]}
+const TAMA_LIGHT:={"solar":"ffb444","rose":"ff779e","lilac":"bb83ff",
+	"sky":"5ccaff","mint":"78e7ae","coral":"ff8b79","pearl":"a5c9ef"}
+
+static func apply_tama_theme(root:Node3D,part:String,palette:String,occupied:bool):
+	if not is_instance_valid(root):return
+	var coat:Array=TAMA_COATS.get(palette,TAMA_COATS.solar)
+	for m in root.get_children():
+		if not m is MeshInstance3D or not m.material_override is ShaderMaterial:continue
+		var shader:ShaderMaterial=m.material_override
+		if shader.shader!=PAINT:continue
+		if not m.has_meta("tama_base_ink"):
+			var ink:Color=shader.get_shader_parameter("ink")
+			m.set_meta("tama_base_ink",ink.to_html(false))
+		var code:String=m.get_meta("tama_base_ink")
+		var next:=Color(code)
+		if part=="ball":
+			match code:
+				"f9ca4e":next=Color(coat[0])
+				"644438":
+					if occupied:next=Color(TAMA_LIGHT.get(palette,TAMA_LIGHT.solar))
+				"ffe5a0":
+					if occupied:next=Color(TAMA_LIGHT.get(palette,TAMA_LIGHT.solar)).lerp(Color.WHITE,.28)
+				"fff9e6":next=Color("fff9e6")
+		elif part=="handheld":
+			match code:
+				"fac72e":next=Color(coat[1])
+				"ff9d40":next=Color(coat[2])
+				"3f3f1c":
+					if occupied:next=Color(coat[3])
+				"ffdf8d":next=Color(coat[4])
+		if m.has_meta("tama_occupied_detail"):m.visible=occupied
+		shader.set_shader_parameter("ink",next)
+
 static func _add(p: Node3D, mesh: Mesh, pos: Vector3, basis: Basis, col: String, stroke: float=.004, dye: bool=false) -> MeshInstance3D:
 	var inst := MeshInstance3D.new()
 	inst.mesh=mesh
@@ -272,6 +314,9 @@ static func _ball(p:Node3D):
 	_cyl(p,center+Vector3(0,0,.183),.079,.037,"835937",face,.0035)
 	_cyl(p,center+Vector3(0,0,.210),.056,.023,"ffe5a0",face,.002)
 	_sphere(p,center+Vector3(0,0,.228),Vector3(.081,.081,.022),"fff9e6",.001)
+	# A charged Pokeball lights the existing button rim and spherical seam.
+	var charged:MeshInstance3D=_ring(p,center+Vector3(0,0,.219),.058,.004,face,"ffe5a0",.001)
+	charged.set_meta("tama_occupied_detail",true);charged.hide()
 
 static func _wand(p:Node3D):
 	# Preserve Luna's established grip and emitter. The shared source
@@ -713,6 +758,27 @@ static func _care(p:Node3D):
 	_box(p,Vector3(-.089,.018,.084),Vector3(.032,.108,.026),.007,"8c4558",.002)
 	for s in [-1,1]:_sphere(p,Vector3(.09+s*.039,.023+s*.034,.088),Vector3(.052,.052,.028),"f19338",.002)
 	for s in [-1,1]:_box(p,Vector3(s*.023,-.067,.077),Vector3(.03,.014,.025),.006,"8c4558",.001)
+	# The occupied handheld displays the original cartridge's crescent and
+	# tiny stars as real thin geometry, correctly inset on its own screen.
+	var moon:=PackedVector2Array()
+	const R:=.046
+	const INNER:=.040
+	const SHIFT:=.020
+	var a:=acos((R*R+SHIFT*SHIFT-INNER*INNER)/(2.*R*SHIFT))
+	var b:=acos((R*R-SHIFT*SHIFT-INNER*INNER)/(2.*SHIFT*INNER))
+	for i in 25:
+		var t:=lerpf(a,TAU-a,float(i)/24.)
+		moon.append(Vector2(cos(t),sin(t))*R)
+	for i in 25:
+		var t:=lerpf(TAU-b,b,float(i)/24.)
+		moon.append(Vector2(SHIFT,0)+Vector2(cos(t),sin(t))*INNER)
+	var begin:=p.get_child_count()
+	_poly(p,moon,Vector3(0,.21,.091),.004,"ffdf8d",.0008,Basis(Vector3.BACK,-.25))
+	for q:Vector3 in [Vector3(-.085,.25,.091),Vector3(.080,.245,.091),Vector3(.075,.176,.091),Vector3(-.071,.171,.091)]:
+		_star(p,q,.009,"ffdf8d",.0005)
+	for i in range(begin,p.get_child_count()):
+		var m:=p.get_child(i) as MeshInstance3D
+		m.set_meta("tama_occupied_detail",true);m.hide()
 
 static func _lantern(p:Node3D):
 	_sphere(p,Vector3(0,.16,0),Vector3(.31,.38,.31),"81f49c",.004)

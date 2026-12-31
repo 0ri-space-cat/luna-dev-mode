@@ -42,6 +42,7 @@ func record(id:String)->Dictionary:
 	add_child(body);body.hide()
 	var model:=Tools.make("wand" if id=="wand-copy" else id);body.add_child(model);model.hide()
 	model.set_meta("artifact_id",id)
+	if is_instance_valid(gameplay.tama_runtime):gameplay.tama_runtime.apply_model(id,model)
 	var local_bounds:=Tools.bounds(model)
 	var factor:float=Grip.HELD_SCALE.get(id,.72)
 	# Lay volumes against the real floor rather than stand them on an

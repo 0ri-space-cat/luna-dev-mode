@@ -73,6 +73,7 @@ func end_magic_stasis():
 	linear_velocity=stasis_velocity*time_pace;angular_velocity=stasis_angular_velocity*time_pace
 var _portal_pending:Dictionary={}
 var _local_pending:=Vector3.INF
+var _world_restore_pending:Dictionary={}
 var _portal_grace:=0.
 var portal_in_transit:=false
 var _portal_layer:=4
@@ -257,6 +258,16 @@ func take_comic_nudge(impulse:Vector3)->bool:
 	comic_nudge_grace=.30
 	sim_impulse(impulse)
 	return true
+func heal_body(value:int)->bool:
+	# Handheld care can heal while the same living body is stowed.
+	# No possible care action resurrects a zero-HP or deleted body.
+	if value<=0 or hp<=0 or not bool(record.get_parameter("alive")):return false
+	var previous_hp:=hp
+	hp=mini(int(record.get_parameter("max_health")),hp+value)
+	if hp==previous_hp:return false
+	record.set_parameter("health",hp)
+	return true
+
 func damage(value:int):
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	hp=maxi(0,hp-value)
@@ -320,6 +331,10 @@ func relocate_local(at:Vector3):
 	reset_physics_interpolation();model.reset_motion();sleeping=false
 
 func _integrate_forces(state:PhysicsDirectBodyState3D):
+	if not _world_restore_pending.is_empty():
+		var tr:=state.transform;tr.origin=_world_restore_pending.position;state.transform=tr
+		state.linear_velocity=_world_restore_pending.velocity;state.angular_velocity=_world_restore_pending.angular
+		previous=tr.origin;_world_restore_pending.clear();return
 	if _stasis_release_pending:
 		state.linear_velocity=stasis_velocity*time_pace;state.angular_velocity=stasis_angular_velocity*time_pace
 		_stasis_release_pending=false;return
@@ -355,7 +370,9 @@ func _physics_process(real_dt:float):
 			size_velocity=0.
 			# Overshoot may be blocked even though the committed goal fits.
 			if can_place(global_position,size_goal):_write_size(size_goal)
-			else:size_goal=size_current;record.set_parameter("size",size_current)
+			else:
+				size_goal=size_current
+				if not has_meta("alchemy_size_active"):record.set_parameter("size",size_current)
 	elif size_current!=size_goal:
 		size_velocity=0.;_write_size(size_goal)
 	frozen=maxf(0.,frozen-dt)
