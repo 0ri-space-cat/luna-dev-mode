@@ -16,17 +16,7 @@ func _flicker(seed:float,t:float)->float:
 	var k:=floorf(t)
 	return lerpf(_hash(seed+k*17.53),_hash(seed+(k+1.)*17.53),smoothstep(0.,1.,t-k))
 
-func _line(art:Node3D,points:PackedVector3Array,width:float,color:Color,taper:=true,rounded:=false):
-	if rounded and points.size()>2:
-		var bent:=PackedVector3Array([points[0]])
-		for i in range(1,points.size()-1):
-			var before:=points[i].lerp(points[i-1],.17)
-			var after:=points[i].lerp(points[i+1],.17)
-			bent.append(before)
-			bent.append((before+after)*.25+points[i]*.50)
-			bent.append(after)
-		bent.append(points[-1])
-		points=bent
+func _line(art:Node3D,points:PackedVector3Array,width:float,color:Color,taper:=true):
 	if points.size()<2:return
 	var widths:=PackedVector2Array()
 	var colors:=PackedColorArray()
@@ -128,41 +118,43 @@ func fan(art:Node3D,a:Vector3,b:Vector3):
 	branch_count=0;spark_count=0;core_radius=0.
 	var span:=a.distance_to(b);var axis:=a.direction_to(b);var frame:Basis=art._frame(axis)
 	if span<.005:return
-	var time:float=art.now
+	# Replace the entire discharge every 1/15 s. Both anchors still follow
+	# the live world each frame. Keep brightness continuous, with no strobe.
+	var flash:=floorf(art.now*15.)*131.
 	var breadth:=minf(.78,span*.27)
-	var jitter:=minf(.19,span*.074)
-	var thick:=minf(.063,span*.076)
+	var jitter:=minf(.22,span*.078)
+	var thick:=minf(.038,span*.061)
 	# A very short charged knot, at the exact emitter, joins the branches.
 	_sphere(art,a+axis*minf(.045,span*.05),minf(.052,span*.09))
 	for i in 5:
-		var az:=.13+float(i-1)*TAU/4.+.14*sin(time*9.+float(i)*2.1)
+		var az:=.13+float(i-1)*TAU/4.+.41*_hash(flash+float(i)*2.1)
 		var radial:Vector3=frame.x*cos(az)+frame.y*sin(az)
 		var length:float=1. if i==0 else [.67,.88,.79,.97][i-1]
 		var spread:float=.15 if i==0 else [.71,.78,.85,.66][i-1]
 		var points:=PackedVector3Array()
-		var count:=13
+		var count:=16
 		for j in count+1:
 			var t:=float(j)/count
 			var reach:=span*length*t
 			var envelope:=smoothstep(0.,.20,t)*(1.-.15*smoothstep(.87,1.,t))
 			var lateral:=radial*breadth*spread*pow(t,.95)
-			var kink:Vector3=frame.x*_flicker(21.3*i+11.7*j,time*12.)+frame.y*_flicker(74.1*i+18.2*j,time*12.+.37)
+			var kink:Vector3=frame.x*_hash(flash+21.3*i+11.7*j)+frame.y*_hash(flash+74.1*i+18.2*j+.37)
 			if i==0 and j==count:lateral=Vector3.ZERO;kink=Vector3.ZERO
 			points.append(a+axis*reach+lateral+kink*jitter*envelope)
-		_line(art,points,thick*(1. if i==0 else .32+.17*float(i%2)),WHITE if i==0 else (CYAN if i%2==0 else PALE),true,true)
+		_line(art,points,thick*(1. if i==0 else .32+.17*float(i%2)),WHITE if i==0 else (CYAN if i%2==0 else PALE))
 		branch_count+=1
 		# Secondary branches originate on the parent tube, fork at varied
 		# distances, and always reach farther in the overall aim direction.
-		for j in [3+i%3,8+i%2]:
+		for j in [3+i%3,10+i%2]:
 			var base:Vector3=points[j]
 			var off:Vector3=(radial*.77+frame.x*sin(az+float(j))*.54+frame.y*cos(az+float(j))*.49).normalized()
 			var fork:=minf(span*.25,.55)*(.78+.14*float(j%3))
 			var tip:=base+axis*fork+off*breadth*.53
 			var upper:float=clampf((tip-a).dot(axis),0.,span)
 			tip=tip+axis*(upper-(tip-a).dot(axis))
-			var mid:=base.lerp(tip,.45)+frame.x*_flicker(float(i*13+j),time*14.)*jitter*.65
-			var bend:=base.lerp(tip,.75)+frame.y*_flicker(float(i*11+j+8),time*15.)*jitter*.56
-			_line(art,PackedVector3Array([base,mid,bend,tip]),thick*(.32 if i==0 else .18),PALE,true,true)
+			var mid:=base.lerp(tip,.45)+frame.x*_hash(flash+float(i*13+j))*jitter*.65
+			var bend:=base.lerp(tip,.75)+frame.y*_hash(flash+float(i*11+j+8))*jitter*.56
+			_line(art,PackedVector3Array([base,mid,bend,tip]),thick*(.32 if i==0 else .18),PALE)
 			branch_count+=1
 
 func _surface_hit(art:Node3D,point:Vector3,n:Vector3,rid:RID=RID())->Dictionary:
