@@ -128,12 +128,14 @@ func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
 	if portal_flight<=0.:
 		velocity.x=move_toward(velocity.x,target.x,dt*22.)
 		velocity.z=move_toward(velocity.z,target.z,dt*22.)
+	var w:Node=get_parent()
 	if is_on_floor() and (portal_flight<=0. or velocity.y<=0.):velocity.y=0.
-	else:velocity.y-=19.*gravity_scale_value*dt
+	else:
+		var field:float=w.gameplay.gravity_for("AFFECTS_CREATURES") if is_instance_valid(w.gameplay) else 1.
+		velocity.y-=19.*gravity_scale_value*field*dt
 	var previous:=position
 	var incoming:=velocity
 	move_and_slide()
-	var w:Node=get_parent()
 	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):return
 	var actual:Vector3=(position-previous)/maxf(dt,.001)
 	var distance:=Vector2(actual.x,actual.z).length()*dt

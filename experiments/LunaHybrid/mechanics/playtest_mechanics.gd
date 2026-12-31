@@ -145,9 +145,9 @@ func select_spell(id:int):
 func set_gravity_index(idx:int):
 	gravity_index=clampi(idx,0,GRAVITY_STRENGTHS.size()-1)
 	if is_instance_valid(hud):hud.set_gravity_index(gravity_index)
-	show_tool(world.player.global_position+world.girl.global_basis.z)
+	if active_tool=="compass":show_tool(world.player.global_position+world.girl.global_basis.z)
 func gravity_for(group:String)->float:
-	return float(GRAVITY_STRENGTHS[gravity_index]) if gravity_groups.get(group,true) else 1.
+	return float(GRAVITY_STRENGTHS[gravity_index]) if gravity_groups.get(group,false) and is_instance_valid(hud) and hud.tool_is_carried("compass") else 1.
 func modal()->bool:return is_instance_valid(hud) and hud.is_modal_open()
 func cursor_ray(screen:Vector2,mask:int=PICK_MASK)->Dictionary:
 	if not screen.is_finite():return {}
@@ -193,7 +193,9 @@ func _compass_spec()->Dictionary:
 	var fields:Array[Dictionary]=[]
 	for k:String in gravity_groups:
 		fields.append({"id":k,"label":k,"caption_ru":{"AFFECTS_LUNA":"Влияет на Луну","AFFECTS_CREATURES":"Влияет на существ","AFFECTS_OBJECTS":"Влияет на предметы"}[k],"kind":"bool","value":gravity_groups[k]})
-	return {"title":"Гравитационный компас","tabs":{"Физика":fields}}
+	var portrait:Texture2D=hud.tool_preview_texture("compass") if is_instance_valid(hud) else null
+	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
+	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func apply_hack(id:String,values:Dictionary):
 	if is_instance_valid(world.lake) and world.lake.owns_clone(id):
 		world.lake.apply_hack(id,values);return
@@ -456,7 +458,7 @@ func handle_input(e:InputEvent)->bool:
 			if active_tool=="gravity-gun":
 				var b:=target_fox(mouse_pos)
 				if b:repel(b);return true
-			if active_tool=="compass":set_gravity_index(posmod(gravity_index+1,6));return true
+			if active_tool=="compass":set_gravity_index((gravity_index+1)%4 if gravity_index<4 else 0);return true
 		if e.keycode==KEY_ENTER and active_tool=="remote" and is_instance_valid(hud):
 			if hud.has_method("show_remote_spawner"):
 				var art=load("res://fauna/fox-portrait.png")
@@ -569,7 +571,13 @@ func tick(dt:float):
 	for k in foxes.keys():
 		var b:RigidBody3D=foxes[k]
 		if not is_instance_valid(b):foxes.erase(k);continue
-		b.gravity_multiplier=gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS")
+		var next_gravity:float=gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS")
+		if not is_equal_approx(b.gravity_multiplier,next_gravity):
+			b.gravity_multiplier=next_gravity
+			# Wake a resting body only when the actual field changes; do
+			# not modify its personal gravity, mass, velocity or capture.
+			b.gravity_scale=float(b.get_parameter("gravity_scale"))*next_gravity
+			if not b.stored and not b.portal_pending():b.sleeping=false
 		if b.global_position.y< -3. and not b.stored and not b.portal_pending():
 			# Restore in the same actual region, even while Luna explores the other.
 			var region_start:Vector3=preload("res://world/lake_stage.gd").ground_point(Vector2(640,620)) if b.global_position.x>20. else preload("res://world/hybrid_stage.gd").ground_point(Vector2(745,490))

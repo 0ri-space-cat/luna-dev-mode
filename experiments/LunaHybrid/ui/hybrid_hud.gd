@@ -54,6 +54,7 @@ class UtilityReadModel extends Node:
 	var reality_stamp = StampReadModel.new()
 	var gravity_index = 0
 	var compass_dragging = false
+	var compass_start = 0
 	var capsule = CapsuleReadModel.new()
 	var tool_colors = preload("res://scripts/meadows/meadow_tool_colors.gd").new()
 
@@ -135,6 +136,7 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	if not is_instance_valid(hud): return
+	if utility_artifacts.compass_dragging and not _compass_allowed():_cancel_compass_drag()
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),not is_modal_open(),dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
@@ -143,6 +145,7 @@ func _process(dt: float) -> void:
 func _sync_selection() -> void:
 	var tool: String = hud.active_tool()
 	if tool != _last_tool:
+		_cancel_compass_drag()
 		_last_tool = tool
 		tool_selected.emit(tool)
 	if magic.selected != _last_spell:
@@ -182,6 +185,7 @@ func set_spell(spell_id: int) -> void:
 func set_spell_cooldown(spell_id: int, cooldown: float) -> void:
 	if spell_id>=0 and spell_id<magic.cooldowns.size(): magic.cooldowns[spell_id]=cooldown
 func select_tool(tool_id: String) -> void:
+	if tool_id!="compass":_cancel_compass_drag()
 	if is_instance_valid(hud) and hud.activate_tool(tool_id):
 		_last_tool=tool_id
 func set_location(id:String)->void:
@@ -251,24 +255,78 @@ func is_pointer_over_ui(point: Vector2) -> bool:
 	if not is_instance_valid(hud): return false
 	if remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open: return true
 	if editor.visible and editor.get_global_rect().has_point(point): return true
-	if hud.active_tool()=="compass" and _compass_rect().has_point(point): return true
+	if utility_artifacts.compass_dragging or (_compass_allowed() and _compass_rect().has_point(point)): return true
 	return not hud.hit(point).is_empty()
 func _compass_rect() -> Rect2:
-	var k:float=hud.vitals_scale(get_viewport().get_visible_rect().size)
-	return Rect2(hud.tool_center()+(Hud.COMPASS_CENTER-Vector2(18,67))*k,Vector2(36,134)*k)
+	var k:float=hud.compass_scale()
+	return Rect2(hud.tool_center()+(Hud.COMPASS_CENTER-Vector2(18,66))*k,Vector2(36,132)*k)
+
+func _compass_allowed()->bool:
+	return is_instance_valid(hud) and hud.active_tool()=="compass" and tool_is_carried("compass") and not _selected_pocket() and not is_modal_open() and not get_tree().paused and not hud.surveying
+
 func _compass_pick(point: Vector2) -> void:
-	var k:float=hud.vitals_scale(get_viewport().get_visible_rect().size)
-	var y=(point-hud.tool_center()).y/k-Hud.COMPASS_CENTER.y
-	var idx:=0
-	var dist:=INF
-	for i in Hud.COMPASS_MARKS.size():
-		if absf(y-Hud.COMPASS_MARKS[i])<dist:
-			dist=absf(y-Hud.COMPASS_MARKS[i]);idx=i
+	var y:float=(point-hud.tool_center()).y/hud.compass_scale()-Hud.COMPASS_CENTER.y
+	# Copy exact F6 thresholds: extremes only after crossing the end
+	# marks, not when merely halfway to them from ordinary strength.
+	var idx:=4 if y<-56. else 5 if y>56. else 2 if y<-30. else 1 if y<-10. else 3 if y>20. else 0
 	if idx!=utility_artifacts.gravity_index:
 		set_gravity_index(idx)
 		compass_changed.emit(idx)
+
+func _cancel_compass_drag()->void:
+	if not utility_artifacts.compass_dragging:return
+	utility_artifacts.compass_dragging=false
+	_owns_click=false
+	var old:int=utility_artifacts.compass_start
+	if old!=utility_artifacts.gravity_index:
+		set_gravity_index(old)
+		compass_changed.emit(old)
+
+func _route_compass(event:InputEvent)->bool:
+	if not _compass_allowed():
+		_cancel_compass_drag()
+		return false
+	if utility_artifacts.compass_dragging:
+		if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:
+			_cancel_compass_drag()
+			return true
+		if event is InputEventMouseMotion and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_cancel_compass_drag()
+			return false
+		if event is InputEventMouseButton:
+			if event.button_index!=MOUSE_BUTTON_LEFT:return true
+			if event.canceled:
+				_cancel_compass_drag()
+				return true
+			if not event.pressed:
+				_compass_pick(event.position)
+				utility_artifacts.compass_dragging=false
+				_owns_click=false
+				return true
+		if event is InputEventMouseMotion:
+			_compass_pick(event.position)
+			return true
+		return event is InputEventMouseButton
+	if not (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and _compass_rect().has_point(event.position)):return false
+	utility_artifacts.compass_start=utility_artifacts.gravity_index
+	utility_artifacts.compass_dragging=true
+	_owns_click=true
+	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics):
+		mechanics.click_goal=Vector3.INF
+		mechanics.click_run=false
+		mechanics.cancel_pointer()
+	_compass_pick(event.position)
+	return true
+
+func _notification(what:int):
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(hud):_cancel_compass_drag()
+
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
+	if _route_compass(event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
 			if pause_menu.visible:return # Menu owns escape while tree is paused.
@@ -288,8 +346,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif event.keycode==KEY_M and not editor.visible and not remote.visible and not bestiary.visible:
 			hud.toggle_world_map();get_viewport().set_input_as_handled()
-	if event is InputEventMouseMotion and utility_artifacts.compass_dragging:
-		_compass_pick(event.position);get_viewport().set_input_as_handled()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
 		if editor.visible or remote.visible or bestiary.visible or pause_menu.visible: return
 		if event.pressed:
@@ -297,10 +353,6 @@ func _input(event: InputEvent) -> void:
 			if hud.catalog_open:
 				_owns_click=true
 				hud.catalog_button(event.position,true)
-			elif hud.active_tool()=="compass" and not hud.wheel_open and _compass_rect().has_point(event.position):
-				utility_artifacts.compass_dragging=true
-				_owns_click=true
-				_compass_pick(event.position)
 			elif is_pointer_over_ui(event.position):
 				var id: String=hud.hit(event.position)
 				_owns_click=hud.mouse_down(event.position)
@@ -312,7 +364,6 @@ func _input(event: InputEvent) -> void:
 				_sync_selection()
 				get_viewport().set_input_as_handled()
 		elif _owns_click:
-			utility_artifacts.compass_dragging=false
 			if hud.catalog_open:hud.catalog_button(event.position,false)
 			else:hud.mouse_up(event.position)
 			_owns_click=false

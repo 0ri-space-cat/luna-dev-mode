@@ -107,7 +107,7 @@ func _test():
 	await select("compass")
 	var Hud=preload("res://ui/meadows_slice/meadow_hud.gd")
 	var k:float=ui.hud.vitals_scale(root.size)
-	var point:Vector2=ui.hud.tool_center()+(Hud.COMPASS_CENTER+Vector2(0.,Hud.COMPASS_MARKS[4]))*k
+	var point:Vector2=ui.hud.tool_center()+(Hud.COMPASS_CENTER+Vector2(0.,Hud.COMPASS_MARKS[4]-4.))*k
 	click(point);await frames(4)
 	assert(g.gravity_index==4 and is_zero_approx(fox.gravity_scale))
 	await shot("06-compass-zero-g")
