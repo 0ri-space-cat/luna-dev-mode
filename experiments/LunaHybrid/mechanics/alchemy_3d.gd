@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP"]
+const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -107,6 +107,8 @@ func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="PYRO"):return Color("#e69483")
 	if effects.any(func(e):return e.id=="NIGHT"):return Color("#7778b7")
 	if effects.any(func(e):return e.id=="SLEEP"):return Color("#ada0d1")
+	if effects.any(func(e):return e.id=="CHARM"):return Color("#e6aedb")
+	if effects.any(func(e):return e.id=="RAGE"):return Color("#e7a174")
 	if effects.any(func(e):return e.id=="WORLD_HASTE"):return Color("#b4a0ed").lerp(Color("#aba1e5"),.5)
 	if effects.any(func(e):return e.id=="TEMPO"):return Color("#aba1e5")
 	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
@@ -121,6 +123,7 @@ func supports_dose(effects:Array)->bool:
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
 	if effects.any(func(e):return e.id=="CLEAR") and effects.size()!=1:return false
+	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
 	return is_instance_valid(body) and (gameplay.health>0. if body==world.player else body is RigidBody3D and "record" in body and bool(body.get_parameter("alive")) and not body.stored and not body.portal_pending() and not body.in_stasis())
@@ -163,7 +166,7 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
@@ -172,7 +175,7 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
 		# The current supported ASLEEP schema belongs to real fauna only.
 		# Reject a self-dose without spending it rather than fake player sleep.
-		if effect.id=="SLEEP" and (body==world.player or body.held or body.hand_carried or body.mounted):return {}
+		if effect.id in ["SLEEP","CHARM","RAGE"] and (body==world.player or body.held or body.hand_carried or body.mounted):return {}
 		if effect.id not in ["SHRINK","GROW","COSMO"]:continue
 		var modes:Array=["SHRINK","GROW"] if effect.id=="COSMO" else [str(effect.id)]
 		if effect.id=="COSMO" and rng.randf()<.5:modes.reverse()
@@ -198,6 +201,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"WORLD_HASTE":world_haste_remaining=maxf(world_haste_remaining,float(e.value))
 			"NIGHT":_night()
 			"SLEEP":_start_sleep(body,float(e.value))
+			"CHARM","RAGE":_start_social(body,String(e.id),float(e.value))
 			"WIND":_gust(body.global_position+Vector3.UP*(10.*Stage.UNIT),heading,null if thrown else body,int(e.value))
 			"SHRINK","GROW","COSMO":
 				var s:=_binding(body)
@@ -318,6 +322,19 @@ func _start_sleep(body:Node3D,seconds:float):
 func _finish_sleep(body:Node3D,s:Dictionary):
 	if is_instance_valid(body) and body.has_meta("alchemy_sleep_active"):body.remove_meta("alchemy_sleep_active")
 	s.erase("sleep_remaining")
+func _start_social(body:Node3D,mode:String,seconds:float):
+	var s:=_binding(body)
+	# F6 social disposition is a separate, temporary lease. This source
+	# is Luna, the actual thrower, not a rewrite of the relation record.
+	s.social_remaining=seconds
+	var keep_cooldown:bool=mode=="RAGE" and body.get_meta("alchemy_social","")=="RAGE"
+	body.set_meta("alchemy_social",mode)
+	body.pursuit.clear()
+	if not keep_cooldown:body.pursuit.social_shove_cooldown=0.
+func _finish_social(body:Node3D,s:Dictionary):
+	if is_instance_valid(body) and body.has_meta("alchemy_social"):
+		body.remove_meta("alchemy_social");body.pursuit.clear();body.pursuit.social_shove_cooldown=0.
+	s.erase("social_remaining")
 func _start_tempo(body:Node3D,seconds:float):
 	var s:=_binding(body);_finish_tempo(s)
 	s.tempo=seconds;s.tempo_factor=LOCAL_SLOW if rng.randf()<.5 else LOCAL_FAST
@@ -356,13 +373,16 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
 		if s.has("sleep_remaining"):
 			s.sleep_remaining=maxf(0.,float(s.sleep_remaining)-pace)
 			if s.sleep_remaining<=.00001:_finish_sleep(body,s)
+		if s.has("social_remaining"):
+			s.social_remaining=maxf(0.,float(s.social_remaining)-pace)
+			if s.social_remaining<=.00001:_finish_social(body,s)
 		var regen:float=s.regen;s.regen=maxf(0.,regen-pace);var restored:=ceili(regen)-ceili(s.regen)
 		if restored>0:_heal(body,restored)
 		if s.has("tempo"):
@@ -391,6 +411,6 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)

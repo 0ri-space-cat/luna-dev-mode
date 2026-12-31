@@ -412,6 +412,7 @@ func _physics_process(real_dt:float):
 		return
 	var dt:=real_dt*time_pace
 	phase_time+=dt
+	pursuit.social_shove_cooldown=maxf(0.,pursuit.social_shove_cooldown-dt)
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
 	comic_nudge_grace=maxf(0.,comic_nudge_grace-dt)
@@ -446,11 +447,14 @@ func _physics_process(real_dt:float):
 	var travel:=Vector2(canonical.x,canonical.z)
 	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
+		var social:=str(get_meta("alchemy_social",""))
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
 		var desired:=Vector3.ZERO
 		var speed:=float(record.get_parameter("speed"))
-		if mode=="WANDER":
+		if social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
+			desired=pursuit.alchemy_social(social,dt,speed)
+		elif mode=="WANDER":
 			pursuit.clear()
 			wander_timer-=dt
 			if wander_timer<=0.:

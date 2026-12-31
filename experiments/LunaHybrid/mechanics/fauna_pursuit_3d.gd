@@ -15,7 +15,7 @@ static func valid_state(raw:Variant)->bool:
 func restore(raw:Dictionary):
 	phase=raw.phase;remaining=raw.remaining;angry=false;heading=Vector3.ZERO
 func clear():
-	phase="";remaining=0.;angry=false;heading=Vector3.ZERO
+	phase="";remaining=0.;angry=false;heading=Vector3.ZERO;social_target_id=""
 func _enter(next:String):phase=next;remaining=DURATIONS[next]
 func _world()->Node:return b.brain.get_parent() if is_instance_valid(b.brain) else null
 func _valid()->bool:
@@ -110,3 +110,68 @@ func _strike():
 	w.gameplay.health=maxf(0.,w.gameplay.health-1.)
 	var ratio:=clampf(b.size_current/maxf(.05,w.physical_size),.15,3.)
 	b.brain.velocity+=_offset().normalized()*clampf(52.*ratio,10.,145.)*UNIT
+
+
+# F6 Amora/Odio are local social dispositions, not a permanent rewrite
+# of a creature's relation, and anger can choose another actual animal.
+const SOCIAL_REACH:=200.*UNIT
+const SOCIAL_HEIGHT:=16.*UNIT
+const SOCIAL_SHOVE_INTERVAL:=1.5
+var social_shove_cooldown:=0.
+var social_target_id:=""
+func _social_clear(target:Node3D)->bool:
+	var q:=PhysicsRayQueryParameters3D.create(b.global_position+Vector3.UP*.13,target.global_position+Vector3.UP*.13,1|4|8)
+	q.exclude=[b.get_rid(),target.get_rid()]
+	return b.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+func _social_target_valid(target:Node3D,w:Node)->bool:
+	if not is_instance_valid(target) or target==b or target.is_queued_for_deletion() or not target.is_visible_in_tree() or absf(target.global_position.y-b.global_position.y)>SOCIAL_HEIGHT or (target.global_position.x>20.)!=(b.global_position.x>20.) or b.global_position.distance_to(target.global_position)>SOCIAL_REACH:return false
+	if target==w.player:
+		if w.gameplay.health<=0. or not w.gameplay.eyes_open() or w.gameplay.portals.player_transit.active() or w.gameplay.ride.busy() or w.gameplay.hand_carry.busy():return false
+	else:
+		if not bool(target.get_parameter("alive")) or target.stored or target.held or target.hand_carried or target.mounted or target.portal_pending() or target.in_stasis() or target.earth_encased or target.freeze:return false
+	return _social_clear(target)
+func alchemy_social(mode:String,dt:float,speed:float)->Vector3:
+	clear()
+	var w:=_world()
+	if not is_instance_valid(w) or not is_instance_valid(w.gameplay) or b.get_parameter("control_source")!="NONE" or b.frozen>0. or b.in_stasis() or not b.grounded:return Vector3.ZERO
+	var stage:Node3D=w.lake.cave if b.global_position.x>20. else w.lake.meadow
+	var target:Node3D
+	if mode=="CHARM":
+		if _social_target_valid(w.player,w):target=w.player
+	elif mode=="RAGE" and not stage.in_water(b.global_position):
+		var candidates:Array=[w.player]
+		candidates.append_array(w.gameplay.foxes.values())
+		var best:=INF
+		for other:Node3D in candidates:
+			if not _social_target_valid(other,w):continue
+			# Personal loyalty blocks outgoing harm. The current 3D slice
+			# has a Luna relation and a persistent cared-pet marker, not a
+			# complete inter-species relation graph.
+			if other==w.player and (b.get_parameter("luna_relation") in ["FRIEND","LOVE"] or bool(b.get_meta("handheld_cared_pet",false))):continue
+			var distance:=other.global_position.distance_squared_to(b.global_position)
+			if distance<best:best=distance;target=other
+	if not is_instance_valid(target):return Vector3.ZERO
+	social_target_id="LUNA" if target==w.player else target.entity_id
+	var offset:Vector3=target.global_position-b.global_position;offset.y=0.
+	var gap:float=b.collider.shape.radius+(w.collider.shape.radius if target==w.player else target.collider.shape.radius)
+	var distance:=offset.length()
+	if distance<.001:return Vector3.ZERO
+	var dir:=offset.normalized()
+	if mode=="CHARM":return _approach(dir,distance,gap+12.*UNIT,speed*.78)
+	angry=true;heading=dir
+	if distance>gap+7.*UNIT+.025:return _approach(dir,distance,gap+7.*UNIT,speed)
+	if social_shove_cooldown>0. or not _social_clear(target):return Vector3.ZERO
+	if target==w.player:
+		if not target.is_on_floor():return Vector3.ZERO
+	else:
+		if not target.grounded:return Vector3.ZERO
+	var landing:Vector3=target.global_position+dir*22.*UNIT
+	if not stage.is_walkable(landing) or absf(stage.height_at(Vector2(landing.x,landing.z),-4.)-target.global_position.y)>.20:return Vector3.ZERO
+	var q:=PhysicsRayQueryParameters3D.create(target.global_position+Vector3.UP*.15,landing+Vector3.UP*.15,1|4|8)
+	q.exclude=[b.get_rid(),target.get_rid()]
+	if not b.get_world_3d().direct_space_state.intersect_ray(q).is_empty():return Vector3.ZERO
+	if target==w.player:target.velocity+=dir*45.*UNIT
+	elif target.can_place(landing,target.size_current):target.sim_impulse(dir*45.*UNIT*minf(target.mass,1.))
+	else:return Vector3.ZERO
+	social_shove_cooldown=SOCIAL_SHOVE_INTERVAL
+	return Vector3.ZERO
