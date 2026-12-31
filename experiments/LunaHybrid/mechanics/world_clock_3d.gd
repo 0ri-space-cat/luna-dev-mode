@@ -86,3 +86,14 @@ func precise_minute_of_day()->float:return day_minute
 func set_time_of_day(minute:float)->bool:
 	if not is_finite(minute) or minute<0. or minute>=1440.:return false
 	day_minute=minute;return true
+
+# Exact original F6 HUD clock syntax. This changes the calendar phase only.
+static func exact_time(value:Variant)->int:
+	if not value is String:return -1
+	var parts:PackedStringArray=value.split(":",true)
+	if parts.size()!=2 or parts[0].length()!=2 or parts[1].length()!=2:return -1
+	for part:String in parts:
+		for character:String in part:
+			if character not in "0123456789":return -1
+	var hour:=int(parts[0]);var minute:=int(parts[1])
+	return hour*60+minute if hour<24 and minute<60 else -1

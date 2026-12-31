@@ -102,6 +102,8 @@ var world_clock=null
 var _portrait_cache:Dictionary={}
 var _owns_click = false
 var _hourglass_start:=1.0
+var _clock_pause:=false
+var _clock_previous_process:=Node.PROCESS_MODE_INHERIT
 
 func _ready() -> void:
 	layer = 5
@@ -144,6 +146,9 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	if not is_instance_valid(hud): return
+	if _clock_pause:
+		if not clock_hack_open() or not get_parent().gameplay.clock_hack_valid():close_hack()
+		return
 	if utility_artifacts.compass_dragging and not _compass_allowed():_cancel_compass_drag()
 	if utility_artifacts.hourglass_dragging and not _hourglass_allowed():_cancel_hourglass_drag(true)
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),not is_modal_open(),dt)
@@ -250,8 +255,20 @@ func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	close_remote()
 	editor.open_target(entity_id,spec,near,get_viewport().get_visible_rect().size)
 	if editor.visible: editor.place_near(near,get_viewport().get_visible_rect().size)
+# The clock owns only its own pause; normal editors and menu are unchanged.
+func clock_hack_open()->bool:return _clock_pause and is_instance_valid(editor) and editor.visible and editor.id=="CLOCK"
+func show_clock_hack(spec:Dictionary):
+	if get_tree().paused:return
+	show_hack("CLOCK",spec,hud.clock_rect().get_center())
+	if not editor.visible:return
+	_clock_previous_process=process_mode
+	_clock_pause=true;process_mode=Node.PROCESS_MODE_ALWAYS;get_tree().paused=true
 func close_hack() -> void:
 	if is_instance_valid(editor): editor.hide()
+	if _clock_pause:
+		_clock_pause=false;_owns_click=false;process_mode=_clock_previous_process;get_tree().paused=false
+func _exit_tree():
+	if _clock_pause and get_tree()!=null:get_tree().paused=false
 func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Texture2D=null, baseline_hue: float=-1.0,paint_kind: String="fox") -> void:
 	close_hack()
 	_remote_entity=entity_id
@@ -403,6 +420,12 @@ func _notification(what:int):
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
+	if _clock_pause:
+		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
+			close_hack();get_viewport().set_input_as_handled()
+		elif event is InputEventMouse and not editor.get_global_rect().has_point(event.position):
+			get_viewport().set_input_as_handled()
+		return
 	if (is_instance_valid(scanner_panel) and scanner_panel.visible) or (is_instance_valid(stamp_panel) and stamp_panel.visible) or (is_instance_valid(ori_catalog) and ori_catalog.visible) or (is_instance_valid(notebook_panel) and notebook_panel.visible):return
 	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return
 	var mechanics:Node=get_parent().gameplay

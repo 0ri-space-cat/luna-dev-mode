@@ -31,6 +31,7 @@ var ice_ground:Node3D
 var ice_prisons:Dictionary={}
 var ice_paint_previous:=Vector3.INF
 var world_clock:=WorldClock.new()
+var _clock_hack_lease:Dictionary={}
 var hud:CanvasLayer
 var portals:Node3D
 var foxes:Dictionary={}
@@ -371,7 +372,31 @@ func _compass_spec()->Dictionary:
 	var portrait:Texture2D=hud.tool_preview_texture("compass") if is_instance_valid(hud) else null
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
 	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
+# Calendar edits use the same physical developer-wand permission as self-hack.
+# While the editor owns the pause, recheck its exact physical wand and scene.
+func clock_hack_valid()->bool:
+	return not _clock_hack_lease.is_empty() and is_instance_valid(self_hack) and self_hack.authority() \
+		and eyes_open() and not magic_held and not portals.player_transit.active() \
+		and not camera_runtime.released_luna and not phantom_wand.active() and not door_runtime.busy() \
+		and not world.stage.underlayer_visible and not ride.busy() and not hand_carry.busy() \
+		and not pockets.selected() and not pockets.busy() and inventory.dragging_id.is_empty() and health>0. \
+		and _clock_hack_lease.token==wands.hack_wand_token() \
+		and _clock_hack_lease.stage==world.stage.get_instance_id() and _clock_hack_lease.reset==world.reset_count
+func _open_clock_hack():
+	if not is_instance_valid(self_hack) or not self_hack.controls() or ride.busy():return
+	cancel_pointer();click_goal=Vector3.INF;click_run=false
+	_clock_hack_lease={"token":wands.hack_wand_token(),"stage":world.stage.get_instance_id(),"reset":world.reset_count}
+	var fields:Array[Dictionary]=[{"id":"TIME","kind":"time","value":hud.hud.clock_string()}]
+	hud.show_clock_hack({"title":"Время суток","tabs":{"Время":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false})
 func apply_hack(id:String,values:Dictionary):
+	if id=="CLOCK":
+		if not hud.clock_hack_open() or not clock_hack_valid():return
+		if values.is_empty():hud.close_hack();return
+		var minute:int=WorldClock.exact_time(values.get("TIME"))
+		if values.size()!=1 or minute<0 or not world_clock.set_time_of_day(float(minute)):
+			hud.editor.reject_value("TIME","Введите время в формате ЧЧ:ММ (00:00–23:59).")
+			return
+		hud.set_time(minute);world.daylight.present(0.);hud.close_hack();return
 	if is_instance_valid(pockets) and pockets.owns(id):pockets.commit(id,values);return
 	if id=="CAMERA":camera_runtime.commit(values);return
 	if is_instance_valid(door_runtime) and door_runtime.owns(id):door_runtime.commit(id,values);return
@@ -432,6 +457,7 @@ func delete_entity(id:String):
 func handle_hud_action(action:String):
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
+	if action=="CLOCK":_open_clock_hack();return
 	if action=="PORTRAIT" and is_instance_valid(self_hack) and not (is_instance_valid(ride) and ride.busy()):self_hack.open_now()
 func open_remote(body:RigidBody3D):
 	if not tool_is_carried("remote") or not _near(body):return
