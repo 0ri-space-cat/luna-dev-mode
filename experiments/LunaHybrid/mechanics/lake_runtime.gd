@@ -202,7 +202,12 @@ func tick(real_dt:float,pace:=1.):
 	global_cooldown=maxf(0.,global_cooldown-dt)
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	for id in clones:
-		var b:Node3D=clones[id];b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace)
+		var b:Node3D=clones[id]
+		# Cursor reservation holds the same actual CharacterBody and collider
+		# at its source until a checked drop. Its own AI and physics tick
+		# cannot move it out from under the preview.
+		if world.gameplay.direct_hack.dragging_subject(b):continue
+		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace)
 		if births.has(id) and not cave.in_water(b.position):births.erase(id)
 	# Physical fauna move out of their birthing water before they may copy.
 	for id in births.keys():
@@ -222,7 +227,7 @@ func tick(real_dt:float,pace:=1.):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:
 		var b:Node3D=clones[id]
-		if not b.portal_in_transit and not b.in_stasis() and not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
+		if not world.gameplay.direct_hack.dragging_subject(b) and not b.portal_in_transit and not b.in_stasis() and not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
 			if _copy_luna(b,id,b.body_size):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[id]=COPY_INTERVAL;return
 	for b in world.gameplay.foxes.values():

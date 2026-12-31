@@ -237,16 +237,23 @@ func _pointed_body(screen:Vector2)->Node3D:
 func _drag_allowed(b:Node3D)->bool:
 	if not controls() or not is_instance_valid(b):return false
 	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor()
-	return bool(flags.DRAG_ENTITIES) and _valid_body(b) and b is Fox and b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))
-func dragging_player()->bool:return not drag.is_empty() and drag.body==game.world.player
+	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b):return false
+	if b is Fox:return b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))
+	return game.registered_hack_clone(b) and b.is_on_floor() and b.action!="BIRTH" and b.portal_flight<=0. and not b.in_stasis()
+func dragging_subject(b:Node3D)->bool:return not drag.is_empty() and drag.body==b
+func dragging_player()->bool:return dragging_subject(game.world.player)
 func _drag_still_valid()->bool:
 	if drag.is_empty() or not _same(drag) or not controls():return false
 	var b:Node3D=drag.body
-	return is_instance_valid(b) and (bool(flags.DRAG_PLAYER) if b==game.world.player else bool(flags.DRAG_ENTITIES) and _valid_body(b) and not b.in_stasis() and bool(b.get_parameter("alive")))
+	if not is_instance_valid(b):return false
+	if b==game.world.player:return bool(flags.DRAG_PLAYER)
+	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b) or b.in_stasis():return false
+	if b is Fox:return bool(b.get_parameter("alive"))
+	return game.registered_hack_clone(b) and b.action!="BIRTH" and not b.portal_in_transit
 func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	var body:Node3D=row.body
 	if not _drag_allowed(body):return false
-	var visual:Node3D=game.world.girl if body==game.world.player else body.model
+	var visual:Node3D=feedback.model_for(body)
 	var cam:Camera3D=game.world.camera
 	var at:Vector3=visual.global_position
 	var depth:float=-cam.to_local(at).z
@@ -254,6 +261,8 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	drag={"body":body,"visual":visual,"local":visual.position,"start":at,"point":row.point,"depth":depth,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 	if body==game.world.player:
 		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.jump_queued=false
+	elif game.registered_hack_clone(body):
+		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;body.local_history_epoch+=1
 	else:
 		drag.velocity=body.linear_velocity;drag.angular=body.angular_velocity
 		body.held=true;body.local_history_epoch+=1;body.freeze=true;body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
@@ -284,6 +293,14 @@ func _drag_destination(screen:Vector2)->Vector3:
 	var dest:Vector3=at+Vector3.UP*game.spatial_wand.CLEARANCE
 	var shape:CapsuleShape3D=game.world.collider.shape if body==game.world.player else body.collider.shape
 	if not game.spatial_wand._dry_support(shape,dest,excluded) or not game.spatial_wand._space(shape,dest,excluded):return Vector3.INF
+	# The cursor can carry the real body around the visible region, but it
+	# cannot through-drag a capsule across a solid world wall. Moving
+	# creatures do not block the carry; real occupancy at landing still does.
+	var origin:Vector3=body.global_position
+	var sweep:PhysicsShapeQueryParameters3D=game.spatial_wand._query(shape,origin+Vector3.UP*.055,excluded)
+	sweep.collision_mask=1|8;sweep.motion=dest-origin
+	var clear:PackedFloat32Array=game.world.get_world_3d().direct_space_state.cast_motion(sweep)
+	if clear.size()!=2 or clear[0]<.997:return Vector3.INF
 	return dest
 func _finish_drag(commit:bool,screen:=Vector2.INF):
 	if drag.is_empty():return
@@ -295,6 +312,12 @@ func _finish_drag(commit:bool,screen:=Vector2.INF):
 	if b==game.world.player:
 		if dest.is_finite():game.spatial_wand._move_player(dest)
 		else:b.velocity=row.velocity
+	elif game.registered_hack_clone(b):
+		b.local_history_epoch+=1
+		if dest.is_finite():
+			b.global_position=dest;b.velocity=Vector3.ZERO;b.portal_flight=0.;b.roaming_goal=Vector3.INF;b.turn_time=0.
+			b.girl.reset_motion();b.reset_physics_interpolation();game.portals.locks[b.get_instance_id()]=b
+		elif not b.portal_in_transit and not b.in_stasis():b.velocity=row.velocity
 	else:
 		b.held=false;b.freeze=false;b.local_history_epoch+=1;b.sleeping=false
 		if dest.is_finite():b.relocate_local(dest);game.portals.locks[b.get_instance_id()]=b
