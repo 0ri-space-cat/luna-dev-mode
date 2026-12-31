@@ -97,7 +97,7 @@ func _begin(value:PackedStringArray):
 	show();set_process(true);_layout()
 
 func _status_color(line:String)->Color:
-	if "DISCARDED" in line or "COMPROMISED" in line or "SUSPENDED" in line:return Color("#ff8f3e")
+	if "DISCARDED" in line or "COMPROMISED" in line or "SUSPENDED" in line:return Color("#ffc17a")
 	if "RETAINED" in line or "RESTORED" in line or "RETURNED" in line or "GRANTED" in line:return Color("#b8f6d8")
 	return Color.WHITE
 func dismiss():
