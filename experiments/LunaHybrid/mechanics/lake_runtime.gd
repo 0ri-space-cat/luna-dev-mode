@@ -59,7 +59,10 @@ func arrive_via_portal(destination:Node3D):
 	world.gameplay.hud.set_location("DUPLICATION_LAKE" if inside else "MEADOWS")
 
 func _input(e:InputEvent):
+	if is_instance_valid(world) and is_instance_valid(world.gameplay.phantom_wand) and world.gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
+	if is_instance_valid(world) and is_instance_valid(world.gameplay.camera_runtime) and world.gameplay.camera_runtime.released_luna:return
 	if not is_instance_valid(world) or world.gameplay.modal() or world.gameplay.portals.player_transit.active():return
+	if is_instance_valid(world.gameplay.door_runtime) and world.gameplay.door_runtime.busy():get_viewport().set_input_as_handled();return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
 		if travel():get_viewport().set_input_as_handled();return
 	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not e.shift_pressed and world.gameplay.eyes_open() and world.gameplay.tool_is_carried("wand") and world.gameplay.active_tool=="wand" and not world.gameplay.hud.is_pointer_over_ui(e.position):

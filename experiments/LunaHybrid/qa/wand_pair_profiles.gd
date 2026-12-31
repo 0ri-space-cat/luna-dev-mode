@@ -115,7 +115,7 @@ func _test():
 	assert(ui.editor.controls.has("SPELL_ENABLED_12") and ui.editor.controls.has("SPELL_ENABLED_11")==ws.supports_spell(11))
 	if ws.supports_spell(11):assert(not ui.editor.controls["SPELL_ENABLED_11"].button_pressed)
 	assert(not ws.commit_other(Pair.ORIGINAL,{"SPELL_ENABLED_0":false}))
-	assert(not ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_6":true,"SPELL_ENABLED_0":false}))
+	assert(not ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_999":true,"SPELL_ENABLED_0":false}))
 	assert(ws.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
 	# Real checkboxes, not a direct state edit. First try a fifth slot.
 	await toggle(12);await save_editor()

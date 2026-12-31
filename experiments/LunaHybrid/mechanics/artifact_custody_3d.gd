@@ -8,7 +8,7 @@ const DRAG_SLOP:=12.
 const REACH:=1.6
 # The deployed dimensional door and capsule's captured-body contract
 # need their own dedicated transfer. They remain carried, never faked.
-const DROPPABLE:Array[String]=["wand","remote","compass","gravity-gun","portal-gun","camera","prism","hourglass","time-button","flute","scanner","stamp","laptop","catalog","bestiary","mia-lab","tamagotchi-care"]
+const DROPPABLE:Array[String]=["wand","remote","compass","gravity-gun","portal-gun","camera","prism","hourglass","time-button","flute","scanner","stamp","laptop","catalog","bestiary","mia-lab","tamagotchi-care","luna-door"]
 var world:Node3D
 var gameplay:Node
 var ui:Node
@@ -136,6 +136,7 @@ func drop_at_screen(id:String,screen:Vector2)->bool:
 	last_rejection=""
 	if not id in DROPPABLE or not carried(id) or not gameplay.eyes_open() or gameplay.portals.player_transit.active() or gameplay.modal():
 		last_rejection="ownership";return false
+	if id=="luna-door":return gameplay.door_runtime.place_from_screen(screen)
 	if id=="wand" and is_instance_valid(gameplay.wands) and gameplay.wands.dip(screen):return true
 	var at:=_surface(id,screen)
 	if not at.is_finite():
@@ -186,6 +187,7 @@ func pick_pointed(screen:Vector2)->bool:
 	var id:=pointed_tool(screen)
 	if id.is_empty() and is_instance_valid(gameplay.wands):id=gameplay.wands.nearby_body()
 	if id.is_empty():return false
+	if id=="luna-door":return true # X closes/picks the anchored address threshold.
 	if is_instance_valid(gameplay.wands) and gameplay.wands.is_wand_body(id):return gameplay.wands.pickup(id)
 	var r:Dictionary=records[id];var body:RigidBody3D=r.body
 	# An actual settled body within reach and unobstructed. A point on a

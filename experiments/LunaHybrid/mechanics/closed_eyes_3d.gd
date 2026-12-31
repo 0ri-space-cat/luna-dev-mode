@@ -60,7 +60,10 @@ func release(immediate:=false):
 		_update_render()
 
 func _input(event:InputEvent):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.phantom_wand) and gameplay.phantom_wand.route(event):get_viewport().set_input_as_handled();return
 	if not is_instance_valid(gameplay) or not event is InputEventKey:return
+	if is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:return
+	if is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():get_viewport().set_input_as_handled();return
 	var key:Key=event.physical_keycode if event.physical_keycode!=KEY_NONE else event.keycode
 	if key!=KEY_V:return
 	# Release always wins, even if an existing modal has taken focus.

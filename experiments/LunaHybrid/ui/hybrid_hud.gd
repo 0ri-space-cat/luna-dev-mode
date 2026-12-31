@@ -17,7 +17,7 @@ const LakeGeometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const Remote = preload("res://ui/meadows_slice/meadow_remote_panel.gd")
 const Magic = preload("res://scripts/skeleton/wand_magic_2d.gd")
 const LevelID = "MEADOWS"
-const SUPPORTED_SPELLS = [0,1,2,3,4,5,7,8,10,11,12]
+const SUPPORTED_SPELLS = [0,1,2,3,4,5,6,7,8,10,11,12]
 const TOOLS: Array[String] = ["wand","remote","gravity-gun","compass","tamagotchi","prism","portal-gun","camera","laptop","hourglass","time-button","mia-lab","catalog","luna-door","tamagotchi-care","bestiary","stamp","flute","scanner"]
 const TOOL_DRAG_HOLD = 0.4
 
@@ -90,6 +90,7 @@ var editor: Control
 var remote: Control
 var pause_menu:Control
 var bestiary:Control
+var scanner_panel:Control
 var _records:Array[Dictionary]=[]
 var _preview_nodes:Dictionary={}
 var _location_id:="MEADOWS"
@@ -223,6 +224,7 @@ func open_bestiary()->void:
 func open_pause()->void:
 	if not is_instance_valid(pause_menu):return
 	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.door_runtime) and mechanics.door_runtime.busy():get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.eyes):mechanics.eyes.release(true)
 	pause_menu.open_pause()
 	get_tree().paused=true
@@ -266,11 +268,11 @@ func show_remote_spawner(entries: Array[Dictionary]) -> void:
 func close_remote() -> void:
 	if is_instance_valid(remote): remote.hide()
 func is_modal_open() -> bool:
-	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open)
+	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or (is_instance_valid(scanner_panel) and scanner_panel.visible) or hud.map_large or hud.wheel_open or hud.catalog_open)
 func is_pointer_over_ui(point: Vector2) -> bool:
 	if not is_instance_valid(hud): return false
 	if not hud.dragged_item.is_empty():return true
-	if remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open: return true
+	if remote.visible or pause_menu.visible or bestiary.visible or (is_instance_valid(scanner_panel) and scanner_panel.visible) or hud.map_large or hud.wheel_open or hud.catalog_open: return true
 	if editor.visible and editor.get_global_rect().has_point(point): return true
 	if utility_artifacts.compass_dragging or (_compass_allowed() and _compass_rect().has_point(point)): return true
 	if _hourglass_allowed() and hud.hourglass_arc_hit(point):return true
@@ -390,7 +392,10 @@ func _notification(what:int):
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
+	if is_instance_valid(scanner_panel) and scanner_panel.visible:return
 	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.phantom_wand) and mechanics.phantom_wand.route(event):get_viewport().set_input_as_handled();return
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.camera_runtime) and mechanics.camera_runtime.route_released_input(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.inventory) and mechanics.inventory.route(event):get_viewport().set_input_as_handled();return
 	if _route_compass(event) or _route_hourglass(event):get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo:

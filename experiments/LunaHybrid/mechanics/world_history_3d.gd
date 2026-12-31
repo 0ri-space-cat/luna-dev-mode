@@ -1,0 +1,123 @@
+extends Node
+## One actual world checkpoint history for temporal mechanics. The immutable
+## JSON payload stores world state, not a per-spell coordinate track. A process
+## witness is separate solely to invalidate recycled IDs and custody changes.
+## These are observational checkpoints, not yet a full save/restore contract.
+const RETENTION:=75.
+const INTERVAL:=1.
+const MAX_GAP:=1.5
+const MAX_RECORDS:=76
+const MAX_BYTES:=24*1024*1024
+var now:=0.
+var bytes:=0
+var branch:=0
+var _next:=0.
+var _records:Array[Dictionary]=[]
+var gameplay:Node
+var world:Node3D
+func setup(g:Node):
+	gameplay=g;world=g.world;name="WorldHistory3D"
+func count()->int:return _records.size()
+func reset():
+	_records.clear();bytes=0;now=0.;_next=0.;branch+=1
+func address(p:Vector3)->String:return "DUPLICATION_LAKE" if p.x>20. else "MEADOWS"
+func _v(p:Vector3)->Variant:return [p.x,p.y,p.z] if p.is_finite() else null
+func _stage(p:Vector3)->Node3D:return world.lake.cave if p.x>20. else world.lake.meadow
+func _permanent_ground(b:Node3D)->bool:
+	var p:Vector3=b.global_position
+	var stage:Node3D=_stage(p)
+	if not is_instance_valid(stage) or not stage.is_walkable(p) or stage.in_water(p):return false
+	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.13,p-Vector3.UP*.17,1|2|8)
+	q.exclude=[b.get_rid()]
+	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+	return not hit.is_empty() and hit.collider is StaticBody3D and (hit.normal as Vector3).y>=cos(world.player.floor_max_angle) and not stage.in_water(hit.position) and absf(float(hit.position.y)-p.y)<=.15
+func _body_snapshot(b:Node3D,id:String)->Dictionary:
+	var rigid:=b is RigidBody3D
+	var player:bool=b==world.player
+	var stored:bool=not player and rigid and b.stored
+	var transit:bool=gameplay.portals.player_transit.active() if player else b.portal_pending() if rigid else b.portal_in_transit
+	var alive:bool=gameplay.health>0. if player else bool(b.get_parameter("alive")) if rigid else true
+	var v:Vector3=b.sim_velocity() if rigid else b.velocity
+	var state:Dictionary={"id":id,"position":_v(b.global_position),"address":address(b.global_position),"stored":stored,"alive":alive,"transit":transit,"grounded":not stored and not transit and absf(v.y)<.65 and _permanent_ground(b),"velocity":_v(v)}
+	if player:
+		state.merge({"kind":"player","size":world.physical_size,"health":gameplay.health,"mana":gameplay.mana,"stamina":gameplay.stamina,"speed":gameplay.luna_speed,"gravity":gameplay.luna_gravity})
+	elif rigid:
+		state.merge({"kind":b.species,"parameters":b.record.parameters.duplicate(true),"size":b.size_current,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"health":b.hp,"held":b.held,"color":b.paint_color.to_html(),"hue":b.remote_hue,"frozen":b.frozen,"burned":b.burned,"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"angular_velocity":_v(b.angular_velocity/b.time_pace),"stasis_angular_velocity":_v(b.stasis_angular_velocity),"rng_state":str(b.rng.state),"wander_timer":b.wander_timer,"wander_direction":_v(b.wander_dir)})
+	else:
+		state.merge({"kind":"luna_clone","size":b.body_size,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"speed":b.speed,"gravity":b.gravity_scale_value,"ai":b.ai_enabled,"age":b.age,"action":b.action,"roaming_goal":_v(b.roaming_goal),"birth_exit":_v(b.birth_exit),"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"color":b.visual_color.to_html(),"recolor_strength":b.color_strength,"rng_state":str(b.rng.state)})
+	return state
+func _capture()->Dictionary:
+	var entities:Array[Dictionary]=[_body_snapshot(world.player,"LUNA")]
+	var witnesses:Dictionary={}
+	for registry:Dictionary in [gameplay.foxes,world.lake.clones]:
+		for id:String in registry:
+			var b:Node3D=registry[id]
+			if not is_instance_valid(b) or b.is_queued_for_deletion():continue
+			var state:=_body_snapshot(b,id);entities.append(state)
+			if not state.stored and not state.transit and state.alive and b.visible:
+				witnesses[id]=[b.get_instance_id(),state.address,b.local_history_epoch]
+	var tools:Array[Dictionary]=[]
+	for id:String in gameplay.inventory.records:
+		var r:Dictionary=gameplay.inventory.records[id]
+		var b:RigidBody3D=r.body
+		if not is_instance_valid(b):continue
+		tools.append({"id":id,"carried":r.carried,"position":_v(b.global_position),"rotation":_v(b.rotation),"velocity":_v(b.linear_velocity/maxf(.1,float(r.pace))),"angular_velocity":_v(b.angular_velocity/maxf(.1,float(r.pace)))})
+	var mouths:Array=[]
+	for m:Dictionary in gameplay.portals.mouths:
+		if m.is_empty():mouths.append({});continue
+		mouths.append({"center":_v(m.center),"normal":_v(m.normal),"size":m.size,"address":address(m.center)})
+	var state:Dictionary={"schema":1,"restore_ready":false,"world":{"entities":entities,"artifacts":tools,"portals":mouths,"region":address(world.player.global_position),"lake_serial":world.lake.serial,"lake_cooldowns":world.lake.cooldowns.duplicate(true),"clock":{"seconds":gameplay.world_clock.world_seconds,"minute":gameplay.world_clock.day_minute,"scale":gameplay.world_clock.scale(),"affects_luna":gameplay.world_clock.affects_luna},"gravity_index":gameplay.gravity_index,"gravity_groups":gameplay.gravity_groups.duplicate(true),"capsule":gameplay.capsule.entity_id if is_instance_valid(gameplay.capsule) else "","active_tool":gameplay.active_tool,"spell_cooldowns":gameplay.cooldowns.duplicate(true),"wand_profiles":gameplay.wands.magic.loadouts.duplicate(true),"retained_wand":gameplay.wands.retained_body,"duplicate_exists":gameplay.wands.duplicate_exists,"technical":gameplay.script_recovery.snapshot()}}
+	return {"state":state,"witnesses":witnesses}
+func observe():
+	# Called at the end of real physics/world work, after lake actors move.
+	if not is_instance_valid(world.lake) or not is_instance_valid(gameplay.wands):return
+	var stamp:float=gameplay.world_clock.world_seconds
+	if not is_finite(stamp):return
+	if stamp+0.000001<now:reset()
+	if stamp<=now:return
+	now=stamp;_trim()
+	if now+0.000001<_next:return
+	_next=now+INTERVAL
+	var captured:=_capture()
+	var encoded:=JSON.stringify(captured.state,"",true,true).to_utf8_buffer()
+	var witnesses:Dictionary=captured.witnesses
+	var size:=encoded.size()+JSON.stringify(witnesses).to_utf8_buffer().size()
+	if size<=0 or size>MAX_BYTES:return
+	_records.append({"stamp":now,"bytes":size,"encoded":encoded,"witnesses":witnesses});bytes+=size
+	_trim()
+func _trim():
+	while not _records.is_empty() and (now-float(_records[0].stamp)>RETENTION or bytes>MAX_BYTES or _records.size()>MAX_RECORDS):
+		bytes-=int(_records.pop_front().bytes)
+func checkpoint(seconds:float)->Dictionary:
+	if not is_finite(seconds) or seconds<=0. or seconds>60. or now<seconds:return {}
+	var desired:=now-seconds
+	for i in range(_records.size()-1,-1,-1):
+		var row:=_records[i]
+		if float(row.stamp)>desired+.000001:continue
+		if desired-float(row.stamp)>MAX_GAP:return {}
+		var state:Variant=JSON.parse_string(row.encoded.get_string_from_utf8())
+		return {"stamp":row.stamp,"age":now-float(row.stamp),"branch":branch,"state":state} if state is Dictionary else {}
+	return {}
+func echo_position(b:Node3D,seconds:float)->Vector3:
+	if not is_instance_valid(b) or not is_finite(seconds) or seconds<=0. or seconds>60. or now<seconds:return Vector3.INF
+	var desired:=now-seconds
+	var previous:=now
+	var id:String=b.entity_id
+	var expected:Array=[b.get_instance_id(),address(b.global_position),b.local_history_epoch]
+	for i in range(_records.size()-1,-1,-1):
+		var row:=_records[i]
+		var stamp:float=row.stamp
+		if previous-stamp>MAX_GAP or row.witnesses.get(id,[])!=expected:return Vector3.INF
+		previous=stamp
+		if stamp>desired+.000001:continue
+		if desired-stamp>MAX_GAP:return Vector3.INF
+		var state:Variant=JSON.parse_string(row.encoded.get_string_from_utf8())
+		if not state is Dictionary:return Vector3.INF
+		for entry:Dictionary in state.world.entities:
+			if entry.id!=id:continue
+			if entry.address!=expected[1] or entry.stored or entry.transit or not entry.alive or not entry.grounded or entry.get("held",false):return Vector3.INF
+			var p:Variant=entry.position
+			if not p is Array or p.size()!=3:return Vector3.INF
+			return Vector3(float(p[0]),float(p[1]),float(p[2]))
+		return Vector3.INF
+	return Vector3.INF

@@ -194,6 +194,9 @@ func reset_visual_motion():
 	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.phantom_wand) and gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:return
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and gameplay.modal():return
 	if e.is_action_pressed("jump") and not e.is_echo():jump_queued=true
 	if e.is_action_pressed("reset_meadow") and not e.is_echo():reset_player()
@@ -220,6 +223,10 @@ func _physics_process(real_dt:float):
 	var dt:=real_dt*pace
 	steps+=1
 	clock+=dt
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():
+		gameplay.door_runtime.advance(real_dt)
+		_finish_frame(real_dt)
+		return
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
 		gameplay.portals.player_transit.advance(real_dt)
 		jump_queued=false;magic_jump_kind=-1
@@ -227,11 +234,12 @@ func _physics_process(real_dt:float):
 		return
 	_step_body_size(dt)
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
-	if is_instance_valid(gameplay):input=gameplay.input_direction(input)
+	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001
 	var wants_run:bool=Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run)
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:wants_run=false;jump_queued=false
 	sprint=move_toward(sprint,1. if active and wants_run else 0.,dt*5.5)
 	var base_speed:float=gameplay.luna_speed if is_instance_valid(gameplay) else WALK
 	var speed:=lerpf(base_speed,base_speed*(RUN/WALK),sprint)
@@ -326,6 +334,7 @@ func _finish_frame(dt:float):
 	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
 	stage.animate(gameplay.world_clock.world_seconds if is_instance_valid(gameplay) else clock)
 	if is_instance_valid(lake):lake.tick(dt,gameplay.world_clock.simulation_scale() if is_instance_valid(gameplay) else 1.)
+	if is_instance_valid(gameplay):gameplay.world_history.observe()
 	_update_camera(dt)
 
 func _update_fox_shadows():
@@ -366,15 +375,30 @@ func _update_fox_shadows():
 		mat.set_shader_parameter("height",altitude)
 
 func _update_camera(dt:float):
+	var runtime:Node=gameplay.camera_runtime if is_instance_valid(gameplay) else null
+	var subject:Node3D=player
+	var subject_size:=physical_size
+	if is_instance_valid(runtime):
+		var locked:bool=runtime.apply_lock()
+		runtime.present(dt)
+		if locked:return
+		subject=runtime.subject()
+		subject_size=runtime.size_of(subject)
+	var observed:Vector3=subject.global_position
+	if is_instance_valid(runtime) and runtime.allows_phantom_focus() and "phantom_wand" in gameplay:
+		var phantom:Node=gameplay.get("phantom_wand")
+		if is_instance_valid(phantom) and phantom.active():observed=phantom.point
 	if is_instance_valid(lake) and lake.inside:
-		camera.size=Stage.HEIGHT
-		camera.position=lake.cave.FOCUS+camera.basis.z*Stage.DISTANCE
+		if is_instance_valid(runtime):runtime.lake_follow(dt,subject,observed)
+		else:
+			camera.size=Stage.HEIGHT
+			camera.position=lake.cave.FOCUS+camera.basis.z*Stage.DISTANCE
 		return
 	# Framing uses the spatial stage bounds, not a cropped backdrop.
 	camera_ratio=move_toward(camera_ratio,view_ratio,dt*.72)
-	var centre:=player.position+Vector3.UP*.85
+	var centre:=observed+Vector3.UP*(.85 if subject==player else .43*subject_size)
 	var ref:=Vector2(centre.x,centre.z*Stage.S-(centre.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
-	var foot:=Vector2(player.position.x,player.position.z*Stage.S-(player.position.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
+	var foot:=Vector2(observed.x,observed.z*Stage.S-(observed.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var half:Vector2=Stage.VIEW*.5*camera_ratio
 	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art else Stage.ART_BOUNDS
 	var low:Vector2=art_bounds.position-Stage.VIEW*.5+half
@@ -382,12 +406,16 @@ func _update_camera(dt:float):
 	# The normal wide composition stays still. At a real elevated ledge
 	# or a jump near an edge, frame the entire body using the approved
 	# camera reserve. The close camera follows within the same bounds.
-	var room:=Vector2(72.,190.)*physical_size
+	var room:=Vector2(72.,190.)*subject_size
 	var need_low:=Vector2(foot.x+room.x-half.x,foot.y+25.-half.y)
 	var need_high:=Vector2(foot.x-room.x+half.x,foot.y-room.y+half.y)
-	var desired:=Vector2.ZERO.lerp(ref,(1.-smoothstep(.72,1.,camera_ratio)))
+	var desired:=ref if subject!=player else Vector2.ZERO.lerp(ref,(1.-smoothstep(.72,1.,camera_ratio)))
 	var target:=desired.clamp(need_low,need_high).clamp(low,high)
 	camera_pan=camera_pan.lerp(target,1.-exp(-dt*9.)).clamp(need_low,need_high).clamp(low,high)
 	if camera_pan.length()<.05 and target.is_zero_approx():camera_pan=Vector2.ZERO
 	camera.size=Stage.HEIGHT*camera_ratio
 	camera.position=Stage.FOCUS+camera.basis.z*Stage.DISTANCE+(Vector3.RIGHT*camera_pan.x-Vector3(0,Stage.C,-Stage.S)*camera_pan.y)*Stage.UNIT
+
+
+func external_camera_observes(bounds:AABB)->bool:
+	return is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.observes_bounds(bounds)

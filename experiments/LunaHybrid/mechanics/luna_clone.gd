@@ -9,6 +9,7 @@ var size_goal:=1.
 var size_velocity:=0.
 var speed:=1.25
 var gravity_scale_value:=1.
+var local_history_epoch:=0
 var magic_stasis_remaining:=0.
 var stasis_velocity:=Vector3.ZERO
 func in_stasis()->bool:return magic_stasis_remaining>0.
@@ -81,7 +82,7 @@ func _step_size(dt:float):
 		else:size_goal=body_size
 func begin_portal_route():
 	if in_stasis():return
-	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
+	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0;velocity=Vector3.ZERO;hide()
 func finish_portal_route(at:Vector3,v:Vector3):
 	global_position=at;velocity=v
@@ -124,7 +125,7 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 			var p:=Stage.source_point(position)
 			dest=Stage.ground_point(Vector2(p.x,680)) if p.y<655. else gate
 			if position.distance_to(gate)<.33:
-				position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
+				local_history_epoch+=1;position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
 	elif ai_enabled:
 		turn_time-=dt
 		if turn_time<=0. or position.distance_to(roaming_goal)<.2:

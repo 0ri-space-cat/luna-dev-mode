@@ -168,3 +168,64 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 		var parent_basis:=rig.get_bone_global_pose(elbow_i).basis
 		var wrist_rot:Quaternion=(parent_basis.inverse()*target_basis).orthonormalized().get_rotation_quaternion()
 		rig.set_bone_pose_rotation(wrist_i,rig.get_bone_pose_rotation(wrist_i).slerp(wrist_rot,blend))
+
+# A physical shove, not the magic aim pose. The same two-bone sleeve and
+# original open mitten follow the one carried solid; bare hand keeps its
+# own geometry. Return actual skeletal and tool geometry to the hit test.
+func slap_pose(girl:Node3D,heading:Vector3,angle:float,weight:float,low:bool,show_tool:bool)->Dictionary:
+	var rig:Skeleton3D=girl.rig
+	var local:Vector3=(girl.global_basis.inverse()*heading).normalized().rotated(Vector3.UP,angle)
+	var direction:=Vector3(local.x,-.94 if low else -.42 if show_tool and kind=="wand" else -.70,local.z).normalized()
+	var w:=clampf(weight,0.,1.)
+	if low:
+		var feet:Dictionary={}
+		for s in ["L","R"]:feet[s]=rig.get_bone_global_pose(girl.joints["Foot"+s]).origin
+		var pelvis:Vector3=rig.get_bone_pose_position(girl.joints.Pelvis)
+		pelvis.y-=(.49 if show_tool else .56)*w
+		rig.set_bone_pose_position(girl.joints.Pelvis,pelvis)
+		for s in ["L","R"]:
+			var side:float=-1. if s=="L" else 1.
+			girl.solve(s,pelvis+Vector3.RIGHT*preload("res://luna/build.gd").HALF_WIDTH*side,feet[s],0.)
+	girl.rot("Spine",(.45 if low else .14)*w,-.055*w,angle*.34*w)
+	girl.rot("ShoulderL",.25*w,-.24*w,.12*w)
+	girl.rot("ElbowL",-.36*w)
+	rig.force_update_all_bone_transforms()
+	var shoulder_i:int=girl.joints.ShoulderR
+	var elbow_i:int=girl.joints.ElbowR
+	var wrist_i:int=girl.joints.WristR
+	var shoulder:Vector3=rig.get_bone_global_pose(shoulder_i).origin
+	var length:float=rig.get_bone_rest(elbow_i).origin.length()+rig.get_bone_rest(wrist_i).origin.length()
+	var goal:=shoulder+direction*length*(.70+.28*w)
+	_arm(girl,"R",goal,w)
+	rig.force_update_all_bone_transforms()
+	var wrist:Vector3=rig.get_bone_global_pose(wrist_i).origin
+	var parent_basis:=rig.get_bone_global_pose(elbow_i).basis
+	var palm_basis:=Basis(Quaternion(Vector3.DOWN,direction))
+	rig.set_bone_pose_rotation(wrist_i,rig.get_bone_pose_rotation(wrist_i).slerp((parent_basis.inverse()*palm_basis).orthonormalized().get_rotation_quaternion(),w))
+	var tip:=wrist+direction*.125*w
+	if show_tool and is_instance_valid(tool) and hands.has("R"):
+		var factor:float=HELD_SCALE.get(kind,.72)
+		var dual:=kind in Tools.TWO_HANDS
+		var basis:=Basis(Quaternion(WAND_EMITTER.normalized(),direction)) if kind=="wand" else Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,-.49 if kind=="remote" else -.32)
+		if dual:basis=Basis(Vector3.UP,angle*.70)*Basis(Vector3.RIGHT,-.8)
+		tool.basis=basis.scaled(Vector3.ONE*factor)
+		var anchor:Vector3=hands["R"].get_meta("wrist_anchor")
+		tool.position=wrist-tool.basis*anchor
+		if dual and hands.has("L"):
+			var l_anchor:Vector3=hands["L"].get_meta("wrist_anchor")
+			_arm(girl,"L",tool.transform*l_anchor,w)
+		restore(girl,false)
+		if kind=="remote":
+			var target_basis:=basis*Basis(Vector3.FORWARD,-2.83)
+			rig.set_bone_pose_rotation(wrist_i,rig.get_bone_pose_rotation(wrist_i).slerp((parent_basis.inverse()*target_basis).orthonormalized().get_rotation_quaternion(),w))
+		if kind=="wand":tip=tool.transform*WAND_EMITTER
+		else:
+			var box:=Tools.bounds(tool);var extent:=0.
+			for i in 8:
+				var p:=box.position+Vector3(box.size.x if i&1 else 0.,box.size.y if i&2 else 0.,box.size.z if i&4 else 0.)
+				extent=maxf(extent,(tool.transform*p-wrist).dot(direction))
+			# Conservative contact inside actual solid's directional bounds.
+			tip=wrist+direction*maxf(.08,extent*.72)
+	else:restore(girl,true)
+	rig.force_update_all_bone_transforms()
+	return {"shoulder":girl.to_global(shoulder),"wrist":girl.to_global(wrist),"tip":girl.to_global(tip)}

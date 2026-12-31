@@ -16,14 +16,15 @@ const Grip=preload("res://tools3d/tool_grip.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const PAINT_COLORS:=["#e2647b","#e99b69","#eac866","#a3c963","#69c183","#61c5b7","#8dbfff","#718ee2","#ac83e4","#e18fc5","#e2647b"]
 const GRAVITY_STRENGTHS:=[1.,.5,.25,1.5,0.,5.]
-const SPELL_COST={0:10.,1:8.,2:12.,3:6.,7:16.,8:10.,10:24.,12:8.}
-const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,7:6.,8:8.,10:2.,12:.55}
+const SPELL_COST={0:10.,1:8.,2:12.,3:6.,6:18.,7:16.,8:10.,10:24.,12:8.}
+const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,6:5.,7:6.,8:8.,10:2.,12:.55}
 const STREAM_COST={0:21.,1:18.,2:24.,3:16.,12:18.}
 const REACH:=3.1
 const SPELL_REACH:=4.0
 const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
+var camera_runtime:Node
 var ice_ground:Node3D
 var ice_prisons:Dictionary={}
 var ice_paint_previous:=Vector3.INF
@@ -65,10 +66,14 @@ var lightning_contact_fx:Node3D
 var projectiles:Array[Dictionary]=[]
 var hidden_hack:Node3D
 var temporal_wand:Node3D
+var world_history:Node
+var time_echo:Node3D
+var phantom_wand:Node3D
 var illusion_wand:Node3D
 var script_recovery:Node
 var supernova:Node3D
 var spatial_wand:Node3D
+var slap:Node
 var channel_fx:Node3D
 var pull_target:RigidBody3D
 var pull_held:=false
@@ -88,6 +93,9 @@ var last_spell_contact:=""
 var releases:=0
 var rejected_edits:=0
 var inventory:Node3D
+var door_runtime:Node3D
+var module_bank:RefCounted
+var scanner:Node
 var wands:Node
 var eye_hold:=false
 var eyes:Node
@@ -95,12 +103,16 @@ var fx_nodes:Array[Node3D]=[]
 func setup(owner:Node3D):
 	world=owner
 	world_clock.install()
+	world_history=preload("res://mechanics/world_history_3d.gd").new();add_child(world_history);world_history.setup(self)
+	time_echo=preload("res://mechanics/time_echo_3d.gd").new();add_child(time_echo);time_echo.setup(self)
 	script_recovery=preload("res://mechanics/instability_budget_3d.gd").new();add_child(script_recovery);script_recovery.setup(self)
 	supernova=preload("res://mechanics/supernova_3d.gd").new();add_child(supernova);supernova.setup(self)
 	temporal_wand=preload("res://mechanics/temporal_wand_3d.gd").new();add_child(temporal_wand);temporal_wand.setup(world,self)
 	illusion_wand=preload("res://mechanics/illusion_wand_3d.gd").new();add_child(illusion_wand);illusion_wand.setup(self)
+	phantom_wand=preload("res://mechanics/phantom_wand_3d.gd").new();add_child(phantom_wand);phantom_wand.setup(self)
 	hidden_hack=preload("res://mechanics/hidden_hack_3d.gd").new();add_child(hidden_hack);hidden_hack.setup(self)
 	spatial_wand=preload("res://mechanics/spatial_wand_3d.gd").new();add_child(spatial_wand);spatial_wand.setup(self)
+	slap=preload("res://mechanics/meadow_slap_3d.gd").new();add_child(slap);slap.setup(world,self)
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	magic_stance=Stance.new();add_child(magic_stance)
@@ -126,14 +138,19 @@ func setup(owner:Node3D):
 	else:push_error("HybridHUD not installed")
 	inventory=preload("res://mechanics/artifact_custody_3d.gd").new();add_child(inventory);inventory.setup(world,self)
 	wands=preload("res://mechanics/wand_pair_3d.gd").new();add_child(wands);wands.setup(world,self)
+	door_runtime=preload("res://mechanics/door_runtime_3d.gd").new();add_child(door_runtime);door_runtime.setup(self)
 	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
+	camera_runtime=preload("res://mechanics/camera_runtime_3d.gd").new();add_child(camera_runtime);camera_runtime.setup(self)
+	module_bank=preload("res://mechanics/module_bank_3d.gd").new();module_bank.setup(self)
+	scanner=preload("res://mechanics/scanner_runtime_3d.gd").new();add_child(scanner);scanner.setup(self,module_bank)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
 	for i in 12:
 		var angle:=PI*.20+i*TAU/12.
 		var p:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.65
-		if is_instance_valid(spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,"axolotl")):break
+		var donor:=spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,"axolotl")
+		if is_instance_valid(donor):module_bank.seed_authored_axolotl(donor);break
 func _exit_tree():
 	world_clock.dispose()
 
@@ -275,6 +292,8 @@ func _compass_spec()->Dictionary:
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
 	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func apply_hack(id:String,values:Dictionary):
+	if id=="CAMERA":camera_runtime.commit(values);return
+	if is_instance_valid(door_runtime) and door_runtime.owns(id):door_runtime.commit(id,values);return
 	if is_instance_valid(wands) and wands.is_identity(id):
 		wands.commit_other(id,values);return
 	if id=="HOURGLASS":
@@ -419,12 +438,17 @@ func show_tool(aim:Vector3):
 	tool_aim=aim
 	tool_show=.34
 func begin_spell():
+	if is_instance_valid(slap) and slap.busy():return
 	if not tool_is_carried("wand"):return
 	if spell in [4,5]:
 		if is_instance_valid(spatial_wand):spatial_wand.begin(mouse_pos)
 		return
+	if spell==6:
+		time_echo.begin(mouse_pos);return
 	if spell==7:
 		temporal_wand.cast_stasis(mouse_pos);return
+	if spell==9:
+		phantom_wand.cast();return
 	if spell==8:
 		illusion_wand.cast(mouse_pos);return
 	if spell==10:
@@ -588,6 +612,8 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(time_echo):time_echo.cancel()
+	if is_instance_valid(slap) and slap.busy():slap.cancel()
 	if is_instance_valid(spatial_wand):spatial_wand.cancel()
 	if is_instance_valid(hidden_hack):hidden_hack.cancel_authority()
 	pending_spell=-1
@@ -599,34 +625,45 @@ func _notification(what:int):
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		magic_held=false;cancel_pointer()
 func _input(e:InputEvent):
+	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
 		if pull_held:release_pull()
 		if cast_button:finish_spell()
 	if e is InputEventMouseMotion:mouse_pos=e.position
 	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
+		if is_instance_valid(camera_runtime) and camera_runtime.released_luna:magic_held=false;return
 		magic_held=e.pressed and eyes_open()
 		if not magic_held and cast_button:
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if is_instance_valid(phantom_wand) and phantom_wand.route(e):return true
+	if is_instance_valid(camera_runtime) and camera_runtime.route_released_input(e):return true
+	if is_instance_valid(door_runtime) and door_runtime.busy():return true
 	if modal():return false
 	if not eyes_open():
 		if e is InputEventMouseButton and e.pressed:return true
 		if e is InputEventKey and e.pressed and active_tool=="portal-gun" and e.keycode==KEY_Q:return true
 	if e is InputEventKey and e.pressed and not e.echo:
+		if e.keycode==KEY_E and is_instance_valid(slap) and slap.busy():return true
 		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
 			var index:=int(e.keycode-KEY_3)
 			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
+		if e.keycode==KEY_E and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
+		if e.keycode==KEY_X and is_instance_valid(door_runtime) and door_runtime.pickup_or_collapse():return true
 		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
 		if not tool_is_carried(active_tool):return false
+		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(door_runtime) and door_runtime.open_editor(mouse_pos):return true
 		if e.keycode==KEY_H and active_tool=="wand" and wands.open_other(mouse_pos):return true
+		if e.keycode in [KEY_E,KEY_Q,KEY_ENTER] and active_tool=="camera":
+			camera_runtime.toggle();return true
 		if active_tool=="portal-gun":
 			if e.keycode==KEY_X:portals.clear_pair();return true
 			if e.keycode==KEY_Q:
 				_portal_shot(mouse_pos,1);return true
 		if e.keycode==KEY_Q and active_tool=="wand":
-			if spell in [4,5,7,8,10,11] and (magic_held or Input.is_key_pressed(KEY_SHIFT)):begin_spell();return true
+			if spell in [4,5,6,7,8,9,10,11] and (magic_held or Input.is_key_pressed(KEY_SHIFT)):begin_spell();return true
 			var next:int=12 if spell!=12 else wands.shortcut_return()
 			select_spell(next);return true
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool not in ["wand","remote","gravity-gun","compass","tamagotchi"]:
@@ -648,6 +685,9 @@ func handle_input(e:InputEvent)->bool:
 		if not world.get_viewport().get_visible_rect().has_point(e.position):return false
 		if is_instance_valid(hud) and hud.is_pointer_over_ui(e.position):return false
 		mouse_pos=e.position
+		if e.button_index==MOUSE_BUTTON_LEFT and is_instance_valid(slap) and slap.busy():return true
+		if e.button_index==MOUSE_BUTTON_RIGHT and not (active_tool=="portal-gun" and tool_is_carried(active_tool)):
+			return slap.begin(e.position) if is_instance_valid(slap) else false
 		# Empty active slot still allows ordinary movement, never magic or
 		# another absent tool action.
 		if not tool_is_carried(active_tool):
@@ -662,18 +702,21 @@ func handle_input(e:InputEvent)->bool:
 			if e.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]:
 				_portal_shot(e.position,0 if e.button_index==MOUSE_BUTTON_LEFT else 1);return true
 		var b:=target_fox(e.position)
-		if e.button_index==MOUSE_BUTTON_RIGHT and active_tool=="gravity-gun" and is_instance_valid(b):repel(b);return true
 		if e.button_index!=MOUSE_BUTTON_LEFT:return false
 		match active_tool:
 			"wand":
 				if magic_held or Input.is_key_pressed(KEY_SHIFT):begin_spell();return true
+				if is_instance_valid(door_runtime) and door_runtime.open_editor(e.position):return true
 				if wands.open_other(e.position):return true
+				if camera_runtime.try_open(e.position):return true
 				if is_instance_valid(b):open_hack(b);return true
 				var p:=floor_point(aim_point(mouse_pos))
 				if p.is_finite():
 					click_run=e.double_click or (physics_clock-last_click_time<.29 and p.distance_to(last_click)<.18)
 					click_goal=p;last_click=p;last_click_time=physics_clock
 					return true
+			"scanner":
+				if is_instance_valid(b) and is_instance_valid(scanner):return scanner.open_target(b)
 			"remote":
 				if is_instance_valid(b):open_remote(b);return true
 			"gravity-gun":
@@ -693,7 +736,9 @@ func _portal_shot(screen:Vector2,slot:int):
 		var candidate:Dictionary=portals.candidate(screen)
 		if not candidate.is_empty():show_tool(candidate.center)
 
-func input_direction(raw:Vector2)->Vector2:
+func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
+	if is_instance_valid(phantom_wand) and phantom_wand.active():return Vector2.ZERO
+	if is_instance_valid(camera_runtime) and camera_runtime.released_luna:return camera_runtime.autonomous_direction(dt)
 	if modal():click_goal=Vector3.INF;return Vector2.ZERO
 	if raw.length_squared()>.01 or not eyes_open():click_goal=Vector3.INF;click_run=false;return raw
 	if click_goal.is_finite():
@@ -719,6 +764,10 @@ func _ensure_held():
 	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
 	_ensure_held()
+	if is_instance_valid(slap) and slap.tick_pose(dt):
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
+		return
 	if not is_instance_valid(held_mesh):
 		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
 		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
@@ -757,7 +806,10 @@ func _sync_ice_prisons(dt:float):
 		ice_prisons[id].sync(dt*float(body.time_pace))
 
 func tick(dt:float):
+	if is_instance_valid(phantom_wand):phantom_wand.tick(dt)
+	if is_instance_valid(door_runtime):door_runtime.tick()
 	physics_clock+=dt
+	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt))
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	if not cast_channel:mana=minf(100.,mana+dt*4.)
@@ -770,6 +822,7 @@ func tick(dt:float):
 	# Once launched, a projectile is an object in the advancing world.
 	if is_instance_valid(hidden_hack):hidden_hack.tick(dt,world_clock.sim_delta(dt))
 	temporal_wand.tick(dt)
+	time_echo.tick()
 	if is_instance_valid(illusion_wand):illusion_wand.tick(world_clock.sim_delta(dt))
 	if is_instance_valid(spatial_wand):spatial_wand.tick()
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
@@ -805,7 +858,7 @@ func tick(dt:float):
 		if b.global_position.y< -3. and not b.stored and not b.portal_pending():
 			# Restore in the same actual region, even while Luna explores the other.
 			var region_start:Vector3=preload("res://world/lake_stage.gd").ground_point(Vector2(640,620)) if b.global_position.x>20. else preload("res://world/hybrid_stage.gd").ground_point(Vector2(745,490))
-			b.global_position=region_start+Vector3.UP*.1;b.linear_velocity=Vector3.ZERO
+			b.local_history_epoch+=1;b.global_position=region_start+Vector3.UP*.1;b.linear_velocity=Vector3.ZERO
 	if is_instance_valid(hud):
 		hud.set_status([health,mana,stamina],[100.,100.,100.])
 		var uv:Vector2=world.stage.source_point(world.player.global_position)/world.stage.VIEW

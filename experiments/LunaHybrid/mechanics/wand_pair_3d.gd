@@ -5,7 +5,7 @@ extends Node
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Lake=preload("res://world/lake_stage.gd")
-const IMPLEMENTED:=[0,1,2,3,12,4,5,7,8,10,11]
+const IMPLEMENTED:=[0,1,2,3,12,4,5,6,7,8,9,10,11]
 const ORIGINAL_BODY:="wand"
 const COPY_BODY:="wand-copy"
 const EXCHANGE_REACH:=1.0
@@ -39,13 +39,15 @@ func present_profile():
 
 func supports_spell(id:int)->bool:
 	if id==10:return is_instance_valid(gameplay.supernova) and is_instance_valid(gameplay.script_recovery)
+	if id==9:return is_instance_valid(gameplay.phantom_wand)
 	if id==8:return is_instance_valid(gameplay.illusion_wand)
+	if id==6:return is_instance_valid(gameplay.time_echo) and gameplay.time_echo.supports_echo()
 	if id==7:return is_instance_valid(gameplay.temporal_wand) and gameplay.temporal_wand.supports_stasis()
 	if id in [4,5]:return "spatial_wand" in gameplay and is_instance_valid(gameplay.get("spatial_wand"))
 	if id==Magic.HACK:return "hidden_hack" in gameplay and is_instance_valid(gameplay.get("hidden_hack"))
 	return id in IMPLEMENTED and gameplay.SPELL_COST.has(id)
 
-func supports_power(id:int)->bool:return id in [4,5,7,8,10] and supports_spell(id)
+func supports_power(id:int)->bool:return id in [4,5,6,7,8,9,10] and supports_spell(id)
 
 func choose_spell(id:int)->bool:
 	if not supports_spell(id):return false

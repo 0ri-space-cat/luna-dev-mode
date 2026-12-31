@@ -26,6 +26,7 @@ var size_velocity:=0.
 var stored:=false
 var held:=false
 var hp:=100
+var comic_nudge_grace:=0.
 var frozen:=0.
 const WIND_SPIN_SECONDS:=.76
 var wind_spin_elapsed:=WIND_SPIN_SECONDS
@@ -52,6 +53,7 @@ var _base_angular_damp:=5.0
 var grounded:=false
 var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
+var local_history_epoch:=0
 var magic_stasis_remaining:=0.
 var stasis_velocity:=Vector3.ZERO
 var stasis_angular_velocity:=Vector3.ZERO
@@ -224,6 +226,7 @@ func apply_changes(changes:Dictionary)->bool:
 		normalized[key]=check.value
 	if normalized.has("size") and not can_place(global_position,float(normalized.size)):return false
 	# All edits are validated before any real property is committed.
+	if normalized.has("alive") and bool(normalized.alive)!=bool(record.get_parameter("alive")):local_history_epoch+=1
 	for key:String in normalized:
 		record.set_parameter(key,normalized[key])
 	if normalized.has("size"):size_goal=float(normalized.size)
@@ -241,11 +244,17 @@ func _step_recolor(dt:float):
 	if color_progress>=1.:return
 	color_progress=minf(1.,color_progress+dt/1.12)
 	model.set_color_wave(color_from,paint_color,clampf(color_progress,0.,1.))
+func take_comic_nudge(impulse:Vector3)->bool:
+	if stored or held or portal_pending() or in_stasis() or freeze or not bool(record.get_parameter("alive")) or not impulse.is_finite():return false
+	hp=maxi(1,hp-1)
+	comic_nudge_grace=.30
+	sim_impulse(impulse)
+	return true
 func damage(value:int):
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	hp=maxi(0,hp-value)
 	if hp==0:
-		record.set_parameter("alive",false);end_magic_stasis()
+		local_history_epoch+=1;record.set_parameter("alive",false);end_magic_stasis()
 func spell_contact(spell:int,axis:Vector3):
 	if portal_in_transit:return
 	match spell:
@@ -263,7 +272,7 @@ func wind_short_contact(axis:Vector3):
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
 	if stored or portal_in_transit or in_stasis():return
-	stored=true
+	local_history_epoch+=1;stored=true
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
 	held=false
@@ -276,7 +285,7 @@ func release_at(point:Vector3)->bool:
 	global_position=point+Vector3.UP*.03
 	previous=global_position
 	linear_velocity=Vector3.ZERO
-	stored=false
+	local_history_epoch+=1;stored=false
 	collision_layer=4;collision_mask=1|2|4|8
 	freeze=false
 	show()
@@ -287,7 +296,7 @@ func release_at(point:Vector3)->bool:
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
 	if stored or portal_in_transit or in_stasis():return
-	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
+	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	freeze=true;hide()
@@ -324,6 +333,7 @@ func _physics_process(real_dt:float):
 	var dt:=real_dt*time_pace
 	phase_time+=dt
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
+	comic_nudge_grace=maxf(0.,comic_nudge_grace-dt)
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
 	# A critically near-damped spring with a small overshoot. Every visible
 	# step is also the actual capsule; growth never enters occupied geometry.
@@ -351,7 +361,7 @@ func _physics_process(real_dt:float):
 	var canonical:=sim_velocity()
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
-	if _portal_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
