@@ -1,5 +1,5 @@
 extends RefCounted
-## Physical palm/finger meshes and two-bone arm IK. Every grip has wrist
+## Tool grips and two-bone arm IK. Every grip has wrist
 ## anchor metadata derived from the same local solid as the instrument.
 const Tools=preload("res://tools3d/held_tools.gd")
 const SKIN="ffcfb4"
@@ -7,6 +7,15 @@ const AIMED=["wand","gravity-gun","portal-gun","scanner"]
 var hands:Dictionary={}
 var tool:Node3D
 var kind:=""
+# Physical scale is separate from icons/preview geometry. Long/ranged tools
+# retain their tested aiming calibration; everyday handheld props should
+# fit Luna's small rounded hands instead of covering her torso.
+const HELD_SCALE:Dictionary={
+	"remote":.40,"compass":.51,"camera":.60,"prism":.55,
+	"hourglass":.56,"time-button":.54,"flute":.62,"stamp":.59,
+	"laptop":.70,"catalog":.66,"bestiary":.64,"mia-lab":.56,
+	"luna-door":.58,"tamagotchi":.49,"tamagotchi-care":.48,
+}
 func clear():
 	for hand in hands.values():
 		if is_instance_valid(hand):hand.queue_free()
@@ -14,12 +23,15 @@ func clear():
 func prepare(obj:Node3D,id:String):
 	clear()
 	tool=obj;kind=id
-	# A broad rectangular remote cannot use the cylindrical tool grip.
-	# Its authored casing spans x=-.16..+.16; the old .075 grip hid the
-	# fingers AND the wrist inside that solid. Build its own hand around
-	# the lower-right corner, off the screen, with a palm on the back.
+	# Reuse Luna's actual sculpted mitten for the remote. No separate
+	# fingers, thumb, palm or other geometry attached to the hardware.
 	if id=="remote":
-		_make_remote_hand()
+		var anchor:=Node3D.new()
+		anchor.name="RemoteWristAnchor"
+		tool.add_child(anchor)
+		# The wrist approaches from just below the lower-right corner.
+		anchor.set_meta("wrist_anchor",Vector3(.224,-.275,-.245))
+		hands["R"]=anchor
 		return
 	var a:=Tools.bounds(obj)
 	var dual:=id in Tools.TWO_HANDS
@@ -47,63 +59,6 @@ func prepare(obj:Node3D,id:String):
 			"portal-gun":contact=Vector3(0,.015,0)
 		var rad:float={"wand":.036,"gravity-gun":.080,"portal-gun":.070,"scanner":.072,"remote":.075,"mia-lab":.073}.get(id,.078)
 		make_hand("R",contact,1,rad,false)
-func _make_remote_hand():
-	var hand:=Node3D.new()
-	hand.name="PhysicalGripR"
-	tool.add_child(hand)
-	# Wrist and heel lead up into a single relaxed palm on the *outside*
-	# of the pink shell. Keep enough side projection for the unlit skin
-	# to be legible at actual gameplay scale, without oversized fingers.
-	var palm:MeshInstance3D=Tools._sphere(hand,Vector3(.180,-.065,-.093),Vector3(.112,.177,.104),SKIN,.002)
-	palm.name="RemotePalm"
-	var wrist:MeshInstance3D=Tools._sphere(hand,Vector3(.194,-.139,-.086),Vector3(.071,.100,.078),SKIN,.0015)
-	wrist.name="RemoteWrist"
-	# Four distinct curved fingers wrap the right edge of the casing.
-	# Roots are behind the device, knuckles follow its bevel and the
-	# fingertips press into the front sidewall, not the actual buttons.
-	for i in 4:
-		var y:float=-.123+.041*i
-		var r:float=.022 if i!=0 else .019
-		var reach:float=.116 if i>=1 else .136
-		var curve:=PackedVector3Array([
-			Vector3(.158,y-.012,-.110),Vector3(.192,y-.006,-.083),
-			Vector3(.191,y,-.040),Vector3(.182,y,.012),
-			Vector3(.173,y+.007,.066),Vector3(.155,y+.007,.10),
-			Vector3(reach,y+.004,.103)])
-		Tools._tube(hand,_smooth_digit(curve),r,r*.90,SKIN,.0008)
-		# _tube attaches its mesh directly; preserve anatomical names
-		# so the QA can inspect all four non-overlapping digits.
-		hand.get_child(hand.get_child_count()-1).name="Finger%d"%i
-	# Opposing thumb comes from the top of the palm, hooks the side and
-	# rests near the lower face of the remote, below the colour wheel.
-	var thumb_curve:=PackedVector3Array([
-		Vector3(.153,.008,-.099),Vector3(.196,.038,-.049),
-		Vector3(.184,.072,.020),Vector3(.165,.084,.085),
-		Vector3(.126,.089,.147),Vector3(.098,.067,.153)])
-	Tools._tube(hand,_smooth_digit(thumb_curve),.026,.022,SKIN,.0012)
-	hand.get_child(hand.get_child_count()-1).name="RemoteThumb"
-	# The character's skin is a clean warm cel family. A hardware
-	# material's much darker violet underside made the digits look gray.
-	var skin_shader:=Shader.new()
-	skin_shader.code="shader_type spatial;render_mode unshaded,cull_back,fog_disabled;uniform vec4 ink:source_color=vec4(1.,.812,.706,1.);varying vec3 world_n;void vertex(){world_n=MODEL_NORMAL_MATRIX*NORMAL;}void fragment(){float d=dot(normalize(world_n),normalize(vec3(-.52,.78,.43)));ALBEDO=mix(ink.rgb*vec3(.90,.82,.83),ink.rgb,smoothstep(-.32,.08,d));}"
-	for child:MeshInstance3D in hand.get_children():
-		var mat:ShaderMaterial=child.material_override
-		mat.shader=skin_shader
-		mat.set_shader_parameter("ink",Color(SKIN))
-	hand.set_meta("wrist_anchor",Vector3(.194,-.168,-.086))
-	hands["R"]=hand
-
-# Smooth the articulated finger curve before lofting it, avoiding
-# hard knuckle corners on a very small hand.
-func _smooth_digit(points:PackedVector3Array)->PackedVector3Array:
-	var path:=PackedVector3Array()
-	for i in points.size()-1:
-		var pre:Vector3=points[maxi(0,i-1)]
-		var post:Vector3=points[mini(points.size()-1,i+2)]
-		for j in 5:path.append(points[i].cubic_interpolate(points[i+1],pre,post,float(j)/5.))
-	path.append(points[-1])
-	return path
-
 func make_hand(side:String,contact:Vector3,s:int,r:float,dual:bool):
 	var hand:=Node3D.new()
 	hand.name="PhysicalGrip"+side
@@ -152,7 +107,7 @@ func restore(girl:Node3D,visible:bool):
 	for side in ["L","R"]:
 		for part in ["OpenPalm","OpenThumb"]:
 			var n:Node3D=girl.rig.get_node_or_null(part+side)
-			if n:n.visible=visible or not hands.has(side)
+			if n:n.visible=visible or not hands.has(side) or (kind=="remote" and side=="R")
 func pose(girl:Node3D,aim:Vector3,blend:float):
 	if not is_instance_valid(tool):return
 	var dual:=kind in Tools.TWO_HANDS
@@ -189,7 +144,7 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 				if next.is_zero_approx():break
 				forward=next
 	elif not dual:basis=Basis(Vector3.RIGHT,-.24)
-	var factor:=.72 if dual else .72
+	var factor:float=HELD_SCALE.get(kind,.72)
 	tool.basis=basis.scaled(Vector3.ONE*factor)
 	tool.position=pos
 	# The right wrist and both book-carry wrists solve to the actual grip,
@@ -197,3 +152,15 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 	for side in hands:
 		var anchor:Vector3=hands[side].get_meta("wrist_anchor")
 		_arm(girl,side,tool.transform*anchor,blend)
+
+	if kind=="remote":
+		# Rotate the existing wrist, not a second hand. The mitten's rest
+		# points down; point it upward and slightly inward towards the
+		# remote case, keeping its back against the original palm.
+		var rig:Skeleton3D=girl.rig
+		var elbow_i:int=girl.joints.ElbowR
+		var wrist_i:int=girl.joints.WristR
+		var target_basis:=basis*Basis(Vector3.FORWARD,-2.83)
+		var parent_basis:=rig.get_bone_global_pose(elbow_i).basis
+		var wrist_rot:Quaternion=(parent_basis.inverse()*target_basis).orthonormalized().get_rotation_quaternion()
+		rig.set_bone_pose_rotation(wrist_i,rig.get_bone_pose_rotation(wrist_i).slerp(wrist_rot,blend))

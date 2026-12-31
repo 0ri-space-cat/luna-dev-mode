@@ -54,20 +54,17 @@ func _test():
 	var hand_anchor:Vector3=g.held_mesh.transform*hand.get_meta("wrist_anchor")
 	print("remote wrist error ",actual_wrist.distance_to(hand_anchor))
 	assert(actual_wrist.distance_to(hand_anchor)<(.07 if baseline else .02))
-	assert(not w.girl.rig.get_node("OpenPalmR").visible and not w.girl.rig.get_node("OpenThumbR").visible)
+	assert(w.girl.rig.get_node("OpenPalmR").visible and w.girl.rig.get_node("OpenThumbR").visible)
 	assert(w.girl.rig.get_node("OpenPalmL").visible)
-	if not baseline:
-		assert(hand.has_node("RemotePalm") and hand.has_node("RemoteWrist") and hand.has_node("RemoteThumb"))
-		var palm:MeshInstance3D=hand.get_node("RemotePalm")
-		var palm_bounds:AABB=palm.transform*palm.mesh.get_aabb()
-		assert(palm_bounds.position.z<-.075 and palm_bounds.end.x>.16)
-		# Each distinct finger geometry really wraps from behind the
-		# broad shell around its outer edge and over the front face.
-		for i in 4:
-			var digit:MeshInstance3D=hand.get_node("Finger%d"%i)
-			var bounds:AABB=digit.transform*digit.mesh.get_aabb()
-			assert(bounds.position.z<-.075 and bounds.end.z>.085 and bounds.end.x>.16)
-		await shot("02-held-open")
+	assert(hand.get_child_count()==0,"No generated fingers or second palm")
+	assert(is_equal_approx(g.held_mesh.scale.x,.40),"Remote is physically smaller in hand")
+	var original_mitten:MeshInstance3D=w.girl.rig.get_node("OpenPalmR")
+	var wrist_pose:Transform3D=w.girl.rig.get_bone_global_pose(w.girl.joints.WristR)
+	var center_local:Vector3=w.girl.rig.get_bone_global_rest(w.girl.joints.WristR).inverse()*original_mitten.get_aabb().get_center()
+	var palm_center:Vector3=g.held_mesh.transform.affine_inverse()*(wrist_pose*center_local)
+	print("Original mitten center in remote space ",palm_center)
+	assert(palm_center.z<-.075 and palm_center.z>-.30 and absf(palm_center.x)<.24 and palm_center.y>-.36)
+	await shot("02-held-open")
 	if DisplayServer.get_name()!="headless":
 		ui.hide()
 		var cam:=Camera3D.new();w.add_child(cam);cam.projection=Camera3D.PROJECTION_ORTHOGONAL;cam.size=1.65;cam.current=true

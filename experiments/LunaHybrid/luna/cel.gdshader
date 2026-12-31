@@ -8,12 +8,18 @@ uniform vec4 fabric_tint : source_color = vec4(.57,.30,.76,1.);
 uniform float recolor_strength = 0.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
 uniform float join_detail : hint_range(0.0,1.0) = 1.0;
+uniform bool portal_clipping = false;
+uniform vec3 portal_plane_origin;
+uniform vec3 portal_plane_normal;
+varying vec3 portal_world_pos;
 void vertex() {
+	portal_world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	world_n = MODEL_NORMAL_MATRIX * NORMAL;
 	base = COLOR.rgb;
 	fabric = COLOR.a;
 }
 void fragment() {
+	if(portal_clipping && dot(portal_world_pos-portal_plane_origin,portal_plane_normal)<.0) discard;
 	vec3 n = normalize(world_n);
 	vec3 luma = vec3(.2126,.7152,.0722);
 	vec3 tint = fabric_tint.rgb / max(.05,dot(fabric_tint.rgb,luma));

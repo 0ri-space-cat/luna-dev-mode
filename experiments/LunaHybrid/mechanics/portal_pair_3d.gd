@@ -3,6 +3,8 @@ extends Node3D
 ## The two live orthographic views share the same 3D simulation and do not
 ## include portal surfaces themselves (no recursive viewport render loop).
 const Surface=preload("res://mechanics/portal_surface.gdshader")
+const PlayerTransit=preload("res://mechanics/portal_player_transit.gd")
+const OpeningArt=preload("res://mechanics/portal_opening_art.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
 const MIN_SCALE:=.36
 const MAX_SCALE:=1.55
@@ -12,6 +14,7 @@ const COLORS:=[Color("#39c8ff"),Color("#ffb84c")]
 const FLOOR_RADII:=Vector2(.48,.74)
 const WALL_RADII:=Vector2(.48,.65)
 const GAP:=.036
+var player_transit:RefCounted
 var world:Node3D
 var gameplay:Node3D
 var aim_scale:=1.
@@ -31,6 +34,7 @@ var last_travel:Dictionary={}
 var aimed:Dictionary={}
 var fired:Dictionary={}
 var effects:Array[Dictionary]=[]
+var shot_serial:=0
 var reservations:Dictionary={}
 var blocked_until:=[0.,0.]
 var rejected_at:=Vector2.INF
@@ -38,6 +42,7 @@ var reject_until:=0.
 
 func setup(w:Node3D,g:Node3D):
 	world=w;gameplay=g;name="SpatialPortalPair"
+	player_transit=PlayerTransit.new();player_transit.setup(self,world)
 	for i in 2:
 		var mesh:=_disc()
 		var mat:=ShaderMaterial.new();mat.shader=Surface
@@ -68,17 +73,28 @@ func _disc()->MeshInstance3D:
 	return model
 
 func _aim_active()->bool:
-	return is_instance_valid(gameplay) and is_instance_valid(gameplay.hud) and gameplay.active_tool=="portal-gun" and gameplay.hud.hud.active_tool()=="portal-gun" and not gameplay.modal() and not gameplay.hud.hud.bag_open
+	return not player_transit.active() and is_instance_valid(gameplay) and is_instance_valid(gameplay.hud) and gameplay.active_tool=="portal-gun" and gameplay.hud.hud.active_tool()=="portal-gun" and not gameplay.modal() and not gameplay.hud.hud.bag_open
 
 func pair_mask()->int:
 	return int(not mouths[0].is_empty())+2*int(not mouths[1].is_empty())
 
+func portal_ready(slot:int)->bool:
+	return slot in [0,1] and not mouths[slot].is_empty() and float(mouths[slot].get("opening",1.))>=1.
+
+func pair_ready()->bool:
+	return portal_ready(0) and portal_ready(1)
+
 func clear_pair():
+	player_transit.cancel()
+	for e in effects:
+		if is_instance_valid(e.model):e.model.queue_free()
+	effects.clear()
 	mouths=[{},{}];locks.clear();preview.hide();aimed.clear();fired.clear()
 	for i in 2:
 		surfaces[i].hide()
 		viewports[i].render_target_update_mode=SubViewport.UPDATE_DISABLED
 		materials[i].set_shader_parameter("connected",false)
+		materials[i].set_shader_parameter("opening",0.)
 
 func adjust_aim(steps:float):
 	if not _aim_active():return
@@ -177,9 +193,16 @@ func fire(screen:Vector2,slot:int)->bool:
 	var m:=candidate(screen)
 	if not slot_valid(m,slot):
 		rejected_count+=1;last_rejection="surface";rejected_at=screen;reject_until=clock+.25;return false
+	# Do not strand an accepted pending shot when a second input arrives
+	# in the same frame. The usual pose_tool path supplies the live emitter.
+	if not fired.is_empty():emit_shot(gameplay._muzzle(fired.target))
 	m["was_underlayer"]=m.stage.underlayer_visible
+	shot_serial+=1
+	m["shot_serial"]=shot_serial
+	m["opening"]=-1.
 	mouths[slot]=m
-	fired={"slot":slot,"target":m.center+m.normal*.045}
+	var target:Vector3=m.center+m.normal*.045
+	fired={"slot":slot,"target":target,"serial":shot_serial,"fallback":gameplay._muzzle(target),"deadline":clock+.12}
 	locks.clear()
 	_install(slot)
 	last_rejection="";reject_until=0.
@@ -190,12 +213,13 @@ func _install(slot:int):
 	var m:Dictionary=mouths[slot]
 	var r:Vector2=m.radii
 	surfaces[slot].global_transform=Transform3D((m.basis as Basis).scaled_local(Vector3(r.x,r.y,1.)),m.center+m.normal*GAP)
-	surfaces[slot].show()
+	surfaces[slot].hide()
+	materials[slot].set_shader_parameter("opening",0.)
 
 func _refresh_links():
 	var paired:bool=pair_mask()==3
 	for i in 2:
-		materials[i].set_shader_parameter("connected",paired)
+		materials[i].set_shader_parameter("connected",pair_ready())
 		viewports[i].render_target_update_mode=SubViewport.UPDATE_ALWAYS if paired and mouths[i].stage==world.stage and DisplayServer.get_name()!="headless" else SubViewport.UPDATE_DISABLED
 		if paired:
 			_update_optics(i)
@@ -233,6 +257,7 @@ func tick(dt:float):
 		var b:Variant=locks[id]
 		if not is_instance_valid(b):
 			locks.erase(id);continue
+		if b==world.player and player_transit.active():continue
 		if not _near_any(b):locks.erase(id)
 	# If the physical-layer view is closed, remove an aperture that was
 	# only valid on the exposed underlayer rather than leave a floating
@@ -268,31 +293,41 @@ func tick(dt:float):
 	preview_mat.set_shader_parameter("valid_fit",(slot_valid(m,0) or slot_valid(m,1)) and not rejected_here)
 	preview.show()
 
-# Brief original-style blue/amber energy streak. It is rendered in
-# actual space and starts at the model's emitter, never at the HUD.
+# The actual held model provides the launch point. The aperture transforms
+# are reserved on accepted placement but no visible ring or traversal exists
+# before this finite flight reaches the checked plane.
 func emit_shot(start:Vector3):
 	if fired.is_empty():return
-	var target:Vector3=fired.target
-	var slot:int=fired.slot
+	var shot:=fired.duplicate()
 	fired.clear()
-	var model:=MeshInstance3D.new()
-	var shape:=SphereMesh.new();shape.radius=.5;shape.height=1.;shape.radial_segments=24;shape.rings=12
-	model.mesh=shape
-	var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.albedo_color=COLORS[slot]
-	model.material_override=mat;model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(model);model.global_position=start
-	var axis:=start.direction_to(target)
-	model.global_basis=Basis(Quaternion(Vector3.UP,axis)).scaled_local(Vector3(.085,.29,.085)) if not axis.is_zero_approx() else Basis.IDENTITY
-	effects.append({"model":model,"start":start,"end":target,"age":0.,"duration":clampf(start.distance_to(target)/23.,.055,.23),"impact":false})
+	var slot:int=shot.slot
+	var m:Dictionary=mouths[slot]
+	if m.is_empty() or m.get("shot_serial",-1)!=shot.serial:return
+	var effect:=OpeningArt.new()
+	add_child(effect)
+	effect.setup(start,shot.target,world.camera,COLORS[slot],m)
+	effects.append({"model":effect,"slot":slot,"serial":shot.serial})
 
 func _tick_effects(dt:float):
+	# A rapid tool switch cannot leave a hidden half-installed mouth.
+	if not fired.is_empty() and clock>=float(fired.deadline):
+		emit_shot(fired.fallback)
+	var linked_before:=pair_ready()
 	for i in range(effects.size()-1,-1,-1):
 		var e:Dictionary=effects[i]
-		e.age+=dt
-		var t:=clampf(e.age/e.duration,0.,1.)
-		e.model.global_position=(e.start as Vector3).lerp(e.end,t)
-		if t>=1.:
+		var slot:int=e.slot
+		var m:Dictionary=mouths[slot]
+		if m.is_empty() or m.get("shot_serial",-1)!=e.serial:
+			if is_instance_valid(e.model):e.model.queue_free()
+			effects.remove_at(i);continue
+		var progress:float=e.model.advance(dt)
+		m["opening"]=progress
+		if progress>=0.:
+			surfaces[slot].show()
+			materials[slot].set_shader_parameter("opening",maxf(.001,progress))
+		if progress>=1.:
 			e.model.queue_free();effects.remove_at(i)
+	if pair_ready()!=linked_before:_refresh_links()
 
 func _near_any(body:Node3D)->bool:
 	for m in mouths:
@@ -339,7 +374,7 @@ func _entry(body:Node3D,previous:Vector3,incoming:Vector3,shape:CapsuleShape3D,s
 	var at:Vector3=body.global_position
 	if (at.x>20.)!=(m.center.x>20.):return false
 	if m.normal.y>.8:
-		if absf(at.y-m.center.y)>.15 or incoming.y>.6:return false
+		if absf(at.y-m.center.y)>.065 or incoming.y>.6:return false
 		# Walking contact or falling onto the real floor disk. Stationary
 		# bodies do not teleport merely because a portal was fired under them.
 		return _inside_ellipse(m,at,shape) and (Vector2(incoming.x,incoming.z).length()>.06 or incoming.y<-.12 or previous.y-at.y>.015)
@@ -364,8 +399,8 @@ func _arrival(m:Dictionary,shape_node:CollisionShape3D,body:Node3D,offset:Vector
 		if Vector2(point.x-at.x,point.z-at.z).length() < sh.radius+other.radius+.05 and point.y<at.y+other.height and at.y<point.y+sh.height:return Vector3.INF
 	return point
 
-func _transfer(body:Node3D,previous:Vector3,incoming:Vector3)->Dictionary:
-	if pair_mask()!=3 or locks.has(body.get_instance_id()):return {}
+func _transfer(body:Node3D,previous:Vector3,incoming:Vector3,deferred:=false)->Dictionary:
+	if not pair_ready() or locks.has(body.get_instance_id()):return {}
 	var collider:=_shape(body)
 	if not is_instance_valid(collider) or not collider.shape is CapsuleShape3D:return {}
 	var shape:CapsuleShape3D=collider.shape
@@ -399,9 +434,10 @@ func _transfer(body:Node3D,previous:Vector3,incoming:Vector3)->Dictionary:
 		v+=normal*push
 		locks[body.get_instance_id()]=body
 		reservations[body.get_instance_id()]={"position":at,"radius":shape.radius,"height":shape.height,"expires":clock+.12}
-		traversal_count+=1;last_rejection=""
-		last_travel={"id":body.get_instance_id(),"from":i,"incoming":incoming,"outgoing":v,"position":at,"stage":b.stage}
-		return last_travel
+		var result:Dictionary={"id":body.get_instance_id(),"from":i,"incoming":incoming,"outgoing":v,"position":at,"stage":b.stage,"entry_offset":local,"exit_offset":exit_offset}
+		if not deferred:
+			traversal_count+=1;last_rejection="";last_travel=result
+		return result
 	return {}
 
 func _block(body:Node3D,slot:int,reason:String):
@@ -410,16 +446,11 @@ func _block(body:Node3D,slot:int,reason:String):
 	blocked_until[slot]=clock+.20
 
 func step_player(previous:Vector3,incoming:Vector3)->bool:
-	var result:=_transfer(world.player,previous,incoming)
+	var result:=_transfer(world.player,previous,incoming,true)
 	if result.is_empty():return false
+	gameplay.cancel_pointer()
 	gameplay.click_goal=Vector3.INF;gameplay.click_run=false
-	world.player.global_position=result.position
-	world.player.velocity=result.outgoing
-	world.portal_flight=.34
-	world.girl.reset_motion()
-	if result.stage!=world.stage and is_instance_valid(world.lake):
-		gameplay.hud.close_hack();gameplay.hud.close_remote()
-		world.lake.arrive_via_portal(result.stage)
+	player_transit.begin(result)
 	return true
 
 func _travel_rigid_bodies():

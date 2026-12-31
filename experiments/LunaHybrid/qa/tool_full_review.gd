@@ -33,14 +33,19 @@ func _test():
 	var w=Meadow.instantiate();root.add_child(w);current_scene=w
 	await frames(24)
 	var g=w.gameplay
-	for id in ["wand","laptop","catalog","bestiary","scanner","portal-gun","gravity-gun","flute"]:
+	for id in Tools.IDS:
 		g.select_tool(id)
 		g.show_tool(w.player.global_position+Vector3(0,1.2,2))
 		g.tool_show=1.5
 		await frames(20)
 		assert(g.active_tool==id and g.held_mesh.visible,id)
 		assert(g.grip.hands.size()==(2 if id in Tools.TWO_HANDS else 1),id)
-		assert(not w.girl.rig.get_node("OpenPalmR").visible)
+		assert(w.girl.rig.get_node("OpenPalmR").visible==(id=="remote"))
+		var design_bounds:AABB=Tools.bounds(g.held_mesh)
+		var actual_bounds:Vector3=design_bounds.size*g.held_mesh.scale
+		print(id," held physical dimensions ",actual_bounds)
+		if id=="remote":assert(actual_bounds.y<.34 and g.grip.hands["R"].get_child_count()==0)
+		if id not in ["wand","gravity-gun","portal-gun","scanner"]:assert(actual_bounds.length()<.79,id+" handheld prop too large")
 		var wrist_error:=0.
 		for side in g.grip.hands:
 			var anchor:Vector3=g.grip.hands[side].get_meta("wrist_anchor")
@@ -55,5 +60,5 @@ func _test():
 			assert(direction.dot(g.held_mesh.global_basis.z.normalized())>.93,id+" actual emitter must point towards target")
 
 		await snap("held-"+id)
-	print("PASS 19 volumetric tools, 8 actual scene held poses, wrist IK and emitter aim")
+	print("PASS 19 volumetric tools, 19 actual scene held poses, wrist IK and emitter aim")
 	quit()

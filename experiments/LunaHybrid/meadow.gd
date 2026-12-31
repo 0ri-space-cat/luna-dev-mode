@@ -158,6 +158,8 @@ func set_fabric_color(value:Color,strength:float):
 	material.set_shader_parameter("recolor_strength",clampf(strength,0.,1.))
 
 func reset_player():
+	if is_instance_valid(gameplay):
+		gameplay.portals.player_transit.cancel();gameplay.portals.player_transit.reset_flip()
 	player.position=start_pos
 	player.velocity=Vector3.ZERO
 	portal_flight=0.
@@ -189,12 +191,20 @@ func _unhandled_key_input(e:InputEvent):
 	if e.keycode==KEY_F12 and e.pressed and not e.echo:gameplay.cycle_fox_body()
 
 func _unhandled_input(e:InputEvent):
+	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
+		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_X:gameplay.portals.clear_pair()
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()
 
 func _physics_process(dt:float):
 	if not is_instance_valid(player):return
 	steps+=1
 	clock+=dt
+	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
+		gameplay.portals.player_transit.advance(dt)
+		jump_queued=false
+		_finish_frame(dt)
+		return
 	_step_body_size(dt)
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input)
@@ -219,13 +229,15 @@ func _physics_process(dt:float):
 		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.
 		player.velocity.y-=GRAVITY*g*dt
 		# Hybrid presentation does not support a character leaving the image's physical layer.
-		if player.position.y>1.16 and player.velocity.y>0.:player.velocity.y=0.
+		if player.position.y>1.16 and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=0.
 	jump_queued=false
 	var prev:=player.position
 	var incoming:=player.velocity
 	player.move_and_slide()
 	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
-	if teleported:prev=player.position
+	if teleported:
+		_finish_frame(dt)
+		return
 	if player.position.y<-3.:
 		reset_player()
 		return
@@ -248,6 +260,10 @@ func _physics_process(dt:float):
 	air=move_toward(air,0. if player.is_on_floor() else 1.,dt*11.)
 	var rising:=clampf(player.velocity.y/JUMP,-1.,1.)
 	girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
+	if is_instance_valid(gameplay):gameplay.portals.player_transit.update_flight(dt)
+	_finish_frame(dt)
+
+func _finish_frame(dt:float):
 	if is_instance_valid(gameplay):
 		gameplay.pose_tool(dt)
 		gameplay.tick(dt)
@@ -255,7 +271,7 @@ func _physics_process(dt:float):
 	ray.exclude=[player.get_rid()]
 	var contact:=get_world_3d().direct_space_state.intersect_ray(ray)
 	if not contact.is_empty():
-		shadow.visible=contact_shadows_enabled and not stage.underlayer_visible
+		shadow.visible=girl.visible and contact_shadows_enabled and not stage.underlayer_visible
 		var point:Vector3=contact.position
 		last_floor=point.y
 		var altitude:=maxf(0.,player.position.y-point.y)

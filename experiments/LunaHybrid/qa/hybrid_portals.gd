@@ -39,6 +39,7 @@ func mouth_at(at:Vector3,slot:int):
 	click(s,MOUSE_BUTTON_LEFT if slot==0 else MOUSE_BUTTON_RIGHT)
 	await frames(2)
 	assert(p.pair_mask()&(1<<slot)!=0)
+	await frames(ceili(.85*hz));assert(p.portal_ready(slot))
 func clear():
 	tap(KEY_X);await frames(2);assert(p.pair_mask()==0)
 func _test():
@@ -62,7 +63,7 @@ func _test():
 	var b:=Stage.ground_point(Vector2(860,410))
 	await mouth_at(a,0)
 	# Trackpad alternative orange shot (Q) uses same physical candidate.
-	move(world_screen(b));tap(KEY_Q);await frames(4);assert(p.pair_mask()==3)
+	move(world_screen(b));tap(KEY_Q);await frames(ceili(.85*hz));assert(p.pair_ready())
 	assert(p.mouths[0].center.distance_to(a)<.03 and p.mouths[1].center.distance_to(b)<.03)
 	await snap("01-live-pair")
 	if DisplayServer.get_name()!="headless":
@@ -86,7 +87,7 @@ func _test():
 	click(world_screen(b+Vector3(.15,0.,0.)));await frames(2)
 	assert(p.mouths[0].center==old and p.last_rejection=="surface")
 	move(world_screen(a));key(KEY_W,true)
-	for j in 3*hz:
+	for j in 5*hz:
 		await physics_frame
 		if p.traversal_count>0:break
 	key(KEY_W,false)
@@ -123,7 +124,7 @@ func _test():
 	var wall:Dictionary=p.candidate(wall_screen)
 	print("visible wall ",wall)
 	assert(not wall.is_empty() and wall.valid and wall.normal.y<.2,"dry authored cliff fit")
-	click(wall_screen);await frames(4);assert(p.pair_mask()==1)
+	click(wall_screen);await frames(ceili(.85*hz));assert(p.portal_ready(0) and p.pair_mask()==1)
 	p.aim_scale=.85
 	var wall_exit:=Stage.ground_point(Vector2(650,300))
 	await mouth_at(wall_exit,1)
@@ -138,7 +139,7 @@ func _test():
 	var move_key:Key=KEY_W if n.z>.5 else KEY_S if n.z<-.5 else KEY_A if n.x>.0 else KEY_D
 	traversals=p.traversal_count
 	key(move_key,true);tap(KEY_SPACE)
-	for j in 2*hz:
+	for j in 4*hz:
 		await physics_frame
 		if p.traversal_count>traversals:break
 	key(move_key,false)

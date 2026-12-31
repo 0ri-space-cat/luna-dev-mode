@@ -25,6 +25,7 @@ func click(at:Vector3,slot:int):
 		var e:=InputEventMouseButton.new();e.position=s;e.button_index=MOUSE_BUTTON_LEFT if slot==0 else MOUSE_BUTTON_RIGHT;e.pressed=down;root.push_input(e,true)
 	await frames(2)
 	assert(p.pair_mask()&(1<<slot)!=0)
+	await frames(ceili(.85*hz));assert(p.portal_ready(slot))
 func key(code:Key,down:bool):
 	var e:=InputEventKey.new();e.physical_keycode=code;e.keycode=code;e.pressed=down;Input.parse_input_event(e)
 func tap(code:Key):
@@ -96,7 +97,7 @@ func _test():
 	await frames(8)
 	var before:int=p.traversal_count
 	key(KEY_W,true)
-	for j in 3*hz:
+	for j in 7*hz:
 		await physics_frame
 		if p.traversal_count>before:break
 	key(KEY_W,false)

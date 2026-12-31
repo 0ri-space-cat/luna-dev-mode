@@ -24,19 +24,21 @@ func _test():
 	var g:Node=w.gameplay
 	for b in g.foxes.values():
 		b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",false)
+		if b.species=="fox":
+			b.capture();await frames(2);assert(b.release_at(Stage.ground_point(Vector2(830,510))))
 	g.select_tool("portal-gun")
 	var a:=Stage.ground_point(Vector2(640,450))
-	var b:=Stage.ground_point(Vector2(860,410))
+	var b:=Stage.ground_point(Vector2(766,450))
 	aim(a);await frames(16)
 	press_at(a,MOUSE_BUTTON_LEFT);await frames(18)
 	aim(b);await frames(15)
-	press_at(b,MOUSE_BUTTON_RIGHT);await frames(20)
-	assert(g.portals.pair_mask()==3)
+	press_at(b,MOUSE_BUTTON_RIGHT);await frames(26)
+	assert(g.portals.pair_ready() and g.portals.player_transit.delay_for(g.portals.mouths[0],g.portals.mouths[1])<=.661)
 	# Put cursor over the real HUD so the live aim outline is hidden;
 	# the two colored spatial mouths remain fully legible.
 	var m:=InputEventMouseMotion.new();m.position=g.hud.hud.tool_center();root.push_input(m,true)
 	key(KEY_W,true)
-	for j in 90:
+	for j in 150:
 		await physics_frame
 		if g.portals.traversal_count>0:break
 	key(KEY_W,false)

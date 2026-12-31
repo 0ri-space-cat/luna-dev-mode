@@ -4,7 +4,12 @@ uniform float stroke = 1.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
 uniform float join_detail : hint_range(0.0,1.0) = 1.0;
 varying float stroke_width;
+uniform bool portal_clipping = false;
+uniform vec3 portal_plane_origin;
+uniform vec3 portal_plane_normal;
+varying vec3 portal_world_pos;
 void vertex(){
+	portal_world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	vec3 n = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
 	vec4 pos = MODELVIEW_MATRIX * vec4(VERTEX,1.);
 	float pixels_per_m = .5 * VIEWPORT_SIZE.y * abs(PROJECTION_MATRIX[1][1]);
@@ -30,6 +35,7 @@ void vertex(){
 	POSITION = PROJECTION_MATRIX*pos;
 }
 void fragment(){
+	if(portal_clipping && dot(portal_world_pos-portal_plane_origin,portal_plane_normal)<.0) discard;
 	if(stroke_width<.025){discard;}
 	vec3 ink = mix(vec3(.17,.088,.207),vec3(.245,.128,.255),UV2.x*.62);
 	ALBEDO = mix(mix(ink,vec3(.26,.143,.29),max(0.0,UV2.y)*sleeve_detail*.25),vec3(.19,.095,.23),clamp(-UV2.y,0.0,1.0)*join_detail*.65);
