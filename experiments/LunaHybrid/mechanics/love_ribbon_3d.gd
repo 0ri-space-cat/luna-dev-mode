@@ -8,6 +8,10 @@ const ARCH_LENGTH:=1.08
 const SPEED:=3.25
 const WINDOW:=1.90
 const STEPS:=48
+# Spread turns over more than the ribbon half-width, so the inner
+# stripes do not fold over each other at a ground bounce.
+const TURN_SPAN:=.25
+const FADE_LENGTH:=.46
 var from:=Vector3.ZERO
 var heading:=Vector3.RIGHT
 var side:=Vector3.BACK
@@ -87,7 +91,7 @@ func _section(st:SurfaceTool,a:Vector3,b:Vector3,c:Vector3,d:Vector3,ca:Color,cb
   st.add_vertex(v)
 
 func _taper(x:float)->float:
- var rear:=smoothstep(0.,.16 if tail<.001 else .32,x-tail)
+ var rear:=smoothstep(0.,lerpf(.16,FADE_LENGTH,smoothstep(0.,.30,tail)),x-tail)
  var nose:=smoothstep(0.,.17,front-x)
  return maxf(.009,rear*nose)
 
@@ -99,11 +103,11 @@ func _build(stage:Node):
  for i in range(samples+1):
   var x:=lerpf(tail,front,float(i)/samples)
   var p:=curve(x,stage)
-  var tangent:=curve(minf(allowed_span,x+.014),stage)-curve(maxf(0.,x-.014),stage)
+  var tangent:=curve(minf(allowed_span,x+TURN_SPAN),stage)-curve(maxf(0.,x-TURN_SPAN),stage)
   if tangent.is_zero_approx():tangent=heading
   var cross:=tangent.normalized().cross(side).normalized()
   var t:=_taper(x)
-  var alpha:=smoothstep(.0,.50,t)
+  var alpha:=smoothstep(0.,1.,t)
   var rows:Array=[]
   for j in WIDTHS.size():
    var width:float=WIDTHS[j]*t

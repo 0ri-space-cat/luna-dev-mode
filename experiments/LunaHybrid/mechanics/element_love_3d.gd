@@ -146,11 +146,13 @@ func _present(index:int,kind:int,center:Vector3,heading:Vector3,scale_value:floa
  if front.length_squared()<.02:front=Vector3.BACK
  var phase:=fposmod(maxf(0.,local_age-BIRTH_DURATION)/HOP_PERIOD,1.)
  var lift:=sin(phase*PI)
- var squash:=pow(maxf(0.,1.-lift),5.)
- var sx:=1.0+.13*squash-.06*lift;var sy:=1.-.17*squash+.10*lift
+ var squash:=pow(maxf(0.,1.-lift),3.)
+ var sx:=1.0+.17*squash-.07*lift;var sy:=1.-.22*squash+.12*lift
  var rotation:=Basis(Quaternion(Vector3.BACK,front.normalized()))*Basis(Vector3.RIGHT,.075*cos(phase*TAU))*Basis(Vector3.BACK,.05*sin(phase*TAU))
  var animal_basis:=rotation.scaled_local(Vector3(sx,sy,sx)*maxf(.001,scale_value))
- row.creature.global_transform=Transform3D(animal_basis,center)
+ # Accent the airborne pose without moving the swept collision point.
+ var bounce:=Vector3.UP*.08*lift*scale_value
+ row.creature.global_transform=Transform3D(animal_basis,center+bounce)
  row.creature.visible=scale_value>.025
  for limb:Node3D in row.creature.get_children():
   if limb.name.begins_with("Paw_"):limb.position.y=.027*sin(phase*TAU+(PI if str(limb.name).find("true")<0 else 0.))
