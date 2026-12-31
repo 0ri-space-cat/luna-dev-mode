@@ -76,6 +76,8 @@ void fragment() {
 	float lip=smoothstep(mix(.10,.55,band),mix(.60,.67,band),mask-1.)*(1.-pom);
 	ALBEDO = mix(mix(painted, vec3(.225,.105,.254), seam*sleeve_detail*.82),vec3(.20,.10,.245),max(join*mix(.76,.88,strong)*(1.-band),lip*mix(.94,.60,band))*join_detail);
 
-	ALBEDO=mix(ALBEDO,vec3(.67,.76,1.),.24);
-	ALPHA=.62*opacity;
+	float edge=1.-smoothstep(.08,.38,abs(dot(normalize(NORMAL),normalize(VIEW))));
+	vec3 twilight=mix(vec3(.59,.51,.98),vec3(1.,.70,.89),smoothstep(-.5,.75,NORMAL.y));
+	ALBEDO=mix(mix(ALBEDO,twilight,.27),vec3(1.,.84,1.),edge*.64);
+	ALPHA=(.58+.22*edge)*opacity;
 }

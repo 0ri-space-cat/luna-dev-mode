@@ -963,6 +963,8 @@ func pose_tool(dt:float):
 	var tint:Color=FX.COLORS.get(cast_id if cast_button else spell,Color.WHITE)
 	var love_preparing:bool=preparing and (cast_id if cast_button else spell)==12
 	magic_stance.present(preparing and not love_preparing,tint,dt,world.player.global_position,world.physical_size,world.camera)
+	if preparing and not love_preparing and spell!=11:magic_stance.focus(_muzzle(tool_aim),world.camera.global_basis,tint,world.physical_size,cast_button)
+	else:magic_stance.star.hide()
 	love_stance.present_aura(love_preparing,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 	if active_tool=="portal-gun" and held_mesh.visible:portals.emit_shot(_muzzle(tool_aim))
 func _sync_ice_prisons(dt:float):

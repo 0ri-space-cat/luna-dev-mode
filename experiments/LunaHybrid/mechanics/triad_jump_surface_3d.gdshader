@@ -28,20 +28,20 @@ void fragment() {
    float streak=smoothstep(.72,.93,sin(angle*2.9+local_p.y*3.7-flow_phase*2.2));
    float band=smoothstep(.7,.95,sin(local_p.y*15.-flow_phase*7.+angle*.75));
    float pale_edge=(1.-smoothstep(.10,.24,face))*smoothstep(.01,.06,face);
-   water=mix(vec3(.12,.62,.86),vec3(.62,.94,1.),smoothstep(-.3,.73,d));
-   water=mix(water,vec3(.86,.99,1.),streak*.67+band*.24);
+   water=mix(vec3(.26,.41,.83),vec3(.24,.91,.98),smoothstep(-.22,.13,d));
+   water=mix(water,vec3(.86,.99,1.),streak*.83+band*.10);
    water=mix(water,vec3(.90,.99,1.),pale_edge*.9);
    rim=1.-smoothstep(.012,.055,face);
   }
-  ALBEDO=mix(water,vec3(.12,.59,.79),rim*.82)*daylight_ambient;
+  ALBEDO=mix(water,vec3(.16,.37,.77),rim*.82)*daylight_ambient;
   ALPHA=clamp(water_density+rim*.23+glint*.25,0.,.98)*presence;
  }else if(kind==16){
   ALBEDO=base*mix(.83,1.08,smoothstep(-.4,.65,d))*daylight_ambient;
   ALPHA=presence*smoothstep(.04,.68,face);
  }else{
-  vec3 shade=mix(base*vec3(.74,.67,.77),base,smoothstep(-.30,-.03,d));
+  vec3 shade=mix(base*vec3(.79,.58,.77),base,smoothstep(-.30,-.03,d));
   shade=mix(shade,base*1.10,smoothstep(.49,.77,d));
-  vec3 edge=kind==13?vec3(.28,.15,.13):vec3(.13,.25,.16);
+  vec3 edge=kind==13?vec3(.36,.14,.23):vec3(.06,.27,.25);
   ALBEDO=mix(edge,shade,smoothstep(.025,.25,face))*daylight_ambient;
   ALPHA=presence;
  }

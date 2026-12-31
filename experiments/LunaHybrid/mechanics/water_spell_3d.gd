@@ -248,9 +248,9 @@ func _step_bubble(id:int,dt:float):
 
 func _begin_stream():
 	stream=Node3D.new();stream.name="WaterCurrent";add_child(stream)
-	stream_mesh=_surface(stream,jet,.78,true);stream_stage=_stage();stream_age=0.;stream_t=0.
+	stream_mesh=_surface(stream,jet,.91,true);stream_stage=_stage();stream_age=0.;stream_t=0.
 	beads.clear()
-	for i in 20:
+	for i in 14:
 		var m:=_surface(stream,sphere,.64);beads.append(m)
 func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,pulse:bool):
 	if not start.is_finite() or not axis.is_finite() or not end.is_finite():stop_channel();return
@@ -271,9 +271,9 @@ func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,puls
 			m.scale=Vector3.ONE*maxf(.004,tip_radius);_signal(m,stream_t,.90);continue
 		var t:=fposmod(float(i)/beads.size()+stream_t*(.73+.13*float(i%5)),1.)*.95
 		var angle:=float(i)*2.399
-		var offset:=width*(.72+1.05*t)*(.95+.22*sin(float(i)*2.399+stream_t*.9))
+		var offset:=width*(.63+1.31*t)*(.95+.22*sin(float(i)*2.399+stream_t*.9))
 		m.position=Vector3(cos(angle)*offset,sin(angle)*offset,t*length)
-		var r:=.035+float(i%4)*.009;m.scale=Vector3(r,r,r*(1.15+.42*t))
+		var r:=.025+float(i%4)*.009;m.scale=Vector3(r,r,r*(1.31+.51*t))
 		_signal(m,stream_t,smoothstep(0.,.15,t)*smoothstep(0.,.12,1.-t))
 	if pulse and not hit.is_empty():
 		var b:Node=hit.get("collider")

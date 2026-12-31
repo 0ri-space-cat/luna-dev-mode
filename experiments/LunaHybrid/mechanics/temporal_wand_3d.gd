@@ -66,22 +66,23 @@ func _clear():
 func _build_visual(body:Node3D):
 	visual=Node3D.new();add_child(visual);visual.global_position=body.global_position+Vector3.UP*.10
 	var radius:float=body.collider.shape.radius*1.35+.15
-	var mat:=StandardMaterial3D.new()
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color=Color("#b9a2ff");mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-	var mesh:=ImmediateMesh.new();mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES,mat)
-	for part in 3:
-		for i in 18:
-			var a:float=part*TAU/3.+.15+i*1.75/18.
-			var b:float=a+1.75/18.
-			for k in 6:
-				var u:float=k*TAU/6.;var v:float=(k+1)*TAU/6.
-				var p1:=_point(radius,a,u);var p2:=_point(radius,b,u);var p3:=_point(radius,b,v);var p4:=_point(radius,a,v)
-				for p in [p1,p2,p3,p1,p3,p4]:mesh.surface_add_vertex(p)
-	mesh.surface_end()
-	var arc:=MeshInstance3D.new();arc.mesh=mesh;arc.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;visual.add_child(arc)
+	# A still dial. The existing stasis clock controls opening and release.
+	var dial=preload("res://mechanics/constellation_3d.gd").new()
+	visual.add_child(dial)
+	var lilac:=Color("#9562e1");var gold:=Color("#ffcc68")
+	var face:=Basis(Vector3.RIGHT,Vector3.FORWARD,Vector3.UP)
+	dial.begin()
+	for i in 4:
+		var a:=PI*.5*i
+		dial.arc(radius,.0,a+.087,1.396,.025,lilac)
+		dial.arc(radius*.88,.0,a+.19,1.14,.011,gold)
+		dial.star(Vector3(cos(a),0.,sin(a))*radius,face,.093,gold,a)
 	for i in 12:
-		var tick_mesh:=BoxMesh.new();tick_mesh.size=Vector3(.028,.018,.065 if i%3==0 else .035)
-		var tick_node:=MeshInstance3D.new();tick_node.mesh=tick_mesh;tick_node.material_override=mat;tick_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		var a:float=i*TAU/12.;tick_node.position=Vector3(sin(a)*radius,0.,cos(a)*radius);tick_node.rotation.y=a;visual.add_child(tick_node)
-func _point(radius:float,a:float,u:float)->Vector3:return Vector3(sin(a)*(radius+.011*cos(u)),.011*sin(u),cos(a)*(radius+.011*cos(u)))
+		if i%3==0:continue
+		var a:=i*PI/6.
+		var dir:=Vector3(cos(a),0.,sin(a))
+		dial.stroke(PackedVector3Array([dir*radius*.91,dir*radius,dir*radius*1.06]),.014,lilac,dial.PEARL)
+	for a in [-1.57,.43]:
+		var dir:=Vector3(cos(a),0.,sin(a))*radius
+		dial.stroke(PackedVector3Array([Vector3.ZERO,dir*.41,dir*(.82 if a<0. else .66)]),.028,lilac,gold)
+	dial.finish()

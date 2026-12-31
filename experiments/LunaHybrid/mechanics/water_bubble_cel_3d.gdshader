@@ -1,36 +1,50 @@
 shader_type spatial;
-render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled;
-uniform float water_time = 0.0;
-uniform float presence : hint_range(0.0,1.0) = 1.0;
-uniform float fill_alpha : hint_range(0.0,1.0) = .12;
-uniform vec3 fill_tint = vec3(.55,.91,1.);
-void fragment() {
- // The locked orthographic camera sees a true circle. The projected
- // sphere normal supplies the circle coordinates, not a billboard.
- vec2 p=normalize(NORMAL).xy;
- float r=length(p);
- float line= smoothstep(.902,.925,r);
- float outer=smoothstep(.979,.994,r);
- float white_rim=smoothstep(.904,.924,r)*(1.0-smoothstep(.949,.968,r));
- float angle=atan(p.y,p.x);
- float arc_length=smoothstep(1.69,1.84,angle)*(1.0-smoothstep(2.78,2.95,angle));
- float arc_radius=.735;
- float arc_width=.049*sqrt(max(.02,arc_length))+.015;
- float crescent=(1.0-smoothstep(arc_width-.012,arc_width+.009,abs(r-arc_radius)))*arc_length;
- // Two deliberately simple hand-drawn highlights: a curved brush
- // stroke and a short dot. No soft specular blob or glass reflection.
- float dot_a=1.0-smoothstep(.052,.073,length((p-vec2(-.73,.14))*vec2(1.,.86)));
- float accent=(1.0-smoothstep(.031,.052,abs(r-.78)))*smoothstep(-1.11,-.97,angle)*(1.0-smoothstep(-.40,-.28,angle));
- vec3 fill=fill_tint;
- vec3 cyan=vec3(.13,.75,.93);
- vec3 rim_white=vec3(.88,.99,1.);
- vec3 dark_cyan=vec3(.17,.61,.80);
- vec3 color=mix(fill,cyan,line);
- color=mix(color,rim_white,white_rim*.97);
- color=mix(color,dark_cyan,outer);
- float highlight=max(crescent,dot_a);
- color=mix(color,vec3(1.,1.,.99),highlight);
- color=mix(color,rim_white,accent*.78);
- ALBEDO=color;
- ALPHA=max(max(fill_alpha,line*.95),max(highlight*.98,accent*.68))*presence;
+render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
+uniform float water_time=0.;
+uniform float presence=1.;
+uniform float fill_alpha=.12;
+uniform vec3 fill_tint=vec3(.55,.91,1.);
+float glint(vec2 at,float size){
+	vec2 q=abs(at/size);
+	return 1.-smoothstep(.85,1.14,sqrt(q.x)+sqrt(q.y*.69));
+}
+float crescent(vec2 p,float a,float radius,float length_arc,float pen){
+	float d=atan(p.y,p.x)-a;
+	float along=abs(atan(sin(d),cos(d)))/length_arc;
+	float half_w=pen*sqrt(max(.0,1.-along*along));
+	return (1.-smoothstep(half_w-.008,half_w+.008,abs(length(p)-radius)))*(1.-smoothstep(.94,1.03,along));
+}
+void fragment(){
+	vec2 p=normalize(NORMAL).xy;
+	float r=length(p);
+	float t=water_time;
+	float cast=step(.51,fill_alpha);
+	float wave=.031*sin(p.x*7.+t*2.7)+.018*cos(p.x*12.-t*3.1);
+	float level=p.y+.15*p.x+wave;
+	float tide=1.-smoothstep(-.63,-.603,level);
+	float under=1.-smoothstep(-.54,-.48,level);
+	float rim=smoothstep(.71,.922,r);
+	float edge=smoothstep(.963,.995,r);
+	vec3 sky=mix(vec3(.10,.71,.99),vec3(.46,.97,.99),smoothstep(-.18,.79,p.y));
+	vec3 tide_ink=mix(vec3(.33,.31,.81),vec3(.09,.81,1.),smoothstep(-1.,-.58,p.y));
+	vec3 col=mix(sky,fill_tint,.18);
+	col=mix(col,tide_ink,tide*.88);
+	col=mix(col,vec3(.30,.26,.76),rim*.45);
+	float alpha=fill_alpha+rim*.29+.12*under+.22*tide;
+	// Thin pool at the foot of the globe with a moving meniscus.
+	float line=(1.-smoothstep(.009,.029,abs(level+.607)))*(1.-smoothstep(.76,.985,r));
+	float silver=smoothstep(.873,.917,r)*(1.-smoothstep(.951,.978,r));
+	vec3 pearl=mix(vec3(.97,.82,1.),vec3(.69,1.,1.),.5+.5*sin(p.x*3.+t*1.6));
+	col=mix(col,mix(vec3(.125,.63,1.),pearl,silver),smoothstep(.81,.928,r));
+	col=mix(col,vec3(.19,.28,.66),edge);
+	float light=crescent(p,2.24+.043*sin(t*2.),.763,.48,.062+.03*cast);
+	light+=crescent(p,-.78+.07*cos(t*1.7),.803,.36,.025);
+	light+=1.-smoothstep(.041,.062,length(p-vec2(-.76,.18)));
+	light+=.81*line;
+	float angle=.57+.18*sin(1.7*t);
+	light+=glint(p-.84*vec2(cos(angle),sin(angle)),.126+.037*cos(4.3*t));
+	light+=glint(p-vec2(-.51,-.61+wave),.071);
+	col=mix(col,vec3(1.,1.,.975),min(1.,light));
+	ALBEDO=col;
+	ALPHA=presence*clamp(max(alpha,max(light,smoothstep(.77,.925,r))),0.,1.);
 }

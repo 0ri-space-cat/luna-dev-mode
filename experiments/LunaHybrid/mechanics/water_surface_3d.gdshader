@@ -1,59 +1,48 @@
 shader_type spatial;
-render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled;
-uniform float water_time = 0.0;
-uniform float presence : hint_range(0.0,1.0) = 1.0;
-uniform float density : hint_range(0.0,1.0) = .2;
-uniform bool current = false;
+render_mode unshaded, cull_back, blend_mix, depth_draw_never, shadows_disabled, fog_disabled;
+uniform float water_time=0.;
+uniform float presence=1.;
+uniform float density=.2;
+uniform bool current=false;
 varying vec3 local_p;
-void vertex() {
- local_p=VERTEX;
- if (current) {
-  float angle=atan(VERTEX.y,VERTEX.x);
-  float phase=VERTEX.z*37.0-water_time*19.0;
-  float wave=sin(phase);
-  VERTEX.xy*=1.0+.044*wave+.024*sin(phase*1.63+angle*2.0);
- }
+void vertex(){
+	local_p=VERTEX;
+	if(current){
+		float s=VERTEX.z;
+		float t=water_time;
+		float a=atan(VERTEX.y,VERTEX.x);
+		float u=sin(3.141593*s);
+		float rush=sin(s*16.-t*6.4+.62*cos(a*3.));
+		VERTEX.xy*=.69+.38*s+.16*rush+.08*sin(s*32.-t*9.+a*2.)+.40*smoothstep(.74,.97,s);
+		VERTEX.xy+=u*vec2(.31*sin(9.*s-2.7*t),.44*cos(8.*s-2.*t));
+	}
 }
-void fragment() {
- float facing=max(0.0,dot(normalize(NORMAL),normalize(-VERTEX)));
- float outer=1.0-smoothstep(.03,.20,facing);
- float rim=1.0-smoothstep(.18,.48,facing);
- vec3 cyan=current?vec3(.12,.64,.94):vec3(.20,.72,.92);
- vec3 dark=vec3(.10,.43,.65);
- vec3 pale=vec3(.75,.96,1.0);
- float foil=smoothstep(.55,.75,NORMAL.y) * smoothstep(.08,.38,NORMAL.x);
- float glint=smoothstep(.76,.87,dot(normalize(NORMAL),normalize(vec3(-.50,.65,.52))));
- float phase=local_p.z*51.0-water_time*26.0 + 1.7*sin(local_p.y*3.0+local_p.z*10.0);
- float ribbon=smoothstep(.63,.91,sin(phase))*smoothstep(-.55,.6,local_p.y);
- if (current) {
-  // A cylindrical fluid cross-section reads through its lighter visible
-  // upper surface and curved, moving water crests. These contours are
-  // evaluated on the solid 3D surface, not a screen-facing rectangle.
-  float angular=atan(local_p.y,local_p.x);
-  // Broken longitudinal highlights, with a gentle direction change
-  // as water travels. Gate each narrow angular streak independently
-  // so they cannot become regularly wrapped candy-cane rings.
-  float z=local_p.z;
-  float path=angular*3.0+.63*sin(z*8.0-water_time*4.0)+z*1.7;
-  float segment=smoothstep(-.25,.25,sin(z*18.0-water_time*13.0+angular*2.7));
-  float crest=smoothstep(.86,.95,sin(path))*segment;
-  float second=smoothstep(.92,.98,sin(angular*4.0+z*2.4+.40*sin(z*11.0-water_time*3.0)))*smoothstep(.0,.45,sin(z*13.0-water_time*11.0-angular*1.8));
-  float top=smoothstep(-.16,.16,NORMAL.y);
-  float sky=smoothstep(.50,.73,NORMAL.y);
-  vec3 axis_ink=mix(vec3(.11,.61,.85),vec3(.31,.81,.97),top);
-  axis_ink=mix(axis_ink,vec3(.57,.91,1.),sky*.7);
-  vec3 surface=mix(axis_ink,vec3(.84,.98,1.),crest*(.55+.33*top));
-  surface=mix(surface,vec3(.93,.99,1.),second*.48*top);
-  float inner_line=(1.0-smoothstep(.12,.36,facing))*smoothstep(.015,.065,facing);
-  float far_edge=1.0-smoothstep(.005,.05,facing);
-  surface=mix(surface,vec3(.77,.97,1.),inner_line*.93);
-  surface=mix(surface,vec3(.15,.55,.76),far_edge*.7);
-  ALBEDO=surface;
-  ALPHA=clamp(density+inner_line*.19+crest*.12,0.,.98)*presence;
- } else {
- vec3 base=mix(cyan,pale,glint*.92+foil*.24);
- if(current) base=mix(base,pale,ribbon*.46);
- ALBEDO=mix(mix(base,vec3(.51,.91,.99),rim),dark,outer*.92);
- ALPHA=clamp(density+rim*.43+outer*.36+glint*.63+(current?ribbon*.21:0.0),0.0,.97)*presence;
- }
+void fragment(){
+	vec3 n=normalize(NORMAL);
+	float f=abs(n.z);
+	float rim=1.-smoothstep(.28,.50,f);
+	float edge=1.-smoothstep(.055,.175,f);
+	float shine=dot(n,normalize(vec3(-.44,.63,.54)));
+	vec3 col=mix(vec3(.13,.41,.83),vec3(.10,.784,.97),smoothstep(-.54,-.48,n.y));
+	col=mix(col,vec3(.36,.938,1.),smoothstep(.27,.40,n.y));
+	float light=0.;
+	if(current){
+		float a=atan(local_p.y,local_p.x);
+		float s=local_p.z;
+		float t=water_time;
+		// Elongated glints break and rejoin in the direction of travel.
+		float flow=s*14.8-t*5.8;
+		float path=a*3.+1.47*sin(s*7.-t*2.83)+s*4.;
+		float crest=smoothstep(.62,.85,cos(path))*smoothstep(-.47,.38,sin(flow+.65*cos(a)));
+		float curl=smoothstep(.9,.985,cos(path-1.6))*smoothstep(-.12,.24,sin(flow*1.61+a*2.));
+		float foam=smoothstep(.83,.88,s+.041*sin(a*5.+t*3.)+.033*cos(a*3.-t*1.7));
+		light=max(max(crest,curl*.87),foam*.94);
+		col=mix(col,vec3(.32,.33,.79),.24*(1.-smoothstep(-.70,-.31,n.y)));
+	} else {
+		light=smoothstep(.85,.9,shine);
+	}
+	col=mix(col,vec3(.70,1.,1.),rim);
+	col=mix(col,vec3(.15,.33,.72),edge*.85);
+	ALBEDO=mix(col,vec3(.95,1.,1.),light);
+	ALPHA=clamp(density+.31*rim+.42*light,.0,1.)*presence;
 }

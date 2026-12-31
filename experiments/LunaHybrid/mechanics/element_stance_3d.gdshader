@@ -1,43 +1,39 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform vec4 element_color : source_color = vec4(1.0, 0.6, 0.4, 1.0);
-uniform float flow_phase = 0.0;
-uniform float charge_strength = 0.0;
-
-float hash21(vec2 p) {
-	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+uniform vec4 element_color : source_color = vec4(1.,.6,.4,1.);
+uniform float flow_phase=0.;
+uniform float charge_strength=0.;
+float sparkle(vec2 p){
+	p=abs(p);
+	float d=sqrt(p.x*.98)+sqrt(p.y*.59);
+	return 1.-smoothstep(.84,1.08,d);
 }
-
-void fragment() {
-	// This is an optical aura, not a painted cloud or a tint on the hero.
-	// y rises from the soles to a little above the hat; motion scrolls
-	// only the light texture, not the extent or the silhouette of the aura.
-	float y = 1.0 - UV.y;
-	float center = 0.5 + 0.022 * sin(y * 10.0 - flow_phase * 6.283185);
-	float x = abs(UV.x - center);
-	float width = mix(0.34, 0.46, smoothstep(0.0, 0.36, y)) * mix(1.0, 0.45, smoothstep(0.67, 1.0, y));
-	float edge = 1.0 - smoothstep(width * 0.20, width, x);
-	float vertical = smoothstep(0.0, 0.14, y) * (1.0 - smoothstep(0.66, 0.99, y));
-	float travel = y * 4.0 - flow_phase;
-	float shimmer = 0.86 + 0.14 * sin(travel * 6.283185 + (UV.x - 0.5) * 5.0);
-	float core = pow(edge, 1.7) * vertical;
-	float body = edge * vertical * shimmer;
-	// Small, sparse motes moving in the same upward direction. Soft edges
-	// retain the luminous look at the small actual gameplay scale.
-	vec2 grid = vec2(UV.x * 11.0, y * 15.0 - flow_phase * 3.75);
-	vec2 cell = floor(grid);
-	cell.y = mod(cell.y, 240.0);
-	vec2 fleck = fract(grid) - vec2(0.28 + 0.44 * hash21(cell), 0.53);
-	float mote = (1.0 - smoothstep(0.055, 0.15, length(fleck))) * step(0.76, hash21(cell + 17.0));
-	mote *= edge * vertical;
-	// The sunny meadow is already very bright. A saturated inner light
-	// preserves the element identity there instead of leaving white fog.
-	float low = min(element_color.r, min(element_color.g, element_color.b));
-	float high = max(element_color.r, max(element_color.g, element_color.b));
-	vec3 saturated = (element_color.rgb - vec3(low)) / max(0.01, high - low);
-	vec3 luminous = mix(element_color.rgb, saturated, 0.38);
-	vec3 tint = mix(luminous, vec3(1.0), core * 0.24 + mote * 0.52);
-	float opacity = clamp(body * 0.74 + core * 0.17 + mote * 0.35, 0.0, 0.90);
-	ALBEDO = tint;
-	ALPHA = opacity * charge_strength;
+void fragment(){
+	float y=1.-UV.y;
+	float t=flow_phase*6.283185;
+	float x=UV.x-.5-.019*sin(8.*y-t);
+	float height=smoothstep(.005,.15,y)*(1.-smoothstep(.62,.98,y));
+	float w=.30+.079*sin(y*3.);
+	float mist=height*(1.-smoothstep(.03,.485,abs(x)));
+	float weight=mist*(.49+.08*sin(y*8.-t));
+	float fleck=0.;
+	float wisp=0.;
+	for(int i=0;i<2;i++){
+		float s=i==0?-1.:1.;
+		float path=s*x-w*.81+.070*cos(y*6.-t*.5+s);
+		float life=smoothstep(.04,.44,.5+.5*sin(y*7.-t+s*1.8));
+		wisp+=height*(1.-smoothstep(.0,.017+.03*life,abs(path)))*life;
+	}
+	for(int j=0;j<7;j++){
+		float id=float(j);
+		float u=fract(flow_phase+id*.372);
+		float side=(j%2==0)?1.:-1.;
+		float step_x=side*(.21+.092*sin(id*3.48+u*5.));
+		float size=(.015+.019*fract(id*.62))*(.21+.79*sin(u*3.14159));
+		fleck+=sparkle(vec2(x-step_x,(y-u*.9-.045)*1.44)/size)*sin(u*3.14159);
+	}
+	vec3 accent=mix(element_color.rgb,vec3(1.,.89,.94),.19);
+	vec3 body=mix(element_color.rgb*.86,accent,smoothstep(.08,.78,y));
+	ALBEDO=mix(body,vec3(1.,.982,.81),min(1.,fleck*1.57+wisp*.57));
+	ALPHA=min(.97,weight+fleck+.33*wisp)*charge_strength;
 }

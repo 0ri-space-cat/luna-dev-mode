@@ -143,17 +143,17 @@ void fragment(){
 	// Variant A: graphic warm bands with slightly soft drawn edges.
 	// Variant B: broader, painted transitions with more semi-transparent
 	// wisps breaking off the outer heated gas.
-	vec3 red=vec3(.96,.055,.022);
-	vec3 orange=vec3(1.,.29,.025);
-	vec3 amber=vec3(1.,.66,.08);
-	vec3 gold=vec3(1.,.90,.32);
-	vec3 ivory=vec3(1.,.985,.68);
+	vec3 red=vec3(.87,.094,.245);
+	vec3 orange=vec3(1.,.32,.095);
+	vec3 amber=vec3(1.,.655,.13);
+	vec3 gold=vec3(1.,.87,.37);
+	vec3 ivory=vec3(1.,.992,.81);
 	vec3 color;
 	if(visual_variant==0){
-		color=mix(red,orange,smoothstep(.27,.48,alpha));
-		color=mix(color,amber,smoothstep(.36,.48,hot)*smoothstep(.25,.55,alpha));
-		color=mix(color,gold,smoothstep(.53,.65,hot)*smoothstep(.37,.68,alpha));
-		color=mix(color,ivory,smoothstep(.70,.84,hot)*smoothstep(.65,.89,alpha));
+		color=mix(red,orange,smoothstep(.26,.49,alpha));
+		color=mix(color,amber,smoothstep(.39,.49,hot)*smoothstep(.25,.55,alpha));
+		color=mix(color,gold,smoothstep(.52,.61,hot)*smoothstep(.37,.68,alpha));
+		color=mix(color,ivory,smoothstep(.66,.79,hot)*smoothstep(.65,.89,alpha));
 		alpha=smoothstep(.040,.54,alpha)*.97;
 	}else{
 		color=mix(red,orange,smoothstep(.12,.48,alpha));
@@ -166,9 +166,9 @@ void fragment(){
 	// Only the thin density boundary gets ink; the turbulent interior
 	// remains bright, unshaded living gas.
 	vec3 outline=mix(vec3(.17,.088,.207),vec3(.34,.11,.09),.38);
-	color=mix(color,outline,ink*.86);
+	color=mix(color,outline,ink*.62);
 	ALBEDO=color;
-	ALPHA=max(alpha,ink*.76)*fade;
+	ALPHA=max(alpha,ink*.57)*fade;
 	// The first meaningful sample, not the transparent bounding face,
 	// is used for depth testing against real geometry.
 	vec4 clip_at=clip_entry+clip_ray*first;

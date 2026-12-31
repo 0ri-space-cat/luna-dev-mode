@@ -1,9 +1,9 @@
 extends Node3D
 ## Volumetric, deliberately damaged signal: no readable label, no billboard.
-const DARK=Color("#382856")
-const VIOLET=Color("#b67ce8")
-const PINK=Color("#e8b3fb")
-const CYAN=Color("#7de9e9")
+const DARK=Color("#352044")
+const VIOLET=Color("#9566dd")
+const PINK=Color("#ff9ed8")
+const CYAN=Color("#7efaf0")
 var core:Node3D
 var cells:Array[MeshInstance3D]=[]
 var trails:Array[MeshInstance3D]=[]
@@ -30,11 +30,11 @@ func redirect(direction:Vector3):
 	heading=direction.normalized()
 func _layout():
 	if not is_instance_valid(core):return
-	var phase:=floorf(age*18.)
+	var phase:=floorf(age*14.)
 	var axis:=heading.cross(Vector3.UP).normalized()
 	if axis.is_zero_approx():axis=Vector3.RIGHT
 	var vertical:=axis.cross(heading).normalized()
-	core.rotation=Vector3(age*3.4,age*4.8,age*2.7)
+	core.rotation=Vector3(age*2.7,age*3.5,age*1.7)
 	for i in cells.size():
 		var q:=Vector3(float(posmod(i+int(phase)*3,5)-2),float(posmod(i*3+int(phase/2.),5)-2),float(posmod(i*7+int(phase),5)-2))
 		var scatter:=.052 if not burst else .052+age*.40

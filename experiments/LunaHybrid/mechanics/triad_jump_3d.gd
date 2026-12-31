@@ -4,9 +4,9 @@ extends Node3D
 ## persistent terrain, damage, movement, or a new spell cast.
 const ART_SHADER=preload("res://mechanics/triad_jump_surface_3d.gdshader")
 const INK_SHADER=preload("res://mechanics/triad_jump_ink_3d.gdshader")
-const EARTH=[Color("#f3ba54"),Color("#ffdb91"),Color("#dd8b2f"),Color("#b85b29"),Color("#eba03b"),Color("#944928")]
-const FLORA=[Color("#3a8b57"),Color("#54ad64"),Color("#80c87a"),Color("#b7e398"),Color("#366645")]
-const WATER=[Color("#53c8f2"),Color("#83def8"),Color("#baeafa"),Color("#40aedc")]
+const EARTH=[Color("#ffb338"),Color("#ffe69c"),Color("#f28231"),Color("#db5835"),Color("#ff9237"),Color("#9b384a")]
+const FLORA=[Color("#15926d"),Color("#52bf66"),Color("#97db4f"),Color("#c3f77e"),Color("#16636c")]
+const WATER=[Color("#23dbea"),Color("#62ebff"),Color("#baeafa"),Color("#486fda")]
 static var rocks:Array[Mesh]=[]
 static var leaf_mesh:Mesh
 static var stem_mesh:Mesh
@@ -98,16 +98,16 @@ static func _tri(mesh:ImmediateMesh,a:Vector3,b:Vector3,c:Vector3,n:Vector3,col:
 	for p in [a,q,r]:
 		mesh.surface_set_normal(n);mesh.surface_set_color(col);mesh.surface_add_vertex(p)
 static func _rock(seed:int)->ImmediateMesh:
-	# Quiet chamfered facets, irregular shoulder and low rounded crown.
+	# Quiet chamfered facets, irregular shoulder and leaning crystal point.
 	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array[PackedVector3Array]=[]
 	for j in 4:
 		var r:=PackedVector3Array()
 		for i in 7:
 			var a:=TAU*float(i)/7.+seed*.3
-			var radius:float=[.66,1.,.84,.49][j]*(1.+.11*sin(i*2.39+seed*3.1))
-			var y:float=[-.43,-.14,.28,.49][j]+.047*sin(i*2.61+seed+j)
-			r.append(Vector3(cos(a)*radius*.5,y,sin(a)*radius*.5))
+			var radius:float=[.66,1.,.82,.21][j]*(1.+.11*sin(i*2.39+seed*3.1))
+			var y:float=[-.51,-.14,.28,.63][j]+.047*sin(i*2.61+seed+j)
+			r.append(Vector3(cos(a)*radius*.5+y*.16,y,sin(a)*radius*.5))
 		rings.append(r)
 	for j in 3:
 		for i in 7:
@@ -119,7 +119,7 @@ static func _rock(seed:int)->ImmediateMesh:
 	for i in 7:
 		var k:=(i+1)%7
 		_tri(m,Vector3(0.,-.45,0.),rings[0][i],rings[0][k],Vector3.DOWN,Color("#c47a37"))
-		_tri(m,Vector3(0.,.52,0.),rings[3][i],rings[3][k],Vector3.UP,Color.WHITE)
+		_tri(m,Vector3(.105,.69,0.),rings[3][i],rings[3][k],Vector3.UP,Color.WHITE)
 	m.surface_end();return m
 static func _tube(points:Array,radii:Array,slices:int)->ImmediateMesh:
 	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -169,7 +169,7 @@ func _setup_earth():
 	if landing:
 		for i in 6:_piece(rocks[(i+2)%4],EARTH[(i+1)%EARTH.size()],13,"Slab",i,TAU*i/6.)
 	for i in 9:
-		_piece(droplet_mesh,Color("#f3ba54").lerp(Color("#ffdb91"),float(i%3)*.27),16,"Sand",i,float(i)*TAU/9.,.52)
+		_piece(droplet_mesh,Color("#ffb338").lerp(Color("#ffe69c"),float(i%3)*.27),16,"Sand",i,float(i)*TAU/9.,.52)
 func _setup_water():
 	if landing:
 		_piece(ripple_mesh,Color("#70dbf7"),14,"Ripple",0,0.,.82)

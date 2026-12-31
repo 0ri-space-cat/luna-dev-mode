@@ -2,6 +2,8 @@ extends Node3D
 ## Earth: swept physical boulder, bounded solid growth from genuine terrain,
 ## and a temporary stone prison around the original registered rigid body.
 const Ink=preload("res://mechanics/earth_ink_3d.gdshader")
+const AMBER=preload("res://mechanics/amber_3d.gdshader")
+const GLYPH=preload("res://mechanics/constellation_3d.gd")
 const SPEED:=7.4
 const SHORT_RADIUS:=.19
 const ROCK_LIFE:=3.2
@@ -10,14 +12,14 @@ const RISE:=.24
 const MAX_ROCKS:=8
 const MAX_SHOTS:=6
 const MASK:=1|2|4|8
-const SAND=[Color("#f3ba54"),Color("#ffdb91"),Color("#dd8b2f"),Color("#b85b29"),Color("#eba03b"),Color("#944928")]
+const SAND=[Color("#ffb436"),Color("#ffe09b"),Color("#e47731"),Color("#bd4936"),Color("#ff933e"),Color("#7c3143")]
 var game:Node
 var shots:Array[Dictionary]=[]
 var rocks:Array[Dictionary]=[]
 var prisons:Dictionary={}
 var serial:=0
 var trace:Node3D
-var trace_material:StandardMaterial3D
+var tracer:GLYPH
 var trace_bits:Array[MeshInstance3D]=[]
 var channel_on:=false
 var last_point:=Vector3.INF
@@ -97,10 +99,7 @@ func _tri(mesh:ImmediateMesh,a:Vector3,b:Vector3,c:Vector3,normal:Vector3,center
 	for v:Vector3 in [a,b,c]:
 		mesh.surface_set_normal(normal);mesh.surface_set_color(tint);mesh.surface_add_vertex(v)
 		outline.surface_set_normal((v-center).normalized());outline.surface_add_vertex(v)
-func _hull_faces(points:PackedVector3Array,mesh:ImmediateMesh,outline:ImmediateMesh,creases:ImmediateMesh,seed:int,slab_tone:Color=Color.WHITE,slab_strength:=0.)->Array[Dictionary]:
-	var center:=Vector3.ZERO
-	for point in points:center+=point
-	center/=float(points.size())
+func _planes(points:PackedVector3Array)->Array[Dictionary]:
 	var planes:Array[Dictionary]=[]
 	var eps:=.000025
 	# Small bounded hull (12–13 points per stone). Extract actual support
@@ -123,6 +122,13 @@ func _hull_faces(points:PackedVector3Array,mesh:ImmediateMesh,outline:ImmediateM
 				for row in planes:
 					if n.dot(row.normal)>.99998 and absf(d-row.d)<eps*3.:duplicate=true;break
 				if not duplicate:planes.append({"normal":n,"d":d})
+	return planes
+func _hull_faces(points:PackedVector3Array,mesh:ImmediateMesh,outline:ImmediateMesh,creases:ImmediateMesh,seed:int,slab_tone:Color=Color.WHITE,slab_strength:=0.)->Array[Dictionary]:
+	var center:=Vector3.ZERO
+	for point in points:center+=point
+	center/=float(points.size())
+	var planes:=_planes(points)
+	var eps:=.000025
 	var edges:Dictionary={}
 	for row in planes:
 		var n:Vector3=row.normal;var vertices:Array[Vector3]=[]
@@ -154,10 +160,10 @@ func _hull_faces(points:PackedVector3Array,mesh:ImmediateMesh,outline:ImmediateM
 		var normals:Array=edge.normals
 		if normals.size()!=2:continue
 		var n0:Vector3=normals[0];var n1:Vector3=normals[1]
-		if n0.dot(n1)>.91 or n0.y<-.65 or n1.y<-.65:continue
+		if n0.dot(n1)>.66 or n0.y<-.65 or n1.y<-.65:continue
 		var bias:Vector3=(n0+n1).normalized()*.0025
-		creases.surface_set_color(Color("#a76027"));creases.surface_add_vertex(edge.a+bias)
-		creases.surface_set_color(Color("#a76027"));creases.surface_add_vertex(edge.b+bias)
+		creases.surface_set_color(Color("ffeda0") if maxf(n0.y,n1.y)>.48 else Color("8a3741"));creases.surface_add_vertex(edge.a+bias)
+		creases.surface_set_color(Color("ffeda0") if maxf(n0.y,n1.y)>.48 else Color("8a3741"));creases.surface_add_vertex(edge.b+bias)
 	return planes
 func _rock_geometry(extent:Vector3,kind:int,seed:int)->Dictionary:
 	var parts:=_part_points(extent,kind,seed)
@@ -170,9 +176,37 @@ func _rock_geometry(extent:Vector3,kind:int,seed:int)->Dictionary:
 		points.append_array(parts[i])
 		var tone:Color=[SAND[2],SAND[1],SAND[3],SAND[4]][i] if kind==2 else Color.WHITE
 		var strength:float=[.22,.18,.28,.16][i] if kind==2 else 0.
-		support_planes.append(_hull_faces(parts[i],mesh,outline,creases,seed+i*7,tone,strength))
+		if kind==2 and i<3:
+			# Preserve the clearance envelope. Ridges and the cut shoulders
+			# are surface relief and never affect a physical sweep.
+			support_planes.append(_planes(parts[i]))
+			var ridge:=parts[i].duplicate()
+			for k in range(5,10):
+				var side:=signf(ridge[k].z)
+				var lean:=float(i-1)
+				ridge[k].x+=extent.x*(.10*lean+.038*cos(k*2.+i))
+				ridge[k].z-=side*extent.z*(.06+.10*absf(lean))
+				ridge[k].y*=.79+.18*sin(float(k*7+i)*2.1)
+			for side:float in [-1.,1.]:
+				var x:=float(i-1)*.53+.17*cos(3.*i+side)
+				ridge.append(Vector3(x,.26+.22*float(i%2),side*1.14)*extent)
+				ridge.append(Vector3(x+.08,.73+.11*sin(i+side),side*.91)*extent)
+			_hull_faces(ridge,mesh,outline,creases,seed+i*7,tone,strength)
+		else:
+			support_planes.append(_hull_faces(parts[i],mesh,outline,creases,seed+i*7,tone,strength))
+	# The stone around a prisoner is supported by four physical
+	# hulls. Small flared facets at the foot break the parallel edges.
+	# They grow with the parent surface, never adding a fifth collider.
+	if kind>0:
+		for j in (7 if kind==2 else 4):
+			var a:=TAU*(j+.21)/float(7 if kind==2 else 4)
+			var direction:=Vector3(cos(a),0.,sin(a))
+			var offset:=extent*direction*(1.09 if kind==2 else .81)
+			var size:=extent*Vector3(.31,.24+.24*fposmod(j*.64+.37,1.),.29)
+			var flint:=_crag(size,offset,-a,.39)
+			_hull_faces(flint,mesh,outline,creases,j+1,SAND[3],.13)
 	mesh.surface_end();outline.surface_end();creases.surface_end()
-	return {"mesh":mesh,"ink":outline,"points":points,"parts":parts,"planes":support_planes,"creases":creases}
+	return {"mesh":mesh,"extent":extent,"kind":kind,"ink":outline,"points":points,"parts":parts,"planes":support_planes,"creases":creases}
 func _parts_clear(parts:Array,at:Vector3,exclude:Array[RID],height_factor:=1.)->bool:
 	for points:PackedVector3Array in parts:
 		if not _solid_clear(_scaled_points(points,height_factor),at,exclude):return false
@@ -197,7 +231,9 @@ func _add_colliders(body:StaticBody3D,parts:Array,growth:float)->Array[Collision
 	return colliders
 func _visual(parent:Node3D,geometry:Dictionary)->MeshInstance3D:
 	var model:=MeshInstance3D.new();model.mesh=geometry.mesh
-	var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.vertex_color_use_as_albedo=true;mat.vertex_color_is_srgb=true
+	var mat:=ShaderMaterial.new();mat.shader=AMBER
+	mat.set_shader_parameter("extent",geometry.extent)
+	mat.set_shader_parameter("kind",geometry.kind)
 	model.material_override=mat;model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(model)
 	var ink:=MeshInstance3D.new();ink.mesh=geometry.ink;var outline:=ShaderMaterial.new();outline.shader=Ink;ink.material_override=outline;ink.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;model.add_child(ink)
 	var lines:=MeshInstance3D.new();lines.mesh=geometry.creases;var crease_mat:=StandardMaterial3D.new();crease_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;crease_mat.vertex_color_use_as_albedo=true;crease_mat.vertex_color_is_srgb=true;lines.material_override=crease_mat;lines.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;model.add_child(lines)
@@ -289,6 +325,7 @@ func _encase(body:Node)->bool:
 	if not body.begin_earth_encase():return false
 	var solid:=StaticBody3D.new();solid.name="EarthPrison%d"%serial;solid.collision_layer=1|8;solid.collision_mask=0;add_child(solid);solid.global_position=center
 	var model:=_visual(solid,geom)
+	model.scale.y=.035
 	var colliders:=_add_colliders(solid,geom.parts,1.)
 	prisons[body.entity_id]={"body":solid,"target":body,"mesh":model,"collider":colliders[0],"colliders":colliders,"parts":geom.parts,"age":0.}
 	# Actual shell blocks other physical actors, while its target remains
@@ -306,21 +343,39 @@ func _release(id:String):
 		for c in row.colliders:c.disabled=true
 		row.body.queue_free()
 func _show_trace(start:Vector3,end:Vector3,dt:float):
-	trace_phase=fposmod(trace_phase+maxf(0.,dt)*2.1,1.)
-	# A broken cluster of small spinning mineral grains connects wand and
-	# geological endpoint. It is not a fake damaging beam.
+	trace_phase=fposmod(trace_phase+maxf(0.,dt)*1.48,1.)
 	if not is_instance_valid(trace):
 		trace=Node3D.new();add_child(trace)
-		for j in 7:
-			var bit:=_visual(trace,_rock_geometry(Vector3.ONE*(.038+float(j%3)*.008),0,j+43))
-			trace_bits.append(bit)
+		tracer=GLYPH.new();trace.add_child(tracer)
+		for j in 3:
+			trace_bits.append(_visual(trace,_rock_geometry(Vector3.ONE*(.033+.012*j),0,j+43)))
 	trace.show()
-	var d:=end-start;var length:=d.length()
+	trace.global_position=start
+	var axis:=start.direction_to(end)
+	var offset:=axis.cross(Vector3.UP).normalized()
+	var length:=start.distance_to(end)
+	var width:=minf(.19,length*.115)
+	tracer.begin()
+	for arm in 2:
+		var pts:=PackedVector3Array()
+		for i in 19:
+			var u:=float(i)/18.
+			var a:=TAU*(.76*u-trace_phase)+arm*PI
+			var wave:=(offset*cos(a)+Vector3.UP*sin(a))*(width*sin(PI*u))
+			pts.append(axis*length*u+wave+Vector3.UP*sin(PI*u)*width*.36)
+		tracer.stroke(pts,minf(.024,length*.018)*(.55 if arm else 1.),Color("ff9939"),Color("fff7a4"))
+	var view:Basis=game.world.camera.global_basis
 	for j in trace_bits.size():
-		var bit:=trace_bits[j];var fraction:=fposmod(float(j)/trace_bits.size()+trace_phase,1.)
-		bit.visible=length>.15;bit.global_position=start+d*fraction
-		bit.rotation=Vector3(fraction*3.,fraction*7.,fraction*2.)
-		bit.scale=Vector3.ONE*lerpf(.25,1.,sin(fraction*PI))
+		var bit:=trace_bits[j]
+		var u:=fposmod([.0,.41,.69][j]+trace_phase,1.)
+		var envelope:=sin(PI*u)
+		var a:=TAU*(.76*u-trace_phase)
+		bit.visible=length>.22
+		bit.position=axis*length*u+width*envelope*(offset*cos(a)+Vector3.UP*(.36+sin(a)))
+		bit.rotation=Vector3(u*3.,u*7.,u*2.)
+		bit.scale=Vector3.ONE*maxf(.022,envelope)
+		tracer.star(bit.position+Vector3.UP*.075*envelope,view,.049*envelope,Color("ffdd70"))
+	tracer.finish()
 func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,pulse:bool):
 	if not start.is_finite() or not end.is_finite():return
 	channel_on=true
@@ -339,6 +394,7 @@ func tick(sim_dt:float):
 		var motion:Vector3=row.axis*distance
 		var hit:=_sweep(row,motion)
 		row.age+=sim_dt;row.left-=distance
+		row.node.get_child(0).material_override.set_shader_parameter("age",row.age)
 		if not hit.is_empty():
 			_impact(hit.position,row.axis,hit.collider);row.node.queue_free();shots.remove_at(i)
 		elif row.left<=.001:
@@ -347,6 +403,7 @@ func tick(sim_dt:float):
 			row.position+=motion;row.node.global_position=row.position;row.node.rotation+=Vector3(.4,.8,.2)*sim_dt*4.
 	for i in range(rocks.size()-1,-1,-1):
 		var row:Dictionary=rocks[i];row.age+=sim_dt
+		row.mesh.material_override.set_shader_parameter("age",row.age)
 		if row.age>=ROCK_LIFE:
 			for c in row.colliders:c.disabled=true
 			row.body.queue_free();rocks.remove_at(i);continue
@@ -358,6 +415,13 @@ func tick(sim_dt:float):
 			for part in row.parts.size():row.colliders[part].shape=_shape(_scaled_points(row.parts[part],factor))
 	for id:String in prisons.keys():
 		var row:Dictionary=prisons[id];row.age+=sim_dt
+		row.mesh.material_override.set_shader_parameter("age",row.age)
+		# The target freezes on contact. Its visible shell closes in six
+		# ticks at 30 Hz and sinks into the soil before the timed release.
+		var opening:=smoothstep(.0,.20,float(row.age))
+		var closing:=smoothstep(.0,.15,PRISON_LIFE-float(row.age))
+		var settle:=.046*sin(PI*smoothstep(.15,.31,float(row.age)))
+		row.mesh.scale.y=maxf(.035,opening*closing+settle)
 		var b:Node=row.target
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or row.age>=PRISON_LIFE or not b.earth_encased or b.stored or b.portal_pending() or not bool(b.get_parameter("alive")):_release(id)
 func _exit_tree():

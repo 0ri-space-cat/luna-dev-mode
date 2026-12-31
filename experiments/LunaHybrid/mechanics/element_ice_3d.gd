@@ -4,7 +4,7 @@ extends RefCounted
 ## crystal language. No image planes and no winding ribbons in the snow flow.
 const ICE_SHADER=preload("res://mechanics/element_ice_3d.gdshader")
 const INK_SHADER=preload("res://mechanics/element_ice_outline_3d.gdshader")
-const FACETS:=[Color("#d5f5ff"),Color("#a1e2fa"),Color("#6cbfe8"),Color("#81cdec"),Color("#bdeeff"),Color("#77c8ec"),Color("#d9f6ff"),Color("#94d8f6")]
+const FACETS:=[Color("#d5f5ff"),Color("#94f3ff"),Color("#567cde"),Color("#75bbfc"),Color("#bdeeff"),Color("#679efa"),Color("#d9f6ff"),Color("#8bcaff")]
 const EDGE:=Color("#f0fcff")
 static var _crystals:Dictionary={}
 static var _bases:Dictionary={}
@@ -181,7 +181,7 @@ static func draw(host:Node3D,a:Vector3,b:Vector3,short:bool,fade:float):
 		# Exactly one continuous sculpted mesh on the real swept head.
 		crystal(host,a.lerp(b,.50),axis,span,minf(.192,span*.24),.32,0,1.1)
 		return
-	var radius:=minf(.395,span*.24)
+	var radius:=minf(.365,span*.24)
 	var time:float=host.now
 	# A coherent snow-air core. Turbulent breadth varies with time, while
 	# the actual cast axis stays absolutely straight and contact-clipped.
@@ -191,30 +191,41 @@ static func draw(host:Node3D,a:Vector3,b:Vector3,short:bool,fade:float):
 		var t:=float(i)/28.
 		var envelope:=pow(sin(t*PI),.46)*(.51+.42*t)
 		var wave:=.90+.13*sin(t*19.-time*9.)+.055*cos(t*33.-time*13.)
-		var r:=maxf(.003,radius*envelope*wave)
+		var r:=maxf(.003,radius*envelope*wave*.65)
 		body.append(a.lerp(b,t)+(frame.x*sin(t*13.-time*8.)+frame.y*cos(t*11.-time*6.))*r*.07)
 		body_radius.append(Vector2(r,r*.85))
-		var ink:=Color("#a7e4f8").lerp(Color("#e6faff"),.35+.24*sin(t*9.-time*4.))
-		ink.a=.63*fade
+		var ink:=Color("#568ced").lerp(Color("#95ecff"),.35+.24*sin(t*9.-time*4.))
+		ink.a=.41*fade
 		body_color.append(ink)
 	host._tube(host.vapor,body,body_radius,body_color,16)
 	# Connected overlapping soft snow volumes travel forward through the
 	# core. They form changing scalloped icy silhouettes without any
 	# long hairline twist, coil, or decorative ribbon.
-	for i in 18:
-		var u:=fposmod(time*.86+float(i)/18.+.015*sin(i*3.1),1.)
+	for i in 14:
+		var u:=fposmod(time*.86+float(i)/14.+.015*sin(i*3.1),1.)
 		var life:=smoothstep(.0,.13,u)*(1.-smoothstep(.88,1.,u))*fade
 		var envelope:=pow(sin(u*PI),.56)
 		var lateral:=frame.x*sin(i*2.399-time*3.5)+frame.y*cos(i*4.12+time*3.)
 		var p:=a.lerp(b,u)+lateral*radius*(.07+.24*u)*envelope
-		var r:=radius*(.45+.32*u)*life
+		var r:=radius*(.29+.29*u)*life
 		var tint:=Color("#b8eafa").lerp(Color("#f1fcff"),.38+.25*cos(i*1.8))
-		tint.a=life*.63
+		tint.a=life*.19
 		host._lumpy_cloud(host.vapor,p,Vector3(r*1.32,r*.94,r),i*.71,tint)
 		# A few little chalky billows at the broad leading half.
 		if i%3==0:
 			var puff:=tint;puff.a*=.65
 			host._lumpy_cloud(host.vapor,p+lateral*r*.45,Vector3.ONE*r*.57,i*1.4+2.,puff)
+	# Spear-shaped glints streak out between the drifting facets.
+	for i in 5:
+		var az:=i*2.39
+		var radial:=frame.x*cos(az)+frame.y*sin(az)
+		var u:=fposmod(time*.97+.2*i,1.)
+		var life:=sin(PI*u)*fade
+		var pos:=a.lerp(b,u)+radial*radius*(.35+.68*u)*life
+		var extent:=axis*minf(span*.15,.51)*life
+		var widths:=PackedVector2Array([Vector2.ONE*.001,Vector2.ONE*maxf(.001,.018*life),Vector2.ONE*.001])
+		var glow:=Color("#e9ffff")
+		host._tube(host.solid,PackedVector3Array([pos-extent,pos,pos+extent*.21]),widths,PackedColorArray([Color("#86abff"),glow,glow]),6)
 	# Snowflakes and crisp crystals drift through a turbulent volume, with
 	# intentionally uneven spacing. Nothing traces a visible helix path.
 	for i in 32:
@@ -222,10 +233,10 @@ static func draw(host:Node3D,a:Vector3,b:Vector3,short:bool,fade:float):
 		var life:=smoothstep(.0,.12,u)*(1.-smoothstep(.90,1.,u))*fade
 		var theta:=i*2.399+time*(2.2+.22*sin(i))+.58*sin(time*4.+i*1.7)
 		var radial:=frame.x*cos(theta)+frame.y*sin(theta)
-		var spread:=radius*(.08+.91*u)*(.61+.39*sin(i*3.2)*sin(i*3.2))
+		var spread:=radius*(.12+1.07*u)*(.61+.39*sin(i*3.2)*sin(i*3.2))
 		var pos:=a.lerp(b,u)+radial*spread
-		var size:=minf(span*.15,.097+.031*float(i%3))*life
-		if i%3==0:host._flake(pos,(radial*.78+axis*.51).normalized(),size*1.18,theta+time*.8)
-		else:crystal(host,pos,(axis*.79+radial*.54).normalized(),size*1.48,size*.34,theta,i%3)
-	var length:=minf(.76,span*.32)
-	crystal(host,b-axis*length*.50,axis,length,minf(.178,length*.24),.28)
+		var size:=minf(span*.15,.082+.028*float(i%4))*life
+		if i%4==0:host._flake(pos,(radial*.78+axis*.51).normalized(),size*1.18,theta+time*.8)
+		else:crystal(host,pos,(axis*.93+radial*.31).normalized(),size*1.89,size*.38,theta,i%3)
+	var length:=minf(.87,span*.35)
+	crystal(host,b-axis*length*.50,axis,length,minf(.201,length*.25),.28)

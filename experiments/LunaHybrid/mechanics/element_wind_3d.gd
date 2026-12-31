@@ -6,9 +6,9 @@ extends Node3D
 const VAPOR=preload("res://mechanics/element_vapor_3d.gdshader")
 const CLOUD=preload("res://mechanics/wind_cloud_3d.gdshader")
 static var puff_bank:Dictionary={}
-const DEEP=Color("#087f9b")
-const TEAL=Color("#12c5c6")
-const MINT=Color("#56f4dc")
+const DEEP=Color("#176592")
+const TEAL=Color("#00aeac")
+const MINT=Color("#46efd2")
 const PALE=Color("#edfff8")
 const IMPACT_SECONDS:=.76
 var mesh_node:MeshInstance3D
@@ -123,11 +123,11 @@ static func draw_channel(owner:Node3D,a:Vector3,b:Vector3,fade:float,short:bool=
 			var center:=a.lerp(b,t)+radial*breadth*profile*(.22+.10*sin(strand*2.1+t*4.-now*4.))
 			pts.append(center);dirs.append(radial)
 			widths.append(maxf(.0015,breadth*.50*profile*(.86+.13*sin(t*7.-now*3.+strand))))
-			var col:=MINT.lerp(PALE,.43+.09*cos(strand*2.));col.a=fade*.34*env;inks.append(col)
+			var col:=MINT.lerp(PALE,.43+.09*cos(strand*2.));col.a=fade*.27*env;inks.append(col)
 		ribbon(put,pts,dirs,widths,inks,true,10)
 	# Long fine wisps travel downstream with overlapping phases. Angular drift
 	# stays under a quarter turn over the whole span: actual air streaks, not braids.
-	for strand in (6 if short else 10):
+	for strand in (4 if short else 6):
 		var seed:=float(posmod(strand*19+5,37))/37.
 		var seg:=.32+.25*seed;var offset:=fposmod(now*(.72+.34*seed)+float(strand)*.137,1.)*(1.+seg)-seg
 		var lo:=maxf(0.,offset);var hi:=minf(1.,offset+seg)
@@ -142,10 +142,34 @@ static func draw_channel(owner:Node3D,a:Vector3,b:Vector3,fade:float,short:bool=
 			var center:=a.lerp(b,t)+radial*breadth*prof*(.30+.54*seed)+plane.y*breadth*.08*sin(t*5.7-now*3.2+strand)
 			var taper:=pow(maxf(0.,sin(local*PI)),.72)
 			pts.append(center);dirs.append(radial)
-			widths.append(maxf(.0015,breadth*(.06+.10*seed)*prof*taper))
+			widths.append(maxf(.0015,breadth*(.048+.078*seed)*prof*taper))
 			var col:=MINT.lerp(PALE,.62+.35*seed) if strand%4!=0 else TEAL.lerp(MINT,.74)
-			col.a=fade*(.53+.15*seed)*env*taper;inks.append(col)
+			col.a=fade*(.61+.23*seed)*env*taper;inks.append(col)
 		ribbon(put,pts,dirs,widths,inks,false,8)
+	# Two swept curls with a continuous tangent between shaft and hook.
+	# Changing the length of the shaft makes each gust breathe downstream.
+	for j in 2:
+		var hand:= -1. if j==0 else 1.
+		var up:=(plane.y*hand+plane.x*(.32 if j==0 else .44)).normalized()
+		var swell:=sin(now*3.6+float(j)*PI*.74)
+		var reach:=span*((.75 if j==0 else .57)+.102*swell)
+		var radius:=breadth*(.48 if j==0 else .32)*(1.+.25*swell)
+		var lift:=radius*(.19+.45*sin(now*3.4+j))
+		var path:=PackedVector3Array();var widths:=PackedVector2Array();var inks:=PackedColorArray()
+		for k in 50:
+			var u:=float(k)/49.
+			var stem:=minf(float(k)/25.,1.)
+			var curl:=maxf(0.,float(k-25)/24.)
+			var theta:=curl*TAU*.98
+			var r:=radius*(1.-.88*smoothstep(.04,1.,curl))
+			var y:=lift*smoothstep(0.,1.,stem)+radius-r*cos(theta)
+			y+=radius*sin(stem*5.9-now*4.6+j*2.)*pow(sin(stem*PI),2.)*.78
+			path.append(a+axis*(reach*stem+r*sin(theta))+up*y)
+			var width:=minf(radius*.206,.055)*pow(maxf(0.,sin(PI*u)),.89)*(.79+.20*sin(u*10.-now*6.))
+			widths.append(Vector2.ONE*maxf(.001,width))
+			var color:=TEAL.lerp(PALE,.24+.63*smoothstep(.3,.87,u))
+			color.a=(.82+.17*smoothstep(-.8,.4,swell))*fade;inks.append(color)
+		owner._tube(owner.vapor,path,widths,inks,10)
 	# Cloud layers are real drifting softly shaded lumpy volumes, stretched with
 	# the flow. Their supports taper before both endpoints, and the private shader
 	# additionally diffuses the tail before the exact physical stop plane.
@@ -165,7 +189,7 @@ static func draw_channel(owner:Node3D,a:Vector3,b:Vector3,fade:float,short:bool=
 		var depth:=minf(span*(.125+.072*seed)*profile,span*minf(t,1.-t)*.79)
 		var radii:=Vector3(side*.78,side,depth)
 		var color:=MINT.lerp(PALE,.55+.40*seed) if i%3==0 else TEAL.lerp(MINT,.74+.21*seed)
-		color.a=fade*(.34+.20*seed)*envelope
+		color.a=fade*(.22+.16*seed)*envelope
 		_place_puff(pool[i],p,plane,radii,color,a,b,axis)
 
 func _create_mesh():

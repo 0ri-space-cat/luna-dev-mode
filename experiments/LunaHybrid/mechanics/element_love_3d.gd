@@ -6,7 +6,7 @@ const Critters=preload("res://mechanics/love_creatures_3d.gd")
 const Forms=preload("res://fox/forms.gd")
 const Pigment=preload("res://mechanics/love_pigment_3d.gdshader")
 const COLORS=[Color("#f46889"),Color("#ffa56f"),Color("#ffe366"),Color("#91db78"),Color("#5bcee6"),Color("#a58ce9")]
-const HEART_COLORS=[Color("#ff7187"),Color("#f35c80"),Color("#ff9b9e")]
+const HEART_COLORS=[Color("#ff758b"),Color("#ec4879"),Color("#ffaab0")]
 const CREAM_RIM=Color("#fff0ef")
 const PULSE_SPAN:=1.34
 const PULSE_WIDTH:=.92
@@ -302,7 +302,7 @@ func present_aura(active:bool,t:float,feet:Vector3,size_value:float,view:Camera3
    var seed:=_rand(i*13+1);var phase:=_rand(i*13+2);var drift:=_rand(i*13+3)
    var u:=fposmod(age*(.44+.66*seed)+phase,1.)
    var angle:=TAU*_rand(i*13+4)+age*(.34+.42*drift)
-   var radius:=size_factor*(.18+.59*pow(_rand(i*13+5),.72))*(.67+.33*sin(u*PI))
+   var radius:=size_factor*(.19+.51*pow(_rand(i*13+5),.72))*(.67+.33*sin(u*PI))
    var x:=cos(angle)*radius+.10*size_factor*sin(age*(2.+seed)+phase*TAU)
    var depth:=sin(angle)*radius*.72
    # Front particles stay below face height; high particles pass beside or
@@ -310,7 +310,7 @@ func present_aura(active:bool,t:float,feet:Vector3,size_value:float,view:Camera3
    if u>.47 and absf(x)<.31*size_factor:depth=-absf(depth)-.39*size_factor
    var p:=feet+frame.x*x+frame.y*size_factor*(.05+1.93*u)+frame.z*(depth-.16*size_factor)
    var fade:=smoothstep(0.,.06,u)*(1.-smoothstep(.86,1.,u))*aura_strength
-   _place_heart(i,p,size_factor*(.074+.075*_rand(i*13+6))*fade,.55*(drift-.5)+.18*sin(age*2.7+phase*TAU),frame)
+   _place_heart(i,p,size_factor*(.042+.096*pow(_rand(i*13+6),1.6))*fade,.55*(drift-.5)+.18*sin(age*2.7+phase*TAU),frame)
  if leap_active and leap_floor.is_finite():
   leap_age+=t
   var height:=maxf(0.,feet.y-leap_floor.y)
@@ -321,6 +321,6 @@ func present_aura(active:bool,t:float,feet:Vector3,size_value:float,view:Camera3
   if height>.07:
    for i in 52:
     var seed:=float(posmod(i*19+3,47))/47.;var u:=fposmod(float(i)/52.+age*2.6,1.)
-    var r:float=size_factor*(.08+.085*seed);var a:=float(i)*2.35+age*7.
+    var r:float=size_factor*(.05+.102*seed);var a:=float(i)*2.35+age*7.
     var center:=Vector3(feet.x,leap_floor.y+height*u,feet.z)
-    _place_heart(128+i,center+Vector3(cos(a)*r,0.,sin(a)*r),size_factor*.123*(.7+.3*seed)*leap_strength,.18*sin(a),frame)
+    _place_heart(128+i,center+Vector3(cos(a)*r,0.,sin(a)*r),size_factor*.136*(.63+.37*seed)*leap_strength,.18*sin(a),frame)

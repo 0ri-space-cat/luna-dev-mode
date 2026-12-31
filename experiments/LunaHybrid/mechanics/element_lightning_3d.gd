@@ -1,9 +1,9 @@
 extends RefCounted
 ## Living electrical geometry. Each branch occupies real 3D space with
 ## continuous rounded cross-sections, and converges on the actual emitter.
-const CYAN=Color("#73c9ff")
-const BLUE=Color("#4299e8")
-const PALE=Color("#d5f3ff")
+const CYAN=Color("#88acff")
+const BLUE=Color("#7760ea")
+const PALE=Color("#cebdff")
 const WHITE=Color("#f8fcff")
 var branch_count:=0
 var spark_count:=0
@@ -36,7 +36,8 @@ func _line(art:Node3D,points:PackedVector3Array,width:float,color:Color,taper:=t
 		if taper:strength=lerpf(1.,.29,pow(u,2.4))
 		strength*=.85+.22*absf(sin(i*3.71+points[0].length()*7.8))
 		widths.append(Vector2.ONE*maxf(.0015,width*strength))
-		colors.append(color.lerp(WHITE,.28*sin(PI*u)))
+		var current:=smoothstep(.69,1.,sin(u*9.-art.now*19.))
+		colors.append(color.lerp(WHITE,.17*sin(PI*u)+.62*current))
 	art._tube(art.solid,points,widths,colors,8)
 
 func _sphere(art:Node3D,center:Vector3,radius:float):
@@ -93,13 +94,13 @@ func ball(art:Node3D,a:Vector3,b:Vector3):
 	var inner:=Color("#f5fbff");inner.a=.86
 	_soft_plasma(art,center,Vector3.ONE*radius*1.36,outer,time*11.)
 	_soft_plasma(art,center,Vector3(radius*1.06,radius*.98,radius*1.05),middle,-time*13.)
-	_soft_plasma(art,center+frame.x*sin(time*35.)*radius*.07,Vector3.ONE*radius*.73,inner,time*27.)
+	_soft_plasma(art,center+frame.x*sin(time*35.)*radius*.07,Vector3.ONE*radius*.73,inner,time*15.)
 	_sphere(art,center+frame.y*_flicker(108.,time*31.)*radius*.12,radius*.28)
 	# Short, violently changing electrical cracks crisscross the luminous
 	# plasma. No long meridians, continuous equatorial band or hard rim.
 	for i in 8:
 		var theta:=i*2.399+.56*_flicker(float(20+i*9),time*22.)
-		var tangent:Vector3=(frame.x*cos(theta)+frame.y*sin(theta)+axis*_flicker(float(i+63),time*23.)*.65).normalized()
+		var tangent:Vector3=(frame.x*cos(theta)+frame.y*sin(theta)+axis*_flicker(float(i+63),time*12.)*.65).normalized()
 		var radial:=axis.cross(tangent).normalized()
 		if radial.is_zero_approx():radial=frame.y
 		var depth:=tangent.cross(radial).normalized()
@@ -129,39 +130,39 @@ func fan(art:Node3D,a:Vector3,b:Vector3):
 	if span<.005:return
 	var time:float=art.now
 	var breadth:=minf(.78,span*.27)
-	var jitter:=minf(.135,span*.078)
-	var thick:=minf(.041,span*.075)
+	var jitter:=minf(.19,span*.074)
+	var thick:=minf(.063,span*.076)
 	# A very short charged knot, at the exact emitter, joins the branches.
 	_sphere(art,a+axis*minf(.045,span*.05),minf(.052,span*.09))
 	for i in 5:
 		var az:=.13+float(i-1)*TAU/4.+.14*sin(time*9.+float(i)*2.1)
 		var radial:Vector3=frame.x*cos(az)+frame.y*sin(az)
-		var length:float=1. if i==0 else [.88,.76,.95,.83][i-1]
-		var spread:float=.15 if i==0 else [.87,.90,.96,1.][i-1]
+		var length:float=1. if i==0 else [.67,.88,.79,.97][i-1]
+		var spread:float=.15 if i==0 else [.71,.78,.85,.66][i-1]
 		var points:=PackedVector3Array()
-		var count:=15
+		var count:=13
 		for j in count+1:
 			var t:=float(j)/count
 			var reach:=span*length*t
 			var envelope:=smoothstep(0.,.20,t)*(1.-.15*smoothstep(.87,1.,t))
 			var lateral:=radial*breadth*spread*pow(t,.95)
-			var kink:Vector3=frame.x*_flicker(21.3*i+11.7*j,time*23.)+frame.y*_flicker(74.1*i+18.2*j,time*23.+.37)
+			var kink:Vector3=frame.x*_flicker(21.3*i+11.7*j,time*12.)+frame.y*_flicker(74.1*i+18.2*j,time*12.+.37)
 			if i==0 and j==count:lateral=Vector3.ZERO;kink=Vector3.ZERO
 			points.append(a+axis*reach+lateral+kink*jitter*envelope)
-		_line(art,points,thick*(1. if i==0 else .78+.10*float(i%2)),WHITE if i%2==0 else PALE,true,true)
+		_line(art,points,thick*(1. if i==0 else .32+.17*float(i%2)),WHITE if i==0 else (CYAN if i%2==0 else PALE),true,true)
 		branch_count+=1
 		# Secondary branches originate on the parent tube, fork at varied
 		# distances, and always reach farther in the overall aim direction.
-		for j in [5,10]:
+		for j in [3+i%3,8+i%2]:
 			var base:Vector3=points[j]
 			var off:Vector3=(radial*.77+frame.x*sin(az+float(j))*.54+frame.y*cos(az+float(j))*.49).normalized()
 			var fork:=minf(span*.25,.55)*(.78+.14*float(j%3))
 			var tip:=base+axis*fork+off*breadth*.53
 			var upper:float=clampf((tip-a).dot(axis),0.,span)
 			tip=tip+axis*(upper-(tip-a).dot(axis))
-			var mid:=base.lerp(tip,.45)+frame.x*_flicker(float(i*13+j),time*29.)*jitter*.65
-			var bend:=base.lerp(tip,.75)+frame.y*_flicker(float(i*11+j+8),time*27.)*jitter*.56
-			_line(art,PackedVector3Array([base,mid,bend,tip]),thick*.50,PALE,true,true)
+			var mid:=base.lerp(tip,.45)+frame.x*_flicker(float(i*13+j),time*14.)*jitter*.65
+			var bend:=base.lerp(tip,.75)+frame.y*_flicker(float(i*11+j+8),time*15.)*jitter*.56
+			_line(art,PackedVector3Array([base,mid,bend,tip]),thick*(.32 if i==0 else .18),PALE,true,true)
 			branch_count+=1
 
 func _surface_hit(art:Node3D,point:Vector3,n:Vector3,rid:RID=RID())->Dictionary:

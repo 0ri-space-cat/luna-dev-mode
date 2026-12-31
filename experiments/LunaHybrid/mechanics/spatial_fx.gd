@@ -2,7 +2,12 @@ extends Node3D
 ## Short-lived real geometry for elemental spells and the capsule flash.
 ## The physical ray/rigid force is owned by playtest mechanics, not this effect.
 const ElementArt=preload("res://mechanics/element_art_3d.gd")
-const COLORS={0:Color("#ff9454"),1:Color("#9ce2ff"),2:Color("#d5f3ff"),3:Color("#b7f4df"),12:Color("#ff8294"),13:Color("#d9b48a"),14:Color("#6ed8f5"),15:Color("#87d384")}
+const COLORS={
+	0:Color("ff9454"),1:Color("8ad8ff"),2:Color("b1a2ff"),3:Color("44eccb"),
+	4:Color("ff9ce6"),5:Color("77edff"),6:Color("ffe49a"),7:Color("b29aff"),
+	8:Color("ffa7ea"),9:Color("91a2ff"),10:Color("ffbd69"),11:Color.WHITE,
+	12:Color("ff8294"),13:Color("ffb454"),14:Color("37ceff"),15:Color("5ae59e")}
+var constellation
 var age:=0.
 var duration:=-1.
 var nodes:Array[MeshInstance3D]=[]
@@ -149,12 +154,10 @@ func burst(spell:int,at:Vector3,normal:=Vector3.ZERO):
 	duration=.33
 	position=at
 	beam_color=COLORS.get(spell,Color.WHITE)
-	for i in 9:
-		var a:=TAU*float(i)/9.
-		var n:=orb(.032,beam_color,Vector3(cos(a),0.,sin(a))*.06)
-		n.set_meta("dir",Vector3(cos(a),.3+float(i%3)*.2,sin(a)))
-		nodes.append(n)
-	nodes.append(ring(.11,beam_color))
+	constellation=preload("res://mechanics/constellation_3d.gd").new()
+	add_child(constellation)
+	elemental_kind=spell
+	constellation.pulse(.0,Basis.IDENTITY,beam_color,spell)
 func electrify(at:Vector3,normal:Vector3,target:Node3D=null):
 	mode="lightning_contact";elemental_kind=2;age=0.;duration=.78
 	contact_world=at;contact_world_normal=normal.normalized()
@@ -180,7 +183,6 @@ func _process(dt:float):
 			elemental_art.projectile(elemental_kind,launch,global_position,global_basis.z.normalized(),age)
 		elif mode=="fire_impact":elemental_art.fire_impact(global_position,impact_normal,age,duration)
 	if mode=="burst":
-		for n:MeshInstance3D in nodes:
-			if n.has_meta("dir"):n.position+=n.get_meta("dir")*dt*.85
-			else:n.scale=Vector3.ONE*(1.+age*4.5)
+		var cam:=get_viewport().get_camera_3d()
+		constellation.pulse(age/duration,cam.global_basis if cam else Basis.IDENTITY,beam_color,elemental_kind)
 	if duration>0. and age>duration:queue_free()

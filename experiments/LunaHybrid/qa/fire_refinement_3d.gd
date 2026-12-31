@@ -1,6 +1,7 @@
 extends SceneTree
 # Real F5 gameplay entry and the original F6 HUD input, backed by live
 # 3D actors, physics queries and actual UI save events.
+const SpatialEffect=preload("res://mechanics/spatial_fx.gd")
 const Meadow=preload("res://meadow.tscn")
 var w:Node
 var g:Node
@@ -62,7 +63,7 @@ func setup_spell(slot:int):
 	assert(g.spell==slot)
 func impact_node()->Node3D:
 	for n:Node in g.get_children():
-		if n.get("mode")=="fire_impact":return n as Node3D
+		if n is SpatialEffect and n.mode=="fire_impact":return n as Node3D
 	return null
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60

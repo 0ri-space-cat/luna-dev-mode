@@ -1,7 +1,7 @@
 extends MeshInstance3D
 ## One continuously tessellated, closed rainbow ribbon. Only its sampled
 ## front travels; the physical cross-section of the old tail tapers out.
-const COLORS=[Color("#774575"),Color("#fff0ef"),Color("#a58ce9"),Color("#5bcee6"),Color("#91db78"),Color("#ffe366"),Color("#ffa56f"),Color("#f46889"),Color("#fff0ef"),Color("#774575")]
+const COLORS=[Color("#623b7b"),Color("#fff0ef"),Color("#ac8df1"),Color("#6edafa"),Color("#81e5b7"),Color("#ffed91"),Color("#ffaf87"),Color("#f46290"),Color("#fff0ef"),Color("#623b7b")]
 const WIDTHS=[-.148,-.140,-.132,-.088,-.044,0.,.044,.088,.132,.140,.148]
 const FIRST_LENGTH:=1.00
 const ARCH_LENGTH:=1.08
