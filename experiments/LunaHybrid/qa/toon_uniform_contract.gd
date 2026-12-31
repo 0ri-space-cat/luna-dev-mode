@@ -1,6 +1,7 @@
 extends SceneTree
 ## Validate the actual Godot shader-language uniform parser and identical
-## source defaults against six pre-refactor 8e63254 shaders. Not GPU QA.
+## source defaults against six pre-refactor 8e63254 shaders, plus the
+## explicitly approved zero-default hack parameters. Not GPU QA.
 func expand(code: String)->String:
  var include_regex:=RegEx.new()
  include_regex.compile('(?m)^#include "([^"]+)"$')
@@ -25,14 +26,25 @@ func _initialize():
  for p in baseline:
   var material_shader: Shader=load("res://"+str(p))
   assert(material_shader!=null,p)
-  var fields: Dictionary=baseline[p].parser_fields
+  var fields: Dictionary=baseline[p].parser_fields.duplicate(true)
+  var expected_declarations:Array=Array(baseline[p].declarations)
+  # The target-only outline and the new local wash never alter the base
+  # shader at zero. Authorize precisely these added uniforms; all earlier
+  # defaults, material masks and portal declarations must match byte-for-byte.
+  var effect_field:Dictionary={"hint":1,"hint_string":"0.0,1.0,0.0010000000475","type":3}
+  fields["wand_glitch_wash"]=effect_field
+  expected_declarations.append("floatwand_glitch_wash:hint_range(0.0,1.0)=0.0")
+  if str(p).ends_with("line.gdshader"):
+   fields["hack_highlight"]=effect_field
+   expected_declarations.append("floathack_highlight:hint_range(0.0,1.0)=0.0")
+  expected_declarations.sort()
   var parsed:=material_shader.get_shader_uniform_list()
   assert(parsed.size()==fields.size(),p+" uniform count")
   for item in parsed:
    assert(fields.has(String(item.name)),p+":"+str(item.name))
    var expected:Dictionary=fields[String(item.name)]
    assert(int(item.type)==int(expected.type) and int(item.hint)==int(expected.hint) and item.hint_string==expected.hint_string,p+":"+str(item.name))
-  assert(declarations(material_shader.code)==Array(baseline[p].declarations),p+" source declaration/default mismatch")
+  assert(declarations(material_shader.code)==expected_declarations,p+" source declaration/default mismatch")
   print("PARSED ",p," ",fields.size()," exact uniforms and source defaults")
  assert(FileAccess.get_sha256("res://rendering/portal_clip_3d.gdshaderinc")=="c7ff8ddb46c424cdc13610f59b78ce4e4a9175d0cb41d64688278c41aa0be3a1",
   "Shared portal clipping must be byte-identical to the former two copies")
