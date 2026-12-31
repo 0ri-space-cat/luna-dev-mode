@@ -96,6 +96,9 @@ var inventory:Node3D
 var door_runtime:Node3D
 var module_bank:RefCounted
 var scanner:Node
+var stamp_runtime:Node3D
+var catalog:Node
+var flute:Node
 var wands:Node
 var eye_hold:=false
 var eyes:Node
@@ -143,6 +146,9 @@ func setup(owner:Node3D):
 	camera_runtime=preload("res://mechanics/camera_runtime_3d.gd").new();add_child(camera_runtime);camera_runtime.setup(self)
 	module_bank=preload("res://mechanics/module_bank_3d.gd").new();module_bank.setup(self)
 	scanner=preload("res://mechanics/scanner_runtime_3d.gd").new();add_child(scanner);scanner.setup(self,module_bank)
+	stamp_runtime=preload("res://mechanics/stamp_runtime_3d.gd").new();add_child(stamp_runtime);stamp_runtime.setup(self,module_bank)
+	catalog=preload("res://mechanics/catalog_runtime_3d.gd").new();add_child(catalog);catalog.setup(self,module_bank)
+	flute=preload("res://mechanics/flute_runtime_3d.gd").new();add_child(flute);flute.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -612,6 +618,8 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(stamp_runtime):stamp_runtime.cancel_hold()
+	if is_instance_valid(flute) and flute.playing:flute.cancel()
 	if is_instance_valid(time_echo):time_echo.cancel()
 	if is_instance_valid(slap) and slap.busy():slap.cancel()
 	if is_instance_valid(spatial_wand):spatial_wand.cancel()
@@ -641,6 +649,7 @@ func handle_input(e:InputEvent)->bool:
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):return true
 	if is_instance_valid(camera_runtime) and camera_runtime.route_released_input(e):return true
 	if is_instance_valid(door_runtime) and door_runtime.busy():return true
+	if is_instance_valid(flute) and flute.route(e):return true
 	if modal():return false
 	if not eyes_open():
 		if e is InputEventMouseButton and e.pressed:return true
@@ -650,10 +659,12 @@ func handle_input(e:InputEvent)->bool:
 		if e.keycode in [KEY_3,KEY_4,KEY_5,KEY_6,KEY_7]:
 			var index:=int(e.keycode-KEY_3)
 			select_tool(["wand","remote","gravity-gun","compass","tamagotchi"][index]);return true
+		if is_instance_valid(stamp_runtime) and stamp_runtime.route_key(e):return true
 		if e.keycode==KEY_E and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
 		if e.keycode==KEY_X and is_instance_valid(door_runtime) and door_runtime.pickup_or_collapse():return true
 		if e.keycode==KEY_E and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
 		if not tool_is_carried(active_tool):return false
+		if e.keycode==KEY_E and active_tool=="flute":return flute.begin()
 		if e.keycode==KEY_H and active_tool=="wand" and is_instance_valid(door_runtime) and door_runtime.open_editor(mouse_pos):return true
 		if e.keycode==KEY_H and active_tool=="wand" and wands.open_other(mouse_pos):return true
 		if e.keycode in [KEY_E,KEY_Q,KEY_ENTER] and active_tool=="camera":
@@ -666,6 +677,7 @@ func handle_input(e:InputEvent)->bool:
 			if spell in [4,5,6,7,8,9,10,11] and (magic_held or Input.is_key_pressed(KEY_SHIFT)):begin_spell();return true
 			var next:int=12 if spell!=12 else wands.shortcut_return()
 			select_spell(next);return true
+		if e.keycode in [KEY_E,KEY_ENTER] and active_tool=="catalog":return catalog.open()
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool not in ["wand","remote","gravity-gun","compass","tamagotchi"]:
 			show_tool(aim_point(mouse_pos));tool_show=1.5;return true
 		if e.keycode==KEY_E:
@@ -715,6 +727,9 @@ func handle_input(e:InputEvent)->bool:
 					click_run=e.double_click or (physics_clock-last_click_time<.29 and p.distance_to(last_click)<.18)
 					click_goal=p;last_click=p;last_click_time=physics_clock
 					return true
+			"catalog":return catalog.open()
+			"stamp":
+				if is_instance_valid(stamp_runtime):return stamp_runtime.pointed_use(e.position,1)
 			"scanner":
 				if is_instance_valid(b) and is_instance_valid(scanner):return scanner.open_target(b)
 			"remote":
@@ -737,6 +752,7 @@ func _portal_shot(screen:Vector2,slot:int):
 		if not candidate.is_empty():show_tool(candidate.center)
 
 func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
+	if is_instance_valid(flute) and flute.playing:return Vector2.ZERO
 	if is_instance_valid(phantom_wand) and phantom_wand.active():return Vector2.ZERO
 	if is_instance_valid(camera_runtime) and camera_runtime.released_luna:return camera_runtime.autonomous_direction(dt)
 	if modal():click_goal=Vector3.INF;return Vector2.ZERO
@@ -782,10 +798,11 @@ func pose_tool(dt:float):
 	elif active_tool=="wand" and pending_spell>=0:tool_aim=pending_aim
 	elif active_tool=="wand" and (cast_button or preparing):tool_aim=spell_aim(mouse_pos)
 	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible
-	var active:bool=portal_aim or preparing or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
+	var flute_play:bool=is_instance_valid(flute) and flute.playing
+	var active:bool=flute_play or portal_aim or preparing or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
 	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
 	held_mesh.visible=tool_blend>.08
-	grip.pose(world.girl,tool_aim,tool_blend)
+	grip.pose(world.girl,tool_aim,tool_blend,flute_play)
 	var tint:Color=FX.COLORS.get(cast_id if cast_button else spell,Color.WHITE)
 	var love_preparing:bool=preparing and (cast_id if cast_button else spell)==12
 	magic_stance.present(preparing and not love_preparing,tint,dt,world.player.global_position,world.physical_size,world.camera)
@@ -806,10 +823,13 @@ func _sync_ice_prisons(dt:float):
 		ice_prisons[id].sync(dt*float(body.time_pace))
 
 func tick(dt:float):
+	if is_instance_valid(flute):flute.tick(world_clock.sim_delta(dt),dt)
 	if is_instance_valid(phantom_wand):phantom_wand.tick(dt)
 	if is_instance_valid(door_runtime):door_runtime.tick()
 	physics_clock+=dt
-	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt))
+	if is_instance_valid(stamp_runtime):stamp_runtime.tick(dt,world_clock.sim_delta(dt))
+	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt),world_clock.luna_delta(dt))
+	if is_instance_valid(catalog):catalog.tick(world_clock.sim_delta(dt))
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	if not cast_channel:mana=minf(100.,mana+dt*4.)

@@ -211,3 +211,7 @@ func motion_pose(phase:float,strength:float,clock:float,_run:float,_air:float,_v
  var blink:=fposmod(clock+blink_seed,4.2)
  var open:=1.-.92*maxf(0.,1.-absf(blink-.14)/.14)
  for eye in eyes:eye.scale.y=open
+
+func present_sleep()->void:
+ for eye in eyes:eye.scale.y=.08
+ head.rotation.x=.13

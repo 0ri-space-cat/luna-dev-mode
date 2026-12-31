@@ -14,7 +14,7 @@ var kind:=""
 # fit Luna's small rounded hands instead of covering her torso.
 const HELD_SCALE:Dictionary={
 	"remote":.40,"compass":.51,"camera":.60,"prism":.55,
-	"hourglass":.56,"time-button":.54,"flute":.62,"stamp":.59,
+	"hourglass":.56,"time-button":.54,"flute":.70,"stamp":.59,
 	"laptop":.70,"catalog":.66,"bestiary":.64,"mia-lab":.56,
 	"luna-door":.58,"tamagotchi":.49,"tamagotchi-care":.48,
 }
@@ -29,6 +29,11 @@ func prepare(obj:Node3D,id:String):
 	tool=obj;kind=id
 	# Reuse Luna's actual sculpted mitten for the remote. No separate
 	# fingers, thumb, palm or other geometry attached to the hardware.
+	if id=="flute":
+		for side:String in ["L","R"]:
+			var anchor:=Node3D.new();anchor.name="FluteWrist"+side;tool.add_child(anchor)
+			anchor.set_meta("wrist_anchor",Vector3(-.25 if side=="L" else .25,.08,-.035));hands[side]=anchor
+		return
 	if id=="remote":
 		var anchor:=Node3D.new()
 		anchor.name="RemoteWristAnchor"
@@ -112,7 +117,7 @@ func restore(girl:Node3D,visible:bool):
 		for part in ["OpenPalm","OpenThumb"]:
 			var n:Node3D=girl.rig.get_node_or_null(part+side)
 			if n:n.visible=visible or not hands.has(side) or (kind=="remote" and side=="R")
-func pose(girl:Node3D,aim:Vector3,blend:float):
+func pose(girl:Node3D,aim:Vector3,blend:float,flute_play:=false):
 	if not is_instance_valid(tool):return
 	var dual:=kind in Tools.TWO_HANDS
 	restore(girl,blend<.08)
@@ -123,7 +128,11 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 	# The book's cover and laptop screen face Luna, while its open page
 	# remains readable from above; aimed tools follow the actual direction.
 	var basis:=Basis(Vector3.RIGHT,-1.0) if dual else Basis.IDENTITY
-	if kind=="remote":
+	if kind=="flute" and flute_play:
+		var head:Transform3D=girl.rig.get_bone_global_pose(girl.joints.Head)
+		pos=head.origin+Vector3(0.,-.10,.34)
+		basis=Basis(Vector3.RIGHT,-.08)
+	elif kind=="remote":
 		# Rest at chest height with the top tilted slightly outward and
 		# the buttons angled upward. The real wrist enters from below the
 		# hand rather than driving a sleeve straight into the casing.

@@ -39,6 +39,8 @@ var phase:=0.
 var phase_time:=0.
 var previous:=Vector3.ZERO
 var illusion_goal:=Vector3.INF
+var music_goal:=Vector3.INF
+var music_sleep_remaining:=0.
 var wander_dir:=Vector3.ZERO
 var wander_timer:=0.
 var paint_color:=COLOR_ORIGINAL
@@ -189,6 +191,7 @@ func sim_impulse(impulse:Vector3):
 
 func get_parameter(key:String)->Variant:
 	if key=="health":return hp
+	if key=="asleep" and music_sleep_remaining>0.:return true
 	return record.get_parameter(key) if record!=null else null
 const EDITABLE:=["alive","asleep","max_health","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
 func target_schema()->Dictionary:
@@ -233,6 +236,10 @@ func apply_changes(changes:Dictionary)->bool:
 	if normalized.has("max_health"):hp=mini(hp,int(normalized.max_health))
 	if not bool(record.get_parameter("alive")):end_magic_stasis()
 	_sync_physics()
+	return true
+func try_music_sleep(seconds:float)->bool:
+	if stored or held or portal_pending() or in_stasis() or not grounded or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<=0.:return false
+	music_sleep_remaining=maxf(music_sleep_remaining,minf(seconds,30.));music_goal=Vector3.INF
 	return true
 func begin_recolor(tint:Color,hue:float):
 	color_from=paint_color
@@ -332,6 +339,7 @@ func _physics_process(real_dt:float):
 	if not collision_ready or stored or portal_in_transit or in_stasis():return
 	var dt:=real_dt*time_pace
 	phase_time+=dt
+	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
 	comic_nudge_grace=maxf(0.,comic_nudge_grace-dt)
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
@@ -361,7 +369,7 @@ func _physics_process(real_dt:float):
 	var canonical:=sim_velocity()
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
-	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
@@ -377,13 +385,13 @@ func _physics_process(real_dt:float):
 			var stopping:=.85 if mode=="FOLLOW" else .42
 			if mode=="FLEE":d=-d;stopping=0.
 			if d.length()>stopping:desired=d.normalized()*float(record.get_parameter("speed"))*(1.0 if mode=="CHASE" else .78)
-		if illusion_goal.is_finite():
-			var lure:=illusion_goal-global_position;lure.y=0.
+		if illusion_goal.is_finite() or music_goal.is_finite():
+			var lure:Vector3=(illusion_goal if illusion_goal.is_finite() else music_goal)-global_position;lure.y=0.
 			desired=lure.normalized()*float(record.get_parameter("speed"))*.78 if lure.length()>.30 else Vector3.ZERO
 		if frozen>0.:desired=Vector3.ZERO
 		var error:=desired-Vector3(canonical.x,0.,canonical.z)
-		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() else 4. if species=="fox" else 12.))
-	elif frozen>0. and grounded:
+		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 4. if species=="fox" else 12.))
+	elif (frozen>0. or bool(get_parameter("asleep"))) and grounded:
 		sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
 	if wind_spin_elapsed<WIND_SPIN_SECONDS:
 		wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
@@ -400,3 +408,4 @@ func _physics_process(real_dt:float):
 	previous=global_position
 	var strength:=clampf(travel.length()/1.25,0.,1.)
 	model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
+	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()

@@ -149,6 +149,11 @@ func _advance_blink(time:float)->void:
   blink_stage=stage
   _show_blink_stage(blink_stage)
 
+func present_sleep()->void:
+ blink_stage=5
+ _show_blink_stage(5)
+ head.rotation.x=.12
+
 func reset_motion()->void:
  current_phase=0.;current_amount=0.;turn_speed=0.;prev_angle=rotation.y
  pose(0.,0.,0.)
