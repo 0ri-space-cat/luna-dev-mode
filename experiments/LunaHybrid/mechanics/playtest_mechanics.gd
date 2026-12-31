@@ -184,7 +184,7 @@ func _luna_spec()->Dictionary:
 		f["value"]={"size":world.physical_size,"speed":luna_speed,"gravity_scale":luna_gravity}[k]
 		if k=="size":f["min"]=.55;f["max"]=1.55
 		fields.append(f)
-	return {"title":"Луна","tabs":{"Физика":fields},"can_copy":false,"can_delete":false}
+	return {"title":"Луна","tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func _compass_spec()->Dictionary:
 	var fields:Array[Dictionary]=[]
 	for k:String in gravity_groups:

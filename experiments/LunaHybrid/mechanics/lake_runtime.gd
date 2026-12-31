@@ -66,7 +66,12 @@ func clone_spec(b:Node3D)->Dictionary:
 		f["value"]={"size":b.body_size,"speed":b.speed,"gravity_scale":b.gravity_scale_value,"ai_enabled":b.ai_enabled}[k]
 		if k=="size":f["min"]=.55;f["max"]=1.55
 		fields.append(f)
-	return {"title":"Луна","tabs":{"Физика":fields},"can_copy":false,"can_delete":false}
+	var physical:Array[Dictionary]=[]
+	var mind:Array[Dictionary]=[]
+	for f in fields:
+		if f.id=="ai_enabled":mind.append(f)
+		else:physical.append(f)
+	return {"title":"Луна","portrait":preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp"),"tabs":{"Физика":physical,"Разум":mind},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func owns_clone(id:String)->bool:return clones.has(id)
 func apply_hack(id:String,values:Dictionary):
 	var b:Node3D=clones.get(id)
