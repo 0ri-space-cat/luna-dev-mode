@@ -46,7 +46,7 @@ func short_at(slot:int,label:String,point:Vector2):
 		await physics_frame
 		if g.releases>before:break
 	assert(g.releases==before+1 and g.mana<mana_before)
-	# Sample the actual render as soon as the plasma has grown, rather
+	# Sample the actual render as soon as the charged sphere has grown, rather
 	# than assuming a heavily loaded host cannot advance extra ticks
 	# during a process-frame wait.
 	var art:Node3D
@@ -54,9 +54,10 @@ func short_at(slot:int,label:String,point:Vector2):
 		await process_frame
 		if g.projectiles.is_empty():continue
 		var candidate:Node3D=g.projectiles[0].node.elemental_art
-		if candidate.drawable and candidate.lightning.core_radius>.09 and candidate.lightning.branch_count>=5 and candidate.lightning.spark_count>=7 and candidate.vapor_vertices>0:
+		if candidate.drawable and candidate.lightning.core_radius>.19 and candidate.solid_vertices>0 and candidate.lightning.branch_count>=5 and candidate.lightning.spark_count>=7 and candidate.vapor_vertices>0:
 			art=candidate;break
-	assert(is_instance_valid(art),"real released projectile has actual plasma volume and flickering arc geometry")
+	assert(is_instance_valid(art),"real released projectile has a solid core, halo and surface discharges")
+	assert(art.pool[0].material_override.get_shader_parameter("style")==7)
 	await shot(label)
 	# Cooldown is the real spell-specific interval, not a 3s universal lock.
 	assert(float(g.cooldowns[slot])>0. and float(g.cooldowns[slot])<1.6)
@@ -187,5 +188,5 @@ func _test():
 	await shot("2-ground-impact")
 	await frames(ceili(.22*hz));await shot("2-ground-impact-late")
 	await frames(hz);assert(not is_instance_valid(ground_fx))
-	print("PASS: soft plasma spherical lightning, unchanged branched stream, real ground/creature contact hugs surface and dissipates, mana and cooldown")
+	print("PASS: white core and surface lightning, unchanged branched stream, real ground/creature contact hugs surface and dissipates, mana and cooldown")
 	quit()

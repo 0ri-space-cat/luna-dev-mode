@@ -33,6 +33,9 @@ void fragment(){
 		// Crisp saturated blue on the bevel and paler chalk/ice facets.
 		col=mix(vec3(.20,.40,.76),col,smoothstep(.04,.31,face));
 		col=mix(col,vec3(.92,.99,1.),smoothstep(.72,.93,face)*.22);
+	}else if(style==7){
+		// Opaque white sphere and coloured surface arcs share one depth buffer.
+		col=pigment.r>.98 ? mix(vec3(.63,.89,1.),vec3(1.),smoothstep(.0,.35,face)) : pigment;
 	}else if(style==2){
 		float core=smoothstep(.55,.78,face);
 		vec3 charge=mix(vec3(.37,.21,.76),vec3(.57,.48,.97),smoothstep(.05,.4,face));

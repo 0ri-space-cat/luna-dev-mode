@@ -336,7 +336,9 @@ func _ice(a:Vector3,b:Vector3,short:bool,fade:float):
 	IceArt.draw(self,a,b,short,fade)
 
 func _bolt(a:Vector3,b:Vector3,short:bool):
-	if short:lightning.ball(self,a,b)
+	if short:
+		(pool[0].material_override as ShaderMaterial).set_shader_parameter("style",7)
+		lightning.ball(self,a,b)
 	else:lightning.fan(self,a,b)
 
 func lightning_contact(at:Vector3,normal:Vector3,age:float,life:float):

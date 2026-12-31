@@ -30,7 +30,7 @@ func _line(art:Node3D,points:PackedVector3Array,width:float,color:Color,taper:=t
 		colors.append(color.lerp(WHITE,.17*sin(PI*u)+.62*current))
 	art._tube(art.solid,points,widths,colors,8)
 
-func _sphere(art:Node3D,center:Vector3,radius:float):
+func _sphere(art:Node3D,center:Vector3,radius:float,charged:=false):
 	# A truly closed, rounded core. No billboard, no painted disc.
 	const LAT:=12
 	const LON:=24
@@ -42,7 +42,7 @@ func _sphere(art:Node3D,center:Vector3,radius:float):
 			var n:=Vector3(sin(lat)*cos(lng),cos(lat),sin(lat)*sin(lng))
 			vertices.append(center+n*radius)
 			normals.append(n)
-			colors.append(PALE.lerp(WHITE,smoothstep(-.8,.7,n.dot(Vector3(-.25,.78,.58)))))
+			colors.append(Color.WHITE if charged else PALE.lerp(WHITE,smoothstep(-.8,.7,n.dot(Vector3(-.25,.78,.58)))))
 	for i in LAT:
 		for j in LON:
 			var a:=i*LON+j;var b:=i*LON+(j+1)%LON
@@ -71,48 +71,41 @@ func _soft_plasma(art:Node3D,center:Vector3,extent:Vector3,color:Color,seed:floa
 
 func ball(art:Node3D,a:Vector3,b:Vector3):
 	branch_count=0;spark_count=0
-	var span:=a.distance_to(b);var axis:=a.direction_to(b);var frame:Basis=art._frame(axis)
+	var axis:=a.direction_to(b)
+	var frame:Basis=art._frame(axis)
 	var time:float=art.now
-	var pulse:=.93+.065*sin(time*53.)+.035*_flicker(55.,time*42.)
-	var radius:=minf(.172,span*.34)*pulse
+	var radius:=minf(.225,a.distance_to(b)*.36)
 	core_radius=radius
-	var center:=b-axis*radius*1.35
-	# Energy, not a solid ice ball: only a tiny incandescent knot remains
-	# opaque, inside several smoothly feathered plasma densities.
-	var outer:=Color("#79bfff");outer.a=.21
-	var middle:=Color("#c1eaff");middle.a=.49
-	var inner:=Color("#f5fbff");inner.a=.86
-	_soft_plasma(art,center,Vector3.ONE*radius*1.36,outer,time*11.)
-	_soft_plasma(art,center,Vector3(radius*1.06,radius*.98,radius*1.05),middle,-time*13.)
-	_soft_plasma(art,center+frame.x*sin(time*35.)*radius*.07,Vector3.ONE*radius*.73,inner,time*15.)
-	_sphere(art,center+frame.y*_flicker(108.,time*31.)*radius*.12,radius*.28)
-	# Short, violently changing electrical cracks crisscross the luminous
-	# plasma. No long meridians, continuous equatorial band or hard rim.
-	for i in 8:
-		var theta:=i*2.399+.56*_flicker(float(20+i*9),time*22.)
-		var tangent:Vector3=(frame.x*cos(theta)+frame.y*sin(theta)+axis*_flicker(float(i+63),time*12.)*.65).normalized()
-		var radial:=axis.cross(tangent).normalized()
-		if radial.is_zero_approx():radial=frame.y
-		var depth:=tangent.cross(radial).normalized()
-		var anchor:=center+radial*radius*(.72+.22*_flicker(float(i*11),time*28.))+depth*radius*.47*_flicker(float(88+i),time*19.)
-		var reach:=radius*(.82+.24*absf(_flicker(float(i*13+2),time*30.)))
-		var p:=PackedVector3Array()
-		for j in 5:
-			var u:=float(j)/4.
-			var jitter:=signf(sin(float(j)*2.71+i*4.4+floorf(time*30.)))*radius*(.08+.06*absf(_flicker(float(i*30+j),time*24.)))
-			p.append(anchor+tangent*(u-.5)*reach+radial*jitter*sin(PI*u))
-		_line(art,p,maxf(.004,radius*(.071+.026*absf(_flicker(float(i+22),time*31.)))),WHITE if i%2==0 else CYAN,true)
+	var center:=b-axis*radius*1.28
+	# Keep the ball opaque. Only the thin outer field is translucent.
+	var halo:=Color("#80dfff");halo.a=.22
+	_soft_plasma(art,center,Vector3.ONE*radius*1.26,halo,time*8.)
+	_sphere(art,center,radius,true)
+	# Tilted great circles carry short broken discharges. Project every kink
+	# back onto the sphere so the far half disappears behind the white core.
+	var charge:=floorf(time*18.)
+	for i in 5:
+		var az:=TAU*i/5.+time*4.
+		var pole:Vector3=frame.x*cos(az)+frame.y*sin(az)
+		var equator:=axis.cross(pole)
+		var meridian:=axis.rotated(equator,.48)
+		var normal:=meridian.cross(equator)
+		var phase:=time*(9.+i*.65)+i*2.4
+		var path:=PackedVector3Array()
+		for j in 10:
+			var angle:=phase+.172*j
+			var radial:=meridian*cos(angle)+equator*sin(angle)
+			var kink:=.14*_hash(i*79.+j*23.+charge*5.)
+			path.append(center+(radial+normal*kink).normalized()*radius*1.052)
+		_line(art,path,radius*.057,BLUE if i%2==0 else Color("#289efb"))
 		branch_count+=1
-	# Fleeting sparks on the outer edge, detached and pointed, not rings.
-	for i in 7:
-		var ph:=i*2.399+.43*_flicker(float(i*19),time*28.)
-		var dir:Vector3=(frame.x*cos(ph)+frame.y*sin(ph)+axis*_flicker(float(i+24),time*20.)*.66).normalized()
-		var side:=axis.cross(dir).normalized()
-		var from:=center+dir*radius*(.96+.10*_flicker(float(i*19+3),time*30.))
-		var tip:=from+dir*radius*(.26+.26*absf(_flicker(float(i+8),time*32.)))+side*radius*.12
-		var kink:=from.lerp(tip,.46)-side*radius*.12
-		_line(art,PackedVector3Array([from,kink,tip]),maxf(.003,radius*.055),PALE if i%3==0 else CYAN)
-		spark_count+=1
+		for j in [3,6]:
+			var d:Vector3=(path[j]-center).normalized()
+			var sign_y:=1. if j==3 else -1.
+			var tip:Vector3=(d+normal*sign_y*.35).normalized()
+			var bend:Vector3=(d+normal*sign_y*.20+d.cross(normal)*.11).normalized()
+			_line(art,PackedVector3Array([path[j],center+bend*radius*1.14,center+tip*radius*1.04]),radius*.038,CYAN)
+			spark_count+=1
 
 func fan(art:Node3D,a:Vector3,b:Vector3):
 	branch_count=0;spark_count=0;core_radius=0.
