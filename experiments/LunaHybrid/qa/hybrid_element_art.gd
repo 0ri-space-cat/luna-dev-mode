@@ -84,6 +84,14 @@ func _test():
 		await frames(ceili(.20*hz))
 		var fx:Node3D=g.channel_fx.elemental_art
 		assert(fx.drawable and fx.pool.size()>0)
+		var rendered:=0
+		for model:MeshInstance3D in fx.pool:
+			if not model.visible:continue
+			assert(model.mesh is ImmediateMesh,"Spell bodies must be actual solid geometry, not painted quads")
+			var bounds:Vector3=model.mesh.get_aabb().size
+			assert(bounds.x>.01 and bounds.y>.01 and bounds.z>.01,"Nonzero depth on actual native mesh")
+			rendered+=1
+		assert(rendered>0)
 		var start:Vector3=fx.drawn_start
 		var end:Vector3=fx.drawn_end
 		var axis:Vector3=fx.drawn_axis
@@ -120,5 +128,5 @@ func _test():
 		assert(g.channel_fx.elemental_art.drawn_axis.y<-.01)
 		await shot("%d-air-held"%slot)
 		button(down,false);key(KEY_SHIFT,false);await frames(ceili(.35*hz))
-	print("PASS: four original art banks, live wand alignment, rising haze, short and held ground & air casts, finite reach, mana and real cooldown")
+	print("PASS: four volumetric spatial meshes, live wand alignment, rising haze, short and held ground & air casts, finite reach, mana and real cooldown")
 	quit()

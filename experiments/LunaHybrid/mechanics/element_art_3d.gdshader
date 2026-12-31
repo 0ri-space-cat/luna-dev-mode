@@ -1,45 +1,41 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
-uniform sampler2D cel : source_color, filter_linear_mipmap, repeat_disable;
+render_mode unshaded, cull_disabled, shadows_disabled, fog_disabled;
 uniform vec3 stop_point;
-uniform vec3 forward_axis = vec3(1.,0.,0.);
-uniform float opacity = 1.;
-uniform bool clip_end = true;
-uniform bool fire_tail = false;
+uniform vec3 start_point;
+uniform vec3 forward_axis=vec3(1.,0.,0.);
+uniform int style=0;
 varying vec3 world_p;
-void vertex(){world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
+varying vec3 pigment;
+void vertex(){
+	world_p=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+	pigment=COLOR.rgb;
+}
 void fragment(){
-	// Source-resolution area sampling, just as in the authored 2D
-	// renderer. Small shards must not become noisy white dotted pixels.
-	vec2 uv=UV;
-	if(fire_tail){
-		uv.x=uv.x<.18?uv.x/.18*.32:.32+(uv.x-.18)/.82*.68;
+	if(dot(world_p-stop_point,forward_axis)>.006 || dot(world_p-start_point,forward_axis)<-.012)discard;
+	float face=abs(dot(normalize(NORMAL),normalize(VIEW)));
+	float toy=dot(normalize(NORMAL),normalize(vec3(-.32,.61,.72)));
+	float shade=mix(.88,1.05,smoothstep(-.40,.36,toy));
+	vec3 col=pigment*shade;
+	if(style==0){
+		// Graphic bands on the real surface. All reds, oranges and golds
+		// are painted onto the actual rolling lobes; no shiny plastic.
+		float heat=clamp((pigment.g-.20)/.75,0.,1.);
+		float edge=smoothstep(.03,.33,face);
+		vec3 red=vec3(.85,.12,.17);
+		vec3 orange=vec3(1.,.34,.075);
+		vec3 amber=vec3(1.,.64,.15);
+		vec3 yellow=vec3(1.,.90,.43);
+		col=mix(red,orange,smoothstep(.08,.38,heat));
+		col=mix(col,amber,smoothstep(.30,.65,heat));
+		col=mix(col,yellow,smoothstep(.57,.96,heat));
+		col=mix(red,col,edge);
+	}else if(style==1){
+		// Crisp saturated blue on the bevel and paler chalk/ice facets.
+		col=mix(vec3(.20,.40,.76),col,smoothstep(.04,.31,face));
+		col=mix(col,vec3(.92,.99,1.),smoothstep(.72,.93,face)*.22);
+	}else if(style==2){
+		col=mix(vec3(.46,.22,.66),vec3(1.,.61,.07),smoothstep(.19,.54,face));
+		col=mix(col,vec3(1.,.96,.62),smoothstep(.73,.95,face));
 	}
-	vec2 dx=dFdx(uv);
-	vec2 dy=dFdy(uv);
-	vec2 dims=vec2(textureSize(cel,0));
-	float footprint=max(length(dx*dims),length(dy*dims));
-	vec4 ink=texture(cel,uv);
-	if(footprint>1.){
-		int grid=footprint>8.?8:4;
-		float count=float(grid);
-		vec4 sum=vec4(0.);
-		for(int j=0;j<8;j++){
-			if(j>=grid)break;
-			for(int i=0;i<8;i++){
-				if(i>=grid)break;
-				vec2 p=uv+dx*((float(i)+.5)/count-.5)+dy*((float(j)+.5)/count-.5);
-				if(all(greaterThanEqual(p,vec2(0.))) && all(lessThanEqual(p,vec2(1.)))){
-					vec4 c=texture(cel,p);
-					sum+=vec4(c.rgb*c.a,c.a);
-				}
-			}
-		}
-		vec4 pm=mix(vec4(ink.rgb*ink.a,ink.a),sum/(count*count),smoothstep(1.,2.,footprint));
-		ink=vec4(pm.rgb/max(pm.a,.00001),pm.a);
-	}
-	if(ink.a<.004) discard;
-	if(clip_end && dot(world_p-stop_point,forward_axis)>.006) discard;
-	ALBEDO=ink.rgb;
-	ALPHA=ink.a*opacity;
+	ALBEDO=clamp(col,vec3(0.),vec3(1.));
 }

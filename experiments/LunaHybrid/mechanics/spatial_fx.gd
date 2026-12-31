@@ -83,7 +83,7 @@ func beam(spell:int,a:Vector3,b:Vector3):
 	mode="beam"
 	elemental_kind=spell;beam_start=a;beam_end=b
 	if is_instance_valid(elemental_art) and spell in [0,1,2,3]:
-		elemental_art.channel(spell,a,b,age,duration);return
+		return
 	beam_color=COLORS.get(spell,Color.WHITE)
 	pooling=true;used=0
 	var d:=b-a
