@@ -41,18 +41,17 @@ func _surface(parent:Node3D,mesh:Mesh,density:float,current:=false)->MeshInstanc
 	part.material_override=mat;part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(part);return part
 func _make_jet()->ImmediateMesh:
-	# Round connected sections with a soft hemispherical leading cap.
-	# Highlights follow the real cylinder surface in depth. No flat strip,
-	# pointed lance or orbiting ribbon.
+	# Real round continuous core widens from the nozzle and disperses into
+	# fast detached water droplets. No wandering central ribbon or bulb.
 	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array[PackedVector3Array]=[]
 	const ALONG:=80
 	const AROUND:=48
 	for i in ALONG+1:
 		var t:=float(i)/ALONG
-		var grow:=lerpf(.29,1.,smoothstep(0.,.13,t))
-		var cap:=sqrt(maxf(.0004,1.-pow(maxf(0.,(t-.89)/.11),2.)))
-		var r:=grow*cap*(1.+.025*sin(t*TAU*3.+.4)+.018*sin(t*TAU*5.2))
+		var grow:=lerpf(.36,1.,smoothstep(0.,.20,t))
+		var cap:=lerpf(1.,.08,smoothstep(.77,1.,t))
+		var r:=grow*cap
 		var ring:=PackedVector3Array()
 		for j in AROUND:
 			var a:=TAU*float(j)/AROUND;ring.append(Vector3(cos(a)*r,sin(a)*r,t))
@@ -248,10 +247,10 @@ func _step_bubble(id:int,dt:float):
 
 func _begin_stream():
 	stream=Node3D.new();stream.name="WaterCurrent";add_child(stream)
-	stream_mesh=_surface(stream,jet,.91,true);stream_stage=_stage();stream_age=0.;stream_t=0.
+	stream_mesh=_surface(stream,jet,.86,true);stream_stage=_stage();stream_age=0.;stream_t=0.
 	beads.clear()
-	for i in 14:
-		var m:=_surface(stream,sphere,.64);beads.append(m)
+	for i in 32:
+		var m:=_surface(stream,sphere,.77);beads.append(m)
 func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,pulse:bool):
 	if not start.is_finite() or not axis.is_finite() or not end.is_finite():stop_channel();return
 	if not is_instance_valid(stream):_begin_stream()
@@ -266,15 +265,19 @@ func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,puls
 	for i in beads.size():
 		var m:=beads[i]
 		if i==0:
-			var tip_radius:=minf(.060,length*.020)
-			m.position=Vector3(width*.10*sin(stream_t*3.1),width*.08*cos(stream_t*4.2),length*.979)
-			m.scale=Vector3.ONE*maxf(.004,tip_radius);_signal(m,stream_t,.90);continue
-		var t:=fposmod(float(i)/beads.size()+stream_t*(.73+.13*float(i%5)),1.)*.95
+			var tip_radius:=minf(.035,length*.020)
+			m.position=Vector3(width*.28*sin(stream_t*4.1),width*.22*cos(stream_t*4.2),length*.979)
+			m.scale=Vector3(tip_radius,tip_radius,tip_radius*1.5);_signal(m,stream_t,.82);continue
+		# Each droplet is emitted in a stable direction, advects
+		# downstream and progressively fans away, rather than orbiting.
+		var t:=fposmod(float(i)*.618033+stream_t*(1.12+.11*float(i%5)),1.)*.98
 		var angle:=float(i)*2.399
-		var offset:=width*(.69+1.43*t)*(.95+.22*sin(float(i)*2.399+stream_t*.9))
-		m.position=Vector3(cos(angle)*offset,sin(angle)*offset,t*length)
-		var r:=(.023+float(i%4)*.009)*lerpf(.72,1.05,t);m.scale=Vector3(r,r,r*(1.12+.43*t))
-		_signal(m,stream_t,smoothstep(0.,.15,t)*smoothstep(0.,.12,1.-t))
+		var spread:=.35+.32*float(i%7)
+		var offset:=width*(.39+spread*pow(t,1.4))
+		m.position=Vector3(cos(angle)*offset,sin(angle)*offset-.17*t*t,t*length)
+		var r:=(.016+float(i%5)*.006)*lerpf(1.,.65,t)
+		m.scale=Vector3(r,r,r*(1.6+1.4*float(i%3)/2.))
+		_signal(m,stream_t,smoothstep(.04,.18,t)*smoothstep(0.,.11,1.-t))
 	if pulse and not hit.is_empty():
 		var b:Node=hit.get("collider")
 		if _eligible(b):

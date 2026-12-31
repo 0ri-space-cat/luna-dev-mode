@@ -12,13 +12,11 @@ void vertex(){
 		float s=VERTEX.z;
 		float t=water_time;
 		float a=atan(VERTEX.y,VERTEX.x);
-		float u=sin(3.141593*s);
-		float rush=sin(s*17.-t*6.4+.62*cos(a*3.));
-		// A smooth core with travelling waves, not an inflated spoon at
-		// the tip. Fade the side-to-side swing to nothing at the nozzle.
-		float wave=.125*rush+.075*sin(s*31.-t*9.+a*2.);
-		VERTEX.xy*=.77+.29*s+wave+.11*smoothstep(.65,.92,s);
-		VERTEX.xy+=u*vec2(.22*sin(10.*s-2.9*t),.30*cos(9.*s-2.2*t));
+		// Momentum dominated jet: the axis does not wag. Small turbulent
+		// surface bulges travel downstream on independently phased sides.
+		float flow=s*48.-t*9.;
+		float swell=.11*sin(flow+a*3.)+.073*sin(s*78.-t*13.+a*5.)+.047*cos(s*35.-t*8.-a*4.);
+		VERTEX.xy*=.90+.28*s+swell*smoothstep(.02,.16,s);
 	}
 }
 void fragment(){
@@ -35,22 +33,34 @@ void fragment(){
 		float a=atan(local_p.y,local_p.x);
 		float s=local_p.z;
 		float t=water_time;
-		// Elongated glints break and rejoin in the direction of travel.
-		float flow=s*14.8-t*5.8;
-		float path=a*3.+1.47*sin(s*7.-t*2.83)+s*4.;
-		float crest=luna_toon_edge(.69,.88,cos(path))*luna_toon_edge(-.30,.52,sin(flow+.65*cos(a)));
-		float curl=luna_toon_edge(.86,.975,cos(path-1.6))*luna_toon_edge(-.18,.44,sin(flow*1.61+a*2.));
-		// Foam curls travel down the stream and open into little broken
-		// white lobes rather than the previous solid white bulb.
-		float cap=luna_toon_edge(.86,.97,s+.025*sin(a*4.+t*3.));
-		float foam=cap*(.19+.65*luna_toon_edge(-.13,.53,sin(a*4.4-t*3.4+s*23.)));
-		light=max(max(crest*.93,curl*.79),foam);
-		col=mix(col,vec3(.32,.33,.79),.24*(1.-luna_toon_edge(-.70,-.31,n.y)));
+		// Advection: independent long foam dashes and flecks race along
+		// the axis. The side bands break into local facets instead of a
+		// single continuous satin highlight or a spiralling ribbon.
+		float flow=s*55.-t*12.;
+		float lanes=cos(a*5.+.65*sin(s*12.-t*3.));
+		float ribbons=luna_toon_edge(.22,.62,lanes);
+		float lobe=luna_toon_edge(-.22,.60,sin(flow+1.6*cos(a*3.)));
+		float fleck=luna_toon_edge(.28,.72,cos(s*84.-t*18.+a*7.));
+		float torn=luna_toon_edge(.58,.88,cos(a*9.+sin(s*42.-t*7.)));
+		float foam=max(ribbons*lobe,.73*fleck*torn);
+		float cap=luna_toon_edge(.71,.95,s+.036*sin(a*4.+t*7.));
+		light=max(.88*foam,cap*.74*luna_toon_edge(-.25,.48,sin(flow*1.35-a*4.)));
+		float eddy=luna_toon_edge(-.15,.42,sin(s*37.-t*9.+a*4.)+.32*cos(a*6.));
+		col=mix(vec3(.08,.53,.88),vec3(.17,.86,.98),.40+.40*eddy);
+		col=mix(col,vec3(.085,.36,.78),(1.-luna_toon_edge(-.76,-.28,n.y))*.30);
 	} else {
 		light=luna_toon_edge(.85,.9,shine);
 	}
 	col=mix(col,vec3(.74,1.,1.),rim*.88);
 	col=mix(col,vec3(.15,.37,.70),edge*.58);
 	ALBEDO=mix(col,vec3(.95,1.,1.),light);
-	ALPHA=clamp(density+.31*rim+.42*light,.0,1.)*presence*coverage;
+	float breakup=1.;
+	if(current){
+		float s=local_p.z;
+		float t=water_time;
+		float a=atan(local_p.y,local_p.x);
+		float tip=.84+.055*sin(a*5.+t*5.)+.037*cos(a*3.-t*4.);
+		breakup=1.-luna_toon_edge(tip,.995,s);
+	}
+	ALPHA=clamp(density+.25*rim+.42*light,.0,1.)*presence*coverage*breakup;
 }
