@@ -258,6 +258,8 @@ func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	editor.open_target(entity_id,spec,near,get_viewport().get_visible_rect().size)
 	if editor.visible:
 		editor.place_near(near,get_viewport().get_visible_rect().size)
+		var game:Node=get_parent().gameplay
+		if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):game.direct_hack.begin_editor_feedback(entity_id)
 		if entity_id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP"] and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
 # The clock owns only its own pause; normal editors and menu are unchanged.
 func clock_hack_open()->bool:return _clock_pause and is_instance_valid(editor) and editor.visible and editor.id=="CLOCK"
@@ -268,6 +270,8 @@ func show_clock_hack(spec:Dictionary):
 	_clock_previous_process=process_mode
 	_clock_pause=true;process_mode=Node.PROCESS_MODE_ALWAYS;get_tree().paused=true
 func close_hack() -> void:
+	var game:Node=get_parent().get("gameplay")
+	if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):game.direct_hack.end_editor_feedback()
 	if is_instance_valid(editor) and editor.visible and editor.id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP"] and is_instance_valid(script_recovery):script_recovery.close_editor_access()
 	if is_instance_valid(editor): editor.hide()
 	if _clock_pause:

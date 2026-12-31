@@ -8,6 +8,7 @@ varying vec3 world_n;
 varying vec3 vertex_ink;
 void vertex(){ world_n=MODEL_NORMAL_MATRIX*NORMAL; vertex_ink=COLOR.rgb; }
 #include "res://rendering/toon_style_3d.gdshaderinc"
+#include "res://rendering/wand_hack_feedback_3d.gdshaderinc"
 void fragment(){
  vec3 original=use_vertex_ink ? vertex_ink : ink.rgb;
  vec3 base=mix(original, original*tint.rgb,recolor_strength);
@@ -18,4 +19,5 @@ void fragment(){
  ALBEDO=shade;
 
  ALBEDO*=daylight_ambient;
+ ALBEDO=luna_hack_wash(ALBEDO,FRAGCOORD.xy);
 }

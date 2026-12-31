@@ -26,8 +26,10 @@ var hud_flash:=0.
 var highlighted:Node3D
 var inks:Array[ShaderMaterial]=[]
 var last_target:=""
+var feedback:Node
 func setup(g:Node):
 	game=g;name="DirectHack";process_mode=Node.PROCESS_MODE_ALWAYS
+	feedback=preload("res://mechanics/wand_hack_feedback_3d.gd").new();add_child(feedback);feedback.setup(g)
 func authority()->bool:return game.self_hack.authority()
 func controls()->bool:return game.self_hack.controls() and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
 func cursor_enabled()->bool:return bool(flags.HACK_VIA_CURSOR) and authority()
@@ -382,9 +384,10 @@ func _set_ink(b:Node3D):
 	if b==highlighted:return
 	_clear_ink()
 	if not is_instance_valid(b):return
-	var model:Node3D=b.model if "model" in b else b.girl if "girl" in b else b
+	var model:Node3D=feedback.model_for(b)
 	var seen:Dictionary={}
 	for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+		if not feedback.allowed_mesh(b,mesh):continue
 		var materials:Array[Material]=[]
 		if mesh.material_override!=null:materials.append(mesh.material_override)
 		elif mesh.mesh!=null:
@@ -396,6 +399,12 @@ func _set_ink(b:Node3D):
 					seen[m.get_instance_id()]=true;inks.append(m);m.set_shader_parameter("hack_highlight",1.)
 				m=m.next_pass
 	highlighted=b
+func begin_editor_feedback(id:String):
+	if feedback.start(id):
+		if is_instance_valid(feedback.target):_set_ink(feedback.target)
+func end_editor_feedback():
+	if is_instance_valid(feedback):feedback.stop()
+	_clear_ink();_clear_hud_ink()
 func _process(dt:float):
 	if hud_flash>0.:
 		hud_flash-=dt
@@ -405,6 +414,14 @@ func _process(dt:float):
 	if not lease.is_empty() and lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP",CURSOR_ID] and not system_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()
+	var had_feedback:bool=feedback.active()
+	feedback.step(dt)
+	if had_feedback and not feedback.active():_clear_hud_ink()
+	if feedback.active():
+		_set_ink(feedback.target)
+		if feedback.editor_id in HUD_IDS:
+			game.hud._hud_contact_previews.assign([feedback.editor_id]);game.hud._hud_contact_phase=fposmod(game.hud._hud_contact_phase+dt*.70,1.);game.hud.hud.queue_redraw()
+		return
 	if not drag.is_empty():
 		if not _drag_still_valid():cancel()
 		else:_preview_drag(game.mouse_pos)

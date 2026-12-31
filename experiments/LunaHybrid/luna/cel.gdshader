@@ -22,6 +22,7 @@ void vertex() {
 	POSITION=PROJECTION_MATRIX*projected;
 }
 #include "res://rendering/toon_style_3d.gdshaderinc"
+#include "res://rendering/wand_hack_feedback_3d.gdshaderinc"
 void fragment() {
 	if(portal_clipping && beyond_portal_rim(portal_world_pos,normalize(INV_VIEW_MATRIX[2].xyz))) discard;
 	vec3 n = normalize(world_n);
@@ -49,4 +50,5 @@ void fragment() {
 	ALBEDO = mix(mix(painted, vec3(.225,.105,.254), seam*sleeve_detail*.82),vec3(.20,.10,.245),max(join*mix(.76,.88,strong)*(1.-band),lip*mix(.94,.60,band))*join_detail);
 
  ALBEDO*=daylight_ambient;
+ ALBEDO=luna_hack_wash(ALBEDO,FRAGCOORD.xy);
 }

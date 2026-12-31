@@ -21,6 +21,7 @@ void vertex() {
  height = (MODEL_MATRIX * vec4(VERTEX,1.)).y;
 }
 #include "res://rendering/toon_style_3d.gdshaderinc"
+#include "res://rendering/wand_hack_feedback_3d.gdshaderinc"
 void fragment() {
  vec3 n=normalize(world_n);
  vec3 luma=vec3(.2126,.7152,.0722);
@@ -40,4 +41,5 @@ void fragment() {
  ALBEDO=mix(final_color,ember_tint,clamp(burn_tint*fur*.22,0.,.22));
 
  ALBEDO*=daylight_ambient;
+ ALBEDO=luna_hack_wash(ALBEDO,FRAGCOORD.xy);
 }

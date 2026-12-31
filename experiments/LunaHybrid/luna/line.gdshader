@@ -7,6 +7,7 @@ uniform float join_detail : hint_range(0.0,1.0) = 1.0;
 varying float stroke_width;
 #include "res://rendering/portal_clip_3d.gdshaderinc"
 #include "res://rendering/toon_style_3d.gdshaderinc"
+#include "res://rendering/wand_hack_feedback_3d.gdshaderinc"
 void vertex(){
 	portal_world_pos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
 	vec3 n = normalize(MODELVIEW_NORMAL_MATRIX * NORMAL);
@@ -43,5 +44,5 @@ void fragment(){
 	ALBEDO = mix(mix(ink,vec3(.26,.143,.29),max(0.0,UV2.y)*sleeve_detail*.25),vec3(.19,.095,.23),clamp(-UV2.y,0.0,1.0)*join_detail*.65);
 
  ALBEDO*=daylight_ambient;
- ALBEDO=mix(ALBEDO,mix(vec3(.21,.92,1.),vec3(1.,.32,.76),step(.5,fract(FRAGCOORD.y*.071))),hack_highlight);
+ ALBEDO=mix(ALBEDO,luna_hack_rainbow(FRAGCOORD.xy,TIME),hack_highlight);
 }
