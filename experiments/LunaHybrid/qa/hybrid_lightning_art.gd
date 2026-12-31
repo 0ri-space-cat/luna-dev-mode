@@ -46,10 +46,17 @@ func short_at(slot:int,label:String,point:Vector2):
 		await physics_frame
 		if g.releases>before:break
 	assert(g.releases==before+1 and g.mana<mana_before)
-	await frames(ceili(.07*hz))
-	assert(not g.projectiles.is_empty())
-	var art:Node3D=g.projectiles[0].node.elemental_art
-	assert(art.drawable and art.lightning.core_radius>.09 and art.lightning.branch_count>=5 and art.lightning.spark_count>=7)
+	# Sample the actual render as soon as the plasma has grown, rather
+	# than assuming a heavily loaded host cannot advance extra ticks
+	# during a process-frame wait.
+	var art:Node3D
+	for j in 12:
+		await process_frame
+		if g.projectiles.is_empty():continue
+		var candidate:Node3D=g.projectiles[0].node.elemental_art
+		if candidate.drawable and candidate.lightning.core_radius>.09 and candidate.lightning.branch_count>=5 and candidate.lightning.spark_count>=7 and candidate.vapor_vertices>0:
+			art=candidate;break
+	assert(is_instance_valid(art),"real released projectile has actual plasma volume and flickering arc geometry")
 	await shot(label)
 	# Cooldown is the real spell-specific interval, not a 3s universal lock.
 	assert(float(g.cooldowns[slot])>0. and float(g.cooldowns[slot])<1.6)
@@ -162,5 +169,23 @@ func _test():
 	assert(electric.contact_world.distance_to(previous)>.025,"electric arcs stay on actual moving target")
 	await frames(hz)
 	assert(not is_instance_valid(electric),"temporary electricity fully expires")
-	print("PASS: spherical lightning, branched stream, air/ground input, real target electricity follows and dissipates, mana and cooldown")
+	# Real airborne, downward short cast into the actual ground. The
+	# resulting crackles are distributed and stay in the surface plane.
+	fox.capture();await setup_spell(2)
+	tap(KEY_SPACE);await frames(ceili(.12*hz));assert(not w.player.is_on_floor())
+	var down:=cursor(w.player.global_position+Vector3(-1.6,-.62,-.3))
+	motion(down);key(KEY_SHIFT,true);button(down,true);button(down,false);key(KEY_SHIFT,false)
+	var ground_fx:Node3D
+	for i in ceili(.65*hz):
+		await physics_frame
+		if is_instance_valid(g.lightning_contact_fx) and g.lightning_contact_fx.contact_world_normal.y>.65:
+			ground_fx=g.lightning_contact_fx;break
+	assert(is_instance_valid(ground_fx),"ground strike creates electric micro-cracks")
+	await frames(3)
+	var bounds:Vector3=ground_fx.elemental_art.solid.get_aabb().size
+	assert(ground_fx.elemental_art.drawable and bounds.y<.10 and bounds.x<.65 and bounds.z<.65 and bounds.x>.10)
+	await shot("2-ground-impact")
+	await frames(ceili(.22*hz));await shot("2-ground-impact-late")
+	await frames(hz);assert(not is_instance_valid(ground_fx))
+	print("PASS: soft plasma spherical lightning, unchanged branched stream, real ground/creature contact hugs surface and dissipates, mana and cooldown")
 	quit()

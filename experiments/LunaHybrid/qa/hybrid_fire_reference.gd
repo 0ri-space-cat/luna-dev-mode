@@ -126,6 +126,7 @@ func _test():
 	var hit:=impact_node()
 	assert(is_instance_valid(hit) and g.last_spell_contact==body.entity_id)
 	assert(body.hp<hp and body.burned>0.)
+	assert(is_instance_valid(body.burn_smoke))
 	assert(hit.impact_normal.length_squared()>.8)
 	assert(hit.global_position.distance_to(body.global_position)<1.)
 	await frames(ceili(.08*hz))
@@ -135,5 +136,10 @@ func _test():
 	if is_instance_valid(hit):await shot("05-expanded-blast")
 	await frames(ceili(.43*hz))
 	assert(not is_instance_valid(impact_node()))
+	assert(body.burned>0. and body.burn_smoke.puffs.size()>0)
+	await shot("06-burning-smoke")
+	await frames(ceili(3.0*hz))
+	assert(body.burned<=0. and body.burn_smoke.puffs.is_empty())
+
 	print("PASS: fireball has real solid depth, held flame follows physical aim, actual single contact causes bounded 3D blast")
 	quit()

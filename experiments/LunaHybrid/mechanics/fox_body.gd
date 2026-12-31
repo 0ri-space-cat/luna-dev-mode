@@ -6,6 +6,7 @@ const Creature=preload("res://fauna/creature.gd")
 const Fox = preload("res://fox/fox.gd")
 const Params = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const Record = preload("res://scripts/core/entity_record.gd")
+const BurnSmoke=preload("res://mechanics/fauna_burn_smoke.gd")
 const BASE_RADIUS:=.245
 const BASE_HEIGHT:=.77
 const BASE_SCALE:=.82
@@ -31,6 +32,7 @@ var wind_spin_elapsed:=WIND_SPIN_SECONDS
 var wind_spin_base:=0.
 var wind_spin_axis:=Vector3.RIGHT
 var burned:=0.
+var burn_smoke:Node3D
 var burn_clock:=0.
 var phase:=0.
 var phase_time:=0.
@@ -86,6 +88,7 @@ func _ready():
 	physics_material_override=PhysicsMaterial.new()
 	physics_material_override.friction=.68 if species=="fox" else .22
 	model=Fox.new() if species=="fox" else Creature.new(species);model.name="FoxModel";add_child(model);model.position.y=.021
+	burn_smoke=BurnSmoke.new();burn_smoke.name="BurnSmoke";add_child(burn_smoke)
 	collider=CollisionShape3D.new();collider.name="RealFoxCollision";add_child(collider)
 	collision_ready=true
 	size_current=float(record.get_parameter("size"))

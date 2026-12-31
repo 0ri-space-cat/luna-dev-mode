@@ -4,6 +4,7 @@ extends Node3D
 ## stop planes. The gameplay hit tests and mana remain in SpatialMechanics.
 const SOLID=preload("res://mechanics/element_art_3d.gdshader")
 const VAPOR=preload("res://mechanics/element_vapor_3d.gdshader")
+const GAS_VOLUME=preload("res://mechanics/fire_gas_volume.gd")
 const Lightning=preload("res://mechanics/element_lightning_3d.gd")
 var lightning:=Lightning.new()
 const IceArt=preload("res://mechanics/element_ice_3d.gd")
@@ -35,10 +36,18 @@ var particle_used:=0
 var clip_begin:=Vector3.ZERO
 var clip_finish:=Vector3.ZERO
 var effect_kind:=0
+var gas_volume:MeshInstance3D
+var gas_variant:=0
+
 
 
 func setup(view:Camera3D):
 	camera=view
+	var gas_test:=OS.get_environment("LUNA_FIRE_GAS_TEST")
+	# A is the approved direction. B and the old reference are explicit
+	# comparison switches, not additional gameplay variants.
+	if gas_test=="B":gas_variant=1
+	elif gas_test=="LEGACY":gas_variant=-1
 	for shader in [SOLID,VAPOR]:
 		var n:=MeshInstance3D.new();n.mesh=ImmediateMesh.new()
 		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -68,7 +77,7 @@ func _finish():
 	else:solid.clear_surfaces()
 	if vapor_vertices>0:vapor.surface_end();pool[1].show()
 	else:vapor.clear_surfaces()
-	drawable=solid_vertices+vapor_vertices+cloud_used+particle_used>0
+	drawable=solid_vertices+vapor_vertices+cloud_used+particle_used>0 or (is_instance_valid(gas_volume) and gas_volume.drawable)
 
 func _frame(axis:Vector3)->Basis:
 	var up:=Vector3.UP if absf(axis.dot(Vector3.UP))<.96 else Vector3.FORWARD
@@ -240,6 +249,12 @@ func _fireball(a:Vector3,b:Vector3,launch:Vector3):
 		halo_ink.append(Color(1.,.24,.035,.15))
 	_tube(vapor,pts,halo,halo_ink,18)
 
+func _fire_gas(a:Vector3,b:Vector3,fade:float):
+	if not is_instance_valid(gas_volume):
+		gas_volume=GAS_VOLUME.new();add_child(gas_volume)
+		gas_volume.top_level=true;gas_volume.setup(gas_variant)
+	gas_volume.present(a,b,now,fade)
+
 func _fire_jet(a:Vector3,b:Vector3,fade:float):
 	# One coherent flame jet, widest in its first/middle section, tapering
 	# into a sweeping point. Broad surface bands form the hot core; they
@@ -407,13 +422,16 @@ func channel(kind:int,a:Vector3,b:Vector3,age:float,life:float=-1.):
 	var span:=a.distance_to(b)
 	if span<.012:
 		for n in pool:n.hide()
+		if is_instance_valid(gas_volume):gas_volume.hide();gas_volume.drawable=false
 		drawable=false;return
 	var growth:=maxf(.035,smoothstep(0.,.14,age))
 	var fade:=1. if life<0. else 1.-smoothstep(life*.70,life,age)
 	var end:=a.lerp(b,growth)
 	_begin(6 if kind==0 else kind,a,b,a,b)
 	match kind:
-		0:_fire_jet(a,end,fade)
+		0:
+			if gas_variant>=0:_fire_gas(a,end,fade)
+			else:_fire_jet(a,end,fade)
 		1:_ice(a,end,false,fade)
 		2:_bolt(a,end,false)
 		3:_wind(a,end,fade,life>=0.)

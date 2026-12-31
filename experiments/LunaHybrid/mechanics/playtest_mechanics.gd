@@ -441,7 +441,7 @@ func _release_spell(id:int,locked_aim:=Vector3.INF):
 	if id==12:
 		var love:=LoveFX.new();add_child(love);love.setup_art(world.camera)
 		love.global_position=start;love.basis=Basis(Quaternion(Vector3.BACK,axis));love.projectile(id,love_variant)
-		love_variant=posmod(love_variant+1,4)
+		love_variant=posmod(love_variant+1,3)
 		projectiles.append({"node":love,"spell":id,"pos":start,"vel":axis*8.75,"left":SPELL_REACH})
 	elif id==3:
 		# The short wind spell is an upright, traveling miniature vortex.
@@ -514,8 +514,7 @@ func _tick_magic(dt:float):
 		mana-=float(SPELL_COST[cast_id]);releases+=1;cast_channel=true
 		channel_pulse=0.
 		if cast_id==12:
-			channel_fx=LoveFX.new();add_child(channel_fx);channel_fx.setup_art(world.camera);channel_fx.critter_variant=love_variant
-			love_variant=posmod(love_variant+1,4)
+			channel_fx=LoveFX.new();add_child(channel_fx);channel_fx.setup_art(world.camera)
 		else:
 			channel_fx=FX.new();add_child(channel_fx)
 			if cast_id in [0,1,2,3]:channel_fx.setup_art(world.camera)

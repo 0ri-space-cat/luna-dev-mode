@@ -71,6 +71,10 @@ func _test():
 	var art:Node3D=row.node.elemental_art
 	var live:Array=art.pool.filter(func(n):return n.visible)
 	assert(live.size()==1 and live[0].mesh==IceArt.crystal_mesh())
+	# The single mesh is a genuinely richer faceted solid, not several
+	# independent primitive needles or a color-only change to the old gem.
+	assert((live[0].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()>300)
+	assert((live[0].material_override as ShaderMaterial).next_pass!=null)
 	assert(art.drawn_start.distance_to(art.drawn_end)>.65)
 	assert(live[0].global_basis.z.normalized().dot((row.vel as Vector3).normalized())>.999)
 	assert(art.drawn_end.distance_to(row.pos)<6./hz+.04, str([art.drawn_end,row.pos]))
@@ -99,8 +103,10 @@ func _test():
 	var impacts:Array=g.ice_ground.groups.values().filter(func(group):return group.impact)
 	assert(impacts.size()>0 and impacts[0].parts.size()==8)
 	assert(float(impacts[0].parts[0].length)>.65)
+	assert(impacts[0].plate is MeshInstance3D and impacts[0].plate.mesh is ImmediateMesh)
+	assert((impacts[0].plate_size as Vector3).x>.6 and (impacts[0].plate_size as Vector3).z>.5)
 	for p in impacts[0].parts:
-		assert(p.mesh is MeshInstance3D and p.mesh.mesh==IceArt.crystal_mesh())
+		assert(p.mesh is MeshInstance3D and p.mesh.mesh in [IceArt.crystal_mesh(0),IceArt.crystal_mesh(1),IceArt.crystal_mesh(2)])
 	await shot("02-impact-growing-cluster")
 	fox.capture()
 	await wait_melt()
@@ -112,7 +118,15 @@ func _test():
 	await long_at(target)
 	art=g.channel_fx.elemental_art
 	assert(art.drawable and art.vapor_vertices>100 and art.particle_used>=20)
+	# One short-width continuous core plus actual rounded snow billows:
+	# no extra long helix/twin ribbon mesh sneaks back into the spell.
+	assert(art.vapor_vertices<3500 and art.cloud_used>=12)
 	assert(g.ice_ground.trace_count>before_trace and g.ice_ground.groups.size()>=4)
+	var traces:Array=g.ice_ground.groups.values().filter(func(group):return not group.impact)
+	assert(traces.size()>=4)
+	for trace in traces:
+		assert(trace.plate is MeshInstance3D and trace.plate.mesh is ImmediateMesh)
+		assert((trace.plate_size as Vector3).x>g.ice_ground.SPACING and (trace.plate_size as Vector3).z>.25)
 	assert(art.drawn_start.distance_to(g._muzzle(g.tool_aim))<.035)
 	assert(art.drawn_axis.dot((g.held_mesh.global_basis*g.Grip.WAND_EMITTER).normalized())>.98)
 	await shot("03-held-snow-helix")
@@ -135,5 +149,5 @@ func _test():
 	await shot("06-air-snow-helix")
 	await stop(down)
 	await wait_melt()
-	print("PASS ice: single swept bevel crystal, original freeze, 8-part physical contact art, snow helix and lead point, clipped aim, ground traces dissolve")
+	print("PASS ice: single swept bevel crystal, original freeze, 8-part physical contact art, turbulent snow volume and lead point, clipped aim, ground traces dissolve")
 	quit()

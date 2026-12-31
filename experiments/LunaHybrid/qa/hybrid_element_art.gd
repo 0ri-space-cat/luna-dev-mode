@@ -84,14 +84,19 @@ func _test():
 		await frames(ceili(.20*hz))
 		var fx:Node3D=g.channel_fx.elemental_art
 		assert(fx.drawable and fx.pool.size()>0)
-		var rendered:=0
-		for model:MeshInstance3D in fx.pool:
-			if not model.visible:continue
-			assert(model.mesh is ImmediateMesh,"Spell bodies must be actual solid geometry, not painted quads")
-			var bounds:Vector3=model.mesh.get_aabb().size
-			assert(bounds.x>.01 and bounds.y>.01 and bounds.z>.01,"Nonzero depth on actual native mesh")
-			rendered+=1
-		assert(rendered>0)
+		if slot==0:
+			assert(is_instance_valid(fx.gas_volume) and fx.gas_volume.mesh is BoxMesh and fx.gas_volume.drawable)
+			assert(fx.gas_volume.global_basis.x.length()>.01 and fx.gas_volume.global_basis.y.length()>.01 and fx.gas_volume.global_basis.z.length()>.01)
+			assert(fx.cloud_used==0,"Held fire has no smoke trail")
+		else:
+			var rendered:=0
+			for model:MeshInstance3D in fx.pool:
+				if not model.visible:continue
+				assert(model.mesh is ImmediateMesh,"Spell bodies must be actual solid geometry, not painted quads")
+				var bounds:Vector3=model.mesh.get_aabb().size
+				assert(bounds.x>.01 and bounds.y>.01 and bounds.z>.01,"Nonzero depth on actual native mesh")
+				rendered+=1
+			assert(rendered>0)
 		var start:Vector3=fx.drawn_start
 		var end:Vector3=fx.drawn_end
 		var axis:Vector3=fx.drawn_axis

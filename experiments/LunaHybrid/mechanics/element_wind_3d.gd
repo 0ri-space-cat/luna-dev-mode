@@ -4,6 +4,8 @@ extends Node3D
 ## The held stream uses the actual wand ray/end supplied by ElementArt;
 ## the short whirlwind travels by the existing projectile integration.
 const VAPOR=preload("res://mechanics/element_vapor_3d.gdshader")
+const CLOUD=preload("res://mechanics/wind_cloud_3d.gdshader")
+static var puff_bank:Dictionary={}
 const DEEP=Color("#087f9b")
 const TEAL=Color("#12c5c6")
 const MINT=Color("#56f4dc")
@@ -17,6 +19,7 @@ var mode:=""
 var radius_scale:=1.
 var follow:Node3D
 var drawable:=false
+var whirl_clouds:Array[MeshInstance3D]=[]
 
 static func frame(axis:Vector3)->Basis:
 	var up:=Vector3.UP if absf(axis.dot(Vector3.UP))<.96 else Vector3.FORWARD
@@ -65,59 +68,105 @@ static func ribbon(put:Callable,points:PackedVector3Array,radials:PackedVector3A
 			if end_index==0:put.call(center,p[k],p[k1],normal,normal,normal,inks[end_index],colors[k],colors[k1])
 			else:put.call(center,p[k1],p[k],normal,normal,normal,inks[end_index],colors[k1],colors[k])
 
+# Soft, actual rounded mesh volumes. Each is cached once; continuous wind
+# simply advects and deforms its transform, not a row of generated sprites.
+static func _puff_shape(seed:int)->ImmediateMesh:
+	if puff_bank.has(seed):return puff_bank[seed]
+	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	const LAT:=13;const LON:=24
+	var points:=PackedVector3Array();var normals:=PackedVector3Array()
+	for i in LAT+1:
+		var lat:=PI*float(i)/LAT
+		for j in LON:
+			var a:=TAU*float(j)/LON
+			var d:=Vector3(sin(lat)*cos(a),cos(lat),sin(lat)*sin(a))
+			var bump:=1.+.11*sin(a*3.+seed*1.7)*sin(lat*2.5)+.095*cos(a*4.-seed+lat*3.)*sin(lat)
+			points.append(d*bump);normals.append(d)
+	for i in LAT:
+		for j in LON:
+			var k:=i*LON+j;var k1:=i*LON+(j+1)%LON;var l:=k+LON;var l1:=k1+LON
+			for ix in [k,l,k1,k1,l,l1]:m.surface_set_normal(normals[ix]);m.surface_add_vertex(points[ix])
+	m.surface_end();puff_bank[seed]=m;return m
+static func _new_puff(parent:Node3D,index:int)->MeshInstance3D:
+	var n:=MeshInstance3D.new();n.name="AirVolume";n.mesh=_puff_shape(posmod(index,8));n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m:=ShaderMaterial.new();m.shader=CLOUD;n.material_override=m
+	parent.add_child(n);n.top_level=true;n.hide();return n
+static func _place_puff(n:MeshInstance3D,center:Vector3,basis:Basis,radii:Vector3,color:Color,a:Vector3,b:Vector3,axis:Vector3):
+	if color.a<.006 or radii.length_squared()<.00003:n.hide();return
+	n.global_transform=Transform3D(basis.scaled_local(radii),center)
+	var m:=n.material_override as ShaderMaterial
+	m.set_shader_parameter("start_point",a);m.set_shader_parameter("stop_point",b);m.set_shader_parameter("forward_axis",axis)
+	m.set_shader_parameter("cloud_tint",color);m.set_shader_parameter("soft_tail",true)
+	n.show()
+static func _profile(t:float)->float:
+	return pow(maxf(0.,sin(PI*t)),.58)*(.46+.62*t)
+static func _envelope(t:float)->float:
+	return smoothstep(.0,.10,t)*(1.-smoothstep(.68,1.,t))
+
 static func draw_channel(owner:Node3D,a:Vector3,b:Vector3,fade:float,short:bool=false):
 	var span:=a.distance_to(b)
 	if span<.012:return
-	var axis:=a.direction_to(b);var plane:=frame(axis)
-	var now:float=owner.now
-	var breadth:=minf(span*.34,.63)
+	var axis:=a.direction_to(b);var plane:=frame(axis);var now:float=owner.now
+	var breadth:=minf(span*.29,.58)
 	var put:=func(p0:Vector3,p1:Vector3,p2:Vector3,n0:Vector3,n1:Vector3,n2:Vector3,c0:Color,c1:Color,c2:Color):
 		owner._triangle(owner.vapor,p0,p1,p2,n0,n1,n2,c0,c1,c2)
-	# Connected little gust leaving the actual star. Its cross-section
-	# expands forward and disappears beneath the larger swept blades.
-	for i in 2:
+	# Low-contrast broad flow inside the wind: only gentle flutter, no corkscrew.
+	# The radius widens out from the star, then dissolves gradually over the last
+	# third of the actual ray. A continuous airy body reaches the wispy shoulder.
+	for strand in 3:
 		var pts:=PackedVector3Array();var dirs:=PackedVector3Array();var widths:=PackedFloat32Array();var inks:=PackedColorArray()
-		for k in 13:
-			var u:=float(k)/12.
-			var theta:=i*PI+u*2.9-now*7.
-			var radial:=plane.x*cos(theta)+plane.y*sin(theta)
-			var t:=u*.35
-			pts.append(a.lerp(b,t)+radial*breadth*t*.62)
-			dirs.append(radial)
-			widths.append(maxf(.0015,breadth*.24*pow(sin(u*PI),.66)))
-			var col:=MINT;col.a=fade*.78
-			inks.append(col)
-		ribbon(put,pts,dirs,widths,inks,false)
-	# Individual long crescent blades advect toward the aim. They are
-	# separate swept arcs with different lengths, angles and broad
-	# shoulders, avoiding the regular look of a spring or a circle
-	# around Luna. All lengths are fractions of the collision-limited ray.
-	for strand in (10 if short else 15):
-		var outer:=strand<3
-		var fine:=strand>=10
-		var seg:=.67 if outer else .43+.16*sin(strand*2.17) if not fine else .27+.08*cos(strand*2.2)
-		var u:=fposmod(now*(.75 if outer else 1.16 if fine else .87)+float(strand)*.173,1.)
-		var t0:=u*(1.+seg)-seg
-		var lo:=maxf(0.,t0);var hi:=minf(1.,t0+seg)
+		var direction:=float(strand)*TAU/3.+.39
+		for j in 29:
+			var t:=float(j)/28.;var profile:=_profile(t);var env:=_envelope(t)
+			var sway:=direction+.23*sin(t*4.8+now*3.6+strand*1.9)
+			var radial:=plane.x*cos(sway)+plane.y*sin(sway)
+			var center:=a.lerp(b,t)+radial*breadth*profile*(.22+.10*sin(strand*2.1+t*4.-now*4.))
+			pts.append(center);dirs.append(radial)
+			widths.append(maxf(.0015,breadth*.50*profile*(.86+.13*sin(t*7.-now*3.+strand))))
+			var col:=MINT.lerp(PALE,.43+.09*cos(strand*2.));col.a=fade*.34*env;inks.append(col)
+		ribbon(put,pts,dirs,widths,inks,true,10)
+	# Long fine wisps travel downstream with overlapping phases. Angular drift
+	# stays under a quarter turn over the whole span: actual air streaks, not braids.
+	for strand in (6 if short else 10):
+		var seed:=float(posmod(strand*19+5,37))/37.
+		var seg:=.32+.25*seed;var offset:=fposmod(now*(.72+.34*seed)+float(strand)*.137,1.)*(1.+seg)-seg
+		var lo:=maxf(0.,offset);var hi:=minf(1.,offset+seg)
 		if hi-lo<.005:continue
 		var pts:=PackedVector3Array();var dirs:=PackedVector3Array();var widths:=PackedFloat32Array();var inks:=PackedColorArray()
-		var steps:=16 if fine else 29
-		for j in steps:
-			var t:=lerpf(lo,hi,float(j)/float(steps-1))
-			var life:=clampf((t-t0)/seg,0.,1.)
-			var taper:=pow(maxf(.0,sin(life*PI)),.43)*(1.50-.88*life)
-			var theta:=t*TAU*(1.23+.40*sin(strand*1.1))+strand*2.399-now*(5.2+.22*sin(strand))+sin(t*5.+strand)*.13
-			var radial:=plane.x*cos(theta)+plane.y*sin(theta)
-			var radial_profile:=.10+.90*pow(t,.71)
-			var dist:=breadth*radial_profile*(1.16 if outer else .83+.11*sin(strand*1.7))
-			var drift:=plane.y*breadth*.13*sin(t*3.1+strand+now*2.)
-			pts.append(a.lerp(b,t)+radial*dist+drift)
-			dirs.append(radial)
-			widths.append(maxf(.0015,breadth*(.64 if outer else .58 if not fine else .078)*radial_profile*taper))
-			var col:=DEEP.lerp(TEAL,.42+.14*sin(strand)) if outer else TEAL.lerp(MINT,.38+.29*sin(strand*1.8)) if not fine else PALE
-			col.a=fade*(.55 if outer else .99 if not fine else .76)*smoothstep(.0,.09,life)*(1.-smoothstep(.93,1.,life))
-			inks.append(col)
-		ribbon(put,pts,dirs,widths,inks,outer,8 if not fine else 6)
+		var direction:=float(strand)*2.399
+		for j in 22:
+			var t:=lerpf(lo,hi,float(j)/21.);var local:=clampf((t-offset)/seg,0.,1.)
+			var prof:=_profile(t);var env:=_envelope(t)
+			var sway:=direction+.32*sin(t*4.2+now*2.8+strand*.67)+.24*t
+			var radial:=plane.x*cos(sway)+plane.y*sin(sway)
+			var center:=a.lerp(b,t)+radial*breadth*prof*(.30+.54*seed)+plane.y*breadth*.08*sin(t*5.7-now*3.2+strand)
+			var taper:=pow(maxf(0.,sin(local*PI)),.72)
+			pts.append(center);dirs.append(radial)
+			widths.append(maxf(.0015,breadth*(.06+.10*seed)*prof*taper))
+			var col:=MINT.lerp(PALE,.62+.35*seed) if strand%4!=0 else TEAL.lerp(MINT,.74)
+			col.a=fade*(.53+.15*seed)*env*taper;inks.append(col)
+		ribbon(put,pts,dirs,widths,inks,false,8)
+	# Cloud layers are real drifting softly shaded lumpy volumes, stretched with
+	# the flow. Their supports taper before both endpoints, and the private shader
+	# additionally diffuses the tail before the exact physical stop plane.
+	var pool:Array=owner.get_meta("wind_air_pool",[])
+	var count:=18
+	while pool.size()<count:
+		var puff:=_new_puff(owner,pool.size());pool.append(puff);owner.pool.append(puff)
+	owner.set_meta("wind_air_pool",pool)
+	for i in count:
+		var seed:=float(posmod(i*43+17,71))/71.
+		var t:=fposmod(now*(.58+.18*seed)+float(i)/count,1.)
+		var profile:=_profile(t);var envelope:=_envelope(t)
+		var theta:=float(i)*2.399+.29*sin(now*2.+i*.72)+t*.34
+		var radial:=plane.x*cos(theta)+plane.y*sin(theta)
+		var p:=a.lerp(b,t)+radial*breadth*profile*(.11+.53*seed)
+		var side:=breadth*profile*(.29+.28*seed)
+		var depth:=minf(span*(.125+.072*seed)*profile,span*minf(t,1.-t)*.79)
+		var radii:=Vector3(side*.78,side,depth)
+		var color:=MINT.lerp(PALE,.55+.40*seed) if i%3==0 else TEAL.lerp(MINT,.74+.21*seed)
+		color.a=fade*(.34+.20*seed)*envelope
+		_place_puff(pool[i],p,plane,radii,color,a,b,axis)
 
 func _create_mesh():
 	mesh_node=MeshInstance3D.new();mesh=ImmediateMesh.new();mesh_node.mesh=mesh
@@ -140,7 +189,7 @@ func _put(p0:Vector3,p1:Vector3,p2:Vector3,n0:Vector3,n1:Vector3,n2:Vector3,c0:C
 	drawable=true
 func _vortex_ribbon(id:int,at_age:float,fade:float,height:float,radius:float,bottom:float):
 	var outer:=id<2
-	var fine:=id>=6
+	var fine:=id>=8
 	var pts:=PackedVector3Array();var dirs:=PackedVector3Array();var widths:=PackedFloat32Array();var inks:=PackedColorArray()
 	var steps:=28 if not fine else 19
 	# Rising, tapered winds wrapped around a small upright funnel
@@ -162,6 +211,36 @@ func _vortex_ribbon(id:int,at_age:float,fade:float,height:float,radius:float,bot
 		c.a=fade*(.55 if outer else 1. if not fine else .77)*sin(PI*u)
 		inks.append(c)
 	ribbon(_put,pts,dirs,widths,inks,outer,8 if not fine else 6)
+# A continuous translucent tornado core fills gaps in the accepted oscillating
+# blades. The silhouette has a tight bottom, wider upper shoulder and diffuse cap.
+func _vortex_envelope(at_age:float,fade:float,height:float,radius:float,bottom:float):
+	var points:=PackedVector3Array();var normals:=PackedVector3Array();var colors:=PackedColorArray()
+	const RINGS:=18;const SIDES:=24
+	for i in RINGS+1:
+		var t:=float(i)/RINGS
+		var envelope:=smoothstep(.0,.11,t)*(1.-smoothstep(.75,1.,t))
+		var r:=radius*(.07+.91*pow(t,.72))*pow(maxf(.002,sin(PI*t)),.35)
+		for j in SIDES:
+			var a:=TAU*float(j)/SIDES;var d:=Vector3(cos(a),0.,sin(a))
+			var irregular:=1.+.12*sin(a*3.+t*8.-at_age*12.)+.05*cos(a*5.-t*6.+at_age*9.)
+			points.append(d*r*irregular+Vector3.UP*(bottom+t*height)+Vector3(sin(t*4.-at_age*6.),0.,cos(t*3.-at_age*6.))*radius*.04*t)
+			normals.append((d+Vector3.UP*.13).normalized())
+			var color:=TEAL.lerp(MINT,.42+.14*sin(a*2.+t*5.-at_age*8.));color.a=.35*fade*envelope;colors.append(color)
+	for i in RINGS:
+		for j in SIDES:
+			var k:=i*SIDES+j;var k1:=i*SIDES+(j+1)%SIDES;var l:=k+SIDES;var l1:=k1+SIDES
+			_put(points[k],points[l],points[k1],normals[k],normals[l],normals[k1],colors[k],colors[l],colors[k1]);_put(points[k1],points[l],points[l1],normals[k1],normals[l],normals[l1],colors[k1],colors[l],colors[l1])
+func _vortex_clouds(at_age:float,fade:float,height:float,radius:float,bottom:float):
+	while whirl_clouds.size()<8:whirl_clouds.append(_new_puff(self,whirl_clouds.size()))
+	var start:=global_position+Vector3.UP*(bottom-.05);var end:=global_position+Vector3.UP*(bottom+height+radius*.22)
+	for i in whirl_clouds.size():
+		var seed:=float(posmod(i*31+7,53))/53.;var t:=fposmod(at_age*(.69+.22*seed)+float(i)/8.,1.)
+		var a:=float(i)*2.399+at_age*9.5-t*4.6
+		var d:=Vector3(cos(a),0.,sin(a));var r:=radius*(.16+.76*pow(t,.78))
+		var p:=global_position+Vector3.UP*(bottom+t*height)+d*r
+		var profile:=pow(maxf(.0,sin(PI*t)),.60);var s:=radius*(.20+.22*seed)*profile
+		var color:=MINT.lerp(PALE,.51+.38*seed);color.a=(.25+.22*seed)*profile*fade
+		_place_puff(whirl_clouds[i],p,Basis(Vector3.UP,a+.7),Vector3(s*1.65,s*.74,s),color,start,end,Vector3.UP)
 func _ground_ribbons(at_age:float,fade:float,radius:float,y:float,wide:bool):
 	for i in (8 if wide else 4):
 		var outer:=i<2
@@ -211,7 +290,7 @@ func _process(dt:float):
 		global_position=follow.global_position
 	elif mode=="impact" and follow!=null:queue_free();return
 	var fade:=1. if life<0. else 1.-smoothstep(life*.53,life,age)
-	var height:=.83*radius_scale if mode=="projectile" else .86*radius_scale
+	var height:=.94*radius_scale if mode=="projectile" else .97*radius_scale
 	var radius:=.41*radius_scale if mode=="projectile" else .50*radius_scale
 	var bottom:=maxf(-.30,-global_position.y+.025) if mode=="projectile" else .045
 	if mode=="landing":
@@ -226,7 +305,9 @@ func _process(dt:float):
 	mesh.clear_surfaces();mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES);drawable=false
 	if mode=="landing":_landing_ribbons(age,fade,radius,bottom)
 	else:
-		for i in 8:_vortex_ribbon(i,age,fade,height,radius,bottom)
+		_vortex_envelope(age,fade,height,radius,bottom)
+		for i in 11:_vortex_ribbon(i,age,fade,height,radius,bottom)
 		_ground_ribbons(age,fade,radius*.75,bottom+.025,false)
+		_vortex_clouds(age,fade,height,radius,bottom)
 	if drawable:mesh.surface_end()
 	else:mesh.clear_surfaces()

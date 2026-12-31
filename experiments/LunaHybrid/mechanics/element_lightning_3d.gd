@@ -59,40 +59,68 @@ func _sphere(art:Node3D,center:Vector3,radius:float):
 			art._triangle(art.solid,vertices[a],vertices[c],vertices[b],normals[a],normals[c],normals[b],colors[a],colors[c],colors[b])
 			art._triangle(art.solid,vertices[b],vertices[c],vertices[d],normals[b],normals[c],normals[d],colors[b],colors[c],colors[d])
 
+func _soft_plasma(art:Node3D,center:Vector3,extent:Vector3,color:Color,seed:float):
+	# A translucent, gently breathing 3D volume; the actual vapor shader
+	# attenuates the silhouette, rather than drawing a solid colored rim.
+	const LAT:=10
+	const LON:=20
+	var pos:=PackedVector3Array();var norms:=PackedVector3Array()
+	for i in LAT+1:
+		var lat:=PI*float(i)/LAT
+		for j in LON:
+			var a:=TAU*float(j)/LON
+			var n:=Vector3(sin(lat)*cos(a),cos(lat),sin(lat)*sin(a))
+			var shimmer:=1.+.055*sin(a*3.+seed)*sin(lat)+.036*cos(lat*4.-seed+2.*a)
+			pos.append(center+n*extent*shimmer);norms.append(n)
+	for i in LAT:
+		for j in LON:
+			var a:=i*LON+j;var b:=i*LON+(j+1)%LON;var c:=a+LON;var d:=b+LON
+			art._triangle(art.vapor,pos[a],pos[c],pos[b],norms[a],norms[c],norms[b],color,color,color)
+			art._triangle(art.vapor,pos[b],pos[c],pos[d],norms[b],norms[c],norms[d],color,color,color)
+
 func ball(art:Node3D,a:Vector3,b:Vector3):
 	branch_count=0;spark_count=0
 	var span:=a.distance_to(b);var axis:=a.direction_to(b);var frame:Basis=art._frame(axis)
 	var time:float=art.now
-	var radius:=minf(.173,span*.34)*(.97+.035*sin(time*31.))
+	var pulse:=.93+.065*sin(time*53.)+.035*_flicker(55.,time*42.)
+	var radius:=minf(.172,span*.34)*pulse
 	core_radius=radius
-	var center:=b-axis*radius*1.22
-	_sphere(art,center,radius)
-	# Surface-following electrical filaments: each crooked arc adheres to
-	# the sphere along a different curved meridian, never a generic trail.
-	for i in 7:
-		var theta:=i*2.399+time*(4.4 if i%2==0 else -3.2)
-		var x:=frame.x*cos(theta)+frame.y*sin(theta)
-		var y:Vector3=axis*cos(theta*.37)+frame.y*sin(theta*.37)
-		y=(y-x*y.dot(x)).normalized()
-		var z:=x.cross(y).normalized()
-		var points:=PackedVector3Array()
-		for j in 10:
-			var u:=float(j)/9.
-			var angle:=theta*.4+u*lerpf(2.4,4.0,float(i%3)/2.)
-			var zig:=.13*_flicker(float(i*100+j*7),time*23.)
-			var n:Vector3=(x*cos(angle)+y*sin(angle)+z*zig).normalized()
-			points.append(center+n*(radius*(1.07+.10*sin(u*PI))))
-		_line(art,points,maxf(.004,radius*.082),CYAN if i%2==0 else BLUE,false)
+	var center:=b-axis*radius*1.35
+	# Energy, not a solid ice ball: only a tiny incandescent knot remains
+	# opaque, inside several smoothly feathered plasma densities.
+	var outer:=Color("#79bfff");outer.a=.21
+	var middle:=Color("#c1eaff");middle.a=.49
+	var inner:=Color("#f5fbff");inner.a=.86
+	_soft_plasma(art,center,Vector3.ONE*radius*1.36,outer,time*11.)
+	_soft_plasma(art,center,Vector3(radius*1.06,radius*.98,radius*1.05),middle,-time*13.)
+	_soft_plasma(art,center+frame.x*sin(time*35.)*radius*.07,Vector3.ONE*radius*.73,inner,time*27.)
+	_sphere(art,center+frame.y*_flicker(108.,time*31.)*radius*.12,radius*.28)
+	# Short, violently changing electrical cracks crisscross the luminous
+	# plasma. No long meridians, continuous equatorial band or hard rim.
+	for i in 8:
+		var theta:=i*2.399+.56*_flicker(float(20+i*9),time*22.)
+		var tangent:Vector3=(frame.x*cos(theta)+frame.y*sin(theta)+axis*_flicker(float(i+63),time*23.)*.65).normalized()
+		var radial:=axis.cross(tangent).normalized()
+		if radial.is_zero_approx():radial=frame.y
+		var depth:=tangent.cross(radial).normalized()
+		var anchor:=center+radial*radius*(.72+.22*_flicker(float(i*11),time*28.))+depth*radius*.47*_flicker(float(88+i),time*19.)
+		var reach:=radius*(.82+.24*absf(_flicker(float(i*13+2),time*30.)))
+		var p:=PackedVector3Array()
+		for j in 5:
+			var u:=float(j)/4.
+			var jitter:=signf(sin(float(j)*2.71+i*4.4+floorf(time*30.)))*radius*(.08+.06*absf(_flicker(float(i*30+j),time*24.)))
+			p.append(anchor+tangent*(u-.5)*reach+radial*jitter*sin(PI*u))
+		_line(art,p,maxf(.004,radius*(.071+.026*absf(_flicker(float(i+22),time*31.)))),WHITE if i%2==0 else CYAN,true)
 		branch_count+=1
-	# Tiny disconnected lightning strokes leap off the charged surface.
+	# Fleeting sparks on the outer edge, detached and pointed, not rings.
 	for i in 7:
-		var ph:=i*2.399+time*11.
-		var dir:Vector3=(frame.x*cos(ph)+frame.y*sin(ph)+axis*_flicker(float(i+24),time*17.)*.9).normalized()
-		var from:=center+dir*radius*1.13
-		var off:=frame.x*sin(ph*1.4)+frame.y*cos(ph*1.7)
-		var tip:=from+dir*radius*(.29+.40*absf(_flicker(float(i+8),time*26.)))+off*radius*.23
-		var kink:=from.lerp(tip,.48)-off*radius*.17
-		_line(art,PackedVector3Array([from,kink,tip]),maxf(.003,radius*.074),PALE if i%3==0 else CYAN)
+		var ph:=i*2.399+.43*_flicker(float(i*19),time*28.)
+		var dir:Vector3=(frame.x*cos(ph)+frame.y*sin(ph)+axis*_flicker(float(i+24),time*20.)*.66).normalized()
+		var side:=axis.cross(dir).normalized()
+		var from:=center+dir*radius*(.96+.10*_flicker(float(i*19+3),time*30.))
+		var tip:=from+dir*radius*(.26+.26*absf(_flicker(float(i+8),time*32.)))+side*radius*.12
+		var kink:=from.lerp(tip,.46)-side*radius*.12
+		_line(art,PackedVector3Array([from,kink,tip]),maxf(.003,radius*.055),PALE if i%3==0 else CYAN)
 		spark_count+=1
 
 func fan(art:Node3D,a:Vector3,b:Vector3):
@@ -136,25 +164,58 @@ func fan(art:Node3D,a:Vector3,b:Vector3):
 			_line(art,PackedVector3Array([base,mid,bend,tip]),thick*.50,PALE,true,true)
 			branch_count+=1
 
+func _surface_hit(art:Node3D,point:Vector3,n:Vector3,rid:RID=RID())->Dictionary:
+	var query:=PhysicsRayQueryParameters3D.create(point+n*.16,point-n*.23,1|4|8)
+	var hit:=art.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or (rid.is_valid() and hit.rid!=rid):return {}
+	if (hit.normal as Vector3).dot(n)<.26:return {}
+	return hit
+
+func _surface_point(art:Node3D,point:Vector3,n:Vector3,rid:RID,ground:bool)->Vector3:
+	var h:=_surface_hit(art,point,n,rid)
+	# Terrain crackles must stick to actually struck terrain, and never
+	# extend unsupported over an edge. A curved fauna collider may end
+	# beside the visible ear/fur, so keep its tiny crackles on that tangent.
+	if h.is_empty():return Vector3.INF if ground and rid.is_valid() else point+n*.070
+	return (h.position as Vector3)+(h.normal as Vector3)*(.014 if ground else .070)
+
 func contact(art:Node3D,at:Vector3,normal:Vector3,age:float,life:float):
 	branch_count=0;spark_count=0;core_radius=0.
 	var n:=normal.normalized() if not normal.is_zero_approx() else Vector3.UP
 	var f:Basis=art._frame(n)
-	var fade:=1.-smoothstep(life*.30,life,age)
+	var fade:=1.-smoothstep(life*.23,life,age)
 	if fade<.02:return
-	# Small intermittent crawling surface arcs; fixed anchor follows the
-	# impacted collider (world point for terrain). No radial explosion.
-	var center:=at+n*.055
-	for i in 7:
-		var theta:=i*2.399+.35*sin(age*12.+i)
-		var dir:Vector3=f.x*cos(theta)+f.y*sin(theta)
-		var side:Vector3=n.cross(dir)
-		var length:=.15+.18*absf(_flicker(float(i*31),age*16.))
-		var strength:=fade*(.65+.35*absf(sin(age*19.+i*2.4)))
+	var hit:=_surface_hit(art,at,n)
+	var rid:RID=hit.get("rid",RID())
+	var ground:bool=n.y>.65
+	if not hit.is_empty() and hit.collider is RigidBody3D:ground=false
+	# Distributed little micro-arcs. They flash and branch in-place
+	# across the struck patch, not seven arms emanating from one center.
+	var radius:=.23 if ground else .17
+	for i in 8:
+		var pos_dir:=float(i)*2.399+_hash(float(i+11))*.29
+		var patch:Vector3=at+(f.x*cos(pos_dir)+f.y*sin(pos_dir))*radius*(.32+.67*absf(_hash(float(i*17+2))))
+		var angle:=_hash(float(i*31+22))*PI+.28*_flicker(float(i*15+11),age*22.)
+		var dir:Vector3=f.x*cos(angle)+f.y*sin(angle)
+		var side:=n.cross(dir).normalized()
+		var length:float=(.090+.070*absf(_flicker(float(i*31),age*27.)))*(.92 if not ground else 1.)
+		var strength:=fade*(.46+.54*absf(_flicker(float(i*41+8),age*31.)))
 		var points:=PackedVector3Array()
-		for j in 6:
-			var u:=float(j)/5.
-			var jerk:float=_flicker(float(i*42+j*17),age*20.)*length*.17*sin(PI*u)
-			points.append(center+dir*(u*length)+side*jerk+n*(.015+.065*sin(PI*u)))
-		_line(art,points,.022*strength,PALE if i%2==0 else CYAN)
+		for j in 5:
+			var u:=float(j)/4.
+			var jerk:=signf(sin(float(j)*2.4+i*3.1+floorf(age*23.)))*length*.16*sin(PI*u)
+			var p:=_surface_point(art,patch+dir*(u-.5)*length+side*jerk,n,rid,ground)
+			if not p.is_finite():break
+			points.append(p)
+		if points.size()<3:continue
+		_line(art,points,maxf(.002,.018*strength),PALE if i%2==0 else CYAN,true)
 		branch_count+=1
+		# A few short local split-off cracks, both ends staying on the
+		# surface. Their tiny span and constant elevation avoid tentacles.
+		if i%2==0 and points.size()>=4:
+			var base:Vector3=points[2]
+			var tip:=_surface_point(art,base+side*length*.33+dir*length*.13,n,rid,ground)
+			var mid:=_surface_point(art,base.lerp(tip,.46)+dir*length*.11,n,rid,ground) if tip.is_finite() else Vector3.INF
+			if tip.is_finite() and mid.is_finite():
+				_line(art,PackedVector3Array([base,mid,tip]),maxf(.002,.011*strength),PALE)
+				spark_count+=1

@@ -30,7 +30,10 @@ func _test():
  Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_LOVE_PROOF")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud
- for b in g.foxes.values():b.capture()
+ var fox:RigidBody3D
+ for b in g.foxes.values():
+  if b.species=="fox":fox=b
+  b.capture()
  tap(KEY_Q);await frames(3);assert(g.spell==12 and ui.magic.slots.has(12))
  var p:=point();assert(not ui.is_pointer_over_ui(p))
  motion(p);key(KEY_SHIFT,true);await frames(ceili(.30*hz))
@@ -38,7 +41,7 @@ func _test():
  assert(g.love_stance.hearts.size()>=60)
  await shot("01-aura")
  key(KEY_SHIFT,false);await frames(ceili(.25*hz))
- for i in 4:
+ for i in 3:
   await reset();p=point();motion(p);key(KEY_SHIFT,true);await frames(ceili(.17*hz))
   var before:int=g.releases;var mana_before:float=g.mana
   button(p,true);button(p,false);key(KEY_SHIFT,false)
@@ -46,26 +49,42 @@ func _test():
    await physics_frame
    if g.releases>before:break
   assert(g.releases==before+1 and g.mana<mana_before)
-  await frames(ceili(.18*hz))
+  if i==0:
+   await frames(2);await shot("02-puff")
+  await frames(ceili(.16*hz) if i==0 else ceili(.18*hz))
   assert(not g.projectiles.is_empty())
   var short:Node3D=g.projectiles[-1].node
   assert(short is Love and short.critter_variant==i and short.drawable)
   assert(short.pulses[0].creature.get_child_count()>0)
-  assert(short.pulses[0].root.get_child(0).mesh.get_aabb().size.z>.01)
+  assert(short.pulses[0].creature.get_child(0).mesh.get_aabb().size.z>.01 and short.pulses[0].arch==null)
   await shot("02-short-%d"%i)
   await frames(ceili(.66*hz))
  await reset();p=point();motion(p);key(KEY_SHIFT,true);await frames(ceili(.18*hz));button(p,true)
  await frames(ceili(.95*hz));assert(g.cast_channel and g.channel_fx is Love)
  var channel:Node3D=g.channel_fx
- assert(channel.visible_impulses>=2 and channel.visible_variants.size()>=2)
+ assert(channel.visible_impulses>=2 and channel.visible_impulses<=3 and channel.visible_variants.is_empty())
+ for row:Dictionary in channel.pulses:
+  if row.root.visible:assert(row.creature==null and row.puff==null and row.arch!=null)
  assert(channel.drawn_start.distance_to(g._muzzle(g.tool_aim))<.035)
  assert(channel.drawn_start.direction_to(channel.drawn_end).dot(g.wand_axis(g.tool_aim))>.98)
  var span:float=channel.drawn_start.distance_to(channel.drawn_end)
  await shot("03-channel")
+ await frames(ceili(.16*hz));await shot("03-channel-next")
  var near:Vector2=w.camera.unproject_position(w.player.global_position+Vector3(-.75,.76,-.075));motion(near);await frames(ceili(.20*hz))
  assert(absf(channel.drawn_start.distance_to(channel.drawn_end)-span)<.45)
  await shot("04-channel-near-cursor")
  button(near,false);key(KEY_SHIFT,false);await frames(3);assert(not g.cast_channel and not is_instance_valid(g.channel_fx))
+ # Love retains actual swept collision but never invents damage/status.
+ await reset();assert(fox.release_at(w.player.global_position+Vector3(-1.72,0.,-.20)))
+ fox.record.set_parameter("behavior_mode","IDLE");fox.record.set_parameter("ai_enabled",false)
+ await frames(ceili(.26*hz));var target:Vector2=w.camera.unproject_position(fox.global_position+Vector3.UP*.38)
+ var hp:int=fox.hp;var m:float=fox.mass
+ motion(target);key(KEY_SHIFT,true);await frames(ceili(.17*hz));button(target,true);button(target,false);key(KEY_SHIFT,false)
+ for i in hz:
+  await physics_frame
+  if g.last_spell_contact==fox.entity_id:break
+ assert(g.last_spell_contact==fox.entity_id and hp==fox.hp and m==fox.mass and fox.burned==0. and fox.frozen==0.)
+ fox.capture()
  await reset();p=point();motion(p);key(KEY_SHIFT,true);await frames(ceili(.22*hz));tap(KEY_SPACE);await frames(ceili(.17*hz))
  assert(not w.player.is_on_floor() and g.love_stance.leap_active and g.love_stance.hearts.size()>=95)
  await shot("05-jump-hearts")
@@ -79,5 +98,5 @@ func _test():
   if child is Love and child.mode=="landing":impact=child
  assert(is_instance_valid(impact),"Actual grounded magic_landed signal must produce Love circle")
  key(KEY_SHIFT,false);await frames(ceili(.20*hz));await shot("06-landing-circle")
- print("PASS Love: Q/real HUD, four rotating closed-geometry creatures, rainbow depth, held chain, actual wand axis, bounded reach, mana, coral aura, jump column and actual landing signal")
+ print("PASS Love: Q/real HUD, three bouncing closed-geometry creatures, rainbow-only paired arches, held chain, actual wand axis, bounded reach, mana, coral aura, jump column and actual landing signal")
  quit()

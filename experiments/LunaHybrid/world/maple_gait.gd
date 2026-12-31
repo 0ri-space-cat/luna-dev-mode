@@ -21,7 +21,8 @@ var direction:=Vector3.RIGHT
 var eyes:Node3D
 var eye_pivot:Array[Node3D]=[]
 var crown_centers:Array[Vector3]=[]
-var blink_clock:=0.0
+const LivingFace=preload("res://world/maple_face_07.gd")
+var living_face:RefCounted
 
 func build(sculpt:ArrayMesh,form:int):
  source=sculpt;variant=form
@@ -67,34 +68,10 @@ func build(sculpt:ArrayMesh,form:int):
  _build_eyes()
 
 func _build_eyes():
- # The eyes nest into the front leaf crown, exactly like the user's reference.
- # They are actual inset cream ellipsoids, with a thin dark rim and pupils.
- var attachment:=BoneAttachment3D.new();attachment.name="LivingEyes";attachment.bone_name=skeleton.get_bone_name(crown_bones[4] if variant==0 else crown_bones[0]);skeleton.add_child(attachment)
- eyes=Node3D.new();attachment.add_child(eyes);eyes.hide()
- var dark:=StandardMaterial3D.new();dark.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;dark.albedo_color=Color("353044")
- var cream:=StandardMaterial3D.new();cream.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;cream.albedo_color=Color("fff2ca")
- var glint:=StandardMaterial3D.new();glint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;glint.albedo_color=Color("ffffff")
- var width:=.195 if variant==0 else .165
- var height:=.190 if variant==0 else .160
- var depth:=.132 if variant==0 else .116
- var y:=.15 if variant==0 else .10
- var gap:=.202 if variant==0 else .173
- var crown_index:=4 if variant==0 else 0
- var center:Vector3=crown_centers[crown_index]
- for sign_value:float in [-1.,1.]:
-  var pivot:=Node3D.new()
-  var x:=sign_value*gap
-  # Sample the exact 3D sculpt surface at the eye centers, not a guessed
-  # common depth. This prevents a lobe swallowing one of the eyes.
-  var front:=_front_at(crown_index+1,Vector2(center.x+x,center.y+y))
-  for offset:Vector2 in [Vector2(-width*.55,0.),Vector2(width*.55,0.),Vector2(0.,height*.55),Vector2(0.,-height*.55)]:
-   front=maxf(front,_front_at(crown_index+1,Vector2(center.x+x,center.y+y)+offset))
-  pivot.position=Vector3(x,y,front-center.z+depth*.14);pivot.rotation.x=-.19;eyes.add_child(pivot);eye_pivot.append(pivot)
-  var oval:=SphereMesh.new();oval.radius=1.;oval.height=2.;oval.radial_segments=32;oval.rings=18
-  var rim:=MeshInstance3D.new();rim.mesh=oval;rim.scale=Vector3(width*1.018,height*1.018,depth*.91);rim.position.z=-.016;rim.material_override=dark;rim.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(rim)
-  var point:=MeshInstance3D.new();point.mesh=oval;point.scale=Vector3(width,height,depth);point.material_override=cream;point.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(point)
-  var pupil:=MeshInstance3D.new();pupil.mesh=oval;pupil.scale=Vector3(width*.32,height*.34,depth*.25);pupil.position=Vector3(width*.12,height*.015,depth*.94);pupil.material_override=dark;pupil.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(pupil)
-  var shine:=MeshInstance3D.new();shine.mesh=oval;shine.scale=Vector3(width*.11,height*.11,depth*.08);shine.position=Vector3(width*.04,height*.16,depth*1.16);shine.material_override=glint;shine.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;pivot.add_child(shine)
+ living_face=LivingFace.new()
+ eyes=living_face.make(self)
+ eye_pivot.clear()
+ for entry:Dictionary in living_face.fronts:eye_pivot.append(entry.pivot)
 
 func _front_at(surface:int,p:Vector2)->float:
  var arr:=source.surface_get_arrays(surface)
@@ -109,16 +86,8 @@ func _front_at(surface:int,p:Vector2)->float:
   if u>=-.00001 and v>=-.00001 and u+v<=1.00001:depth=maxf(depth,a.z+u*(b.z-a.z)+v*(c.z-a.z))
  return depth if is_finite(depth) else 0.
 
-func _update_eyes(dt:float):
- if not is_instance_valid(eyes):return
- var amount:=smoothstep(.30,.82,blend)
- eyes.visible=amount>.01;eyes.scale=Vector3.ONE*maxf(amount,.001)
- # Individual centers remain fixed while the pupils emerge. A quick blink
- # changes only each eye height, never pops the face away from the bark.
- eyes.scale=Vector3.ONE
- blink_clock=fposmod(blink_clock+dt,3.8)
- var blink:=1.-.90*(1.-smoothstep(.02,.13,absf(blink_clock-3.57)))
- for pivot:Node3D in eye_pivot:pivot.scale=Vector3(amount,amount*blink,amount)
+func _update_eyes(dt:float,alive:bool,gaze_direction:=Vector3.ZERO):
+ if is_instance_valid(living_face):living_face.update(dt,alive,blend,gaze_direction if gaze_direction.length_squared()>.01 else direction,walking)
 
 func _bone(label:String,parent:int,p:Vector3)->int:
  var i:=skeleton.get_bone_count();skeleton.add_bone(label)
@@ -165,10 +134,10 @@ func restore(instance:MeshInstance3D):
 func update_gait(dt:float,alive:bool,speed:float,move_direction:Vector3):
  blend=move_toward(blend,1. if alive else 0.,dt*(1.85 if alive else 2.4))
  if blend<=0.:
-  skeleton.reset_bone_poses();lift=0.;walking=false;_update_eyes(dt);return
+  skeleton.reset_bone_poses();lift=0.;walking=false;_update_eyes(dt,alive);return
  if move_direction.length_squared()>.01:direction=direction.lerp(move_direction.normalized(),1.-exp(-dt*9.)).normalized()
  walking=alive and speed>.025 and blend>.86
- _update_eyes(dt)
+ _update_eyes(dt,alive,move_direction)
  var stride:=.34 if variant==0 else .145
  var cadence:=clampf(speed/stride, .75, 2.8)
  var hurry:=smoothstep(.35 if variant==0 else .16,.84 if variant==0 else .46,speed)

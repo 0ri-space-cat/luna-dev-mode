@@ -1,5 +1,5 @@
 extends RefCounted
-## Four original rounded transient spell creatures. Built with the same closed
+## Three original rounded transient spell creatures. Built with the same closed
 ## volumes and soft ink/paint as the approved meadow fox, never registered fauna.
 const Forms=preload("res://fox/forms.gd")
 const INK="46283f"
@@ -7,14 +7,13 @@ static var templates:Dictionary={}
 var sculpt:RefCounted
 var parent:Node3D
 func instance(which:int)->Node3D:
- var kind:=posmod(which,4)
+ var kind:=posmod(which,3)
  if not templates.has(kind):
-  var fresh:=Node3D.new();fresh.name=["Piglet","Penguin","Hamster","Axolotl"][kind];parent=fresh;sculpt=Forms.new()
+  var fresh:=Node3D.new();fresh.name=["Piglet","Penguin","FoxCub"][kind];parent=fresh;sculpt=Forms.new()
   match kind:
    0:_pig()
    1:_penguin()
-   2:_hamster()
-   3:_axo()
+   2:_fox()
   for n in fresh.get_children():n.owner=fresh
   var scene:=PackedScene.new();scene.pack(fresh);templates[kind]=scene;fresh.free()
  return (templates[kind] as PackedScene).instantiate()
@@ -71,42 +70,26 @@ func _penguin():
  grin(Vector3(0.,.396,.278),.050,.047)
  for s in [-1.,1.]:cheek(s*.152,.478,.264,"f4a3aa")
  finish("PenguinFace",false)
-func _hamster():
- b(Vector3(0,.30,-.025),Vector3(.315,.30,.286),"f4ae6e")
- b(Vector3(0,.49,.108),Vector3(.30,.265,.245),"ffc483")
- for s in [-1.,1.]:
-  b(Vector3(s*.220,.715,.06),Vector3(.112,.118,.074),"f5a46f",Basis(Vector3.BACK,s*.20))
-  b(Vector3(s*.175,.11,.13),Vector3(.092,.066,.094),"e98d68")
-  b(Vector3(s*.105,.25,.27),Vector3(.078,.12,.08),"ffcc92",Basis(Vector3.BACK,-s*.25))
-  b(Vector3(s*.151,.36,.288),Vector3(.157,.118,.072),"fff0ce")
- b(Vector3(0,.25,.18),Vector3(.216,.171,.09),"ffe7c0")
- b(Vector3(0,.48,.344),Vector3(.046,.032,.025),"a65b60")
- finish("HamsterBody")
- for s in [-1.,1.]:
-  b(Vector3(s*.22,.725,.124),Vector3(.067,.080,.016),"f08d91")
-  eye(s*.130,.545,.316,.058,.088);cheek(s*.214,.393,.354,"f2949e")
-  for j in 2:line(Vector3(s*.204,.375-j*.026,.348),Vector3(s*.276,.390-j*.035,.331),.007,INK)
- grin(Vector3(0,.367,.348),.055,.052)
- b(Vector3(0,.394,.364),Vector3(.025,.022,.008),"fff9e8")
- finish("HamsterFace",false)
-func _axo():
- b(Vector3(0,.26,-.10),Vector3(.29,.215,.34),"dca3e6")
- b(Vector3(0,.38,.16),Vector3(.295,.234,.255),"ebbbea")
- for s in [-1.,1.]:
-  b(Vector3(s*.18,.095,.15),Vector3(.086,.08,.105),"d49cdd")
-  b(Vector3(s*.16,.10,-.25),Vector3(.095,.064,.11),"d49cdd")
-  for j in 3:
-   var angle:=lerpf(.18,1.05,float(j)/2.)
-   var origin:=Vector3(s*.22,.40-.035*j,.0)
-   var end:=origin+Vector3(s*.23*cos(angle),.23*sin(angle),-.10)
-   var d:=end-origin
-   b(origin+d*.48,Vector3(.065,d.length()*.58,.044),"ed8aba",Basis(Quaternion(Vector3.UP,d.normalized())))
-   for k in 2:
-    var f:=.43+k*.24;var at:=origin+d*f
-    b(at+Vector3(s*.042,.027,-.005),Vector3(.057,.039,.037),"f6accd",Basis(Vector3.BACK,-s*.42))
- b(Vector3(-.01,.26,-.37),Vector3(.14,.125,.23),"d49cdd",Basis(Vector3.RIGHT,-.21))
- b(Vector3(.09,.33,-.54),Vector3(.17,.17,.074),"d49cdd",Basis(Vector3.BACK,-.40))
- finish("AxolotlBody")
- for s in [-1.,1.]:eye(s*.124,.438,.375,.061,.084);cheek(s*.210,.335,.346,"e995c0")
- grin(Vector3(0,.284,.385),.057,.059)
- finish("AxolotlFace",false)
+func _fox():
+ # Tiny four-legged fox: the same apricot, cream and plum palette as the
+ # meadow cub, but articulated enough for a springy transient hop.
+ b(Vector3(0.,.26,-.085),Vector3(.257,.235,.28),"eba87d")
+ b(Vector3(0.,.43,.17),Vector3(.293,.255,.24),"ffc696")
+ for side in [-1.,1.]:
+  sculpt.rings(Vector3(side*.163,.58,.10),[Vector3.ZERO,Vector3(.133,.025,.083),Vector3(.114,.10,.079),Vector3(.077,.19,.055),Vector3(.030,.27,.030),Vector3(.001,.30,.001)],"efa67c",24,Basis(Vector3.BACK,-side*.36))
+  b(Vector3(side*.139,.35,.32),Vector3(.158,.122,.115),"fff1ce",Basis(Vector3.BACK,side*.17))
+ b(Vector3(0.,.26,.19),Vector3(.137,.174,.095),"fff1ce")
+ b(Vector3(.095,.33,-.37),Vector3(.155,.156,.23),"eca77c",Basis(Vector3.UP,-.37)*Basis(Vector3.RIGHT,-.21))
+ b(Vector3(.19,.40,-.52),Vector3(.125,.127,.16),"fff1ce",Basis(Vector3.UP,-.57)*Basis(Vector3.RIGHT,-.38))
+ finish("FoxCubBody")
+ for side in [-1.,1.]:
+  for front in [true,false]:
+   var center:=Vector3(side*.136,.118,.15 if front else -.25)
+   b(center,Vector3(.075,.118,.083),"f39c79")
+   b(center+Vector3(0.,-.075,.020),Vector3(.081,.061,.092),"6a4650")
+   finish("Paw_%s_%s"%[str(side),str(front)])
+  sculpt.rings(Vector3(side*.174,.62,.173),[Vector3.ZERO,Vector3(.081,.022,.021),Vector3(.066,.081,.017),Vector3(.042,.142,.012),Vector3(.001,.21,.001)],"eb9899",20,Basis(Vector3.BACK,-side*.36))
+  eye(side*.12,.481,.364,.058,.081);cheek(side*.213,.385,.354,"ef987f")
+ b(Vector3(0.,.383,.435),Vector3(.048,.030,.023),INK)
+ grin(Vector3(0.,.317,.415),.046,.043)
+ finish("FoxCubFace",false)
