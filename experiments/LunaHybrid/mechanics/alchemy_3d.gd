@@ -9,12 +9,16 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY"]
+const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
 const NIGHT_MINUTE:=22.*60. # exact F6 world_clock_2d.NIGHT_MINUTE
 const MAX_FLIGHTS:=12
+const SHIFT_MIN:=26.*Stage.UNIT
+const SHIFT_ATTEMPTS:=56
+const SHIFT_FLASH:=.36
+const ShiftArt=preload("res://mechanics/hidden_signal_art_3d.gd")
 const FLIGHT_LIFETIME:=3.0
 const FLIGHT_SPEED:=310.*Stage.UNIT
 const FLIGHT_RISE:=105.*Stage.UNIT
@@ -36,6 +40,8 @@ var state:Dictionary={}
 var flights:Array[Dictionary]=[]
 var last_contacts:Array[String]=[]
 var last_launch_hit:Dictionary={}
+var last_shift:Dictionary={}
+var shift_visuals:Array[Node3D]=[]
 var rng:=RandomNumberGenerator.new()
 var previous_hud_visible:=true
 func setup(g:Node):
@@ -110,6 +116,7 @@ func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="CHARM"):return Color("#e6aedb")
 	if effects.any(func(e):return e.id=="RAGE"):return Color("#e7a174")
 	if effects.any(func(e):return e.id=="ENERGY"):return Color("#b5e5e3")
+	if effects.any(func(e):return e.id=="SHIFT"):return Color("#dc8df5")
 	if effects.any(func(e):return e.id=="WORLD_HASTE"):return Color("#b4a0ed").lerp(Color("#aba1e5"),.5)
 	if effects.any(func(e):return e.id=="TEMPO"):return Color("#aba1e5")
 	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
@@ -123,7 +130,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id=="CLEAR") and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -174,6 +181,10 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 	var result:Dictionary={"ok":true}
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
+		if effect.id=="SHIFT":
+			var dest:=_shift_destination(body)
+			if not dest.is_finite():return {}
+			result.shift_destination=dest
 		# The current supported ASLEEP schema belongs to real fauna only.
 		# Reject a self-dose without spending it rather than fake player sleep.
 		if effect.id in ["SLEEP","CHARM","RAGE"] and (body==world.player or body.held or body.hand_carried or body.mounted):return {}
@@ -198,6 +209,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 				var s:=_binding(body);s.regen=maxf(float(s.regen),float(e.value))
 			"CLEAR":_clear(body)
 			"ENERGY":_start_energy(body,float(e.value))
+			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
 			"WORLD_HASTE":world_haste_remaining=maxf(world_haste_remaining,float(e.value))
@@ -212,6 +224,69 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 				s.mode=plan.mode;s.expected=plan.size
 				body.set_meta("alchemy_size_active",true);_set_goal(body,float(plan.size))
 	return true
+# R41: F6 chooses a random valid landing in the actual current camera,
+# never an address change. Use the shared real shape/support law, without
+# the Blink wand's mana, profile, range or cursor authority.
+func _shift_visible(shape:CapsuleShape3D,feet:Vector3)->bool:
+	var rect:=get_viewport().get_visible_rect().grow(-2.)
+	var camera:Camera3D=world.camera
+	for dx in [-shape.radius,shape.radius]:
+		for dz in [-shape.radius,shape.radius]:
+			for dy in [0.,shape.height]:
+				var point:=feet+Vector3(dx,dy,dz)
+				if camera.is_position_behind(point) or not rect.has_point(camera.unproject_position(point)):return false
+	return true
+func _shift_eligible(body:Node3D)->bool:
+	if not _alive(body) or not body.is_visible_in_tree() or body.is_queued_for_deletion():return false
+	if body==world.player:
+		if gameplay.portals.player_transit.active() or gameplay.door_runtime.busy() or gameplay.camera_runtime.released_luna or gameplay.ride.busy() or gameplay.hand_carry.busy():return false
+	else:
+		if gameplay.foxes.get(body.entity_id)!=body or body.held or body.hand_carried or body.mounted or body.freeze or body.earth_encased:return false
+	var at:Vector3=body.global_position
+	return (at.x>20.)==world.lake.inside and world.stage.is_walkable(at) and get_viewport().get_visible_rect().has_point(world.camera.unproject_position(at))
+func _shift_destination(body:Node3D)->Vector3:
+	if not _shift_eligible(body):return Vector3.INF
+	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var excluded:Array[RID]=[body.get_rid()]
+	var rect:=get_viewport().get_visible_rect().grow(-8.)
+	var camera:Camera3D=world.camera
+	var origin:Vector3=body.global_position
+	for i in SHIFT_ATTEMPTS+25:
+		var screen:Vector2
+		if i<SHIFT_ATTEMPTS:screen=rect.position+Vector2(rng.randf(),rng.randf())*rect.size
+		else:
+			var grid:=i-SHIFT_ATTEMPTS;screen=rect.position+Vector2((float(grid%5)+.5)/5.,(float(floori(float(grid)/5.))+.5)/5.)*rect.size
+		var ray_start:=camera.project_ray_origin(screen)
+		var q:=PhysicsRayQueryParameters3D.create(ray_start,ray_start+camera.project_ray_normal(screen)*70.,1|2|4);q.exclude=excluded
+		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty() or not hit.collider is StaticBody3D or (hit.normal as Vector3).y<cos(world.player.floor_max_angle):continue
+		var point:Vector3=hit.position
+		if (point.x>20.)!=(origin.x>20.) or Vector2(point.x-origin.x,point.z-origin.z).length()<SHIFT_MIN:continue
+		var dest:Vector3=point+Vector3.UP*gameplay.spatial_wand.CLEARANCE
+		if not _shift_visible(shape,dest) or not gameplay.spatial_wand._dry_support(shape,dest,excluded) or not gameplay.spatial_wand._space(shape,dest,excluded):continue
+		return dest
+	return Vector3.INF
+func _shift(body:Node3D,dest:Vector3):
+	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var origin:Vector3=body.global_position
+	if body==world.player:gameplay.spatial_wand._move_player(dest)
+	else:
+		body.relocate_local(dest);gameplay.portals.locks[body.get_instance_id()]=body
+	last_shift={"origin":origin,"destination":dest,"target":"LUNA" if body==world.player else body.entity_id}
+	# Re-use the existing approved chromatic glitch pulse, independent of
+	# the Hack spell's casting state, visual asset and behavior.
+	for point:Vector3 in [origin,dest]:
+		var pulse:=ShiftArt.new();add_child(pulse)
+		pulse.global_position=point+Vector3.UP*shape.height*.5
+		pulse.scale=Vector3.ONE*clampf(shape.height/.92,.50,2.)
+		pulse.start(world.camera.global_basis.z,world.camera,SHIFT_FLASH)
+		shift_visuals.append(pulse)
+func _step_shift_visuals(dt:float):
+	for i in range(shift_visuals.size()-1,-1,-1):
+		var fx:Node3D=shift_visuals[i]
+		if not is_instance_valid(fx) or fx.is_queued_for_deletion():shift_visuals.remove_at(i);continue
+		fx.advance(dt)
+		if fx.is_queued_for_deletion():shift_visuals.remove_at(i)
 func _ray_clear(start:Vector3,finish:Vector3,except:Array[RID])->bool:
 	var q:=PhysicsRayQueryParameters3D.create(start,finish,1|8);q.exclude=except
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
@@ -379,7 +454,7 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_flights(gameplay.world_clock.sim_delta(dt))
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt))
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
