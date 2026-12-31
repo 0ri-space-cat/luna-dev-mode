@@ -49,10 +49,14 @@ func save_editor():
 func toggle(id:int):
 	var sw:CheckButton=ui.editor.controls["SPELL_ENABLED_"+str(id)]
 	var scroll:ScrollContainer=ui.editor._scroll
-	scroll.scroll_vertical=maxi(0,roundi(sw.get_parent().position.y-scroll.size.y*.42))
-	await frames(2)
-	assert(ui.editor._scroll.get_global_rect().has_point(sw.get_global_rect().get_center()),str([id,sw.get_global_rect(),ui.editor._scroll.get_global_rect()]))
-	click(sw.get_global_rect().get_center());await process_frame
+	for attempt in 5:
+		var area:=scroll.get_global_rect()
+		var point:=sw.get_global_rect().get_center()
+		if area.has_point(point):break
+		scroll.scroll_vertical=maxi(0,roundi(scroll.scroll_vertical+point.y-area.get_center().y))
+		await frames(3)
+	assert(scroll.get_global_rect().has_point(sw.get_global_rect().get_center()),str([id,sw.get_global_rect(),scroll.get_global_rect(),scroll.scroll_vertical]))
+	click(sw.get_global_rect().get_center());await frames(1)
 func _near_body(body_id:String,offset:=.68):
 	var b:RigidBody3D=inv.records[body_id].body
 	for signum in [1.,-1.]:
@@ -111,7 +115,7 @@ func _test():
 	assert(ui.editor.controls.has("SPELL_ENABLED_12") and ui.editor.controls.has("SPELL_ENABLED_11")==ws.supports_spell(11))
 	if ws.supports_spell(11):assert(not ui.editor.controls["SPELL_ENABLED_11"].button_pressed)
 	assert(not ws.commit_other(Pair.ORIGINAL,{"SPELL_ENABLED_0":false}))
-	assert(not ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_10":true,"SPELL_ENABLED_0":false}))
+	assert(not ws.commit_other(Pair.DUPLICATE,{"SPELL_ENABLED_6":true,"SPELL_ENABLED_0":false}))
 	assert(ws.magic.loadouts[Pair.DUPLICATE].slots==[0,1,2,3])
 	# Real checkboxes, not a direct state edit. First try a fifth slot.
 	await toggle(12);await save_editor()

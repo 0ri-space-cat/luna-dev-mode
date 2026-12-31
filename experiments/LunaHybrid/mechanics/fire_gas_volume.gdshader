@@ -6,6 +6,7 @@ render_mode unshaded, cull_back, depth_draw_never, shadows_disabled, fog_disable
 uniform float age=0.;
 uniform float fade=1.;
 uniform int visual_variant=0;
+uniform int volume_kind=0;
 uniform float span_scale=1.;
 varying vec3 local_entry;
 varying vec3 local_ray;
@@ -31,7 +32,24 @@ float noise3(vec3 p){
 	float j=hash31(i+vec3(1.,1.,1.));
 	return mix(mix(mix(a,b,f.x),mix(c,d,f.x),f.y),mix(mix(e,g,f.x),mix(h,j,f.x),f.y),f.z);
 }
+// Compact turbulent fireball. The envelope is almost spherical, with
+// irregular rolling gas lobes rather than a comet tail or tentacles.
+vec2 ball_gas(vec3 p){
+ vec3 q=p*2.;
+ float radius=length(q*vec3(1.,1.,1.04));
+ float flow=age*7.;
+ float coarse=noise3(q*3.0+vec3(flow*.6,-flow*.38,flow));
+ float fine=noise3(q*7.7+vec3(-flow*.9,flow*.8,flow*1.1));
+ float wobble=(coarse-.5)*.24+(fine-.5)*.14;
+ float field=.89-radius+wobble;
+ float shell=smoothstep(-.05,.14,field);
+ float core=(1.-smoothstep(.10,.71,radius))*(.85+.22*fine);
+ float density=clamp(shell*(.78+.25*fine)+core*.88,0.,1.8);
+ float heat=clamp(.24+.54*(1.-smoothstep(.03,.93,radius))+.30*fine,0.,1.);
+ return vec2(density,heat);
+}
 vec2 gas(vec3 p){
+	if(volume_kind==1)return ball_gas(p);
 	float z=p.z+.5;
 	if(z<0. || z>1.)return vec2(0.);
 	// Hot gas is injected at the star, breaks into successive uneven

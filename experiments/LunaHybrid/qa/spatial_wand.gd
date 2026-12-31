@@ -49,10 +49,14 @@ func save_editor():
 func toggle(id:int):
 	var sw:CheckButton=ui.editor.controls["SPELL_ENABLED_"+str(id)]
 	var scroll:ScrollContainer=ui.editor._scroll
-	scroll.scroll_vertical=maxi(0,roundi(sw.get_parent().position.y-scroll.size.y*.42))
-	await frames(2)
-	assert(ui.editor._scroll.get_global_rect().has_point(sw.get_global_rect().get_center()),str([id,sw.get_global_rect(),ui.editor._scroll.get_global_rect()]))
-	click(sw.get_global_rect().get_center());await process_frame
+	for attempt in 5:
+		var area:=scroll.get_global_rect()
+		var point:=sw.get_global_rect().get_center()
+		if area.has_point(point):break
+		scroll.scroll_vertical=maxi(0,roundi(scroll.scroll_vertical+point.y-area.get_center().y))
+		await frames(3)
+	assert(scroll.get_global_rect().has_point(sw.get_global_rect().get_center()),str([id,sw.get_global_rect(),scroll.get_global_rect(),scroll.scroll_vertical]))
+	click(sw.get_global_rect().get_center());await frames(1)
 func _near_body(body_id:String,offset:=.68):
 	var b:RigidBody3D=inv.records[body_id].body
 	for signum in [1.,-1.]:

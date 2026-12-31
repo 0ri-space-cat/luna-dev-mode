@@ -4,6 +4,7 @@ extends Node3D
 ## all gameplay targeting and contacts from 3D physics queries.
 const FoxBody=preload("res://mechanics/fox_body.gd")
 const IceGround=preload("res://mechanics/ice_ground_3d.gd")
+const IcePrison=preload("res://mechanics/ice_prison_3d.gd")
 const WorldClock=preload("res://mechanics/world_clock_3d.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
@@ -15,8 +16,8 @@ const Grip=preload("res://tools3d/tool_grip.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const PAINT_COLORS:=["#e2647b","#e99b69","#eac866","#a3c963","#69c183","#61c5b7","#8dbfff","#718ee2","#ac83e4","#e18fc5","#e2647b"]
 const GRAVITY_STRENGTHS:=[1.,.5,.25,1.5,0.,5.]
-const SPELL_COST={0:10.,1:8.,2:12.,3:6.,12:8.}
-const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,12:.55}
+const SPELL_COST={0:10.,1:8.,2:12.,3:6.,7:16.,8:10.,10:24.,12:8.}
+const SPELL_COOLDOWN={0:1.,1:1.,2:1.5,3:.8,7:6.,8:8.,10:2.,12:.55}
 const STREAM_COST={0:21.,1:18.,2:24.,3:16.,12:18.}
 const REACH:=3.1
 const SPELL_REACH:=4.0
@@ -24,6 +25,8 @@ const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
 var ice_ground:Node3D
+var ice_prisons:Dictionary={}
+var ice_paint_previous:=Vector3.INF
 var world_clock:=WorldClock.new()
 var hud:CanvasLayer
 var portals:Node3D
@@ -61,6 +64,10 @@ var cooldowns:Dictionary={}
 var lightning_contact_fx:Node3D
 var projectiles:Array[Dictionary]=[]
 var hidden_hack:Node3D
+var temporal_wand:Node3D
+var illusion_wand:Node3D
+var script_recovery:Node
+var supernova:Node3D
 var spatial_wand:Node3D
 var channel_fx:Node3D
 var pull_target:RigidBody3D
@@ -88,6 +95,10 @@ var fx_nodes:Array[Node3D]=[]
 func setup(owner:Node3D):
 	world=owner
 	world_clock.install()
+	script_recovery=preload("res://mechanics/instability_budget_3d.gd").new();add_child(script_recovery);script_recovery.setup(self)
+	supernova=preload("res://mechanics/supernova_3d.gd").new();add_child(supernova);supernova.setup(self)
+	temporal_wand=preload("res://mechanics/temporal_wand_3d.gd").new();add_child(temporal_wand);temporal_wand.setup(world,self)
+	illusion_wand=preload("res://mechanics/illusion_wand_3d.gd").new();add_child(illusion_wand);illusion_wand.setup(self)
 	hidden_hack=preload("res://mechanics/hidden_hack_3d.gd").new();add_child(hidden_hack);hidden_hack.setup(self)
 	spatial_wand=preload("res://mechanics/spatial_wand_3d.gd").new();add_child(spatial_wand);spatial_wand.setup(self)
 	name="SpatialMechanics"
@@ -100,6 +111,7 @@ func setup(owner:Node3D):
 	if source!=null:
 		hud=source.new()
 		hud.world_clock=world_clock
+		hud.script_recovery=script_recovery
 		world.add_child(hud)
 		hud.tool_selected.connect(select_tool)
 		hud.spell_selected.connect(select_spell)
@@ -212,6 +224,17 @@ func spell_aim(screen:Vector2)->Vector3:
 	var hit:=cursor_ray(screen)
 	if not hit.is_empty() and (hit.collider is FoxBody or (hit.normal as Vector3).y<.60 or not world.player.is_on_floor()):
 		return hit.position
+	# Ice may deliberately be aimed at visible ground, using the existing
+	# cursor (no new modifier). Upward/horizontal targeting remains intact:
+	# the lower part of Luna's projected silhouette is a natural floor zone.
+	if (cast_id if cast_button else spell)==1 and ice_ground.terrain_contact(hit):
+		var player_at:Vector3=world.player.global_position
+		var point:Vector3=hit.position
+		var low:Vector2=world.camera.unproject_position(player_at+Vector3.UP*.25*world.physical_size)
+		var middle:Vector2=world.camera.unproject_position(player_at+Vector3.UP*.59*world.physical_size)
+		var distance:=Vector2(point.x-player_at.x,point.z-player_at.z).length()
+		if distance>.50*world.physical_size and distance<=SPELL_REACH+.15 and (screen.y>=low.y or (distance<1.35*world.physical_size and screen.y>=middle.y)):
+			return point
 	var ray:Vector3=world.camera.project_ray_normal(screen)
 	var origin:Vector3=world.camera.project_ray_origin(screen)
 	var height:float=world.player.global_position.y+.76*world.physical_size
@@ -292,7 +315,7 @@ func apply_hack(id:String,values:Dictionary):
 	show_tool(body.global_position+Vector3.UP*.40)
 func copy_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not _near(b):return
+	if not _near(b) or b.in_stasis():return
 	for i in 10:
 		var a:=float(i)*TAU/10.
 		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
@@ -344,13 +367,13 @@ func release_pull():
 	if is_instance_valid(pull_fx):pull_fx.queue_free()
 	pull_fx=null
 func start_pull(body:RigidBody3D):
-	if not _near(body):return
+	if not _near(body) or body.in_stasis():return
 	release_pull()
 	pull_target=body;pull_held=true;body.held=true
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.4)
 func repel(body:RigidBody3D):
-	if not _near(body):return
+	if not _near(body) or body.in_stasis():return
 	var dir:Vector3=(body.global_position-world.player.global_position).normalized()
 	body.sim_impulse(dir*2.6+Vector3.UP*.45)
 	show_tool(body.global_position+Vector3.UP*.4)
@@ -358,7 +381,7 @@ func start_capsule(screen:Vector2):
 	if not capsule_flight.is_empty():return
 	var occupied:bool=is_instance_valid(capsule) and capsule.stored
 	var body:RigidBody3D=capsule if occupied else target_fox(screen)
-	if not is_instance_valid(body) or (not occupied and (not _near(body) or not bool(body.get_parameter("alive")))):return
+	if not is_instance_valid(body) or body.in_stasis() or (not occupied and (not _near(body) or not bool(body.get_parameter("alive")))):return
 	var aim:=aim_point(screen)
 	var landing:=floor_point(aim)
 	if occupied and (not landing.is_finite() or not body.can_place(landing,body.size_current) or landing.distance_to(world.player.global_position)>REACH*1.45):return
@@ -384,7 +407,7 @@ func _tick_capsule(dt:float):
 	if capsule_flight.release:
 		if b.release_at(dest):capsule=null
 	else:
-		if _near(b) and bool(b.get_parameter("alive")):release_pull();b.capture();capsule=b
+		if _near(b) and bool(b.get_parameter("alive")) and not b.in_stasis():release_pull();b.capture();capsule=b
 	var e:=FX.new();add_child(e);e.burst(12,dest)
 	_cancel_ball()
 	hud.set_ball_occupied(is_instance_valid(capsule))
@@ -400,6 +423,15 @@ func begin_spell():
 	if spell in [4,5]:
 		if is_instance_valid(spatial_wand):spatial_wand.begin(mouse_pos)
 		return
+	if spell==7:
+		temporal_wand.cast_stasis(mouse_pos);return
+	if spell==8:
+		illusion_wand.cast(mouse_pos);return
+	if spell==10:
+		if not supernova.eligible() or mana<24. or float(cooldowns.get(10,0.))>0.:return
+		if supernova.release(wands.magic.power(10)):
+			mana-=24.;cooldowns[10]=2.;releases+=1;click_goal=Vector3.INF
+		return
 	if spell==11:
 		if is_instance_valid(hidden_hack):hidden_hack.begin(spell_aim(mouse_pos))
 		return
@@ -410,10 +442,13 @@ func begin_spell():
 func finish_spell():
 	if not cast_button:return
 	cast_button=false
+	ice_paint_previous=Vector3.INF
 	if cast_channel:
 		cooldowns[cast_id]=SPELL_COOLDOWN[cast_id]
 		cast_channel=false
-		if is_instance_valid(channel_fx):channel_fx.queue_free()
+		if is_instance_valid(channel_fx):
+			if cast_id==12 and channel_fx is LoveFX:channel_fx.wind_down()
+			else:channel_fx.queue_free()
 		channel_fx=null
 	elif cast_age<.24:
 		pending_spell=cast_id
@@ -447,7 +482,7 @@ func _release_spell(id:int,locked_aim:=Vector3.INF):
 		var love:=LoveFX.new();add_child(love);love.setup_art(world.camera)
 		love.global_position=start;love.basis=Basis(Quaternion(Vector3.BACK,axis));love.projectile(id,love_variant)
 		love_variant=posmod(love_variant+1,3)
-		projectiles.append({"node":love,"spell":id,"pos":start,"vel":axis*8.75,"left":SPELL_REACH})
+		projectiles.append({"node":love,"spell":id,"pos":start,"vel":axis*LoveFX.SHORT_SPEED,"left":SPELL_REACH})
 	elif id==3:
 		# The short wind spell is an upright, traveling miniature vortex.
 		# It uses the same fixed ray reach and collision sweep as projectiles.
@@ -472,13 +507,15 @@ func _tick_projectiles(dt:float):
 		var r:Dictionary=projectiles[i]
 		var start:Vector3=r.pos
 		var delta:Vector3=(r.vel as Vector3).limit_length(float(r.left)/maxf(dt,.00001))*dt
+		if r.spell==12:delta=r.node.short_motion(dt,start,world.stage,float(r.left))-start
 		var end:=start+delta
+		if r.spell==12 and delta.length_squared()<.0000001:
+			if float(r.left)<.001:
+				r.node.finish_short(start,false);projectiles.remove_at(i)
+			continue
 		var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
 		r.left-=delta.length();r.pos=end
-		if r.spell==1:
-			var clipped:Vector3=hit.position if not hit.is_empty() else end
-			ice_ground.trace(start,clipped,world.get_world_3d().direct_space_state,[world.player.get_rid()])
 		if not hit.is_empty() or r.left<=0.:
 			if not hit.is_empty():
 				end=hit.position
@@ -488,7 +525,7 @@ func _tick_projectiles(dt:float):
 					last_spell_contact=hit.collider.entity_id
 			var iced:=false
 			if r.spell==1 and not hit.is_empty():
-				iced=ice_ground.impact(end,hit.normal,(r.vel as Vector3).normalized(),hit.collider,world.get_world_3d().direct_space_state,[world.player.get_rid()])
+				iced=hit.collider is FoxBody or ice_ground.impact(end,hit.normal,(r.vel as Vector3).normalized(),hit.collider,world.get_world_3d().direct_space_state,[world.player.get_rid()])
 			if r.spell==2:
 				if not hit.is_empty():_electrify_hit(hit)
 			elif int(r.spell)==3:
@@ -497,10 +534,11 @@ func _tick_projectiles(dt:float):
 				var target:Node3D=hit.collider if not hit.is_empty() and hit.collider is FoxBody else null
 				swirl.start_impact(end,target)
 			elif r.spell==12:
-				var love:=LoveFX.new();add_child(love);love.setup_art(world.camera);love.burst(r.spell,end,r.vel.normalized() if not hit.is_empty() else Vector3.ZERO)
+				r.node.finish_short(end,not hit.is_empty())
 			elif not iced:
 				var v:=FX.new();add_child(v);v.burst(r.spell,end,hit.get("normal",Vector3.ZERO))
-			r.node.queue_free();projectiles.remove_at(i)
+			if r.spell!=12:r.node.queue_free()
+			projectiles.remove_at(i)
 		else:r.node.global_position=end
 func _electrify_hit(hit:Dictionary):
 	var target:Node3D=hit.collider as Node3D
@@ -534,14 +572,16 @@ func _tick_magic(dt:float):
 	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
 	if not hit.is_empty():end=hit.position
+	# Sample the physically intersected endpoint every tick to support a
+	# smoothly drawn connected pattern. Ordinary free-space streams leave
+	# nothing underneath their volume.
+	if cast_id==1:
+		if ice_ground.paint(hit,ice_paint_previous,axis,world.get_world_3d().direct_space_state,[world.player.get_rid()]):
+			ice_paint_previous=hit.position
+		else:ice_paint_previous=Vector3.INF
 	if channel_pulse<=0.:
 		channel_pulse=.24
 		if cast_id==2 and not hit.is_empty():_electrify_hit(hit)
-		# The growing trail is purely visual, sampled at the existing pulse
-		# cadence; it cannot change the real ray, damage, or mana.
-		if cast_id==1:
-			ice_ground.trace(start,end,world.get_world_3d().direct_space_state,[world.player.get_rid()])
-			if not hit.is_empty():ice_ground.impact(end,hit.normal,axis,hit.collider,world.get_world_3d().direct_space_state,[world.player.get_rid()])
 		if not hit.is_empty() and hit.collider is FoxBody:
 			hit.collider.spell_contact(cast_id,axis)
 			last_spell_contact=hit.collider.entity_id
@@ -586,6 +626,7 @@ func handle_input(e:InputEvent)->bool:
 			if e.keycode==KEY_Q:
 				_portal_shot(mouse_pos,1);return true
 		if e.keycode==KEY_Q and active_tool=="wand":
+			if spell in [4,5,7,8,10,11] and (magic_held or Input.is_key_pressed(KEY_SHIFT)):begin_spell();return true
 			var next:int=12 if spell!=12 else wands.shortcut_return()
 			select_spell(next);return true
 		if e.keycode in [KEY_E,KEY_ENTER] and active_tool not in ["wand","remote","gravity-gun","compass","tamagotchi"]:
@@ -701,8 +742,23 @@ func pose_tool(dt:float):
 	magic_stance.present(preparing and not love_preparing,tint,dt,world.player.global_position,world.physical_size,world.camera)
 	love_stance.present_aura(love_preparing,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 	if active_tool=="portal-gun" and held_mesh.visible:portals.emit_shot(_muzzle(tool_aim))
+func _sync_ice_prisons(dt:float):
+	for id in ice_prisons.keys():
+		var prison:Node3D=ice_prisons[id]
+		var body:Node3D=prison.target
+		if not is_instance_valid(body) or body.frozen<=0. or body.stored or body.portal_in_transit:
+			prison.hide();prison.queue_free();ice_prisons.erase(id)
+	for id in foxes.keys():
+		var body:Node3D=foxes[id]
+		if not is_instance_valid(body) or body.frozen<=0. or body.stored or body.portal_in_transit:continue
+		if not ice_prisons.has(id):
+			var prison:=IcePrison.new()
+			prison.name="FrozenCreature_"+str(id);add_child(prison);prison.build(body);ice_prisons[id]=prison
+		ice_prisons[id].sync(dt*float(body.time_pace))
+
 func tick(dt:float):
 	physics_clock+=dt
+	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	if not cast_channel:mana=minf(100.,mana+dt*4.)
 	if pending_spell>=0:
@@ -713,12 +769,15 @@ func tick(dt:float):
 	# Input latch/windup, cooldown and mana recovery are unscaled real time.
 	# Once launched, a projectile is an object in the advancing world.
 	if is_instance_valid(hidden_hack):hidden_hack.tick(dt,world_clock.sim_delta(dt))
+	temporal_wand.tick(dt)
+	if is_instance_valid(illusion_wand):illusion_wand.tick(world_clock.sim_delta(dt))
 	if is_instance_valid(spatial_wand):spatial_wand.tick()
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	ice_ground.advance(world_clock.sim_delta(dt))
+	_sync_ice_prisons(dt)
 	portals.tick(dt)
 	if pull_held:
-		if not _near(pull_target):release_pull()
+		if not _near(pull_target) or pull_target.in_stasis():release_pull()
 		else:
 			var approach:Vector3=pull_target.global_position-world.player.global_position
 			approach.y=0.

@@ -9,6 +9,16 @@ var size_goal:=1.
 var size_velocity:=0.
 var speed:=1.25
 var gravity_scale_value:=1.
+var magic_stasis_remaining:=0.
+var stasis_velocity:=Vector3.ZERO
+func in_stasis()->bool:return magic_stasis_remaining>0.
+func begin_magic_stasis(seconds:float)->bool:
+	if in_stasis() or portal_in_transit or action=="BIRTH" or not is_finite(seconds) or seconds<1. or seconds>5.:return false
+	stasis_velocity=velocity;velocity=Vector3.ZERO;magic_stasis_remaining=seconds
+	return true
+func end_magic_stasis():
+	if not in_stasis():return
+	magic_stasis_remaining=0.;velocity=stasis_velocity;portal_flight=maxf(portal_flight,.12)
 var portal_flight:=0.
 var portal_in_transit:=false
 var _portal_layer:=4
@@ -70,6 +80,7 @@ func _step_size(dt:float):
 		if size_goal<=body_size or _fits_size(size_goal):_write_size(size_goal)
 		else:size_goal=body_size
 func begin_portal_route():
+	if in_stasis():return
 	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0;velocity=Vector3.ZERO;hide()
 func finish_portal_route(at:Vector3,v:Vector3):
@@ -79,7 +90,7 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
 	action="ROAM";roaming_goal=Vector3.INF;girl.reset_motion();show()
 func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.):
-	if portal_in_transit:return
+	if portal_in_transit or in_stasis():return
 	var dt:=real_dt*pace
 	age+=dt
 	_step_size(dt)

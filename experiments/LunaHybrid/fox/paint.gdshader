@@ -12,6 +12,8 @@ uniform float previous_strength = 0.0;
 uniform float wave = 1.0;
 uniform float ground_y = 0.0;
 uniform float height_scale = 1.0;
+// Independent temporary on-fire tint; zero for all ordinary sculpts.
+uniform float burn_tint = 0.0;
 void vertex() {
  world_n = MODEL_NORMAL_MATRIX * NORMAL;
  base = COLOR.rgb;
@@ -33,5 +35,7 @@ void fragment() {
  float sunlight=smoothstep(.50,.70,d);
  vec3 shade=mix(local_base*vec3(.71,.61,.76)+vec3(.016,.006,.02),local_base,half_light);
  shade=mix(shade,local_base*vec3(1.03,1.025,1.04)+vec3(.008,.006,.01),sunlight);
- ALBEDO=mix(shade,local_base,1.-UV.x);
+ vec3 final_color=mix(shade,local_base,1.-UV.x);
+ vec3 ember_tint=vec3(1.0,final_color.g*.46+.10,final_color.b*.49+.09);
+ ALBEDO=mix(final_color,ember_tint,clamp(burn_tint*fur*.22,0.,.22));
 }

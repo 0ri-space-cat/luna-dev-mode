@@ -90,7 +90,7 @@ func _test():
 	assert(g.projectiles.size()==1)
 	var projectile:Node3D=g.projectiles[0].node.elemental_art
 	assert(projectile.drawable)
-	assert(projectile.pool[0].mesh is ImmediateMesh and projectile.pool[0].mesh.get_aabb().size.z>.01)
+	assert(is_instance_valid(projectile.gas_volume) and projectile.gas_volume.drawable and projectile.gas_volume.material.get_shader_parameter("volume_kind")==1)
 	await shot("01-short-fireball")
 	await frames(hz)
 	await setup_spell(0)
@@ -141,5 +141,5 @@ func _test():
 	await frames(ceili(3.0*hz))
 	assert(body.burned<=0. and body.burn_smoke.puffs.is_empty())
 
-	print("PASS: fireball has real solid depth, held flame follows physical aim, actual single contact causes bounded 3D blast")
+	print("PASS: fireball has real volumetric depth, held flame follows physical aim, actual single contact causes bounded 3D blast")
 	quit()

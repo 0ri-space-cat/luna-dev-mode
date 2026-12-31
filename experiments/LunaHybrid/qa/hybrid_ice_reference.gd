@@ -81,60 +81,73 @@ func _test():
 	assert(live[0].mesh.get_aabb().size.x>.1 and live[0].mesh.get_aabb().size.y>.1 and live[0].mesh.get_aabb().size.z>.9)
 	await shot("01-short-single-crystal")
 	await frames(ceili(.75*hz))
-	assert(g.ice_ground.trace_count>0)
-	await wait_melt()
-	# Real fox contact and a grounded impact cluster; identity remains
-	# unchanged and freeze duration comes from the existing spell contact.
-	await ready_spell()
-	var spot:Vector3=g.floor_point(w.player.global_position+Vector3(-1.75,0,-.4))
-	assert(spot.is_finite() and fox.release_at(spot))
-	fox.record.set_parameter("ai_enabled",false);fox.record.set_parameter("behavior_mode","IDLE")
-	await frames(ceili(.22*hz))
-	var contact:=cursor(fox.global_position+Vector3.UP*.43)
-	assert(g.target_fox(contact)==fox)
-	var impact_before:int=g.ice_ground.impact_count
-	await short_at(contact)
-	for i in hz:
-		await physics_frame
-		if g.last_spell_contact==fox.entity_id:break
-	assert(g.last_spell_contact==fox.entity_id and fox.frozen>1.)
-	assert(g.ice_ground.impact_count>impact_before)
-	await frames(ceili(.18*hz))
-	var impacts:Array=g.ice_ground.groups.values().filter(func(group):return group.impact)
-	assert(impacts.size()>0 and impacts[0].parts.size()==8)
-	assert(float(impacts[0].parts[0].length)>.65)
-	assert(impacts[0].plate is MeshInstance3D and impacts[0].plate.mesh is ImmediateMesh)
-	assert((impacts[0].plate_size as Vector3).x>.6 and (impacts[0].plate_size as Vector3).z>.5)
-	for p in impacts[0].parts:
-		assert(p.mesh is MeshInstance3D and p.mesh.mesh in [IceArt.crystal_mesh(0),IceArt.crystal_mesh(1),IceArt.crystal_mesh(2)])
-	await shot("02-impact-growing-cluster")
-	fox.capture()
-	await wait_melt()
-	# Held stream stays tied to the actual wand axis and leaves a row of
-	# grounded crystalline trace groups. All dissolve after release.
+	assert(g.ice_ground.groups.is_empty() and g.ice_ground.trace_count==0)
+	# Real creature contact produces a translucent enclosure, not ground art.
+	for creature in g.foxes.values():
+		await ready_spell()
+		var spot:Vector3=g.floor_point(w.player.global_position+Vector3(-1.75,0,-.4))
+		assert(spot.is_finite() and creature.release_at(spot))
+		creature.record.set_parameter("ai_enabled",false);creature.record.set_parameter("behavior_mode","IDLE")
+		await frames(ceili(.22*hz))
+		var contact:=cursor(creature.global_position+Vector3.UP*(.40*creature.size_current))
+		assert(g.target_fox(contact)==creature)
+		var hp:int=creature.hp
+		await short_at(contact)
+		for i in hz:
+			await physics_frame
+			if g.last_spell_contact==creature.entity_id:break
+		assert(g.last_spell_contact==creature.entity_id and creature.frozen>1.)
+		await frames(ceili(.18*hz))
+		assert(g.ice_ground.groups.is_empty() and g.ice_prisons.has(creature.entity_id))
+		var prison:Node3D=g.ice_prisons[creature.entity_id]
+		assert(prison.visible and prison.shell.mesh is ImmediateMesh and prison.shell.mesh.get_aabb().size.y>2.)
+		assert(prison.material.get_shader_parameter("opacity")>.85)
+		assert(creature.hp==hp and prison.target==creature and prison.bounds.size.length()>.5)
+		await shot("02-frozen-"+creature.species)
+		await frames(ceili(3.1*hz))
+		assert(creature.frozen<=0. and not g.ice_prisons.has(creature.entity_id))
+		creature.capture()
+	# Ordinary held cast maintains the already accepted volume and wand axis
+	# but does not deposit any ice on the terrain below its travel.
 	await ready_spell()
 	target=cursor(w.player.global_position+Vector3(-2.,.76,-.45))
-	var before_trace:int=g.ice_ground.trace_count
 	await long_at(target)
 	art=g.channel_fx.elemental_art
 	assert(art.drawable and art.vapor_vertices>100 and art.particle_used>=20)
-	# One short-width continuous core plus actual rounded snow billows:
-	# no extra long helix/twin ribbon mesh sneaks back into the spell.
 	assert(art.vapor_vertices<3500 and art.cloud_used>=12)
-	assert(g.ice_ground.trace_count>before_trace and g.ice_ground.groups.size()>=4)
-	var traces:Array=g.ice_ground.groups.values().filter(func(group):return not group.impact)
-	assert(traces.size()>=4)
-	for trace in traces:
-		assert(trace.plate is MeshInstance3D and trace.plate.mesh is ImmediateMesh)
-		assert((trace.plate_size as Vector3).x>g.ice_ground.SPACING and (trace.plate_size as Vector3).z>.25)
+	assert(g.ice_ground.groups.is_empty() and g.ice_ground.trace_count==0)
 	assert(art.drawn_start.distance_to(g._muzzle(g.tool_aim))<.035)
 	assert(art.drawn_axis.dot((g.held_mesh.global_basis*g.Grip.WAND_EMITTER).normalized())>.98)
-	await shot("03-held-snow-helix")
-	var diagonal:=cursor(w.player.global_position+Vector3(-.8,.76,-2.0))
-	motion(diagonal);await frames(ceili(.26*hz))
-	assert(art.drawn_axis.dot((g.held_mesh.global_basis*g.Grip.WAND_EMITTER).normalized())>.98)
-	await shot("04-held-diagonal")
-	await stop(diagonal);await shot("05-ground-trail-after-release")
+	await shot("03-held-air-no-trace")
+	await stop(target)
+	# True screen ground aims: choose a near foreground point with physical support.
+	await ready_spell()
+	var origin:Vector3=w.player.global_position
+	var floor:Vector3=g.floor_point(origin+Vector3(-1.4,0.,.9))
+	var ground_cursor:=cursor(floor)
+	assert(g.spell_aim(ground_cursor).distance_to(floor)<.08,str([floor,g.spell_aim(ground_cursor)]))
+	await short_at(ground_cursor)
+	await frames(ceili(.64*hz))
+	assert(g.ice_ground.impact_count>0 and g.ice_ground.groups.size()>0)
+	await shot("04-short-ground-contact")
+	await wait_melt()
+	# Move the cursor in a curved L through actual ground points. Consecutive
+	# physical ray endpoints create a connected, naturally varying pattern.
+	await ready_spell()
+	await long_at(ground_cursor)
+	assert(g.ice_ground.trace_count>0 and g.ice_paint_previous.is_finite())
+	var paint_end:=ground_cursor
+	for off in [Vector3(-1.58,0.,1.02),Vector3(-1.75,0.,1.16),Vector3(-1.88,0.,1.32),Vector3(-1.80,0.,1.52),Vector3(-1.60,0.,1.64),Vector3(-1.39,0.,1.72),Vector3(-1.18,0.,1.76),Vector3(-.96,0.,1.72),Vector3(-.78,0.,1.65)]:
+		var p:Vector3=g.floor_point(origin+off)
+		paint_end=cursor(p)
+		motion(paint_end);await frames(maxi(1,ceili(.055*hz)))
+	assert(g.ice_ground.groups.size()>=4,str(g.ice_ground.groups.size()))
+	var traces:Array=g.ice_ground.groups.values()
+	for trace in traces:
+		assert(not trace.impact and trace.plate is MeshInstance3D and trace.plate.mesh is ImmediateMesh)
+		assert((trace.plate_size as Vector3).x>g.ice_ground.SPACING)
+		assert(absf(trace.node.global_position.y-floor.y)<.2)
+	await stop(paint_end);await shot("05-drawn-ground-pattern")
 	await wait_melt()
 	await ready_spell()
 	tap(KEY_SPACE);await frames(ceili(.08*hz))
@@ -144,10 +157,8 @@ func _test():
 		await physics_frame
 		if g.cast_channel and is_instance_valid(g.channel_fx):break
 	await process_frame
-	assert(g.channel_fx.elemental_art.drawable)
-	assert(g.channel_fx.elemental_art.drawn_axis.y<-.01)
-	await shot("06-air-snow-helix")
-	await stop(down)
-	await wait_melt()
-	print("PASS ice: single swept bevel crystal, original freeze, 8-part physical contact art, turbulent snow volume and lead point, clipped aim, ground traces dissolve")
+	assert(g.channel_fx.elemental_art.drawable and g.channel_fx.elemental_art.drawn_axis.y<-.01)
+	await shot("06-air-snow-downward")
+	await stop(down);await wait_melt()
+	print("PASS ice: real swept prism, direct creature prisons and thaw, free-space beam no trail, actual floor contact and connected painted pattern")
 	quit()

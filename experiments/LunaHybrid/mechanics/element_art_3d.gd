@@ -197,57 +197,13 @@ func _lumpy_cloud(_mesh:ImmediateMesh,center:Vector3,radius:Vector3,seed:float,c
 	n.global_transform=Transform3D(basis.scaled_local(radius),center)
 	(n.material_override as ShaderMaterial).set_shader_parameter("cloud_tint",color)
 
-func _fireball(a:Vector3,b:Vector3,launch:Vector3):
-	# A single recognizable comet: a smooth rounded leading head and
-	# tapering, flickering trailing profile, aligned to the actual ray.
-	var span:=a.distance_to(b);var axis:=a.direction_to(b);var frame:=_frame(axis)
-	var radius:=minf(span*.29,.16)
-	var pts:=PackedVector3Array();var widths:=PackedVector2Array();var colors:=PackedColorArray()
-	for i in 29:
-		var t:=float(i)/28.
-		# Rounded cap at the leading end, slender trailing flame.
-		var profile:=pow(t/.67,.74) if t<.67 else sqrt(maxf(0.,1.-pow((t-.67)/.33,2.)))
-		var tail:=1.-smoothstep(.10,.62,t)
-		var r:=maxf(.0015,radius*profile*(1.+tail*.09*sin(t*19.-now*13.)))
-		var sway:=frame.x*sin(now*12.+t*9.)*radius*.20*tail+frame.y*cos(now*10.+t*7.)*radius*.14*tail
-		pts.append(a.lerp(b,t)+sway)
-		widths.append(Vector2(r,r*.96));colors.append(Color.WHITE)
-	_tube(solid,pts,widths,colors,22,-1.,false,true)
-	# A few pointed tongues flutter exclusively in the wake. Each is a
-	# curved three-dimensional flame solid merging into the main head.
-	for i in 4:
-		var phase:=float(i)*TAU/4.+now*4.5
-		var radial:=frame.x*cos(phase)+frame.y*sin(phase)
-		var tip_t:=.035+.13*(.5+.5*sin(now*14.+i*2.7))
-		var base_t:=.54+.05*sin(now*9.+i)
-		var path:=PackedVector3Array();var rads:=PackedVector2Array();var ink:=PackedColorArray()
-		for j in 13:
-			var u:=float(j)/12.
-			var t:=lerpf(tip_t,base_t,u)
-			var curl:=radial*radius*(.53+.40*sin(u*PI))*(1.-.40*u)+frame.y*radius*.10*sin(u*PI+phase)
-			path.append(a.lerp(b,t)+curl)
-			var r:=maxf(.002,radius*.35*pow(sin(u*PI),.64))
-			rads.append(Vector2(r,r*.83));ink.append(Color.WHITE)
-		_tube(solid,path,rads,ink,14,-1.,false,true)
-	# Detached pieces of hot flame trail in true 3D space. The launch
-	# clip plane prevents the wake from extending back through Luna.
-	for i in 5:
-		var u:=fposmod(now*2.8+float(i)/5.,1.)
-		var life:=sin(PI*u)
-		var phase:=float(i)*2.399+now*4.
-		var radial:=frame.x*cos(phase)+frame.y*sin(phase)
-		var at:=a-axis*span*(.06+.35*u)+radial*radius*(.23+.82*u)
-		if (at-launch).dot(axis)<.012:continue
-		var length:=span*(.018+.046*life)
-		var q:=radius*(.07+.10*life)
-		_tube(solid,PackedVector3Array([at-axis*length,at,at+axis*length]),PackedVector2Array([Vector2.ONE*.001,Vector2.ONE*q,Vector2.ONE*.001]),PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE]),8,-1.,false,true)
-	# A subtle geometric transparent glow hugs the flame, not a 2D
-	# billboard or global bloom over Luna's silhouette.
-	var halo:=PackedVector2Array();var halo_ink:=PackedColorArray()
-	for r in widths:
-		halo.append(r*1.10)
-		halo_ink.append(Color(1.,.24,.035,.15))
-	_tube(vapor,pts,halo,halo_ink,18)
+func _fireball(a:Vector3,b:Vector3,_launch:Vector3):
+	# One round, turbulence-filled volume, entirely between the star and
+	# physical projectile head. No rigid tail, rocket or tendrils.
+	if not is_instance_valid(gas_volume):
+		gas_volume=GAS_VOLUME.new();add_child(gas_volume)
+		gas_volume.top_level=true;gas_volume.setup(0)
+	gas_volume.present(a,b,now,1.,true)
 
 func _fire_gas(a:Vector3,b:Vector3,fade:float):
 	if not is_instance_valid(gas_volume):
@@ -408,7 +364,7 @@ func _wind(a:Vector3,b:Vector3,fade:float,short:bool=false):
 
 func projectile(kind:int,origin:Vector3,head:Vector3,axis:Vector3,age:float):
 	now=age
-	var span:=minf(origin.distance_to(head),.71 if kind==0 else .85 if kind==1 else .66)
+	var span:=minf(origin.distance_to(head),.56 if kind==0 else .85 if kind==1 else .66)
 	if span<.005:return
 	var start:=head-axis*span
 	_begin(4 if kind==0 else kind,start,head,origin,head)

@@ -51,29 +51,53 @@ func _test():
   assert(g.releases==before+1 and g.mana<mana_before)
   if i==0:
    await frames(2);await shot("02-puff")
-  await frames(ceili(.16*hz) if i==0 else ceili(.18*hz))
+  await frames(ceili(.28*hz))
   assert(not g.projectiles.is_empty())
   var short:Node3D=g.projectiles[-1].node
   assert(short is Love and short.critter_variant==i and short.drawable)
   assert(short.pulses[0].creature.get_child_count()>0)
   assert(short.pulses[0].creature.get_child(0).mesh.get_aabb().size.z>.01 and short.pulses[0].arch==null)
+  assert(short.short_travel_age<.65 and short.short_travel<1.35,str([i,short.short_travel_age,short.short_travel]))
   await shot("02-short-%d"%i)
-  await frames(ceili(.66*hz))
+  var start:Vector3=short.global_position
+  var t:float=short.short_travel_age
+  await frames(ceili(.50*hz))
+  assert(is_instance_valid(short) and short.mode=="projectile")
+  assert(absf(short.short_travel_age-t-.50)<.10)
+  assert(Vector2(short.global_position.x-start.x,short.global_position.z-start.z).length()>.9 and Vector2(short.global_position.x-start.x,short.global_position.z-start.z).length()<1.25)
+  await shot("02-hop-repeat-%d"%i)
+  for n in ceili(2.2*hz):
+   await physics_frame
+   if not is_instance_valid(short) or short.mode=="vanish":break
+  assert(is_instance_valid(short) and short.mode=="vanish" and not g.projectiles.any(func(v):return v.node==short),str(["A real hit/expiry owns a visible demise node",is_instance_valid(short),short.mode if is_instance_valid(short) else "freed",g.projectiles]))
+  await frames(ceili(.10*hz))
+  assert(is_instance_valid(short) and short.pulses[0].puff.visible)
+  if i==0:await shot("02-comic-vanish")
+  await frames(ceili(.52*hz));assert(not is_instance_valid(short))
  await reset();p=point();motion(p);key(KEY_SHIFT,true);await frames(ceili(.18*hz));button(p,true)
- await frames(ceili(.95*hz));assert(g.cast_channel and g.channel_fx is Love)
+ await frames(ceili(.36*hz));assert(g.cast_channel and g.channel_fx is Love)
  var channel:Node3D=g.channel_fx
- assert(channel.visible_impulses>=2 and channel.visible_impulses<=3 and channel.visible_variants.is_empty())
- for row:Dictionary in channel.pulses:
-  if row.root.visible:assert(row.creature==null and row.puff==null and row.arch!=null)
+ assert(channel.visible_impulses==1 and channel.visible_variants.is_empty() and channel.pulses.is_empty())
+ var ribbon:MeshInstance3D=channel.ribbon
+ assert(is_instance_valid(ribbon) and ribbon.mesh!=null and ribbon.front<ribbon.allowed_span and ribbon.tail<.02 and ribbon.section_count>1)
+ assert(ribbon.centerline[0].distance_to(g._muzzle(g.tool_aim))<.055)
+ await shot("03-ribbon-born-at-wand")
+ var early:float=ribbon.front
+ await frames(ceili(.55*hz))
+ assert(ribbon.front>early+.5 and ribbon.tail>0. and ribbon.centerline[0].distance_to(g._muzzle(g.tool_aim))>.06)
+ assert(ribbon.mesh.get_aabb().size.y>.15 and ribbon.mesh.get_aabb().size.z>.01)
  assert(channel.drawn_start.distance_to(g._muzzle(g.tool_aim))<.035)
  assert(channel.drawn_start.direction_to(channel.drawn_end).dot(g.wand_axis(g.tool_aim))>.98)
  var span:float=channel.drawn_start.distance_to(channel.drawn_end)
  await shot("03-channel")
- await frames(ceili(.16*hz));await shot("03-channel-next")
+ var old_tail:float=ribbon.tail
+ await frames(ceili(.16*hz));assert(ribbon.tail>old_tail);await shot("03-channel-next")
  var near:Vector2=w.camera.unproject_position(w.player.global_position+Vector3(-.75,.76,-.075));motion(near);await frames(ceili(.20*hz))
  assert(absf(channel.drawn_start.distance_to(channel.drawn_end)-span)<.45)
  await shot("04-channel-near-cursor")
  button(near,false);key(KEY_SHIFT,false);await frames(3);assert(not g.cast_channel and not is_instance_valid(g.channel_fx))
+ assert(is_instance_valid(channel) and channel.ribbon.draining)
+ await frames(ceili(2.0*hz));assert(not is_instance_valid(channel))
  # Love retains actual swept collision but never invents damage/status.
  await reset();assert(fox.release_at(w.player.global_position+Vector3(-1.72,0.,-.20)))
  fox.record.set_parameter("behavior_mode","IDLE");fox.record.set_parameter("ai_enabled",false)
@@ -98,5 +122,5 @@ func _test():
   if child is Love and child.mode=="landing":impact=child
  assert(is_instance_valid(impact),"Actual grounded magic_landed signal must produce Love circle")
  key(KEY_SHIFT,false);await frames(ceili(.20*hz));await shot("06-landing-circle")
- print("PASS Love: Q/real HUD, three bouncing closed-geometry creatures, rainbow-only paired arches, held chain, actual wand axis, bounded reach, mana, coral aura, jump column and actual landing signal")
+ print("PASS Love: Q/real HUD, three half-second hopping creatures, actual comic birth/death, single continuously growing/tapering ribbon, actual wand axis, bounded reach, mana, coral aura, jump column and actual landing signal")
  quit()

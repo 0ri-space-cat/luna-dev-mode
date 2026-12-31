@@ -24,48 +24,39 @@ func _ground(point:Vector3,space:PhysicsDirectSpaceState3D,exclude:Array)->Dicti
 	if hit.is_empty() or (hit.normal as Vector3).y<.56 or not hit.collider is StaticBody3D:return {}
 	return hit
 
-func trace(a:Vector3,b:Vector3,space:PhysicsDirectSpaceState3D,exclude:Array):
-	var distance:=a.distance_to(b)
-	if distance<.012:return
-	var axis:=a.direction_to(b)
-	var count:=maxi(1,ceili(distance/SPACING))
-	for j in count+1:
-		var sample:=a.lerp(b,float(j)/count)
-		var hit:=_ground(sample,space,exclude)
-		if hit.is_empty():continue
-		var point:Vector3=hit.position
-		var key:=_key(point,false)
-		if groups.has(key):continue
-		_make_group(key,point,hit.normal,axis,false)
-		trace_count+=1
+func terrain_contact(hit:Dictionary)->bool:
+	return not hit.is_empty() and hit.collider is StaticBody3D and (hit.normal as Vector3).y>=.56
 
-func impact(point:Vector3,normal:Vector3,axis:Vector3,collider:Node,space:PhysicsDirectSpaceState3D,exclude:Array)->bool:
-	if not point.is_finite():return false
-	var p:=point
-	var n:=normal
-	# A direct impact on a creature raises ice from the actual support
-	# beneath its feet rather than sticking decorative spikes in its skin.
-	if not collider is StaticBody3D:
-		# Raised crystals sit on the entry side of a creature's real capsule,
-		# never inside it. A projectile that strikes its rounded shoulder
-		# may project inside the footprint; offset the visual to the nearest
-		# support just outside that collision shape before raycasting down.
-		var sample:=point
-		var backward:=Vector3(-axis.x,0.,-axis.z).normalized()
-		var shape_node:Variant=collider.get("collider") if is_instance_valid(collider) and "collider" in collider else null
-		if is_instance_valid(shape_node) and shape_node.shape is CapsuleShape3D and backward.length_squared()>.01:
-			var body_center:Vector3=collider.global_position
-			var outside:Vector3=body_center+backward*(float(shape_node.shape.radius)+.15)
-			sample.x=outside.x;sample.z=outside.z
-		var hit:=_ground(sample,space,exclude)
-		if hit.is_empty():hit=_ground(point,space,exclude)
-		if hit.is_empty():return false
-		p=hit.position;n=hit.normal
-	if n.length_squared()<.01:return false
-	n=n.normalized()
-	var key:=_key(p,true)
+func paint(hit:Dictionary,previous:Vector3,axis:Vector3,space:PhysicsDirectSpaceState3D,exclude:Array)->bool:
+	if not terrain_contact(hit):return false
+	var point:Vector3=hit.position
+	# Only consecutive, physically verified contact points are connected.
+	# Every intermediate sample must have actual nearby upward terrain;
+	# a missed beam or a gap never projects ice from free space.
+	if previous.is_finite() and previous.distance_to(point)>.025 and previous.distance_to(point)<.90:
+		var distance:=previous.distance_to(point)
+		var count:=maxi(1,ceili(distance/SPACING))
+		for j in count:
+			var sample:=previous.lerp(point,float(j)/count)
+			var ground:=_ground(sample,space,exclude)
+			if not ground.is_empty() and (ground.position as Vector3).distance_to(sample)<.17:
+				_stamp(ground.position,ground.normal,previous.direction_to(point))
+	_stamp(point,hit.normal,axis if not previous.is_finite() else previous.direction_to(point) if point.distance_to(previous)>.025 else axis)
+	return true
+
+func _stamp(point:Vector3,normal:Vector3,axis:Vector3):
+	var key:=_key(point,false)
+	if groups.has(key):return
+	_make_group(key,point,normal,axis,false)
+	trace_count+=1
+
+func impact(point:Vector3,normal:Vector3,axis:Vector3,collider:Node,_space:PhysicsDirectSpaceState3D,_exclude:Array)->bool:
+	# A creature hit never creates a floor cluster. The independent
+	# visual enclosure follows the creature's own authoritative timer.
+	if not point.is_finite() or not collider is StaticBody3D or normal.y<.56:return false
+	var key:=_key(point,true)
 	if not groups.has(key):
-		_make_group(key,p,n,axis,true)
+		_make_group(key,point,normal.normalized(),axis,true)
 		impact_count+=1
 	return true
 

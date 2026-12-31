@@ -5,7 +5,7 @@ extends Node
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Lake=preload("res://world/lake_stage.gd")
-const IMPLEMENTED:=[0,1,2,3,12,4,5,11]
+const IMPLEMENTED:=[0,1,2,3,12,4,5,7,8,10,11]
 const ORIGINAL_BODY:="wand"
 const COPY_BODY:="wand-copy"
 const EXCHANGE_REACH:=1.0
@@ -38,11 +38,14 @@ func present_profile():
 	gameplay.spell=int(config.selected)
 
 func supports_spell(id:int)->bool:
+	if id==10:return is_instance_valid(gameplay.supernova) and is_instance_valid(gameplay.script_recovery)
+	if id==8:return is_instance_valid(gameplay.illusion_wand)
+	if id==7:return is_instance_valid(gameplay.temporal_wand) and gameplay.temporal_wand.supports_stasis()
 	if id in [4,5]:return "spatial_wand" in gameplay and is_instance_valid(gameplay.get("spatial_wand"))
 	if id==Magic.HACK:return "hidden_hack" in gameplay and is_instance_valid(gameplay.get("hidden_hack"))
 	return id in IMPLEMENTED and gameplay.SPELL_COST.has(id)
 
-func supports_power(id:int)->bool:return id in [4,5] and supports_spell(id)
+func supports_power(id:int)->bool:return id in [4,5,7,8,10] and supports_spell(id)
 
 func choose_spell(id:int)->bool:
 	if not supports_spell(id):return false
@@ -119,7 +122,10 @@ func open_other(screen:Vector2)->bool:
 	for i:int in IMPLEMENTED:
 		if not supports_spell(i):continue
 		if i==4:fields.append({"id":"SPELL_CATEGORY_SPACE_TIME","label":"Пространственно-временные","kind":"group"})
-		if i==Magic.HACK:fields.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
+		if i==Magic.SUPERNOVA:
+			fields.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
+			fields.append({"id":"SUPERNOVA_WARNING","label":"Нестабильное заклинание.","kind":"warning","value":"Рекомендуем не включать до отладки."})
+		elif i==Magic.HACK and not supports_spell(Magic.SUPERNOVA):fields.append({"id":"SPELL_CATEGORY_UNKNOWN","label":"???","kind":"group"})
 		fields.append({"id":"SPELL_ENABLED_"+str(i),"label":magic.catalogue()[i].name,"kind":"bool","glitch":i==Magic.HACK,"value":magic.loadouts[id].slots.has(i)})
 		if supports_power(i):fields.append({"id":"SPELL_POWER_"+str(i),"label":magic.catalogue()[i].id,"kind":"int","value":magic.loadouts[id].powers[i],"min":1,"max":magic.catalogue_limits()[i],"step":1})
 	var portrait:Texture2D=hud.tool_preview_texture("wand")

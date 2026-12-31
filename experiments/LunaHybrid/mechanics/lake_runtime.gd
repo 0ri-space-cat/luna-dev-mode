@@ -182,10 +182,10 @@ func tick(real_dt:float,pace:=1.):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:
 		var b:Node3D=clones[id]
-		if not b.portal_in_transit and not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
+		if not b.portal_in_transit and not b.in_stasis() and not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
 			if _copy_luna(b,id,b.body_size):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[id]=COPY_INTERVAL;return
 	for b in world.gameplay.foxes.values():
-		if is_instance_valid(b) and not b.stored and not b.portal_pending() and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
+		if is_instance_valid(b) and not b.stored and not b.portal_pending() and not b.in_stasis() and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
 			if _copy_fauna(b):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[b.entity_id]=COPY_INTERVAL;return

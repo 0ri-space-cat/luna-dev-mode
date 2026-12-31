@@ -37,6 +37,7 @@ var burn_clock:=0.
 var phase:=0.
 var phase_time:=0.
 var previous:=Vector3.ZERO
+var illusion_goal:=Vector3.INF
 var wander_dir:=Vector3.ZERO
 var wander_timer:=0.
 var paint_color:=COLOR_ORIGINAL
@@ -51,6 +52,21 @@ var _base_angular_damp:=5.0
 var grounded:=false
 var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
+var magic_stasis_remaining:=0.
+var stasis_velocity:=Vector3.ZERO
+var stasis_angular_velocity:=Vector3.ZERO
+var _stasis_release_pending:=false
+func in_stasis()->bool:return magic_stasis_remaining>0. or _stasis_release_pending
+func begin_magic_stasis(seconds:float)->bool:
+	if in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
+	stasis_velocity=sim_velocity();stasis_angular_velocity=angular_velocity/time_pace
+	magic_stasis_remaining=seconds;freeze=true
+	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	return true
+func end_magic_stasis():
+	if magic_stasis_remaining<=0.:return
+	magic_stasis_remaining=0.;_stasis_release_pending=true;freeze=false;sleeping=false
+	linear_velocity=stasis_velocity*time_pace;angular_velocity=stasis_angular_velocity*time_pace
 var _portal_pending:Dictionary={}
 var _local_pending:=Vector3.INF
 var _portal_grace:=0.
@@ -164,8 +180,10 @@ func set_time_pace(rate:float):
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate
 
 func sim_velocity()->Vector3:return linear_velocity/time_pace
-func sim_force(force:Vector3):apply_central_force(force*time_pace*time_pace)
-func sim_impulse(impulse:Vector3):apply_central_impulse(impulse*time_pace)
+func sim_force(force:Vector3):
+	if not in_stasis():apply_central_force(force*time_pace*time_pace)
+func sim_impulse(impulse:Vector3):
+	if not in_stasis():apply_central_impulse(impulse*time_pace)
 
 func get_parameter(key:String)->Variant:
 	if key=="health":return hp
@@ -210,6 +228,7 @@ func apply_changes(changes:Dictionary)->bool:
 		record.set_parameter(key,normalized[key])
 	if normalized.has("size"):size_goal=float(normalized.size)
 	if normalized.has("max_health"):hp=mini(hp,int(normalized.max_health))
+	if not bool(record.get_parameter("alive")):end_magic_stasis()
 	_sync_physics()
 	return true
 func begin_recolor(tint:Color,hue:float):
@@ -225,7 +244,8 @@ func _step_recolor(dt:float):
 func damage(value:int):
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	hp=maxi(0,hp-value)
-	if hp==0:record.set_parameter("alive",false)
+	if hp==0:
+		record.set_parameter("alive",false);end_magic_stasis()
 func spell_contact(spell:int,axis:Vector3):
 	if portal_in_transit:return
 	match spell:
@@ -235,14 +255,14 @@ func spell_contact(spell:int,axis:Vector3):
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:pass # Visual-only in F6; do not invent harm.
 func wind_short_contact(axis:Vector3):
-	if stored or portal_in_transit:return
+	if stored or portal_in_transit or in_stasis():return
 	spell_contact(3,axis)
 	wind_spin_elapsed=0.
 	wind_spin_base=model.rotation.y
 	wind_spin_axis=Vector3(axis.x,0.,axis.z).normalized()
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
-	if stored or portal_in_transit:return
+	if stored or portal_in_transit or in_stasis():return
 	stored=true
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
@@ -266,7 +286,7 @@ func release_at(point:Vector3)->bool:
 # setting position from a render frame can be reverted by Godot's solver.
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
-	if stored or portal_in_transit:return
+	if stored or portal_in_transit or in_stasis():return
 	portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -284,6 +304,9 @@ func relocate_local(at:Vector3):
 	reset_physics_interpolation();model.reset_motion();sleeping=false
 
 func _integrate_forces(state:PhysicsDirectBodyState3D):
+	if _stasis_release_pending:
+		state.linear_velocity=stasis_velocity*time_pace;state.angular_velocity=stasis_angular_velocity*time_pace
+		_stasis_release_pending=false;return
 	if _local_pending.is_finite():
 		var pose:=state.transform;pose.origin=_local_pending;state.transform=pose
 		state.linear_velocity=Vector3.ZERO;state.angular_velocity=Vector3.ZERO;previous=_local_pending;_local_pending=Vector3.INF
@@ -297,7 +320,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	_portal_pending.clear()
 
 func _physics_process(real_dt:float):
-	if not collision_ready or stored or portal_in_transit:return
+	if not collision_ready or stored or portal_in_transit or in_stasis():return
 	var dt:=real_dt*time_pace
 	phase_time+=dt
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
@@ -344,9 +367,12 @@ func _physics_process(real_dt:float):
 			var stopping:=.85 if mode=="FOLLOW" else .42
 			if mode=="FLEE":d=-d;stopping=0.
 			if d.length()>stopping:desired=d.normalized()*float(record.get_parameter("speed"))*(1.0 if mode=="CHASE" else .78)
+		if illusion_goal.is_finite():
+			var lure:=illusion_goal-global_position;lure.y=0.
+			desired=lure.normalized()*float(record.get_parameter("speed"))*.78 if lure.length()>.30 else Vector3.ZERO
 		if frozen>0.:desired=Vector3.ZERO
 		var error:=desired-Vector3(canonical.x,0.,canonical.z)
-		sim_force(error.limit_length(3.)*mass*(4. if species=="fox" else 12.))
+		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() else 4. if species=="fox" else 12.))
 	elif frozen>0. and grounded:
 		sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
 	if wind_spin_elapsed<WIND_SPIN_SECONDS:
