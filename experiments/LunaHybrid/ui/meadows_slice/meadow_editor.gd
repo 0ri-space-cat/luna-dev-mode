@@ -287,7 +287,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 	elif id == "HOURGLASS" and portrait==null:
 		portrait=preload("res://assets/meadows_slice/ui/tools/showcase/hourglass.webp")
 	elif id == "PLAYER_CURSOR":
-		portrait=preload("res://assets/meadows_slice/ui/hack/cursor-v42.png")
+		portrait=preload("res://assets/ui/cursor/prism.svg")
 	elif id == "GAME_FRAME":
 		portrait=preload("res://assets/meadows_slice/ui/desktop/game-frame-icon.svg")
 	if portrait != null:
@@ -680,6 +680,11 @@ func show_tab(tab: String) -> void:
 					if pending[key] != null:
 						slider.set_value_no_signal(Hud.visible_slots(new_text))
 						update_progress.call(slider.value)
+				elif field.get("strict_integer",false):
+					# Preserve malformed/fractional text as invalid, instead of
+					# silently rounding the physical HUD resource on Save.
+					pending[key]=new_text.to_int() if new_text.is_valid_int() else null
+					if pending[key]!=null:slider.set_value_no_signal(pending[key]);update_progress.call(slider.value)
 				elif new_text.is_valid_float():
 					var n := new_text.to_float()
 					pending[key] = roundi(n) if kind=="int" else n

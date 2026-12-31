@@ -59,6 +59,8 @@ func test():
  assert(d.pending.get("id","")=="PLAYER_CURSOR",str(d.pending))
  await frames(ceili(hz*2.6))
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR" and not d.flags.HACK_VIA_CURSOR and g.script_recovery.report.access_id=="PLAYER_CURSOR")
+ var portrait:TextureRect=ui.editor.get_node("TargetPortrait")
+ assert(portrait.texture.resource_path=="res://assets/ui/cursor/prism.svg" and ProjectSettings.get_setting("display/mouse_cursor/custom_image")=="res://assets/ui/cursor/prism.png")
  await screenshot("02-cursor-editor")
  for flag in ["HACK_VIA_CURSOR","DRAG_ENTITIES","DRAG_PLAYER"]:
   var sw:CheckButton=ui.editor.controls[flag];click(sw.get_global_rect().get_center());await frames(2)

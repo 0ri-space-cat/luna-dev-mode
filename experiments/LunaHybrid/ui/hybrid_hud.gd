@@ -258,7 +258,7 @@ func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	editor.open_target(entity_id,spec,near,get_viewport().get_visible_rect().size)
 	if editor.visible:
 		editor.place_near(near,get_viewport().get_visible_rect().size)
-		if entity_id in ["LUNA","CLOCK","PLAYER_CURSOR"] and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
+		if entity_id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP"] and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
 # The clock owns only its own pause; normal editors and menu are unchanged.
 func clock_hack_open()->bool:return _clock_pause and is_instance_valid(editor) and editor.visible and editor.id=="CLOCK"
 func show_clock_hack(spec:Dictionary):
@@ -268,7 +268,7 @@ func show_clock_hack(spec:Dictionary):
 	_clock_previous_process=process_mode
 	_clock_pause=true;process_mode=Node.PROCESS_MODE_ALWAYS;get_tree().paused=true
 func close_hack() -> void:
-	if is_instance_valid(editor) and editor.visible and editor.id in ["LUNA","CLOCK","PLAYER_CURSOR"] and is_instance_valid(script_recovery):script_recovery.close_editor_access()
+	if is_instance_valid(editor) and editor.visible and editor.id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP"] and is_instance_valid(script_recovery):script_recovery.close_editor_access()
 	if is_instance_valid(editor): editor.hide()
 	if _clock_pause:
 		_clock_pause=false;_owns_click=false;process_mode=_clock_previous_process;get_tree().paused=false
@@ -426,6 +426,8 @@ func _notification(what:int):
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
 	if _clock_pause:
+		if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+			get_parent().gameplay.direct_hack.route_hud(event)
 		if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_ESCAPE:
 			close_hack();get_viewport().set_input_as_handled()
 		elif event is InputEventMouse and not editor.get_global_rect().has_point(event.position):

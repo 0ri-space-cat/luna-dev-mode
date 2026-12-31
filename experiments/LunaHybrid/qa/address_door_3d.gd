@@ -30,6 +30,12 @@ func run():
 	hz=60 if OS.get_environment("LUNA_MODULE_FPS")=="60" else 30;Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_DOOR_PROOF")
 	w=Scene.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
 	g=w.gameplay;door=g.door_runtime
+	# Isolate this route from wandering bodies; explicitly introduce a real
+	# destination obstacle during the return to test safe abort separately.
+	var blocker:RigidBody3D=g.foxes["MEADOWS_FOX"]
+	for b:RigidBody3D in g.foxes.values():
+		b.record.set_parameter("ai_enabled",false);b.capture()
+	await frames(3)
 	assert(not door.known.has("DUPLICATION_LAKE") and door._address_ok("DUPLICATION_LAKE") and not door._address_ok("META_WHITE_VOID") and not door._address_ok("duplication_lake"))
 	# Discover real address by the ordinary E gate, not a fake profile list.
 	await walk_to(w.lake.gate_point());tap(KEY_E);await frames(hz/3);assert(w.lake.inside and door.known.has("DUPLICATION_LAKE"))
@@ -67,18 +73,31 @@ func run():
 	assert(w.set_body_size(1.55));await frames(hz);assert(not door._fits_luna());assert(not door.use(door.root_row) and not door.busy() and door.ends.is_empty())
 	assert(w.set_body_size(1.));await frames(hz);assert(door._fits_luna())
 	await shot("02-address-set")
-	var before:Vector3=w.player.position;move(point);tap(KEY_E);await frames(3)
+	var before:Vector3=w.player.position;move(point);tap(KEY_F);await frames(3)
 	assert(door.busy() and not w.lake.inside and w.player.position.distance_to(before)<.4)
 	await frames(ceili(hz*.3));await shot("03-open-enter")
 	await frames(ceili(hz*1.6));assert(not door.busy() and w.lake.inside and door.ends.size()==1)
 	var dest:Dictionary=door.ends[0];assert(dest.location=="DUPLICATION_LAKE" and dest.target=="MEADOWS" and w.player.position.distance_to(dest.point+Vector3.BACK*door.DEPTH)<.22)
 	assert(record.body.get_rid()==identity and not g.inventory.carried("luna-door") and not door.root_row.body==dest.body)
 	await shot("04-real-lake-return")
-	move(aim_door(dest));tap(KEY_E);await frames(ceili(hz*2.0))
+	# Temporary StaticBody3D doors have the same direct editor contract.
+	move(aim_door(dest));w.girl.rotation.y=atan2(dest.body.global_position.x-w.player.global_position.x,dest.body.global_position.z-w.player.global_position.z)
+	tap(KEY_E);await frames(ceili(hz*2.7))
+	assert(g.hud.editor.visible and g.hud.editor.id==dest.id)
+	g.hud.close_hack();await frames(3)
+	# The corridor is clear when F starts, but a real moving body occupies
+	# the destination before cross. Abort must preserve both actual ends.
+	move(aim_door(dest));tap(KEY_F);await frames(3);assert(door.busy())
+	var front:Vector3=door.root_row.point+Vector3.BACK*door.DEPTH
+	assert(blocker.release_at(front));blocker.relocate_local(front)
+	await frames(ceili(hz*1.1))
+	assert(not door.busy() and w.lake.inside and door.proof_log.back()=="abort" and door.ends.size()==1)
+	blocker.capture();await frames(3)
+	move(aim_door(dest));tap(KEY_F);await frames(ceili(hz*2.0))
 	assert(not door.busy() and not w.lake.inside and w.player.position.distance_to(door.root_row.point+Vector3.BACK*door.DEPTH)<.22)
 	await shot("05-back-in-meadow")
 	# X clears only temporary ends, then retrieves the same actual root.
 	tap(KEY_X);await frames(2);assert(door.ends.is_empty() and not g.inventory.carried("luna-door"))
 	tap(KEY_X);await frames(2);assert(g.inventory.carried("luna-door") and door.root_row.is_empty() and record.body.get_rid()==identity and record.model==model and g.held_mesh==model)
-	print("PASS real known address discovery, E deployment, physical RID/model, H strict editor, enter/exit real Lake & Meadows, X collapse/retrieve ",hz)
+	print("PASS real known address discovery, E deployment, physical RID/model, E strict editor (both root/temporary), F enter/exit + safe obstruction rollback real Lake & Meadows, X collapse/retrieve ",hz)
 	quit()

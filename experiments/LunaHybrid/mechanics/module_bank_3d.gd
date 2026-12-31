@@ -134,11 +134,11 @@ func tick(elapsed:float,luna_elapsed:=0.):
 
 	# Hero REGENERATION can only come from the temporary physical Stamp;
 	# never a permanent entity module or free innate ability.
-	if not is_instance_valid(game.stamp_runtime) or not game.stamp_runtime.temp_active("LUNA",REGENERATION) or game.health<=0. or game.health>=100.:
+	if not is_instance_valid(game.stamp_runtime) or not game.stamp_runtime.temp_active("LUNA",REGENERATION) or game.health<=0. or game.health>=game.max_health:
 		phases.erase("LUNA");return
 	if luna_elapsed<=0. or game.portals.player_transit.active():return
 	var progress:=float(phases.get("LUNA",0.))+luna_elapsed
 	var healed:=floori((progress+.000001)/INTERVAL)
-	if healed>0:game.health=minf(100.,game.health+healed);progress=maxf(0.,progress-healed*INTERVAL)
-	if game.health>=100. or progress<=0.:phases.erase("LUNA")
+	if healed>0:game.health=minf(game.max_health,game.health+healed);progress=maxf(0.,progress-healed*INTERVAL)
+	if game.health>=game.max_health or progress<=0.:phases.erase("LUNA")
 	else:phases["LUNA"]=progress

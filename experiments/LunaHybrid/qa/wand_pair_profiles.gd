@@ -166,11 +166,11 @@ func _test():
 	await frames(ceili(hz*.6));assert(inv._grounded(orig))
 	await _near_body("wand")
 	var op:=aim_at("wand")
-	click(op);await frames(2)
+	w.girl.rotation.y=atan2(inv.records["wand"].body.global_position.x-w.player.global_position.x,inv.records["wand"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id==Pair.ORIGINAL and not ui.editor.controls["SPELL_ENABLED_12"].button_pressed)
 	tap(KEY_ESCAPE);await frames(1)
 	g.cooldowns[12]=.4
-	motion(op);tap(KEY_E);await frames(3)
+	motion(op);tap(KEY_F);await frames(3)
 	assert(ws.retained_body=="wand" and g.held_mesh==orig_model and inv.physical_carried("wand") and not inv.physical_carried("wand-copy"))
 	assert(orig.body.get_rid()==orig_rid and copy.body.get_rid()==copy_rid and ui.magic.slots==[0,1,2,3] and g.spell==0)
 	assert(float(g.cooldowns[12])>0. and ws.magic.loadouts[Pair.DUPLICATE].selected==12)

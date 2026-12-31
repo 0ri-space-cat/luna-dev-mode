@@ -97,7 +97,7 @@ func _test():
 	await snap("03-double-landed")
 	# The double is an ordinary physical hack target, not a decorative
 	# silhouette. Use a real pointer on its actual capsule and the wand.
-	g.select_tool("wand");await frames(2)
+	g.select_tool("wand");clone.ai_enabled=false;await frames(3)
 	# Ordinary wand now requires adjacency; approach the landed true
 	# double on the physical meadow before editing its same RID.
 	if not g.ordinary_hack_reachable(clone):
@@ -114,10 +114,9 @@ func _test():
 		if g.cursor_ray(q,1|2|4).get("collider")==clone:screen=q;break
 	assert(screen.is_finite())
 	var motion:=InputEventMouseMotion.new();motion.position=screen;root.push_input(motion,true)
-	for down in [true,false]:
-		var e:=InputEventMouseButton.new();e.position=screen;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=down;root.push_input(e,true)
-	await frames(2);assert(g.hud.editor.visible and g.hud.editor.id==id)
-	key(KEY_ESCAPE);await frames(2);g.select_tool("portal-gun");await frames(2)
+	w.girl.rotation.y=atan2(clone.global_position.x-w.player.global_position.x,clone.global_position.z-w.player.global_position.z)
+	key(KEY_E);await frames(ceili(hz*2.7));assert(g.hud.editor.visible and g.hud.editor.id==id)
+	key(KEY_ESCAPE);clone.ai_enabled=true;await frames(2);g.select_tool("portal-gun");await frames(2)
 	if OS.get_environment("LUNA_BREAK_NATIVE_ONLY")=="1":
 		print("PASS native real portal double/landing/hack");quit();return
 	await frames(hz*4)

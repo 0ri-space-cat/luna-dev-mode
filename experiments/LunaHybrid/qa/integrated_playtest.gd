@@ -12,10 +12,11 @@ func _initialize():call_deferred("_test")
 func frames(n:int):
 	for i in n:await physics_frame
 	await process_frame
-func tap(k:Key):
-	for down in [true,false]:
-		var e:=InputEventKey.new();e.physical_keycode=k;e.keycode=k;e.pressed=down
-		root.push_input(e,true)
+func key(k:Key,down:bool):
+	var e:=InputEventKey.new();e.physical_keycode=k;e.keycode=k;e.pressed=down;root.push_input(e,true)
+func tap(k:Key):key(k,true);key(k,false)
+func face(at:Vector3):
+	var d:Vector3=at-w.player.global_position;w.girl.rotation.y=atan2(d.x,d.z)
 func click(p:Vector2):
 	var m:=InputEventMouseMotion.new();m.position=p;root.push_input(m,true)
 	for down in [true,false]:
@@ -58,7 +59,7 @@ func _test():
 		await frames(hz/3)
 		await select("wand")
 		var p:=point(body);assert(p.is_finite(),str([species,body.global_position]))
-		click(p);await frames(3)
+		face(body.global_position);tap(KEY_E);await frames(ceili(hz*2.7))
 		assert(ui.editor.visible and ui.editor.id==body.entity_id)
 		ui.editor.show_tab("Физика");await frames(3)
 		assert(ui.editor.controls.has("size") and ui.editor.controls.has("mass"))
@@ -86,11 +87,14 @@ func _test():
 		await frames(hz)
 		assert(body.color_progress>=1. and body.paint_color!=body.original_color)
 		await shot("06-painted-"+species)
-	# Real self hack from original HUD and a continuous physical spring.
+	# Deliberate six-second self-hack and continuous physical spring.
 	w.player.position=w.start_pos;w.player.velocity=Vector3.ZERO
-	for b in by_species.values():b.global_position=w.start_pos+Vector3(2.2,0,-.7 if b.species=="fox" else 1.1);b.linear_velocity=Vector3.ZERO
+	for b in by_species.values():b.capture()
 	await frames(hz/4);await select("wand")
-	click(ui.hud.hack_contact_rect("PORTRAIT").get_center());await frames(3)
+	click(ui.hud.hack_contact_rect("PORTRAIT").get_center());await frames(3);assert(not ui.editor.visible)
+	var m:=InputEventMouseMotion.new();m.position=Vector2(1100,500);root.push_input(m,true)
+	w.girl.rotation.y=PI*.5
+	key(KEY_E,true);await frames(ceili(hz*6.2));key(KEY_E,false)
 	assert(ui.editor.visible and ui.editor.id=="LUNA")
 	ui.editor.pending["size"]=1.28;await save()
 	assert(not ui.editor.visible and w.physical_size<1.28)
@@ -124,7 +128,7 @@ func _test():
 		var pin:Vector2=w.camera.unproject_position(copy.global_position+Vector3.UP*copy.collider.shape.height*f)
 		if g.cursor_ray(pin).get("collider")==copy and not ui.is_pointer_over_ui(pin):click_at=pin;break
 	assert(click_at.is_finite() and g.ordinary_hack_reachable(copy))
-	click(click_at);await frames(3)
+	face(copy.global_position);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id==copy.entity_id)
 	await shot("10-copy-hack")
 	ui.editor.pending["size"]=.78

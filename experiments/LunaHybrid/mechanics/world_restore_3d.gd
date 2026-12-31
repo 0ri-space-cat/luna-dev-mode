@@ -248,7 +248,7 @@ func capture()->Dictionary:
 	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
 	var tint:Variant=mat.get_shader_parameter("fabric_tint")
 	var strength:Variant=mat.get_shader_parameter("recolor_strength")
-	var player:Dictionary={"instance":str(p.get_instance_id()),"position":vec(p.global_position),"velocity":vec(p.velocity),"yaw":w.girl.rotation.y,"size":w.physical_size,"size_goal":w.size_goal,"size_velocity":w.size_velocity,"health":g.health,"mana":g.mana,"stamina":g.stamina,"speed":g.luna_speed,"gravity":g.luna_gravity,"phase":w.phase,"amount":w.amount,"sprint":w.sprint,"air":w.air,"color":(tint if tint is Color else Color(.57,.30,.76,1.)).to_html(),"color_strength":float(strength) if strength!=null else 0.}
+	var player:Dictionary={"instance":str(p.get_instance_id()),"position":vec(p.global_position),"velocity":vec(p.velocity),"yaw":w.girl.rotation.y,"size":w.physical_size,"size_goal":w.size_goal,"size_velocity":w.size_velocity,"health":g.health,"max_health":g.max_health,"map_zoom":g.hud.hud.zoom_steps,"mana":g.mana,"stamina":g.stamina,"speed":g.luna_speed,"gravity":g.luna_gravity,"phase":w.phase,"amount":w.amount,"sprint":w.sprint,"air":w.air,"color":(tint if tint is Color else Color(.57,.30,.76,1.)).to_html(),"color_strength":float(strength) if strength!=null else 0.}
 	var bodies:Dictionary={}
 	for id:String in g.foxes:
 		var b:RigidBody3D=g.foxes[id]
@@ -486,7 +486,7 @@ func _validate(raw:Dictionary)->Dictionary:
 	var luna_base:Variant=clock.get("luna_base",clock.effective if clock.affects_luna else 1.)
 	if not bound(luna_base,.000001,8.) or float(luna_base)>float(clock.rate if clock.affects_luna else 1.)+.00001:return _fail("clock")
 	if _has_tempo(statuses) and (not clock.has("luna_base") or not is_equal_approx(float(clock.effective),float(clock.rate)) or not is_equal_approx(float(luna_base),float(clock.rate if clock.affects_luna else 1.))):return _fail("clock")
-	if not bound(player.size,.55,1.55) or not bound(player.size_goal,.55,1.55) or not number(player.size_velocity) or not bound(player.health,0.,100.) or not bound(player.mana,0.,100.) or not bound(player.stamina,0.,100.) or not read_vec(player.velocity).is_finite():return _fail("player")
+	if not bound(player.size,.55,1.55) or not bound(player.size_goal,.55,1.55) or not number(player.size_velocity) or not bound(player.get("max_health",100.),1.,200.) or float(player.get("max_health",100.))!=floorf(float(player.get("max_health",100.))) or not bound(player.get("map_zoom",0),0.,3.) or float(player.get("map_zoom",0))!=floorf(float(player.get("map_zoom",0))) or not bound(player.health,0.,float(player.get("max_health",100.))) or not bound(player.mana,0.,100.) or not bound(player.stamina,0.,100.) or not read_vec(player.velocity).is_finite():return _fail("player")
 	var magic:=Magic.new(true)
 	if not magic.restore(raw.wand) or raw.wand_retained not in ["wand","wand-copy"] or magic.retained!=(Pair.DUPLICATE if raw.wand_retained=="wand-copy" else Pair.ORIGINAL):return _fail("wand_profile")
 	if raw.active_tool not in Tools.IDS or not bound(raw.gravity_index,0.,g.GRAVITY_STRENGTHS.size()-1):return _fail("selection")
@@ -591,7 +591,7 @@ func _apply(plan:Dictionary):
 	w.phase=float(player.phase);w.amount=float(player.amount);w.sprint=float(player.sprint);w.air=float(player.air)
 	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
 	mat.set_shader_parameter("fabric_tint",Color.html(player.color));mat.set_shader_parameter("recolor_strength",float(player.color_strength))
-	g.health=float(player.health);g.mana=float(player.mana);g.stamina=float(player.stamina);g.luna_speed=float(player.speed);g.luna_gravity=float(player.gravity)
+	g.max_health=float(player.get("max_health",100.));g.hud.hud.zoom_steps=int(player.get("map_zoom",0));g.health=float(player.health);g.mana=float(player.mana);g.stamina=float(player.stamina);g.luna_speed=float(player.speed);g.luna_gravity=float(player.gravity)
 	w.jump_queued=false;w.magic_jump_kind=-1;w.last_input=Vector2.ZERO;w.portal_flight=0.;g.click_goal=Vector3.INF;g.click_run=false
 	g.capsule=null
 	for id:String in raw.fauna:
@@ -629,7 +629,7 @@ func _apply(plan:Dictionary):
 	g.module_bank.phases=raw.module_phases.duplicate(true)
 	g.hud.select_tool(g.active_tool);g.hud.set_gravity_index(g.gravity_index);g.hud.set_ball_occupied(is_instance_valid(g.capsule));g.hud.projection.carried=g.inventory.carried("wand");g.hud.hud.queue_redraw()
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):g.tama_runtime.refresh_appearance()
-	g.hud.set_status([g.health,g.mana,g.stamina],[100.,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
+	g.hud.set_status([g.health,g.mana,g.stamina],[g.max_health,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
 	for id in Magic.MEADOWS_SPELLS.size():g.hud.set_spell_cooldown(id,float(g.cooldowns.get(id,0.)))
 # Stage new nodes off-tree only after BOTH complete physical plans
 # validate. Their fresh real RID is allocated by Godot, never copied
@@ -692,7 +692,7 @@ func _matches(plan:Dictionary)->bool:
 	var player_factor:float=float(raw.player.size)*w.BASE_SCALE/1.05
 	var player_shape:CapsuleShape3D=w.collider.shape
 	if absf(w.size_goal-float(raw.player.size_goal))>.001 or absf(w.size_velocity-float(raw.player.size_velocity))>.001 or absf(player_shape.radius-.21*player_factor)>.001 or absf(player_shape.height-1.42*player_factor)>.001:return false
-	if absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
+	if g.max_health!=float(raw.player.get("max_health",100.)) or g.hud.hud.zoom_steps!=int(raw.player.get("map_zoom",0)) or absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
 	if absf(g.reverse_pull_threshold-float(raw.get("reverse_pull_threshold",3.)))>.001:return false
 	if (g.capsule.entity_id if is_instance_valid(g.capsule) else "")!=raw.capsule:return false

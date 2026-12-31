@@ -153,7 +153,7 @@ func _binding(body:Node3D)->Dictionary:
 	return state[key]
 func _heal(body:Node3D,amount:int):
 	var prior:float=gameplay.health if body==world.player else float(body.hp)
-	if body==world.player:gameplay.health=minf(100.,gameplay.health+float(amount))
+	if body==world.player:gameplay.health=minf(gameplay.max_health,gameplay.health+float(amount))
 	elif body.has_method("heal_body"):body.heal_body(amount)
 	else:
 		body.hp=mini(int(body.get_parameter("max_health")),body.hp+amount);body.record.set_parameter("health",body.hp)

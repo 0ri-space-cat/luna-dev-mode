@@ -118,14 +118,15 @@ func _test():
 	await frames(ceili(hz*.29));assert(is_zero_approx(fx.amount) and not fx.world_filter.visible and not fx.hud_filter.visible)
 	key(KEY_V,true);await frames(ceili(hz*.4));assert(is_closed() and fx.amount==1. and lid_index()==5)
 	g.world_clock.set_pace_scale(1.)
-	# Opening a HUD editor while held is supported in F6; key-up is
-	# always recognized through modal input, even with no mouse focus.
+	# Blind Luna cannot reveal hidden UI editors by ordinary portrait click.
+	# Key-up is still recognized through the ordinary modal pause menu.
 	click(Vector2(82,80));await frames(2)
-	assert(ui.editor.visible and is_closed())
+	assert(not ui.editor.visible and is_closed())
+	tap(KEY_ESCAPE);await frames(2);assert(ui.pause_menu.visible)
 	await shot("07-held-modal-hud")
 	key(KEY_V,false);assert(g.eyes_open())
 	key(KEY_V,true);assert(g.eyes_open());key(KEY_V,false)
-	tap(KEY_ESCAPE);await frames(2);assert(not ui.editor.visible)
+	tap(KEY_ESCAPE);await frames(2);assert(not ui.editor.visible and not ui.pause_menu.visible)
 	# Focus loss clears perceptual latch; Escape opens ordinary color menu.
 	key(KEY_V,true);await frames(2);assert(is_closed())
 	fx.notification(Node.NOTIFICATION_WM_WINDOW_FOCUS_OUT)

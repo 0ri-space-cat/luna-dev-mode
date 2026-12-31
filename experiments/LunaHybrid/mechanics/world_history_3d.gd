@@ -43,7 +43,7 @@ func _body_snapshot(b:Node3D,id:String)->Dictionary:
 	var v:Vector3=b.sim_velocity() if rigid else b.velocity
 	var state:Dictionary={"id":id,"position":_v(b.global_position),"address":address(b.global_position),"stored":stored,"alive":alive,"transit":transit,"grounded":not stored and not transit and absf(v.y)<.65 and _permanent_ground(b),"velocity":_v(v)}
 	if player:
-		state.merge({"kind":"player","size":world.physical_size,"health":gameplay.health,"mana":gameplay.mana,"stamina":gameplay.stamina,"speed":gameplay.luna_speed,"gravity":gameplay.luna_gravity})
+		state.merge({"kind":"player","size":world.physical_size,"health":gameplay.health,"max_health":gameplay.max_health,"mana":gameplay.mana,"stamina":gameplay.stamina,"speed":gameplay.luna_speed,"gravity":gameplay.luna_gravity})
 	elif rigid:
 		state.merge({"kind":b.species,"parameters":b.record.parameters.duplicate(true),"size":b.size_current,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"health":b.hp,"held":b.held,"color":b.paint_color.to_html(),"hue":b.remote_hue,"frozen":b.frozen,"burned":b.burned,"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"angular_velocity":_v(b.angular_velocity/b.time_pace),"stasis_angular_velocity":_v(b.stasis_angular_velocity),"rng_state":str(b.rng.state),"wander_timer":b.wander_timer,"wander_direction":_v(b.wander_dir)})
 	else:

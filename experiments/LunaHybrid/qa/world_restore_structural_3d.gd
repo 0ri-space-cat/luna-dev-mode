@@ -142,7 +142,7 @@ func _test():
 		var screen:Vector2=w.camera.unproject_position(b.global_position+Vector3.UP*y)
 		if g.cursor_ray(screen,1|2|4).get("collider")==b:ray=screen;break
 	assert(ray.is_finite())
-	click(ray);await frames(2);assert(g.hud.editor.visible and g.hud.editor.id==id)
+	w.girl.rotation.y=atan2(b.global_position.x-w.player.global_position.x,b.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(g.hud.editor.visible and g.hud.editor.id==id)
 	var delete_button:Button
 	for child:Node in g.hud.editor.get_children():
 		if child is Button and child.tooltip_text=="Удалить":delete_button=child;break

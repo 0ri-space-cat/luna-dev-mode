@@ -5,6 +5,8 @@ func wait_real(seconds:float):
  await process_frame
 func check_plane(report:Node3D):
  var camera:Camera3D=w.camera
+ assert(is_instance_valid(report.shadow_mesh) and report.shadow_mesh.visible and absf(-camera.to_local(report.shadow_mesh.global_position).z-(report.PLATE_DEPTH+.025))<.05)
+ assert(report.shadow_mesh.material_override==report.shadow_material)
  for row in report.rows:
   for label:Label3D in row:
    assert(not label.no_depth_test and label.alpha_cut==Label3D.ALPHA_CUT_DISCARD)

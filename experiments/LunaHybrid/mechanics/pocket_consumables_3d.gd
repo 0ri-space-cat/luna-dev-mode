@@ -184,7 +184,7 @@ func _apply(r:Dictionary)->bool:
   var a:=_alchemy()
   return is_instance_valid(a) and a.apply_dose(r.effects)
  for e:Dictionary in r.effects:
-  if e.id=="HEAL":gameplay.health=minf(100.,gameplay.health+float(e.value))
+  if e.id=="HEAL":gameplay.health=minf(gameplay.max_health,gameplay.health+float(e.value))
  return true
 func _spend(r:Dictionary):
  r.portions-=1;consumed+=1;last_consumed=r.id

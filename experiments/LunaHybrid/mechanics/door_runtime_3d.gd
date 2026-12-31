@@ -223,7 +223,7 @@ func interact(screen:Vector2)->bool:
 	var row:=nearest()
 	if not row.is_empty():
 		var p:=pointed(screen)
-		# Nearby contextual E wins only when no other pointed loose item.
+		# Nearby physical interaction wins only when no other pointed loose item.
 		if p.is_empty() and not inventory.pointed_tool(screen).is_empty():return false
 		use(row);return true
 	if gameplay.active_tool==ID and inventory.carried(ID):place_from_screen(screen);return true
@@ -285,4 +285,5 @@ func tick():
 	if not row.is_empty():
 		hint.global_position=row.point+Vector3.UP*1.48
 		var use_label:bool=not row.target.is_empty() or not ends.is_empty()
-		hint.text=("E · Войти  /  " if use_label else "")+("X · Закрыть" if not ends.is_empty() else "X · Поднять")
+		var enter_key:="F" if gameplay.self_hack.authority() else "E"
+		hint.text=(enter_key+" · Войти  /  " if use_label else "")+("X · Закрыть" if not ends.is_empty() else "X · Поднять")

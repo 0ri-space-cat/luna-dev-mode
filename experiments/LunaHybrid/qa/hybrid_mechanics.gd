@@ -72,11 +72,11 @@ func _test():
 	assert(w.stage.underlayer_visible and w.player.collision_mask==previous_mask)
 	await shot("00b-underside")
 	tap(KEY_F8);await frames(2);assert(not w.stage.underlayer_visible)
-	# Activate real wand via original HUD and click actual fox in scene.
+	# Activate real wand via original HUD and face actual fox in scene.
 	await select("wand")
 	var p:=target()
 	print("PICK ",p," hit ",g.cursor_ray(p)," target ",fox.global_position);assert(g.target_fox(p)==fox,str(["pick",p,fox.global_position]))
-	click(p);await frames(2)
+	w.girl.rotation.y=atan2(fox.global_position.x-w.player.global_position.x,fox.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7))
 	assert(ui.editor.visible and ui.editor.id==fox.entity_id)
 	ui.editor.show_tab("Физика");await frames(2)
 	await shot("01-original-hack")

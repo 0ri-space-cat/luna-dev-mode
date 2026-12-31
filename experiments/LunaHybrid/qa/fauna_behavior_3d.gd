@@ -23,7 +23,10 @@ func set_mode(mode:String):
 	g.select_tool("wand")
 	var at:Vector2=w.camera.unproject_position(fox.global_position+Vector3.UP*.43*fox.size_current)
 	assert(g.target_fox(at)==fox)
-	click(at);await frames(2);var editor:Control=g.hud.editor;assert(editor.visible)
+	w.girl.rotation.y=atan2(fox.global_position.x-w.player.global_position.x,fox.global_position.z-w.player.global_position.z)
+	for down in [true,false]:
+		var e:=InputEventKey.new();e.keycode=KEY_E;e.physical_keycode=KEY_E;e.pressed=down;root.push_input(e,true)
+	await frames(ceili(hz*2.7));var editor:Control=g.hud.editor;assert(editor.visible)
 	editor.show_tab("Поведение");await frames(2)
 	var drop:OptionButton=editor.controls["behavior_mode"];var index:=-1
 	for i in drop.item_count:

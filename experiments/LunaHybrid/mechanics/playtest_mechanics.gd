@@ -46,6 +46,7 @@ var active_tool:="wand"
 var spell:=Magic.EARTH
 var mana:=100.
 var health:=100.
+var max_health:=100.
 var stamina:=100.
 var gravity_index:=0
 var gravity_groups:Dictionary={"AFFECTS_LUNA":true,"AFFECTS_CREATURES":true,"AFFECTS_OBJECTS":true}
@@ -406,7 +407,36 @@ func _open_clock_hack():
 	_clock_hack_lease={"token":wands.hack_wand_token(),"stage":world.stage.get_instance_id(),"reset":world.reset_count}
 	var fields:Array[Dictionary]=[{"id":"TIME","kind":"time","value":hud.hud.clock_string()}]
 	hud.show_clock_hack({"title":"Время суток","tabs":{"Время":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false})
+func hud_hack_spec(id:String)->Dictionary:
+	var field:Dictionary={}
+	var title:String=""
+	match id:
+		"HEALTH":title="Здоровье";field={"id":"max_health","label":"MAX_HEALTH","kind":"int","min":1,"max":200,"step":1,"value":int(max_health)}
+		"MANA":title="Мана";field={"id":"MANA","kind":"int","min":0,"max":100,"step":1,"value":int(mana)}
+		"STAMINA":title="Выносливость";field={"id":"STAMINA","kind":"int","min":0,"max":100,"step":1,"value":int(stamina)}
+		"MINIMAP":title="Мини-карта";field={"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.hud.zoom_steps}
+		_:return {}
+	field["strict_integer"]=true
+	var fields:Array[Dictionary]=[field]
+	return {"title":title,"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+func _commit_hud_hack(id:String,values:Dictionary)->bool:
+	if not direct_hack.system_lease_valid(id):return false
+	if values.is_empty():hud.close_hack();return true
+	var spec:=hud_hack_spec(id)
+	if spec.is_empty():return false
+	var f:Dictionary=spec.tabs["Общее"][0]
+	var v:Variant=values.get(f.id)
+	if values.size()!=1 or not (v is int or v is float) or not is_finite(float(v)) or float(v)!=floorf(float(v)) or float(v)<float(f.min) or float(v)>float(f.max):
+		hud.editor.reject_value(f.id,"Введите целое число в допустимом диапазоне.");return false
+	match id:
+		"HEALTH":max_health=float(v);health=minf(health,max_health)
+		"MANA":mana=float(v)
+		"STAMINA":stamina=float(v)
+		"MINIMAP":hud.hud.zoom_steps=int(v)
+	hud.set_status([health,mana,stamina],[max_health,100.,100.])
+	hud.close_hack();return true
 func apply_hack(id:String,values:Dictionary):
+	if id in ["HEALTH","MANA","STAMINA","MINIMAP"]:_commit_hud_hack(id,values);return
 	if id=="PLAYER_CURSOR":direct_hack.commit_cursor(values);return
 	if id=="CLOCK":
 		if not hud.clock_hack_open() or not clock_hack_valid():return
@@ -435,8 +465,10 @@ func apply_hack(id:String,values:Dictionary):
 	if is_instance_valid(world.lake) and world.lake.owns_clone(id):
 		world.lake.apply_hack(id,values);return
 	if id=="LUNA":
-		if not is_instance_valid(self_hack) or not self_hack.authority():return
-		if is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id) and not hidden_hack.self_lease_valid():return
+		if not is_instance_valid(self_hack) or not self_hack.authority() or not hud.editor.visible or hud.editor.id!=id:return
+		if is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id):
+			if not hidden_hack.self_lease_valid():return
+		elif not direct_hack.system_lease_valid(id):return
 		# The experimental self-hack is deliberately physical only.
 		var validated:Dictionary={}
 		var p:=Params.new()
@@ -988,6 +1020,7 @@ func cancel_pointer():
 func _notification(what:int):
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		magic_held=false;cancel_pointer()
+		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
 	if is_instance_valid(direct_hack) and direct_hack.route_world(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
@@ -1044,7 +1077,7 @@ func handle_input(e:InputEvent)->bool:
 			return true
 		if is_instance_valid(stamp_runtime) and stamp_runtime.route_key(e):return true
 		if e.keycode==KEY_E and is_instance_valid(direct_hack) and direct_hack.begin_e():return true
-		if e.keycode==KEY_E and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
+		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
 		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(pockets) and pockets.pick_pointed(mouse_pos):return true
 		if e.keycode==KEY_X and is_instance_valid(door_runtime) and door_runtime.pickup_or_collapse():return true
 		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(inventory) and inventory.pick_pointed(mouse_pos):return true
@@ -1336,7 +1369,7 @@ func tick(dt:float):
 			var region_start:Vector3=preload("res://world/lake_stage.gd").ground_point(Vector2(640,620)) if b.global_position.x>20. else preload("res://world/hybrid_stage.gd").ground_point(Vector2(745,490))
 			b.local_history_epoch+=1;b.global_position=region_start+Vector3.UP*.1;b.linear_velocity=Vector3.ZERO
 	if is_instance_valid(hud):
-		hud.set_status([health,mana,stamina],[100.,100.,100.])
+		hud.set_status([health,mana,stamina],[max_health,100.,100.])
 		var uv:Vector2=world.stage.source_point(world.player.global_position)/world.stage.VIEW
 		var markers:Dictionary={}
 		for k in foxes:

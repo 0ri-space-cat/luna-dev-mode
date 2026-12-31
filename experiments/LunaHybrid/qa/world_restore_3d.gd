@@ -47,6 +47,7 @@ func _test():
 	var old_clock:float=g.world_clock.world_seconds
 	var old_branch:int=g.world_history.branch
 	# Move, change living physical data, put an artifact on real ground.
+	g.max_health=150.;g.health=128.;g.hud.hud.zoom_steps=2
 	b.damage(13);assert(b.apply_changes({"mass":2.,"speed":.8,"size":.85}))
 	b.sim_impulse(Vector3(0,4.,2.)*b.mass)
 	g.select_tool("remote");await frames(3)
@@ -95,6 +96,7 @@ func _test():
 	var live_body:Vector3=b.global_position
 	var live_tool:Vector3=remote.global_position
 	assert(not g.world_history.restore_checkpoint(choice) and g.world_history.last_restore_rejection=="postcondition_rollback",g.world_history.last_restore_rejection)
+	assert(g.max_health==150. and g.health==128. and g.hud.hud.zoom_steps==2)
 	assert(g.world_history.branch==old_branch and g.world_clock.world_seconds==live_clock and b.hp==87 and b.global_position.distance_to(live_body)<.003 and not g.inventory.physical_carried("remote") and remote.global_position.distance_to(live_tool)<.003)
 	g.world_history.restore_core=original_core
 	await frames(3)
@@ -104,7 +106,7 @@ func _test():
 	choice.state.core.player.health=-999 # ignored: immutable record wins
 	assert(g.world_history.restore_checkpoint(choice),g.world_history.last_restore_rejection)
 	assert(g.world_history.branch==old_branch+1 and g.world_clock.world_seconds<old_clock and b.get_rid()==rid and b.model==model and b.global_position.distance_to(target_pos)<.01)
-	assert(b.hp==100 and absf(b.mass-1.)<.01 and remote.get_rid()==remote_rid and g.inventory.physical_carried("remote") and g.active_tool=="wand" and g.health==100.)
+	assert(b.hp==100 and absf(b.mass-1.)<.01 and remote.get_rid()==remote_rid and g.inventory.physical_carried("remote") and g.active_tool=="wand" and g.health==100. and g.max_health==100. and g.hud.hud.zoom_steps==0)
 	assert(g.script_recovery.reserved_work==pressure)
 	assert(not g.world_history.restore_checkpoint(choice) and g.world_history.last_restore_rejection=="stale_choice")
 	assert(not g.world_history.echo_position(b,2.).is_finite(),"future Echo identity lineage leaked")
