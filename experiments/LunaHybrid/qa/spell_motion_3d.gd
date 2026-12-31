@@ -45,5 +45,22 @@ func _test():
 	key(KEY_SHIFT,false)
 	await frames(30 if id == 12 else 9)
 	assert(not g.cast_channel)
+	if id == 0:
+		# Compare the clean free jet with real target-bound smoke.
+		var fox:Node = g.foxes["MEADOWS_FOX"]
+		assert(fox.release_at(w.player.global_position+Vector3(-1.72,0.,-.20)))
+		fox.record.set_parameter("behavior_mode","IDLE")
+		fox.record.set_parameter("ai_enabled",false)
+		await frames(hz)
+		p = w.camera.unproject_position(fox.global_position+Vector3.UP*.38)
+		motion(p)
+		key(KEY_SHIFT,true)
+		await frames(6)
+		button(p,true)
+		button(p,false)
+		key(KEY_SHIFT,false)
+		await frames(18)
+		assert(fox.burned>0. and fox.burn_smoke.puffs.size()>0)
+		await frames(22)
 	print("PASS Meadow motion ", id, " display ",DisplayServer.get_name())
 	quit()

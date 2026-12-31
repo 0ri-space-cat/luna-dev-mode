@@ -12,8 +12,6 @@ const FIRE_RED=Color("#e83640")
 const FIRE_ORANGE=Color("#ff8536")
 const FIRE_GOLD=Color("#ffcf52")
 const FIRE_LIGHT=Color("#fff4b1")
-const SMOKE_DARK=Color("#4f3d48")
-const SMOKE_LIGHT=Color("#8c7471")
 const ICE_COLORS=[Color("#58b8e4"),Color("#98eff7"),Color("#8795e9"),Color("#e0fcff"),Color("#65d9df"),Color("#b7c8f6")]
 var camera:Camera3D # Setup API retained; geometry itself never depends on it.
 var pool:Array[MeshInstance3D]=[]
@@ -257,17 +255,6 @@ func _fire_jet(a:Vector3,b:Vector3,fade:float):
 		var q:=radius*.095*sin(u*PI)
 		var length:=minf(.055,span*.027)*sin(u*PI)
 		_tube(solid,PackedVector3Array([p-axis*length,p,p+axis*length]),PackedVector2Array([Vector2.ONE*.001,Vector2.ONE*maxf(.001,q),Vector2.ONE*.001]),PackedColorArray([Color.WHITE,Color.WHITE,Color.WHITE]),8,-1.,false,true)
-	# Retain a restrained dark plume behind the fire. Use real cached
-	# rounded irregular cloud volumes, not an overlapping painted layer.
-	for i in 10:
-		var u:=fposmod(now*.72+float(i)/10.,1.)
-		var life:=smoothstep(.16,.33,u)*(1.-smoothstep(.82,1.,u))*fade
-		var r:=radius*(.25+.28*u)*life
-		var theta:=float(i)*2.399+now*.9
-		var lateral:=frame.x*cos(theta)*radius*.28-frame.y*sin(theta)*radius*.16
-		var p:=a.lerp(b,u)+Vector3.UP*radius*(.62+.49*u)+lateral
-		var tint:=SMOKE_DARK.lerp(SMOKE_LIGHT,.27+.16*sin(float(i)*2.1));tint.a=life*.56
-		_lumpy_cloud(vapor,p,Vector3(r*1.28,r*.83,r),i*1.17,tint)
 
 func fire_impact(at:Vector3,normal:Vector3,age:float,life:float):
 	now=age

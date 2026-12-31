@@ -131,18 +131,17 @@ void fragment(){
 		if(transmission<.028)break;
 	}
 	float alpha=1.-transmission;
-	float gas_alpha=alpha;
-	// Thin anti-aliased contour follows the actual projected density
-	// silhouette, with width measured in screen derivatives like ink.
-	float edge_width=clamp(fwidth(gas_alpha)*.92,.013,.105);
-	float ink=smoothstep(.098-edge_width,.098+edge_width*.18,gas_alpha)*
-		(1.-smoothstep(.098+edge_width*.18,.098+edge_width*1.35,gas_alpha));
-	if(alpha<.018 || first<0.)discard;
+	// One filtered boundary for the whole volume. Cut the low-density fog
+	// before shading, then paint a narrow cream stroke inside that coverage.
+	float aa=clamp(.60*fwidth(alpha),.009,.12);
+	float coverage=smoothstep(.19-aa,.19+aa,alpha);
+	float border=.19+1.85*aa;
+	float ink=1.-smoothstep(border-aa,border+aa,alpha);
+	if(coverage<=.0 || first<0.)discard;
 	float avg=heat_sum/max(alpha,.00001);
 	float hot=.44*hottest+.56*avg;
 	// Variant A: graphic warm bands with slightly soft drawn edges.
-	// Variant B: broader, painted transitions with more semi-transparent
-	// wisps breaking off the outer heated gas.
+	// Variant B retains its softer interior palette.
 	vec3 red=vec3(.87,.094,.245);
 	vec3 orange=vec3(1.,.32,.095);
 	vec3 amber=vec3(1.,.655,.13);
@@ -154,21 +153,14 @@ void fragment(){
 		color=mix(color,amber,smoothstep(.39,.49,hot)*smoothstep(.25,.55,alpha));
 		color=mix(color,gold,smoothstep(.52,.61,hot)*smoothstep(.37,.68,alpha));
 		color=mix(color,ivory,smoothstep(.66,.79,hot)*smoothstep(.65,.89,alpha));
-		alpha=smoothstep(.040,.54,alpha)*.97;
 	}else{
 		color=mix(red,orange,smoothstep(.12,.48,alpha));
 		color=mix(color,amber,smoothstep(.29,.57,hot)*smoothstep(.17,.55,alpha));
 		color=mix(color,gold,smoothstep(.45,.75,hot)*smoothstep(.31,.77,alpha));
 		color=mix(color,ivory,smoothstep(.63,.90,hot)*smoothstep(.55,.91,alpha));
-		alpha=smoothstep(.02,.78,alpha)*.99;
 	}
-	// Luna's dark plum outline, warmed slightly by the hot red edge.
-	// Only the thin density boundary gets ink; the turbulent interior
-	// remains bright, unshaded living gas.
-	vec3 outline=mix(vec3(.17,.088,.207),vec3(.34,.11,.09),.38);
-	color=mix(color,outline,ink*.62);
-	ALBEDO=color;
-	ALPHA=max(alpha,ink*.57)*fade;
+	ALBEDO=mix(color,ivory,ink);
+	ALPHA=coverage*fade;
 	// The first meaningful sample, not the transparent bounding face,
 	// is used for depth testing against real geometry.
 	vec4 clip_at=clip_entry+clip_ray*first;
