@@ -47,11 +47,11 @@ func _make_jet()->ImmediateMesh:
 	var m:=ImmediateMesh.new();m.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rings:Array[PackedVector3Array]=[]
 	const ALONG:=80
-	const AROUND:=32
+	const AROUND:=48
 	for i in ALONG+1:
 		var t:=float(i)/ALONG
 		var grow:=lerpf(.29,1.,smoothstep(0.,.13,t))
-		var cap:=sqrt(maxf(.0004,1.-pow(maxf(0.,(t-.91)/.09),2.)))
+		var cap:=sqrt(maxf(.0004,1.-pow(maxf(0.,(t-.89)/.11),2.)))
 		var r:=grow*cap*(1.+.025*sin(t*TAU*3.+.4)+.018*sin(t*TAU*5.2))
 		var ring:=PackedVector3Array()
 		for j in AROUND:
@@ -271,9 +271,9 @@ func channel(start:Vector3,axis:Vector3,end:Vector3,hit:Dictionary,dt:float,puls
 			m.scale=Vector3.ONE*maxf(.004,tip_radius);_signal(m,stream_t,.90);continue
 		var t:=fposmod(float(i)/beads.size()+stream_t*(.73+.13*float(i%5)),1.)*.95
 		var angle:=float(i)*2.399
-		var offset:=width*(.63+1.31*t)*(.95+.22*sin(float(i)*2.399+stream_t*.9))
+		var offset:=width*(.69+1.43*t)*(.95+.22*sin(float(i)*2.399+stream_t*.9))
 		m.position=Vector3(cos(angle)*offset,sin(angle)*offset,t*length)
-		var r:=.025+float(i%4)*.009;m.scale=Vector3(r,r,r*(1.31+.51*t))
+		var r:=(.023+float(i%4)*.009)*lerpf(.72,1.05,t);m.scale=Vector3(r,r,r*(1.12+.43*t))
 		_signal(m,stream_t,smoothstep(0.,.15,t)*smoothstep(0.,.12,1.-t))
 	if pulse and not hit.is_empty():
 		var b:Node=hit.get("collider")
