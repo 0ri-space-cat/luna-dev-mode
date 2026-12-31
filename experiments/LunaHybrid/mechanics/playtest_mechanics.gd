@@ -175,12 +175,13 @@ func _exit_tree():
 	world_clock.dispose()
 
 func begin_world_tick(real_dt:float):
+	if is_instance_valid(alchemy):alchemy.configure_clock()
 	world_clock.begin_tick(real_dt)
 	if is_instance_valid(inventory):inventory.sync_field()
 	if is_instance_valid(pockets):pockets.sync_field(world_clock.sim_delta(real_dt))
 	if is_instance_valid(hand_carry):hand_carry.advance(real_dt)
 	for body:RigidBody3D in foxes.values():
-		if is_instance_valid(body):body.set_time_pace(world_clock.simulation_scale())
+		if is_instance_valid(body):body.set_time_pace(world_clock.simulation_scale()*(alchemy.local_scale(body) if is_instance_valid(alchemy) else 1.))
 
 func _hourglass_spec()->Dictionary:
 	var fields:Array[Dictionary]=[{"id":"AFFECTS_LUNA","label":"AFFECTS_LUNA","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna}]

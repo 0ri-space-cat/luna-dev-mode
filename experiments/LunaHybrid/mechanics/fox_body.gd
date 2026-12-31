@@ -44,6 +44,7 @@ var music_goal:=Vector3.INF
 var music_sleep_remaining:=0.
 var wander_dir:=Vector3.ZERO
 var wander_timer:=0.
+var pursuit=preload("res://mechanics/fauna_pursuit_3d.gd").new()
 var paint_color:=COLOR_ORIGINAL
 var remote_hue:=-1.
 var color_from:=COLOR_ORIGINAL
@@ -86,6 +87,7 @@ func setup(id:String,target:Node3D,overrides:Dictionary={},kind:="fox"):
 	paint_color=original_color;color_from=original_color
 	entity_id=id
 	brain=target
+	pursuit.setup(self)
 	var defaults:Dictionary={"alive":true,"ai_enabled":true,"behavior_mode":"WANDER","speed":1.25,"mass":1.,"size":1.,"gravity_scale":1.,"max_health":100,"health":100,"bounciness":0.}
 	if kind=="turtle":defaults.speed=.62;defaults.mass=2.3
 	if kind=="axolotl":defaults.speed=.86;defaults.mass=.7
@@ -213,7 +215,7 @@ func target_schema()->Dictionary:
 			if key=="size":field["label"]="SIZE"
 			if key=="behavior_mode":
 				for choice:Dictionary in field["choices"]:
-					choice["name"]={"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует","CHASE":"Догоняет","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
+					choice["name"]={"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует","CHASE":"Догоняет","ATTACK":"Атакует","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
 			fields.append(field)
 		tabs[tab]=fields
 	var result:Dictionary={"title":species_label,"subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":true,"omit_empty_tabs":true}
@@ -232,6 +234,7 @@ func apply_changes(changes:Dictionary)->bool:
 	if normalized.has("size") and not can_place(global_position,float(normalized.size)):return false
 	# All edits are validated before any real property is committed.
 	if normalized.has("alive") and bool(normalized.alive)!=bool(record.get_parameter("alive")):local_history_epoch+=1
+	if normalized.has("behavior_mode") and normalized.behavior_mode!=record.get_parameter("behavior_mode"):pursuit.clear()
 	for key:String in normalized:
 		record.set_parameter(key,normalized[key])
 	if normalized.has("size"):size_goal=float(normalized.size)
@@ -277,7 +280,11 @@ func damage(value:int):
 func spell_contact(spell:int,axis:Vector3):
 	if portal_in_transit:return
 	match spell:
-		0:damage(8);burned=2.2;burn_clock=.62
+		0:
+			damage(8)
+			# A single real thermal status, never two simultaneous fire ticks.
+			if has_meta("alchemy_burn_active"):set_meta("alchemy_burn_extend",2.2)
+			else:burned=2.2;burn_clock=.62
 		1:frozen=3.0
 		2:damage(8);sim_impulse(axis.normalized()*.20)
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
@@ -352,7 +359,10 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	_portal_pending.clear()
 
 func _physics_process(real_dt:float):
-	if not collision_ready or stored or portal_in_transit or in_stasis():return
+	if not collision_ready or stored or portal_in_transit or in_stasis():
+		pursuit.clear()
+		if is_instance_valid(model) and model.has_method("present_aggression"):model.present_aggression(false,"")
+		return
 	var dt:=real_dt*time_pace
 	phase_time+=dt
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
@@ -392,25 +402,28 @@ func _physics_process(real_dt:float):
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
 		var desired:=Vector3.ZERO
+		var speed:=float(record.get_parameter("speed"))
 		if mode=="WANDER":
+			pursuit.clear()
 			wander_timer-=dt
 			if wander_timer<=0.:
 				wander_timer=rng.randf_range(.8,2.4)
-				wander_dir=Vector3(cos(rng.randf()*TAU),0.,sin(rng.randf()*TAU)).normalized() if rng.randf()>.22 else Vector3.ZERO
-			desired=wander_dir*float(record.get_parameter("speed"))*.78
-		elif is_instance_valid(brain) and mode in ["FOLLOW","CHASE","FLEE"]:
-			var d:=brain.global_position-global_position;d.y=0.
-			var stopping:=.85 if mode=="FOLLOW" else .42
-			if mode=="FLEE":d=-d;stopping=0.
-			if d.length()>stopping:desired=d.normalized()*float(record.get_parameter("speed"))*(1.0 if mode=="CHASE" else .78)
+				var angle:=rng.randf()*TAU
+				wander_dir=Vector3(cos(angle),0.,sin(angle)) if rng.randf()>.22 else Vector3.ZERO
+			desired=pursuit.steer(wander_dir)*speed*.78
+		elif is_instance_valid(brain) and mode in ["FOLLOW","CHASE","FLEE","ATTACK"]:
+			desired=pursuit.pursuit(mode,dt,speed)
+		else:pursuit.clear()
 		if illusion_goal.is_finite() or music_goal.is_finite():
+			pursuit.clear()
 			var lure:Vector3=(illusion_goal if illusion_goal.is_finite() else music_goal)-global_position;lure.y=0.
 			desired=lure.normalized()*float(record.get_parameter("speed"))*.78 if lure.length()>.30 else Vector3.ZERO
-		if frozen>0.:desired=Vector3.ZERO
+		if frozen>0.:desired=Vector3.ZERO;pursuit.clear()
 		var error:=desired-Vector3(canonical.x,0.,canonical.z)
-		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 4. if species=="fox" else 12.))
-	elif (frozen>0. or bool(get_parameter("asleep"))) and grounded:
-		sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
+		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.))
+	else:
+		pursuit.clear()
+		if (frozen>0. or bool(get_parameter("asleep"))) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
 	if wind_spin_elapsed<WIND_SPIN_SECONDS:
 		wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
 		var t:=wind_spin_elapsed/WIND_SPIN_SECONDS
@@ -418,6 +431,9 @@ func _physics_process(real_dt:float):
 		model.rotation.y=wind_spin_base+turn
 		var tangent:=wind_spin_axis.rotated(Vector3.UP,turn+PI*.5)
 		sim_force(tangent*5.8*sin(PI*t))
+	elif pursuit.angry and pursuit.heading.length_squared()>.01:
+		var yaw:=atan2(pursuit.heading.x,pursuit.heading.z)
+		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*12.))
 	elif travel.length()>.07:
 		var yaw:=atan2(travel.x,travel.y)
 		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*9.))
@@ -427,3 +443,4 @@ func _physics_process(real_dt:float):
 	var strength:=clampf(travel.length()/1.25,0.,1.)
 	model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
 	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
+	if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)

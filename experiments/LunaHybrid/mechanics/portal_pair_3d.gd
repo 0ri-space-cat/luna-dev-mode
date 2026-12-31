@@ -86,8 +86,8 @@ func portal_ready(slot:int)->bool:
 func pair_ready()->bool:
 	return portal_ready(0) and portal_ready(1)
 
-func clear_pair():
-	player_transit.cancel()
+func clear_pair()->bool:
+	if not player_transit.request_interrupt():return false
 	for id in other_routes:other_routes[id].cancelled=true
 	for e in effects:
 		if is_instance_valid(e.model):e.model.queue_free()
@@ -98,6 +98,7 @@ func clear_pair():
 		viewports[i].render_target_update_mode=SubViewport.UPDATE_DISABLED
 		materials[i].set_shader_parameter("connected",false)
 		materials[i].set_shader_parameter("opening",0.)
+	return true
 
 func adjust_aim(steps:float):
 	if not _aim_active():return
@@ -483,6 +484,7 @@ func step_player(previous:Vector3,incoming:Vector3)->bool:
 	player_transit.reset_flip()
 	gameplay.cancel_pointer()
 	gameplay.click_goal=Vector3.INF;gameplay.click_run=false
+	result["safe_entry"]=previous
 	player_transit.begin(result)
 	return true
 

@@ -13,6 +13,7 @@ var pivots:Array[Node3D]=[]
 var fins:Array[Node3D]=[]
 var eyes:Array[Node3D]=[]
 var head:Node3D
+var angry_brows:Node3D
 var tail:Node3D
 var last_fur:Color
 var last_strength:=0.0
@@ -94,6 +95,7 @@ func axo_face_features(h:Node3D,w:float,hh:float,d:float):
 func face_features(h:Node3D,w:float,hh:float,d:float,axolotl:bool):
  if axolotl:
   axo_face_features(h,w,hh,d)
+  _build_brows(h,w,hh,d,true)
   return
  for side in [-1,1]:
   var pos:=Vector3(side*w*.54,hh*.10,d*.82)
@@ -109,6 +111,20 @@ func face_features(h:Node3D,w:float,hh:float,d:float,axolotl:bool):
   var x:float=lerpf(-w*.21,w*.21,i/10.)
   points.append(Vector3(x,-hh*.27-hh*.17*(1.-pow(x/(w*.21),2.)),d*.98))
  stroke(h,"Smile",points,.008,PLUM)
+ _build_brows(h,w,hh,d,false)
+func _build_brows(h:Node3D,w:float,hh:float,d:float,axo:bool):
+ angry_brows=joint("AngryBrows",Vector3.ZERO,h)
+ for side in [-1,1]:
+  var path:Array[Vector3]=[]
+  for j in 12:
+   var u:=j/11.
+   var p:=Vector2(side*w*lerpf(.28,.75,u),hh*lerpf(.42,.64,u))
+   path.append(axo_surface(p,w,hh,d if axo else .183,.008))
+  stroke(angry_brows,"Brow%d"%side,path,.012 if axo else .010,PLUM)
+ angry_brows.hide()
+func present_aggression(value:bool,attack_phase:String):
+ angry_brows.visible=value
+ if value:head.rotation.x+=.10 if attack_phase=="WINDUP" else -.06 if attack_phase=="LUNGE" else .04
 func foot(label:String,p:Vector3,size:Vector3,c,fore:bool):
  var j:=joint(label,p)
  ell(j,"SoftPaw",Vector3(0.,-.055,.035 if fore else -.01),size,c)

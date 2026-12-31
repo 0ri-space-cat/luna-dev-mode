@@ -48,7 +48,8 @@ func _quiet()->bool:
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause:return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
-		if not g.alchemy.state.is_empty() or not g.alchemy.flights.is_empty() or g.alchemy.active() or g.alchemy.mix!=null:return false
+		if not g.alchemy.state.is_empty() or not g.alchemy.flights.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0.:return false
+		if not is_equal_approx(g.world_clock._world_haste,1.) or not is_equal_approx(g.world_clock._luna_local,1.) or not is_equal_approx(g.world_clock._fauna_local_max,1.):return false
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
 		if g.tama_runtime.owns_pause or g.tama_runtime.busy():return false
 	if "flute" in g and is_instance_valid(g.flute) and (g.flute.playing or g.flute.attraction_remaining>0.):return false
@@ -92,7 +93,7 @@ func capture()->Dictionary:
 	var bodies:Dictionary={}
 	for id:String in g.foxes:
 		var b:RigidBody3D=g.foxes[id]
-		bodies[id]={"instance":str(b.get_instance_id()),"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace}
+		bodies[id]={"instance":str(b.get_instance_id()),"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
 	var stored_ids:Array=[]
 	for id:String in bodies:
 		if bodies[id].stored:stored_ids.append(id)
@@ -193,6 +194,8 @@ func _validate(raw:Dictionary)->Dictionary:
 			var n:Dictionary=b.parameters.normalize(b.species,key,value)
 			if not n.get("ok",false):return _fail("parameter_"+key)
 			params[key]=float(value) if b.record.parameters[key] is float else n.value
+		if not b.pursuit.valid_state(state.get("attack_cycle",{"phase":"","remaining":0.})):return _fail("attack_cycle")
+		if not state.get("attack_cycle",{}).get("phase","").is_empty() and (params.behavior_mode!="ATTACK" or not params.ai_enabled or state.stored):return _fail("attack_cycle")
 		normalized[id]=params
 		var spec:Dictionary=b.parameters.get_spec(b.species,"size")
 		if not bound(state.size,float(spec.min),float(spec.max)) or not bound(state.goal,float(spec.min),float(spec.max)) or not number(state.spring) or not bound(state.hp,0.,float(params.max_health)) or not state.stored is bool or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("fauna")
@@ -267,6 +270,7 @@ func _apply(plan:Dictionary):
 		if not b.stored:b._world_restore_pending={"position":at,"velocity":vel,"angular":ang};b.sleeping=false
 		b.phase=float(state.phase);b.phase_time=float(state.phase_time);b.wander_dir=read_vec(state.wander_dir);b.wander_timer=float(state.wander_timer);b.rng.state=str(state.rng).to_int()
 		b._portal_grace=float(state.grace);b.comic_nudge_grace=float(state.comic_grace);b.model.rotation.y=float(state.yaw);b.model.reset_motion()
+		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
 		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
 		if b.stored:g.capsule=b
 	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained

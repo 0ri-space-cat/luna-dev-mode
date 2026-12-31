@@ -9,6 +9,10 @@ const START_MINUTE:=720.0 # Existing hybrid begins at noon.
 var affects_luna:=true
 var _rate:=1.0
 var _effective_rate:=1.0
+var _luna_base_rate:=1.0
+var _world_haste:=1.0
+var _luna_local:=1.0
+var _fauna_local_max:=1.0
 var day_minute:=START_MINUTE
 var world_seconds:=0.0
 var _base_ticks:=60
@@ -34,7 +38,12 @@ func dispose():
 
 func scale()->float:return _rate
 func simulation_scale()->float:return _effective_rate
-func luna_scale()->float:return _effective_rate if affects_luna else 1.0
+func luna_base_scale()->float:return _luna_base_rate
+func luna_scale()->float:return _luna_base_rate*_luna_local
+func set_alchemy_rates(world_factor:float,luna_factor:float,fauna_factor:float):
+	_world_haste=clampf(world_factor,1.,2.)
+	_luna_local=clampf(luna_factor,.55,1.7)
+	_fauna_local_max=clampf(fauna_factor,1.,1.7)
 func superposition_active()->bool:return false # Secret modes need their own real implementation.
 func set_pace_scale(value:float)->bool:
 	if not is_finite(value) or value<MIN_PACE_SCALE or value>MAX_PACE_SCALE:return false
@@ -46,7 +55,9 @@ func begin_tick(real_dt:float):
 	# Max effective simulation dt ~1/30s, at the authored 8x endpoint.
 	# Higher physics frequency keeps springs, collision sweeps and steering
 	# stable; each tick still consumes its real, unscaled amount of time.
-	var needed:=maxi(_base_ticks,ceili(_rate*30.0))
+	var requested_world:=_rate*_world_haste
+	var requested_luna:=_rate if affects_luna else 1.
+	var needed:=maxi(_base_ticks,ceili(maxf(requested_world*_fauna_local_max,requested_luna*_luna_local)*30.0))
 	# Three coarse bands avoid reconfiguring the solver on every mouse pixel.
 	var ticks:=_base_ticks*ceili(float(needed)/_base_ticks)
 	var steps:=maxi(_base_steps,ceili(float(ticks)/30.0)+4)
@@ -58,13 +69,16 @@ func begin_tick(real_dt:float):
 		_owned_steps=steps
 	# The next solver step may still be using the old frequency during a
 	# gear change. Never feed an oversized sim timestep to that step.
-	_effective_rate=minf(_rate,(1./30.)/maxf(real_dt,.00001))
+	var limit:float=(1./30.)/maxf(real_dt,.00001)
+	_effective_rate=minf(requested_world,limit/_fauna_local_max)
+	_luna_base_rate=minf(requested_luna,limit/_luna_local)
 	if is_finite(real_dt) and real_dt>=0.0:
 		var elapsed:=sim_delta(real_dt)
 		world_seconds+=elapsed
 		day_minute=fposmod(day_minute+elapsed*MINUTES_PER_SIM_SECOND,1440.)
 
 func sim_delta(real_dt:float)->float:return maxf(0.,real_dt)*_effective_rate
+func luna_base_delta(real_dt:float)->float:return maxf(0.,real_dt)*luna_base_scale()
 func luna_delta(real_dt:float)->float:return maxf(0.,real_dt)*luna_scale()
 func minute_of_day()->int:return int(day_minute)
 

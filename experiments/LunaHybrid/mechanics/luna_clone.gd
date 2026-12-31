@@ -37,6 +37,8 @@ var region:=""
 var rng:=RandomNumberGenerator.new()
 var turn_time:=0.
 var action:="BIRTH"
+var portal_origin:=false
+var portal_flee_goal:=Vector3.INF
 var visual_color:=Color.WHITE
 var color_strength:=0.
 func setup(id:String,at:Vector3,exit:Vector3,scale_value:float,palette:Dictionary):
@@ -102,6 +104,19 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 		if position.distance_to(birth_exit)<.20:
 			action="SURPRISE" if first else "WATCH" if curious else "ROAM"
 			age=0.
+	elif action in ["PORTAL_SURPRISE","PORTAL_FLEE"]:
+		# A real interrupted double first clears the aperture ballistically,
+		# then looks back and runs away through actual collision. It remains
+		# a normal registered clone afterwards, never a disappearing prop.
+		if not ai_enabled:
+			action="ROAM";age=0.;roaming_goal=Vector3.INF;turn_time=0.
+		elif portal_flight>0. or age<.90:
+			action="PORTAL_SURPRISE"
+			if is_on_floor():_face(player.global_position-global_position,dt)
+		elif age<3.6 and portal_flee_goal.is_finite() and global_position.distance_to(portal_flee_goal)>.20:
+			action="PORTAL_FLEE";dest=portal_flee_goal;running=true
+		else:
+			action="ROAM";age=0.;roaming_goal=Vector3.INF;turn_time=0.
 	elif ai_enabled and region=="DUPLICATION_LAKE":
 		if first and age<1.25:
 			action="SURPRISE";_face(player.position-position,dt)

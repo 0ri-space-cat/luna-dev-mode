@@ -122,7 +122,8 @@ func tick(elapsed:float,luna_elapsed:=0.):
 		if not _has_regen(body) or not bool(body.get_parameter("alive")) or body.hp<=0 or body.hp>=cap:
 			phases.erase(id);continue
 		if elapsed<=0. or body.stored or body.portal_pending() or body.in_stasis():continue
-		var progress:=float(phases.get(id,0.))+elapsed
+		var local_elapsed:float=elapsed*(game.alchemy.local_scale(body) if is_instance_valid(game.alchemy) else 1.)
+		var progress:=float(phases.get(id,0.))+local_elapsed
 		var missing:int=cap-body.hp
 		var healed:=mini(missing,floori((progress+.000001)/INTERVAL))
 		if healed>0:

@@ -134,7 +134,7 @@ const NAMES := {
 	"ALC-R63":"Зелье урагана",
 	"ALC-R64":"Ледяная линза",
 }
-const LIVE := ["ALC-R04","ALC-R09","ALC-R11","ALC-R12","ALC-R43","ALC-R44"]
+const LIVE := ["ALC-R03","ALC-R04","ALC-R09","ALC-R10","ALC-R11","ALC-R12","ALC-R27","ALC-R43","ALC-R44"]
 static func resolve(elements:Array)->String:
 	if elements.is_empty() or elements.size()>3:return ""
 	var parts:Array[String]=[]

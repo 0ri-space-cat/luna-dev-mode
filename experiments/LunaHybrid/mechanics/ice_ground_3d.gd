@@ -181,6 +181,15 @@ func advance(dt:float):
 			node.basis=basis.scaled_local(Vector3(width,width,length))
 			Ice.opacity(node.material_override as ShaderMaterial,fade)
 
+# An actual thermal contact consumes nearby live ice geometry, not an
+# arbitrary screen filter and not any unimplemented frozen-water support.
+func melt_at(point:Vector3,radius:float)->int:
+	var removed:=0
+	for key in groups.keys():
+		var n:Node3D=groups[key].node
+		if is_instance_valid(n) and n.global_position.distance_to(point)<=radius:_free(key);removed+=1
+	return removed
+
 func _free(key:String):
 	if not groups.has(key):return
 	var entry:Dictionary=groups[key]

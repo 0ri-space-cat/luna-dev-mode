@@ -16,6 +16,7 @@ var cave:Node3D
 var inside:=false
 var clones:Dictionary={}
 var serial:=0
+var portal_serial:=0
 var fauna_count:=0
 var global_cooldown:=0.
 var cooldowns:Dictionary={}
@@ -130,6 +131,40 @@ func _density()->float:
 	for b in world.gameplay.foxes.values():
 		if is_instance_valid(b) and b.position.x>20. and not b.stored and not b.portal_pending():amount+=pow(b.size_current,1.35)
 	return amount
+# The existing independent CharacterBody registry is shared by lake
+# copies and genuine interrupted-portal doubles. No new player, inventory
+# or visual-only identity is introduced. Capacity remains bounded.
+func spawn_portal_clone(at:Vector3,size_value:float,outgoing:Vector3,yaw:float,source:Vector3,stage:Node3D)->Node3D:
+	if stage not in [meadow,cave] or not at.is_finite() or not outgoing.is_finite() or not is_finite(yaw) or size_value<.55 or size_value>1.55 or clones.size()>=MAX_LUNA:return null
+	if stage==cave and _density()+pow(size_value,1.35)>DENSITY_BUDGET:return null
+	if not stage.is_walkable(at) or stage.in_water(at):return null
+	var pair:Node=world.gameplay.portals
+	var shape:=CapsuleShape3D.new();shape.radius=.21*.70/1.05*size_value;shape.height=1.42*.70/1.05*size_value
+	if not pair._clear_position(at,stage,shape,world.player):return null
+	var away:=Vector3(at.x-source.x,0.,at.z-source.z).normalized()
+	if away.is_zero_approx():away=Vector3.RIGHT
+	var flee:=Vector3.INF
+	for dist:float in [2.4,1.8,1.2,.8]:
+		if flee.is_finite():break
+		for angle:float in [0.,.4,-.4,.8,-.8,1.2,-1.2]:
+			var p:=at+away.rotated(Vector3.UP,angle)*dist
+			p.y=stage.height_at(Vector2(p.x,p.z),-99.)
+			if p.y< -4. or stage.in_water(p):continue
+			p.y+=.065
+			if pair._clear_position(p,stage,shape,world.player):flee=p;break
+	portal_serial+=1
+	var id:="LUNA_PORTAL_COPY_%d"%portal_serial
+	var mat:ShaderMaterial=world.girl.rig.get_node("body").material_override
+	var props:Dictionary={"speed":world.gameplay.luna_speed,"gravity":world.gameplay.luna_gravity,"color":mat.get_shader_parameter("fabric_tint"),"strength":mat.get_shader_parameter("recolor_strength")}
+	var b:=Clone.new();b.setup(id,at,at,size_value,props)
+	b.region="DUPLICATION_LAKE" if stage==cave else "MEADOWS"
+	b.action="PORTAL_SURPRISE";b.portal_origin=true;b.portal_flee_goal=flee
+	world.add_child(b);clones[id]=b
+	b.velocity=outgoing;b.portal_flight=.73;b.girl.rotation.y=yaw;b.girl.reset_motion()
+	# It has truly just arrived, not appeared inside another active mouth.
+	pair.locks[b.get_instance_id()]=b
+	return b
+
 func _copy_luna(source:Node3D,id:String,size_value:float)->bool:
 	if clones.size()>=MAX_LUNA or _density()+pow(size_value,1.35)>DENSITY_BUDGET:return false
 	var p:=_candidate(source.position,size_value)

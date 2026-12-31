@@ -9,7 +9,10 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW"]
+const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE"]
+const LOCAL_SLOW:=.55
+const LOCAL_FAST:=1.7
+const WORLD_HASTE_FACTOR:=2.0
 const MAX_FLIGHTS:=12
 const FLIGHT_LIFETIME:=3.0
 const FLIGHT_SPEED:=310.*Stage.UNIT
@@ -26,6 +29,8 @@ var mix:Tween
 var learned:Dictionary={}
 var serial:=0
 var initial_bound:=false
+var world_haste_remaining:=0.
+var luna_burn_visual:Node3D
 var state:Dictionary={}
 var flights:Array[Dictionary]=[]
 var last_contacts:Array[String]=[]
@@ -38,6 +43,7 @@ func setup(g:Node):
 	layer=CanvasLayer.new();layer.layer=64;add_child(layer);panel=LabPanel.new();layer.add_child(panel)
 	panel.recipe_changed.connect(_refresh);panel.brew_requested.connect(_request);panel.dismissed.connect(dismiss)
 	rng.seed=18021
+	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
 func pockets()->Node:return gameplay.get("pockets") if "pockets" in gameplay else null
 func bind_pockets():
@@ -97,6 +103,9 @@ func _finish_brew(recipe:String,effects:Array):
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="HEAL" or e.id=="REGEN"):return Color("#e9add1")
+	if effects.any(func(e):return e.id=="PYRO"):return Color("#e69483")
+	if effects.any(func(e):return e.id=="WORLD_HASTE"):return Color("#b4a0ed").lerp(Color("#aba1e5"),.5)
+	if effects.any(func(e):return e.id=="TEMPO"):return Color("#aba1e5")
 	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
 	if effects.any(func(e):return e.id=="CLEAR"):return Color("#a88bc9")
 	if effects.any(func(e):return e.id=="SHRINK"):return Color("#a88bc9").lerp(Color("#8cabed"),.5)
@@ -146,14 +155,17 @@ func _heal_glimmer(body:Node3D):
 		var tw:=star.create_tween();tw.parallel().tween_property(star,"position",star.position+Vector3.UP*.43*scale_value,.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT);tw.parallel().tween_property(star,"scale",Vector3.ONE*.05,.48).set_ease(Tween.EASE_IN)
 	get_tree().create_timer(.50,false).timeout.connect(func():if is_instance_valid(group):group.queue_free())
 func _clear(body:Node3D):
+	if body==world.player:world_haste_remaining=0.
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
+	_finish_burn(body,s);_finish_tempo(s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
 	var result:Dictionary={"ok":true}
 	for effect in effects:
+		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
 		if effect.id not in ["SHRINK","GROW","COSMO"]:continue
 		var modes:Array=["SHRINK","GROW"] if effect.id=="COSMO" else [str(effect.id)]
 		if effect.id=="COSMO" and rng.randf()<.5:modes.reverse()
@@ -174,6 +186,9 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"REGEN":
 				var s:=_binding(body);s.regen=maxf(float(s.regen),float(e.value))
 			"CLEAR":_clear(body)
+			"PYRO":_pyro(body,float(e.value))
+			"TEMPO":_start_tempo(body,float(e.value))
+			"WORLD_HASTE":world_haste_remaining=maxf(world_haste_remaining,float(e.value))
 			"WIND":_gust(body.global_position+Vector3.UP*(10.*Stage.UNIT),heading,null if thrown else body,int(e.value))
 			"SHRINK","GROW","COSMO":
 				var s:=_binding(body)
@@ -268,20 +283,78 @@ func _step_flights(dt:float):
 		last_launch_hit={"point":at,"target":body.get("entity_id") if "entity_id" in body else "terrain"}
 		if _alive(body):_apply(body,f.effects,at,f.heading,true)
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
+		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45)
 		_end_flight(i)
 func _end_flight(i:int):
 	if is_instance_valid(flights[i].node):flights[i].node.queue_free()
 	flights.remove_at(i)
+func local_scale(body:Node3D)->float:
+	var s:Dictionary=state.get(body.get_instance_id(),{}) if is_instance_valid(body) else {}
+	return float(s.get("tempo_factor",1.)) if float(s.get("tempo",0.))>0. else 1.
+func configure_clock():
+	var maximum:=1.
+	for s in state.values():
+		if is_instance_valid(s.body) and s.body!=world.player and _alive(s.body):maximum=maxf(maximum,local_scale(s.body))
+	gameplay.world_clock.set_alchemy_rates(WORLD_HASTE_FACTOR if world_haste_remaining>0. else 1.,local_scale(world.player),maximum)
+func _start_tempo(body:Node3D,seconds:float):
+	var s:=_binding(body);_finish_tempo(s)
+	s.tempo=seconds;s.tempo_factor=LOCAL_SLOW if rng.randf()<.5 else LOCAL_FAST
+	var art:=preload("res://mechanics/alchemy_tempo_art.gd").new();art.rate=s.tempo_factor;body.add_child(art);s.tempo_art=art
+func _finish_tempo(s:Dictionary):
+	if is_instance_valid(s.get("tempo_art")):s.tempo_art.queue_free()
+	for key in ["tempo","tempo_factor","tempo_art"]:s.erase(key)
+func _in_water(body:Node3D)->bool:
+	var at:Vector3=body.global_position
+	var scene:Node3D=world.lake.cave if at.x>20. else world.lake.meadow
+	return is_instance_valid(scene) and scene.in_water(at)
+func _pyro(body:Node3D,seconds:float):
+	gameplay.ice_ground.melt_at(body.global_position,.45)
+	# The canonical first heat dose thaws a frozen receiver, not an
+	# invented free damage burst and fire at the same instant.
+	if body!=world.player and body.frozen>0.:
+		body.frozen=0.;return
+	if _in_water(body):return
+	var s:=_binding(body)
+	var prior:float=body.burned if body!=world.player else 0.
+	if body!=world.player:body.burned=0.
+	s.burn_remaining=maxf(maxf(float(s.get("burn_remaining",0.)),seconds),prior)
+	body.set_meta("alchemy_burn_active",true)
+func _finish_burn(body:Node3D,s:Dictionary):
+	if is_instance_valid(body):
+		if body.has_meta("alchemy_burn_active"):body.remove_meta("alchemy_burn_active")
+		if body.has_meta("alchemy_burn_extend"):body.remove_meta("alchemy_burn_extend")
+	s.erase("burn_remaining")
 func tick(dt:float):
 	if dt<=0.:return
+	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
 	bind_pockets();_step_flights(gameplay.world_clock.sim_delta(dt))
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
-		if not _alive(body):continue
+		if not _alive(body):
+			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
+				if body==world.player:world_haste_remaining=0.
+				_finish_burn(body,s);_finish_tempo(s)
+			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
 		var regen:float=s.regen;s.regen=maxf(0.,regen-pace);var restored:=ceili(regen)-ceili(s.regen)
 		if restored>0:_heal(body,restored)
+		if s.has("tempo"):
+			var clock:float=gameplay.world_clock.luna_base_delta(dt) if body==world.player else gameplay.world_clock.sim_delta(dt)
+			s.tempo=maxf(0.,float(s.tempo)-clock)
+			if s.tempo<=.00001:_finish_tempo(s)
+			elif is_instance_valid(s.tempo_art):s.tempo_art.present(_size(body),dt)
+		if s.has("burn_remaining"):
+			if _in_water(body):_finish_burn(body,s)
+			else:
+				if body.has_meta("alchemy_burn_extend"):
+					s.burn_remaining=maxf(float(s.burn_remaining),float(body.get_meta("alchemy_burn_extend")));body.remove_meta("alchemy_burn_extend")
+				var previous:float=s.burn_remaining;s.burn_remaining=maxf(0.,previous-pace)
+				var ticks:=ceili(previous-.00001)-ceili(float(s.burn_remaining)-.00001)
+				if ticks>0:
+					if body==world.player:gameplay.health=maxf(0.,gameplay.health-float(ticks*2))
+					else:body.damage(ticks*2)
+				if s.burn_remaining<=.00001 or not _alive(body):_finish_burn(body,s)
 		if s.has("baseline"):
 			# An explicit external edit or portal change takes precedence over
 			# the temporary dose and is not later overwritten by its expiry.
@@ -292,6 +365,6 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)

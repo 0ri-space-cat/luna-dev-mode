@@ -29,6 +29,7 @@ var target_fur:=ORIGINAL_COAT
 const FACE_VARIANTS:=["Original","Ласковая","Пуговки","Довольная","Любопытная","Озорная"]
 var face_variant:=0
 var face_bank:Node3D
+var angry_brows:Node3D
 # Timestamp-driven, independently staggered lid animation, not dependent on
 # render FPS. Every mesh of a face is constructed once, then shown/hidden.
 var blink_stage:=0
@@ -55,6 +56,7 @@ func _init(variant:int=3)->void:
  model.scale=Vector3.ONE*DISPLAY_SCALE
  sculpt.fox(model)
  head=model.get_node("Head")
+ _make_angry_brows()
  face_bank=head.get_node("Face0")
  tail=model.get_node("Tail")
  torso=model.get_node("Torso")
@@ -148,6 +150,22 @@ func _advance_blink(time:float)->void:
  if stage!=blink_stage:
   blink_stage=stage
   _show_blink_stage(blink_stage)
+
+func _make_angry_brows():
+ angry_brows=Node3D.new();angry_brows.name="AngryBrows";head.add_child(angry_brows)
+ for side in [-1,1]:
+  var path:Array[Vector2]=[]
+  for j in 12:
+   var u:=j/11.
+   path.append(Vector2(side*lerpf(.27,.75,u),lerpf(.39,.60,u)+sin(PI*u)*.025))
+  sculpt.face_stroke(path,.025,"421532",.026)
+ sculpt.finish(angry_brows,"Furrow",Vector3.ZERO,false,false)
+ angry_brows.hide()
+func present_aggression(value:bool,attack_phase:String):
+ angry_brows.visible=value
+ if value:
+  head.rotation.x+=.12 if attack_phase=="WINDUP" else -.06 if attack_phase=="LUNGE" else .04
+  head.rotation.y*=.35
 
 func present_sleep()->void:
  blink_stage=5

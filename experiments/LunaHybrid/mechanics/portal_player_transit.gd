@@ -23,6 +23,7 @@ var return_mouth:Dictionary={}
 var reentry_armed:=false
 var entry_progress:=0.
 var exit_progress:=0.
+var last_interruption:Dictionary={}
 
 func setup(p:Node3D,w:Node3D):
 	pair=p;world=w
@@ -44,6 +45,8 @@ func delay_for(a:Dictionary,b:Dictionary)->float:
 	return CLOSE_SECONDS+MAX_LOCAL_LAG*pow(fraction,1.65)
 
 func active()->bool:return not route.is_empty()
+func near_pair(a:Dictionary,b:Dictionary)->bool:
+	return a.stage==b.stage and (a.stage.source_point(a.center) as Vector2).distance_to(b.stage.source_point(b.center))<=CLOSE_LIMIT
 
 func _material(model:Node3D)->ShaderMaterial:
 	return model.rig.get_node("body").material_override
@@ -67,6 +70,7 @@ func begin(result:Dictionary):
 	var a:Dictionary=pair.mouths[result.from].duplicate()
 	var b:Dictionary=pair.mouths[1-result.from].duplicate()
 	var source:Node3D=world.girl
+	last_interruption={}
 	var source_mat:=_material(source)
 	var scale:float=source.scale.x
 	var delay:=delay_for(a,b)
@@ -80,7 +84,7 @@ func begin(result:Dictionary):
 	var exit_yaw:float=atan2(out.x,out.z) if Vector2(out.x,out.z).length()>.12 else yaw
 	route={"result":result,"a":a,"b":b,"age":0.,"duration":delay,
 		"entry_plane":entry_plane,"exit_plane":exit_plane,"basis":Basis(Vector3.UP,yaw).scaled_local(Vector3.ONE*scale),
-		"scale":scale,"yaw":yaw,"exit_yaw":exit_yaw,"position":world.player.global_position,"layer":world.player.collision_layer,
+		"scale":scale,"yaw":yaw,"exit_yaw":exit_yaw,"position":world.player.global_position,"safe_entry":result.get("safe_entry",world.player.global_position),"layer":world.player.collision_layer,
 		"mask":world.player.collision_mask,"switched":false}
 	for i in 2:
 		var ghost:Node3D=ghosts[i]
@@ -163,8 +167,15 @@ func _paint(t:float):
 
 func advance(dt:float):
 	if not active():return
-	if pair.pair_mask()!=3 or pair.mouths[route.result.from].center!=route.a.center or pair.mouths[1-route.result.from].center!=route.b.center:
-		cancel();return
+	if route.get("recovering",false):
+		route.recovery_wait=float(route.get("recovery_wait",0.))+dt
+		if route.recovery_wait>=.2:
+			route.recovery_wait=0.;_try_return()
+		return
+	if not pair.pair_ready() or pair.mouths[route.result.from].get("shot_serial",-1)!=route.a.get("shot_serial",-2) or pair.mouths[1-route.result.from].get("shot_serial",-1)!=route.b.get("shot_serial",-2):
+		# A disappearing physical wall is a fault, not the deliberate Void
+		# interaction. Never strand or resurrect Luna at unsafe coordinates.
+		_recover("aperture_fault");return
 	route.age+=dt
 	var t:=clampf(route.age/route.duration,0.,1.)
 	if route.a.stage!=route.b.stage and t>=.82 and not route.switched:
@@ -177,7 +188,7 @@ func advance(dt:float):
 	var at:Vector3=pair._arrival(route.b,world.collider,world.player,result.exit_offset,result.exit_shape)
 	if not at.is_finite():
 		pair._block(world.player,result.from,"occupied")
-		cancel();return
+		_recover("occupied_arrival");return
 	var exit_floor:bool=route.b.normal.y>.8
 	var exit_mouth:Dictionary=route.b
 	var yaw:float=route.exit_yaw
@@ -215,6 +226,79 @@ func _restore():
 	world.girl.show();route.clear()
 	entry_progress=0.;exit_progress=0.
 
+# X is the intentional interruption. The current two-screen sandbox
+# has no authored Void. Reject that specific distant action atomically
+# instead of faking the story outcome or silently teleporting Luna back.
+func request_interrupt()->bool:
+	if not active():
+		return_mouth.clear();reentry_armed=false;return true
+	if route.get("recovering",false):return true
+	if not near_pair(route.a,route.b):
+		pair.last_rejection="void_unavailable";return false
+	var progress:=clampf(float(route.age)/maxf(float(route.duration),.001),0.,1.)
+	var floor_pair:bool=route.a.normal.y>.8 and route.b.normal.y>.8
+	var can_copy:bool=progress>=.16 and progress<=(.97 if floor_pair else .84)
+	var exit:Vector3=pair._arrival(route.b,world.collider,world.player,route.result.exit_offset,route.result.exit_shape)
+	var safe:=_return_position()
+	var clone:Node3D
+	# Both endpoints are prospective real capsule placements. No half-body
+	# becomes an Entity when the destination is blocked or cap is reached.
+	if can_copy and exit.is_finite() and is_instance_valid(world.lake):
+		var sh:CapsuleShape3D=route.result.exit_shape
+		var original_shape:CapsuleShape3D=world.collider.shape
+		var overlap:bool=safe.is_finite() and Vector2(safe.x-exit.x,safe.z-exit.z).length()<sh.radius+original_shape.radius+.035 and safe.y<exit.y+sh.height and exit.y<safe.y+original_shape.height
+		if not overlap:
+			clone=world.lake.spawn_portal_clone(exit,float(route.result.target_size),route.result.outgoing,float(route.exit_yaw),route.a.center,route.b.stage)
+	last_interruption={"kind":"near","progress":progress,"clone":clone.entity_id if is_instance_valid(clone) else "","entry":route.safe_entry,"exit":exit}
+	_recover("intentional_near",safe)
+	return true
+
+func _return_position()->Vector3:
+	var stage:Node3D=route.a.stage
+	var origin:Vector3=route.safe_entry
+	var shape:CapsuleShape3D=world.collider.shape
+	# Revalidate permanent dry support and the real original capsule;
+	# the forgotten entrance may now be blocked by another body.
+	var candidates:Array[Vector3]=[origin]
+	for radius:float in [.18,.34,.50,.66,.9,1.2,1.6,2.2,3.2,4.5,6.4,8.]:
+		for i in 16:
+			var a:=TAU*float(i)/16.
+			candidates.append(origin+Vector3(cos(a),0.,sin(a))*radius)
+	for p:Vector3 in candidates:
+		p.y=stage.height_at(Vector2(p.x,p.z),-99.)
+		if p.y< -4. or not stage.is_walkable(p) or stage.in_water(p):continue
+		var exclude:Array[RID]=[world.player.get_rid()]
+		var support:Dictionary=pair._ray(p+Vector3.UP*.15,p-Vector3.UP*.18,1|2|8,exclude)
+		if support.is_empty() or not support.collider is StaticBody3D or (support.normal as Vector3).y<cos(world.player.floor_max_angle):continue
+		p.y=float(support.position.y)+.065
+		if pair._clear_position(p,stage,shape,world.player):return p
+	return Vector3.INF
+
+func _recover(reason:String,prepared:=Vector3.INF):
+	if not active():return
+	route.recovering=true;route.recovery_reason=reason;route.recovery_wait=0.
+	for ghost in ghosts:ghost.hide()
+	entry_progress=0.;exit_progress=0.
+	return_mouth.clear();reentry_armed=false
+	pair.reservations.erase(world.player.get_instance_id())
+	# A valid prepared point was checked before a distinct clone was
+	# installed. Its volume is checked again by the ordinary return law.
+	_try_return(prepared)
+
+func _try_return(prepared:=Vector3.INF):
+	if not active():return
+	var stage:Node3D=route.a.stage
+	var shape:CapsuleShape3D=world.collider.shape
+	var at:Vector3=prepared if prepared.is_finite() and pair._clear_position(prepared,stage,shape,world.player) else _return_position()
+	if not at.is_finite():return
+	_restore()
+	world.player.global_position=at;world.player.velocity=Vector3.ZERO
+	world.player.reset_physics_interpolation();world.girl.reset_motion()
+	_switch_region(stage)
+	pair.reservations.erase(world.player.get_instance_id())
+
+# Explicit reset_player uses the existing real reset anchor immediately
+# afterwards. It is not the player's portal-disconnection action.
 func cancel():
 	return_mouth.clear();reentry_armed=false
 	if not active():return

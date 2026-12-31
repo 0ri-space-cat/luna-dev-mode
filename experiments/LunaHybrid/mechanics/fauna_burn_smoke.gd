@@ -4,7 +4,8 @@ extends Node3D
 const MATERIAL=preload("res://mechanics/fauna_burn_smoke.gdshader")
 const MAX_PUFFS:=7
 const Flame=preload("res://mechanics/fire_gas_volume.gd")
-var body:RigidBody3D
+var body:Node3D
+var player_source:Node # Optional actual Luna controller, no duplicate body
 var pool:Array[MeshInstance3D]=[]
 var puffs:Array[Dictionary]=[]
 var emission:=0.
@@ -15,7 +16,7 @@ var tint_material:ShaderMaterial
 var flame_age:=0.
 var burn_glow:=0.
 func _ready():
-	body=get_parent() as RigidBody3D
+	body=get_parent() as Node3D
 	shape=SphereMesh.new();shape.radius=.5;shape.height=1.;shape.radial_segments=18;shape.rings=12
 	flame=Flame.new();flame.name="BurningFlame";add_child(flame);flame.top_level=true;flame.setup(0)
 func _mesh(index:int)->MeshInstance3D:
@@ -24,7 +25,11 @@ func _mesh(index:int)->MeshInstance3D:
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m:=ShaderMaterial.new();m.shader=MATERIAL;n.material_override=m
 	add_child(n);n.top_level=true;pool.append(n);return n
+func _player()->bool:return is_instance_valid(player_source)
+func _size()->float:return float(player_source.world.physical_size) if _player() else float(body.size_current)
+func _pace()->float:return float(player_source.world_clock.luna_scale()) if _player() else float(body.time_pace)
 func _paint_glow(value:float):
+	if _player():return
 	var paint:ShaderMaterial=body.model.sculpt.paint if is_instance_valid(body.model) and "sculpt" in body.model else null
 	if tint_material!=paint and is_instance_valid(tint_material):tint_material.set_shader_parameter("burn_tint",0.)
 	tint_material=paint
@@ -35,16 +40,16 @@ func _show_flame(active:bool,dt:float):
 	if burn_glow<.01:
 		flame.hide();flame.drawable=false;return
 	flame_age+=dt
-	var size:float=body.size_current
+	var size:float=_size()
 	var camera:=get_viewport().get_camera_3d()
 	var behind:Vector3=-camera.global_basis.z if is_instance_valid(camera) else Vector3.FORWARD
 	behind.y=0.;behind=behind.normalized()
 	var side:Vector3=behind.cross(Vector3.UP).normalized()
 	# Anchored behind the living silhouette, not floating over its face.
 	var a:Vector3=body.global_position+(behind*.26+Vector3.UP*.015+side*.045)*size
-	var height:float=.93 if body.species=="fox" else .82
+	var height:float=1.05 if _player() else .93 if body.species=="fox" else .82
 	var b:Vector3=a+Vector3.UP*height*size
-	flame.present(a,b,flame_age,burn_glow,false,1.85)
+	flame.present(a,b,flame_age,burn_glow,false,1.05 if _player() else 1.85)
 func clear_smoke():
 	burn_glow=0.;_paint_glow(0.)
 	if is_instance_valid(flame):flame.hide();flame.drawable=false
@@ -52,10 +57,10 @@ func clear_smoke():
 	for n in pool:n.hide()
 func _process(real_dt:float):
 	if not is_instance_valid(body):return
-	if body.stored or body.portal_in_transit or not body.visible:
-		clear_smoke();return
-	var dt:=clampf(real_dt*float(body.time_pace),0.,.10)
-	var active:bool=body.burned>0.
+	var hidden:bool=(not player_source.world.girl.visible or player_source.portals.player_transit.active()) if _player() else (body.stored or body.portal_in_transit or not body.visible)
+	if hidden:clear_smoke();return
+	var dt:=clampf(real_dt*_pace(),0.,.10)
+	var active:bool=body.has_meta("alchemy_burn_active") or (not _player() and body.burned>0.)
 	_show_flame(active,dt)
 	if active:
 		emission+=dt
@@ -64,8 +69,8 @@ func _process(real_dt:float):
 			emission-=.13;serial+=1
 			if puffs.size()>=MAX_PUFFS:puffs.pop_front()
 			var seed:=float(serial)*2.399
-			var size:float=body.size_current
-			var height:=.78 if body.species=="fox" else .59 if body.species=="turtle" else .54
+			var size:float=_size()
+			var height:=1.22 if _player() else .78 if body.species=="fox" else .59 if body.species=="turtle" else .54
 			var offset:=Vector3(cos(seed)*.08,height,sin(seed)*.08)*size
 			var velocity:=Vector3(cos(seed)*.07,.42+sin(seed)*.06,sin(seed)*.07)*size
 			puffs.append({"pos":body.global_position+offset,"vel":velocity,"age":0.,"life":.60+.12*sin(seed),"scale":size,"seed":seed})

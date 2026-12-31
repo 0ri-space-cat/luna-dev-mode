@@ -78,8 +78,8 @@ func test_cancel(a:Vector3,b:Vector3):
 	assert(p.player_transit.active())
 	var safe:Vector3=p.player_transit.route.position
 	await frames(roundi(hz*.2))
-	# Ordinary X input must cancel the phased route cleanly: no actor
-	# copies, disabled collision, invisible Luna or accidental teleport.
+	# Ordinary X input must preserve the one original and restore its
+	# collision; in the valid close window a distinct physical double appears.
 	for down in [true,false]:
 		var e:=InputEventKey.new();e.physical_keycode=KEY_X;e.keycode=KEY_X;e.pressed=down
 		Input.parse_input_event(e)
@@ -88,7 +88,12 @@ func test_cancel(a:Vector3,b:Vector3):
 	assert(w.player.get_instance_id()==id and p.traversal_count==before and w.player.collision_layer==2 and w.girl.visible)
 	assert(w.player.position.distance_to(safe)<.12)
 	for ghost in p.player_transit.ghosts:assert(not ghost.visible)
-	print("PASS X cancel restores same Luna and actual collision")
+	var id_clone:String=p.player_transit.last_interruption.clone
+	var copy:Node3D=w.lake.clones.get(id_clone)
+	assert(is_instance_valid(copy) and copy.get_instance_id()!=id and copy.collision_layer==4)
+	# Independent later fall tests start without the previous traveller.
+	w.lake.clones.erase(id_clone);copy.queue_free();await frames(2)
+	print("PASS X cancel restores same Luna and distinct physical double")
 
 func test_falling(a:Vector3,b:Vector3):
 	p.clear_pair()
