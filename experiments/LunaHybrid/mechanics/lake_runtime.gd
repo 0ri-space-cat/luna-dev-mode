@@ -62,7 +62,7 @@ func _input(e:InputEvent):
 	if not is_instance_valid(world) or world.gameplay.modal() or world.gameplay.portals.player_transit.active():return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
 		if travel():get_viewport().set_input_as_handled();return
-	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not e.shift_pressed and world.gameplay.active_tool=="wand" and not world.gameplay.hud.is_pointer_over_ui(e.position):
+	if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT and not e.shift_pressed and world.gameplay.eyes_open() and world.gameplay.active_tool=="wand" and not world.gameplay.hud.is_pointer_over_ui(e.position):
 		var hit:Dictionary=world.gameplay.cursor_ray(e.position,2|1|4)
 		var b:Node3D=hit.get("collider")
 		if is_instance_valid(b) and b is Clone and b.position.distance_to(world.player.position)<3.1:

@@ -65,6 +65,7 @@ var projection := ProjectionReadModel.new()
 var spatial := Spatial.new()
 var map_drag := PassiveMapDrag.new()
 var blind_passages := BlindPassages.new()
+var eyes_closed:=false
 var script_recovery := Recovery.new()
 var utility_artifacts := UtilityReadModel.new()
 var rift := RiftReadModel.new()
@@ -216,6 +217,8 @@ func open_bestiary()->void:
 	close_hack();close_remote();bestiary.present(rows,false)
 func open_pause()->void:
 	if not is_instance_valid(pause_menu):return
+	var mechanics:Node=get_parent().gameplay
+	if is_instance_valid(mechanics) and is_instance_valid(mechanics.eyes):mechanics.eyes.release(true)
 	pause_menu.open_pause()
 	get_tree().paused=true
 func resume_game()->void:
@@ -224,8 +227,12 @@ func resume_game()->void:
 func set_gravity_index(index: int) -> void: utility_artifacts.gravity_index=clampi(index,0,5)
 func set_ball_occupied(occupied: bool) -> void: utility_artifacts.capsule.captured=occupied
 func set_eyes_closed(closed: bool) -> void:
-	blind_passages.active=closed
-	hud.set_blind_map_hidden(closed)
+	# Ordinary negative keeps original HUD/map geometry. Full darkness
+	# and map exclusion are reserved for the authored blind trial only.
+	eyes_closed=closed
+func set_blind_trial_dark(dark:bool)->void:
+	blind_passages.active=dark
+	hud.set_blind_map_hidden(dark)
 func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	close_remote()
 	editor.open_target(entity_id,spec,near,get_viewport().get_visible_rect().size)

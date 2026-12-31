@@ -73,6 +73,7 @@ var last_spell_contact:=""
 var releases:=0
 var rejected_edits:=0
 var eye_hold:=false
+var eyes:Node
 var fx_nodes:Array[Node3D]=[]
 func setup(owner:Node3D):
 	world=owner
@@ -96,6 +97,7 @@ func setup(owner:Node3D):
 		hud.utility_artifacts.portals=portals
 		hud.set_spell_slots([0,1,2,3])
 	else:push_error("HybridHUD not installed")
+	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10))
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -197,7 +199,9 @@ func spell_aim(screen:Vector2)->Vector3:
 	var height:float=world.player.global_position.y+.76*world.physical_size
 	if absf(ray.y)<.001:return origin+ray*10.
 	return origin+ray*maxf(0.,(height-origin.y)/ray.y)
+func eyes_open()->bool:return not eye_hold
 func target_fox(screen:Vector2)->RigidBody3D:
+	if not eyes_open():return null
 	var hit:=cursor_ray(screen)
 	if not hit.is_empty() and hit.collider is FoxBody and not hit.collider.stored:
 		var body:RigidBody3D=hit.collider
@@ -489,12 +493,15 @@ func _input(e:InputEvent):
 		if cast_button:finish_spell()
 	if e is InputEventMouseMotion:mouse_pos=e.position
 	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
-		magic_held=e.pressed
+		magic_held=e.pressed and eyes_open()
 		if not magic_held and cast_button:
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
 	if modal():return false
+	if not eyes_open():
+		if e is InputEventMouseButton and e.pressed:return true
+		if e is InputEventKey and e.pressed and active_tool=="portal-gun" and e.keycode==KEY_Q:return true
 	if e is InputEventKey and e.pressed and not e.echo:
 		if active_tool=="portal-gun":
 			if e.keycode==KEY_X:portals.clear_pair();return true
@@ -563,7 +570,7 @@ func _portal_shot(screen:Vector2,slot:int):
 
 func input_direction(raw:Vector2)->Vector2:
 	if modal():click_goal=Vector3.INF;return Vector2.ZERO
-	if raw.length_squared()>.01:click_goal=Vector3.INF;click_run=false;return raw
+	if raw.length_squared()>.01 or not eyes_open():click_goal=Vector3.INF;click_run=false;return raw
 	if click_goal.is_finite():
 		var d:=Vector2(click_goal.x-world.player.position.x,click_goal.z-world.player.position.z)
 		if d.length()<.09:click_goal=Vector3.INF;click_run=false;return Vector2.ZERO
@@ -589,7 +596,7 @@ func pose_tool(dt:float):
 	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)
 	if portal_aim and portals.fired.is_empty():
 		tool_aim=portals.aimed.get("center",aim_point(mouse_pos))
-	var preparing:bool=active_tool=="wand" and magic_held and not modal()
+	var preparing:bool=active_tool=="wand" and magic_held and not modal() and eyes_open()
 	if active_tool=="wand" and pending_spell>=0:tool_aim=pending_aim
 	elif active_tool=="wand" and (cast_button or preparing):tool_aim=spell_aim(mouse_pos)
 	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible

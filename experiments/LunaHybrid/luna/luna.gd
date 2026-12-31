@@ -12,6 +12,8 @@ var rig: Skeleton3D
 var joints: Dictionary
 var wand: MeshInstance3D
 var lids := []
+var held_eye_amount:=0.
+var natural_lid_index:=0
 var gait:RefCounted
 var secondary:RefCounted
 var last_foot_targets:Dictionary={}
@@ -120,8 +122,8 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 		rot("Elbow"+suffix,elbow,s*(.042+.051*amount*cos(arm_phase))*amount)
 		rot("Wrist"+suffix,-.17*amount*sin(arm_phase-1.10)*(1.-air)+.14*air*rising+.03*sin(time*1.75+float(s))*idle,s*(.07*amount*cos(arm_phase-.5)+.055*air))
 	var t = fposmod(time,6.8)
-	var lid = roundi(5.*(1.-smoothstep(.043,.142,minf(absf(t-3.39),absf(t-5.97)))))
-	for i in 6: lids[i].visible=i==lid
+	natural_lid_index = roundi(5.*(1.-smoothstep(.043,.142,minf(absf(t-3.39),absf(t-5.97)))))
+	_update_lids()
 	var hand = rig.get_bone_global_pose(joints.ShoulderR)
 	wand.position = hand*(Model.SOCKET-Vector3(.18,1.39,0))
 	wand.rotation = Vector3(-.32+.045*amount*cos(a),-.24*sin(rotation.y),-.04*amount*swing)
@@ -151,3 +153,14 @@ func solve(side:String,hip:Vector3,goal:Vector3,toe:float):
 	rig.set_bone_pose_rotation(joints["Thigh"+side],thigh)
 	rig.set_bone_pose_rotation(joints["Shin"+side],thigh.inverse()*shin)
 	rig.set_bone_pose_rotation(joints["Foot"+side],shin.inverse()*Quaternion(Vector3.RIGHT,toe))
+
+# Held closure uses the existing six sculpted eyelid states, not a second
+# face or painted overlay. Natural blinking is unchanged outside the hold.
+func set_held_eye_amount(value:float):
+	held_eye_amount=clampf(value,0.,1.)
+	_update_lids()
+
+func _update_lids():
+	if lids.size()!=6:return
+	var lid:=maxi(natural_lid_index,roundi(held_eye_amount*5.))
+	for i in 6:lids[i].visible=i==lid
