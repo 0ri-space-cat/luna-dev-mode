@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE"]
+const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -109,6 +109,7 @@ func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="SLEEP"):return Color("#ada0d1")
 	if effects.any(func(e):return e.id=="CHARM"):return Color("#e6aedb")
 	if effects.any(func(e):return e.id=="RAGE"):return Color("#e7a174")
+	if effects.any(func(e):return e.id=="ENERGY"):return Color("#b5e5e3")
 	if effects.any(func(e):return e.id=="WORLD_HASTE"):return Color("#b4a0ed").lerp(Color("#aba1e5"),.5)
 	if effects.any(func(e):return e.id=="TEMPO"):return Color("#aba1e5")
 	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
@@ -166,7 +167,7 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
@@ -196,6 +197,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"REGEN":
 				var s:=_binding(body);s.regen=maxf(float(s.regen),float(e.value))
 			"CLEAR":_clear(body)
+			"ENERGY":_start_energy(body,float(e.value))
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
 			"WORLD_HASTE":world_haste_remaining=maxf(world_haste_remaining,float(e.value))
@@ -315,6 +317,14 @@ func _night():
 	# Hourglass rules; existing daylight and HUD consume the same clock.
 	if gameplay.world_clock.set_time_of_day(NIGHT_MINUTE):
 		gameplay.hud.set_time(int(NIGHT_MINUTE));world.daylight.present(0.)
+# R22 doubles actual drive speed, not the clock or permanent SPEED field.
+func _start_energy(body:Node3D,seconds:float):
+	var s:=_binding(body)
+	s.energy_remaining=maxf(float(s.get("energy_remaining",0.)),seconds)
+	body.set_meta("alchemy_energy_active",true)
+func _finish_energy(body:Node3D,s:Dictionary):
+	if is_instance_valid(body) and body.has_meta("alchemy_energy_active"):body.remove_meta("alchemy_energy_active")
+	s.erase("energy_remaining")
 func _start_sleep(body:Node3D,seconds:float):
 	var s:=_binding(body)
 	s.sleep_remaining=maxf(float(s.get("sleep_remaining",0.)),seconds)
@@ -373,10 +383,13 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		if s.has("energy_remaining"):
+			s.energy_remaining=maxf(0.,float(s.energy_remaining)-pace)
+			if s.energy_remaining<=.00001:_finish_energy(body,s)
 		if s.has("sleep_remaining"):
 			s.sleep_remaining=maxf(0.,float(s.sleep_remaining)-pace)
 			if s.sleep_remaining<=.00001:_finish_sleep(body,s)
@@ -411,6 +424,6 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)

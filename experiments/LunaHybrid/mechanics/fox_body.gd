@@ -201,6 +201,7 @@ func set_time_pace(rate:float):
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate
 
 func sim_velocity()->Vector3:return linear_velocity/time_pace
+func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)
 func sim_force(force:Vector3):
 	if not in_stasis():apply_central_force(force*time_pace*time_pace)
 func sim_impulse(impulse:Vector3):
@@ -451,7 +452,7 @@ func _physics_process(real_dt:float):
 		if mode=="AUTO":
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
 		var desired:=Vector3.ZERO
-		var speed:=float(record.get_parameter("speed"))
+		var speed:=drive_speed()
 		if social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
 			desired=pursuit.alchemy_social(social,dt,speed)
 		elif mode=="WANDER":
@@ -468,7 +469,7 @@ func _physics_process(real_dt:float):
 		if illusion_goal.is_finite() or music_goal.is_finite():
 			pursuit.clear()
 			var lure:Vector3=(illusion_goal if illusion_goal.is_finite() else music_goal)-global_position;lure.y=0.
-			desired=lure.normalized()*float(record.get_parameter("speed"))*.78 if lure.length()>.30 else Vector3.ZERO
+			desired=lure.normalized()*speed*.78 if lure.length()>.30 else Vector3.ZERO
 		if frozen>0.:desired=Vector3.ZERO;pursuit.clear()
 		var error:=desired-Vector3(canonical.x,0.,canonical.z)
 		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.))

@@ -144,7 +144,7 @@ func advance(dt:float,real_dt:float):
  var dir:=Vector3(input.x,0.,input.y)
  var load_factor:=float(b.get_parameter("mass"))/b.mass
  var run:bool=Input.is_action_pressed("sprint") or game.click_run
- var speed:=float(b.get_parameter("speed"))*load_factor*(1.55 if run else 1.)
+ var speed:float=b.drive_speed()*load_factor*(1.55 if run else 1.)
  var desired:=dir*speed
  var v:Vector3=b.sim_velocity();last_velocity=v
  var seat:=_seat(b,saddle_local);var target:=_pose_origin(seat)
