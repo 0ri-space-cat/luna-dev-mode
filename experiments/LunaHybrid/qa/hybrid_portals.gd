@@ -96,7 +96,9 @@ func _test():
 	assert(w.player.global_position.distance_to(b)<.75 and w.player.velocity.y>1.8,"real exit lift")
 	await frames(4);assert(w.player.position.y>.13)
 	await snap("02-exit-vault")
-	await frames(hz);assert(p.traversal_count==1,"no bounce loop")
+	# Only an immediate unwanted re-entry is forbidden. A genuine
+	# downward return is intended and separately verified in portal_player_transit.
+	await frames(roundi(.15*hz));assert(p.traversal_count==1 and not p.player_transit.active(),"no premature re-entry during ascent")
 	await clear()
 	# Size: a small mouth may sit on the floor, but enlarged Luna does
 	# not fit and cannot traverse either endpoint.

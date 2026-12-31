@@ -5,7 +5,9 @@ const Luna=preload("res://luna/luna.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
 const LakeGeometry=preload("res://scripts/meadows/meadow_lake_geometry.gd")
 const CLOSE_LIMIT:=137.
-const CLOSE_SECONDS:=.66
+const CLOSE_SECONDS:=.56
+const SCREEN_SPAN:=1280.
+const MAX_LOCAL_LAG:=.94
 const FLOOR_FLIP_SECONDS:=.73
 # Hat tip and sole extents in Luna's local model, including attached rig.
 const MODEL_HEIGHT:=2.46
@@ -35,8 +37,11 @@ func delay_for(a:Dictionary,b:Dictionary)->float:
 	if b.center.x>20.:pb+=LakeGeometry.ART.position
 	var span:=pa.distance_to(pb)
 	if a.stage!=b.stage:return lerpf(1.5,5.,smoothstep(350.,3400.,span))
-	if span<=CLOSE_LIMIT:return CLOSE_SECONDS
-	return lerpf(1.,1.5,smoothstep(CLOSE_LIMIT,340.,span))
+	# Only distinct screens can have the long disconnection. Within
+	# one screen, the body's passage time stays fixed while the leading
+	# emerging edge trails smoothly farther behind with distance.
+	var fraction:=clampf((span-CLOSE_LIMIT)/(SCREEN_SPAN-CLOSE_LIMIT),0.,1.)
+	return CLOSE_SECONDS+MAX_LOCAL_LAG*pow(fraction,1.65)
 
 func active()->bool:return not route.is_empty()
 
@@ -88,20 +93,50 @@ func begin(result:Dictionary):
 		var mouth:Dictionary=a if i==0 else b
 		for mat in [material,material.next_pass]:
 			mat.set_shader_parameter("portal_clipping",true)
-			mat.set_shader_parameter("portal_plane_origin",mouth.center+mouth.normal*.006)
+			mat.set_shader_parameter("portal_plane_origin",mouth.center+mouth.normal*pair.GAP)
 			mat.set_shader_parameter("portal_plane_normal",mouth.normal)
+			mat.set_shader_parameter("portal_floor_arc",mouth.normal.y>.8)
+			mat.set_shader_parameter("portal_axis_x",mouth.basis.x)
+			mat.set_shader_parameter("portal_axis_y",mouth.basis.y)
+			mat.set_shader_parameter("portal_radii",mouth.radii)
+			mat.set_shader_parameter("portal_depth_bias",float(mouth.radii.y)*2.+.75)
 	world.girl.hide()
 	world.player.collision_layer=0;world.player.collision_mask=0
 	world.player.velocity=Vector3.ZERO
 	pair.reservations[world.player.get_instance_id()].expires=pair.clock+delay+.2
 	_paint(0.)
 
+func _arc_sink(mouth:Dictionary,anchor:Vector3)->float:
+	# Solve the same visible inner ellipse used by the shaders for this
+	# actual offset, rather than always lowering by its full central
+	# radius. At the near edge the extra physical depth is small. This
+	# keeps complementary portions synchronized instead of swallowing
+	# the torso early while the exiting legs are still below the rim.
+	var cam:Vector3=world.camera.global_basis.z.normalized()
+	var n:Vector3=mouth.normal
+	var h:=cam.dot(n)
+	var ray:=cam-n*h
+	var r:Vector2=mouth.radii
+	var dir:=Vector2(ray.dot(mouth.basis.x),ray.dot(mouth.basis.y))/r
+	var unit:=dir.normalized()
+	var side:=Vector2(-unit.y,unit.x)
+	var delta:Vector3=anchor-mouth.center
+	var uv:=Vector2(delta.dot(mouth.basis.x),delta.dot(mouth.basis.y))/r
+	var lateral:=uv.dot(side)
+	var depth:=maxf(0.,sqrt(maxf(0.,.83*.83-lateral*lateral))-uv.dot(unit))
+	return depth*h/maxf(.001,dir.length())+.024
+
 func _paint(t:float):
 	var a:Dictionary=route.a
 	var b:Dictionary=route.b
-	var close:bool=route.duration<=CLOSE_SECONDS+.001
-	entry_progress=smoothstep(0.,1. if close else .30,t)
-	exit_progress=smoothstep(0. if close else .82,1.,t)
+	if a.stage==b.stage:
+		var lag:float=route.duration-CLOSE_SECONDS
+		var elapsed:float=t*route.duration
+		entry_progress=smoothstep(0.,CLOSE_SECONDS,elapsed)
+		exit_progress=smoothstep(lag,lag+CLOSE_SECONDS,elapsed)
+	else:
+		entry_progress=smoothstep(0.,.30,t)
+		exit_progress=smoothstep(.82,1.,t)
 	var height:float=MODEL_HEIGHT*route.scale
 	var depth:float=MODEL_DEPTH*route.scale
 	var entry_floor:bool=a.normal.y>.8
@@ -109,15 +144,19 @@ func _paint(t:float):
 	var basis:Basis=route.basis
 	# Entrance and exit are moving geometry, not alpha fades; clipping
 	# plane cuts the same pose and its ink wherever it intersects a mouth.
-	var entry_depth:float=height if entry_floor else depth
+	# The front arc is below the projected floor center. Continue the
+	# actual animated descent through that extra arc depth before hiding.
+	var arc_entry:float=_arc_sink(a,route.entry_plane) if entry_floor else 0.
+	var arc_exit:float=_arc_sink(b,route.exit_plane) if exit_floor else 0.
+	var entry_depth:float=height+arc_entry if entry_floor else depth
 	var entry_start:float=.02 if entry_floor else depth*.5
 	var entrance:Node3D=ghosts[0]
 	entrance.global_transform=Transform3D(basis,route.entry_plane+a.normal*(entry_start-entry_depth*entry_progress))
 	entrance.visible=entry_progress<.999
 	var outgoing_basis:Basis=Basis(Vector3.UP,route.exit_yaw).scaled_local(Vector3.ONE*float(route.scale)*float(route.result.ratio))
 	var exit_basis:Basis=outgoing_basis*Basis(Vector3.RIGHT,PI) if exit_floor else outgoing_basis
-	var exit_depth:float=(height if exit_floor else depth)*float(route.result.ratio)
-	var exit_start:float=.0 if exit_floor else -exit_depth*.5
+	var exit_depth:float=(height if exit_floor else depth)*float(route.result.ratio)+(arc_exit if exit_floor else 0.)
+	var exit_start:float=-arc_exit if exit_floor else -exit_depth*.5
 	var exit:Node3D=ghosts[1]
 	exit.global_transform=Transform3D(exit_basis,route.exit_plane+b.normal*(exit_start+exit_depth*exit_progress))
 	exit.visible=exit_progress>.001

@@ -33,7 +33,7 @@ func test_pair(a:Vector3,b:Vector3,close:bool):
 	print("route begin ",w.player.position," prior ",before," current ",p.traversal_count," rejection ",p.last_rejection," pair ",p.mouths[0].center," ",p.mouths[1].center)
 	assert(p.player_transit.active(),"route starts")
 	var duration:float=p.player_transit.route.duration
-	assert(is_equal_approx(duration,.66) if close else duration>=1.0)
+	assert(is_equal_approx(duration,.56) if close else duration>.56 and duration<.67)
 	var age:=0
 	var saw_both:=false
 	var saw_dwell:=false
@@ -48,9 +48,9 @@ func test_pair(a:Vector3,b:Vector3,close:bool):
 			if ghosts[0].visible and ghosts[1].visible:saw_both=true
 			if not ghosts[0].visible and not ghosts[1].visible:saw_dwell=true
 			if close and age==roundi(duration*hz*.45):await snap("01-near-split")
-			if not close and age==roundi(duration*hz*.55):await snap("04-far-dwell")
+			if not close and age==roundi(duration*hz*.55):await snap("04-medium-overlap")
 	print("physical route ",duration," measured ticks ",age," both ",saw_both," dwell ",saw_dwell)
-	assert(saw_both if close else saw_dwell)
+	assert(saw_both and not saw_dwell)
 	assert(p.traversal_count==before+1 and w.player.get_instance_id()==id and w.girl.visible and w.player.collision_layer==2)
 	assert(w.player.velocity.y>2.9)
 	assert(w.player.global_position.distance_to(b)<.75)
@@ -121,7 +121,7 @@ func test_falling(a:Vector3,b:Vector3):
 		if w.player.velocity.y< -1.:falling_seen=true
 	assert(p.player_transit.active() and apex>.60,"real descent into same exit must begin a new route")
 	assert(p.traversal_count==first and w.player.get_instance_id()==identity)
-	await frames(ceili(.68*hz))
+	await frames(ceili(.58*hz))
 	assert(p.traversal_count==first+1 and p.last_travel.from==1 and p.last_travel.id==identity)
 	p.clear_pair();await frames(hz)
 	assert(w.player.is_on_floor() and p.pair_mask()==0)
@@ -171,11 +171,16 @@ func _test():
 		creature.record.set_parameter("ai_enabled",false);creature.record.set_parameter("behavior_mode","IDLE")
 		creature.capture()
 	var a:=Stage.ground_point(Vector2(640,455))
+	var m0:Dictionary={"stage":w.stage,"center":a}
+	var m1:Dictionary={"stage":w.stage,"center":Stage.ground_point(Vector2(1060,455))}
+	var mid:float=p.player_transit.delay_for(m0,m1)
+	m1.center=Stage.ground_point(Vector2(1920,455))
+	assert(mid>.56 and mid<.75 and p.player_transit.delay_for(m0,m1)>1.4)
 	await test_pair(a,Stage.ground_point(Vector2(766,455)),true)
 	if p.traversal_count!=1:quit(1);return
 	await test_pair(a,Stage.ground_point(Vector2(860,410)),false)
 	await test_cancel(a,Stage.ground_point(Vector2(766,455)))
 	await test_falling(a,Stage.ground_point(Vector2(766,455)))
 	await test_wall_vault()
-	print("PASS one real body, near split, distant dwell, gravity and flip ",hz)
+	print("PASS one real body, near and medium split, gravity and flip ",hz)
 	quit()
