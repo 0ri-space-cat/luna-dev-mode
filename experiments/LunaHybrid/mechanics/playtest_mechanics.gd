@@ -4,6 +4,7 @@ extends Node3D
 ## all gameplay targeting and contacts from 3D physics queries.
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const FoxBody=preload("res://mechanics/fox_body.gd")
+const Stage=preload("res://world/hybrid_stage.gd")
 const IceGround=preload("res://mechanics/ice_ground_3d.gd")
 const IcePrison=preload("res://mechanics/ice_prison_3d.gd")
 const WorldClock=preload("res://mechanics/world_clock_3d.gd")
@@ -85,6 +86,8 @@ var pull_target:RigidBody3D
 var pull_held:=false
 var reverse_pull_threshold:=3.0
 var pull_reverse:=false
+var _pull_latched:=false
+var _pull_age:=0.
 var _pull_reset_id:=-1
 var _gravity_gun_editor:WeakRef
 var _gravity_gun_editor_wand:=""
@@ -515,37 +518,101 @@ func _open_gravity_gun(screen:Vector2)->bool:
 	var field:Dictionary={"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.,"max":10.,"step":.1,"value":reverse_pull_threshold}
 	hud.show_hack("GRAVITY_GUN",{"title":"Гравипушка","portrait":hud.tool_preview_texture("gravity-gun"),"tabs":{"Физика":[field]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true},screen)
 	return true
+func _pull_item_record(body:RigidBody3D)->Dictionary:
+	# A physical bootstrap artifact or finite pocket item, never a clone
+	# of its HUD icon. Active special custody (wand pair/address door)
+	# is deliberately not part of this first common solver.
+	if not is_instance_valid(body):return {}
+	if body.has_meta("artifact_id"):
+		var id:String=body.get_meta("artifact_id")
+		var r:Dictionary=inventory.records.get(id,{})
+		if id not in ["wand","wand-copy","luna-door","gravity-gun"] and not r.is_empty() and not r.carried and r.body==body:return r
+	if body.has_meta("pocket_id"):
+		var id:String=body.get_meta("pocket_id")
+		var r:Dictionary=pockets.records.get(id,{})
+		if not r.is_empty() and r.slot<0 and r.body==body and r.model.get_parent()==body:return r
+	return {}
+func _pull_point(body:RigidBody3D)->Vector3:
+	return body.global_position+Vector3.UP*.33*body.size_current if body is FoxBody else body.global_position
+func _pull_velocity(body:RigidBody3D)->Vector3:
+	if body is FoxBody:return body.sim_velocity()
+	var r:=_pull_item_record(body)
+	return body.linear_velocity/maxf(.1,float(r.get("pace",1.)))
+func _pull_force(body:RigidBody3D,force:Vector3):
+	if body is FoxBody:body.sim_force(force);return
+	var r:=_pull_item_record(body)
+	if r.is_empty():return
+	var pace:float=r.pace
+	body.sleeping=false
+	body.apply_central_force(force*pace*pace)
+func _pull_impulse(body:RigidBody3D,impulse:Vector3):
+	if body is FoxBody:body.sim_impulse(impulse);return
+	var r:=_pull_item_record(body)
+	if r.is_empty():return
+	body.sleeping=false;body.apply_central_impulse(impulse*float(r.pace))
+func _point_pull(screen:Vector2)->RigidBody3D:
+	if not screen.is_finite() or not world.get_viewport().get_visible_rect().has_point(screen) or hud.is_pointer_over_ui(screen):return null
+	var hit:=cursor_ray(screen)
+	if not hit.is_empty() and hit.collider is RigidBody3D:
+		var b:RigidBody3D=hit.collider
+		if b is FoxBody or not _pull_item_record(b).is_empty():return b
+	return null
 func release_pull():
-	if is_instance_valid(pull_target) and not pull_reverse:pull_target.held=false
-	pull_target=null;pull_held=false;pull_reverse=false;_pull_reset_id=-1
+	if is_instance_valid(pull_target) and pull_target is FoxBody and not pull_reverse:pull_target.held=false
+	pull_target=null;pull_held=false;pull_reverse=false;_pull_reset_id=-1;_pull_latched=false;_pull_age=0.
 	if is_instance_valid(pull_fx):pull_fx.queue_free()
 	pull_fx=null
 func _pull_body_allowed(body:RigidBody3D)->bool:
-	return active_tool=="gravity-gun" and tool_is_carried("gravity-gun") and eyes_open() and not modal() and not get_tree().paused and not portals.player_transit.active() and not ride.busy() and not hand_carry.busy() and not camera_runtime.released_luna and not pockets.selected() and not pockets.busy() and inventory.dragging_id.is_empty() and _near(body) and not body.is_queued_for_deletion() and foxes.get(body.entity_id)==body and body.is_visible_in_tree() and not body.in_stasis() and not body.hand_carried and not body.mounted and body.frozen<=0. and not body.has_meta("flora_rooted") and not body.has_meta("water_bubble") and (body.global_position.x>20.)==(world.player.global_position.x>20.)
+	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or active_tool!="gravity-gun" or not tool_is_carried("gravity-gun") or not eyes_open() or modal() or get_tree().paused or portals.player_transit.active() or door_runtime.busy() or ride.busy() or hand_carry.busy() or camera_runtime.released_luna or pockets.selected() or pockets.busy() or not inventory.dragging_id.is_empty() or not pockets.drag.is_empty() or (body.global_position.x>20.)!=(world.player.global_position.x>20.):return false
+	if body is FoxBody:
+		return _near(body) and foxes.get(body.entity_id)==body and not body.in_stasis() and not body.hand_carried and not body.mounted and body.frozen<=0. and not body.has_meta("flora_rooted") and not body.has_meta("water_bubble")
+	var r:=_pull_item_record(body)
+	if r.is_empty() or body.freeze or body.collision_layer!=4 or body.global_position.distance_to(world.player.global_position)>190.*Stage.UNIT:return false
+	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position,1|4|8)
+	q.exclude=[world.player.get_rid(),body.get_rid()]
+	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func _reverse_for(body:RigidBody3D)->bool:
 	# Luna uses the canonical unit mass in this CharacterBody prototype;
 	# size is a separate parameter, not a hidden mass multiplier.
 	return body.mass>reverse_pull_threshold
 func _reverse_anchor(body:RigidBody3D)->bool:
-	# First 3D transfer: real stable dry ground supports only. Higher ledges
-	# need the separate vertical hook trajectory; do not jump/warp through them.
-	return body.grounded and body.sim_velocity().length()<.65 and world.player.is_on_floor() and absf(body.global_position.y-world.player.global_position.y)<.25 and not world.stage.in_water(body.global_position) and not world.stage.in_water(world.player.global_position)
-func _pull_gap(body:RigidBody3D)->float:return world.collider.shape.radius+body.collider.shape.radius+.15
-func start_pull(body:RigidBody3D):
-	if not _pull_body_allowed(body) or body.held:return
+	# Same-level dry support only. No warp or lift to unsupported anchors.
+	if not world.player.is_on_floor() or world.stage.in_water(body.global_position) or world.stage.in_water(world.player.global_position) or _pull_velocity(body).length()>=.65:return false
+	if body is FoxBody:return body.grounded and absf(body.global_position.y-world.player.global_position.y)<.25
+	var r:=_pull_item_record(body)
+	if r.is_empty() or not inventory._grounded(r):return false
+	var floor_y:float=world.stage.height_at(Vector2(body.global_position.x,body.global_position.z),-99.)
+	return absf(floor_y-world.player.global_position.y)<.25
+func _pull_gap(body:RigidBody3D)->float:
+	var radius:float=body.collider.shape.radius if body is FoxBody else Vector2(_pull_item_record(body).collider.shape.size.x,_pull_item_record(body).collider.shape.size.z).length()*.5
+	return world.collider.shape.radius+radius+.15
+func start_pull(body:RigidBody3D,latched:=false):
+	if not _pull_body_allowed(body) or (body is FoxBody and body.held):return
 	var reverse:=_reverse_for(body)
+	if not body is FoxBody:
+		var r:=_pull_item_record(body)
+		var half:Vector3=r.collider.shape.size*.5
+		var b:Basis=body.global_basis
+		var extent:float=absf(b.x.y)*half.x+absf(b.y.y)*half.y+absf(b.z.y)*half.z
+		if absf(body.global_position.y-extent-world.player.global_position.y)>35.*Stage.UNIT:return
 	var delta:Vector3=body.global_position-world.player.global_position;delta.y=0.
 	if reverse and (not _reverse_anchor(body) or delta.length()<=_pull_gap(body)):return
-	release_pull();pull_target=body;pull_held=true;pull_reverse=reverse;_pull_reset_id=world.reset_count
+	release_pull();pull_target=body;pull_held=true;pull_reverse=reverse;_pull_reset_id=world.reset_count;_pull_latched=latched
 	if reverse:
 		# A quick tap gives Luna an actual planar impulse; native collision and
 		# ordinary friction determine the resulting displacement after release.
 		var impulse:Vector3=delta.normalized()*minf(2.4,maxf(0.,delta.length()-_pull_gap(body))*4.)
 		world.player.velocity+=impulse
-	else:body.held=true
-	click_goal=Vector3.INF;click_run=false;show_tool(body.global_position+Vector3.UP*.4)
+	elif body is FoxBody:body.held=true
+	else:
+		# Original F6 tap plus the delayed bounded spring for real items.
+		_pull_impulse(body,(-delta.normalized()*115.+Vector3.UP*20.)*Stage.UNIT*body.mass)
+	click_goal=Vector3.INF;click_run=false;show_tool(_pull_point(body))
 func _pull_still_valid()->bool:
-	return pull_held and _pull_reset_id==world.reset_count and _pull_body_allowed(pull_target) and _reverse_for(pull_target)==pull_reverse and ((_reverse_anchor(pull_target) and not pull_target.held) if pull_reverse else pull_target.held)
+	if not pull_held or _pull_reset_id!=world.reset_count or not _pull_body_allowed(pull_target) or _reverse_for(pull_target)!=pull_reverse:return false
+	if not mouse_pos.is_finite() or not world.get_viewport().get_visible_rect().has_point(mouse_pos):return false
+	if pull_reverse:return _reverse_anchor(pull_target) and (not pull_target is FoxBody or not pull_target.held)
+	return pull_target.held if pull_target is FoxBody else not _pull_item_record(pull_target).is_empty()
 func reverse_pull_motion(velocity:Vector3,dt:float)->Vector3:
 	if not pull_held or not pull_reverse:return velocity
 	if not _pull_still_valid():release_pull();return velocity
@@ -837,9 +904,11 @@ func _input(e:InputEvent):
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
-		if pull_held:release_pull()
+		if pull_held and not _pull_latched:release_pull()
 		if cast_button:finish_spell()
-	if e is InputEventMouseMotion:mouse_pos=e.position
+	if e is InputEventMouseMotion:
+		mouse_pos=e.position
+		if pull_held and not _pull_latched and not pull_target is FoxBody and not (e.button_mask&MOUSE_BUTTON_MASK_LEFT):release_pull()
 	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
 		if (is_instance_valid(hand_carry) and hand_carry.busy()) or (is_instance_valid(ride) and ride.busy()):magic_held=false;return
 		if is_instance_valid(camera_runtime) and camera_runtime.released_luna:magic_held=false;return
@@ -907,6 +976,10 @@ func handle_input(e:InputEvent)->bool:
 			if e.keycode==KEY_X:portals.clear_pair();return true
 			if e.keycode==KEY_Q:
 				_portal_shot(mouse_pos,1);return true
+		if e.keycode==KEY_Q and active_tool=="gravity-gun":
+			if pull_held:release_pull()
+			else:start_pull(_point_pull(mouse_pos),true)
+			return true
 		if e.keycode==KEY_Q and active_tool=="wand":
 			if spell in [4,5,6,7,8,9,10,11] and (magic_held or Input.is_key_pressed(KEY_SHIFT)):begin_spell();return true
 			var next:int=12 if spell!=12 else wands.shortcut_return()
@@ -983,7 +1056,9 @@ func handle_input(e:InputEvent)->bool:
 			"remote":
 				if is_instance_valid(b):open_remote(b);return true
 			"gravity-gun":
-				if is_instance_valid(b):start_pull(b);return true
+				if pull_held:release_pull();return true
+				var pointed:=_point_pull(e.position)
+				if is_instance_valid(pointed):start_pull(pointed);return true
 			"compass":
 				if is_instance_valid(hud):hud.show_hack("GRAVITY_COMPASS",_compass_spec(),e.position);return true
 			"hourglass":
@@ -1054,7 +1129,7 @@ func pose_tool(dt:float):
 		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 		return
 	tool_show=maxf(0.,tool_show-dt)
-	if pull_held and is_instance_valid(pull_target):show_tool(pull_target.global_position+Vector3.UP*.4)
+	if pull_held and is_instance_valid(pull_target):show_tool(_pull_point(pull_target))
 	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)
 	if portal_aim and portals.fired.is_empty():
 		tool_aim=portals.aimed.get("center",aim_point(mouse_pos))
@@ -1129,20 +1204,28 @@ func tick(dt:float):
 			var approach:Vector3=pull_target.global_position-world.player.global_position
 			approach.y=0.
 			if approach.length_squared()<.01:approach=world.girl.global_basis.z
+			_pull_age+=dt
 			var to:Vector3=world.player.global_position+approach.normalized()*.83+Vector3.UP*.43
+			if not pull_target is FoxBody:
+				var cursor:Vector3=aim_point(mouse_pos)-world.player.global_position;cursor.y=0.
+				if cursor.length_squared()<.01:cursor=approach
+				var gap:=_pull_gap(pull_target)
+				to=world.player.global_position+cursor.normalized()*clampf(cursor.length(),gap,maxf(gap,100.*Stage.UNIT))+Vector3.UP*.43
 			var error:Vector3=to-pull_target.global_position
-			var force:Vector3=error*32.-pull_target.sim_velocity()*8.+Vector3.UP*minf(pull_target.mass*19.,42.)
+			var force:Vector3=error*32.-_pull_velocity(pull_target)*8.+Vector3.UP*minf(pull_target.mass*19.,42.)
+			if not pull_target is FoxBody:
+				force=(error*28.-_pull_velocity(pull_target)*9.)*pull_target.mass+Vector3.UP*float(ProjectSettings.get_setting("physics/3d/default_gravity",19.))*gravity_for("AFFECTS_OBJECTS")*pull_target.mass
 			# Finite Newton force: real mass changes acceleration, a massive
 			# boulder cannot be lifted like a tiny fox.
-			if not pull_reverse:
+			if not pull_reverse and (pull_target is FoxBody or _pull_age>=.14):
 				# A deliberately raised threshold authorizes a heavier load. Maintain
 				# the original bounded force profile at <=3 units; scale the finite
 				# budget for newly authorized heavy bodies so floor friction cannot
 				# make an otherwise valid pull completely inert.
 				var load_factor:=maxf(1.,pull_target.mass/3.)
-				pull_target.sim_force(force.limit_length(65.)*load_factor)
+				_pull_force(pull_target,force.limit_length(65.)*load_factor)
 			if not is_instance_valid(pull_fx):pull_fx=FX.new();add_child(pull_fx)
-			var endpoint:Vector3=pull_target.global_position+Vector3.UP*.33*pull_target.size_current
+			var endpoint:Vector3=_pull_point(pull_target)
 			pull_fx.beam(-2,_muzzle(endpoint),endpoint)
 
 	for k in foxes.keys():
