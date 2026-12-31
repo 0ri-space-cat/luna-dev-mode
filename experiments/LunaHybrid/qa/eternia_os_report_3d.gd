@@ -37,6 +37,7 @@ func _test():
  assert(paused and recovery.active and report.visible and recovery.history.size()==1)
  var event:Dictionary=recovery.history.back()
  assert(event.source=="SUPERNOVA" and event.cost==576 and report.incident_id==event.id)
+ assert(report.rows[0][0].modulate==Color.WHITE and report.rows[3][0].modulate==Color("#ff8f3e") and report.rows[4][0].modulate==Color("#b8f6d8") and report.rows[5][0].modulate==Color("#ff8f3e"))
  assert(report.lines[0]=="ETERNIA OS REPORT "+report.local_date() and report.lines[2]=="WORK QUEUE: 576 / 512" and report.lines[3]=="UNCOMMITTED CAST DISCARDED" and report.lines[5]=="SIMULATION SUSPENDED")
  await wait_real(.12);check_plane(report);await shot("01-report-intro")
  await wait_real(.55);check_plane(report)
