@@ -10,7 +10,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 RENDERERS = ("gl_compatibility", "mobile", "forward_plus")
-FRAMES = ("01-gameplay-wand", "02-close-wand", "03-water-front", "04-water-side")
+FRAMES = ("01-gameplay-wand", "02-close-wand", "03-water-front", "04-water-side",
+          "05-gameplay-prism", "06-close-prism")
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

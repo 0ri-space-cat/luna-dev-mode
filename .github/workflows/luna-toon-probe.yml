@@ -1,0 +1,45 @@
+name: LUNA 3D contour comparison
+on:
+  push:
+    branches: [experiment/luna-toon-edges-astra]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          fetch-depth: 10
+          persist-credentials: false
+      - name: Install official Godot 4.8 and virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Identical meadow captures on Mesa
+        run: |
+          project=experiments/LunaHybrid
+          for rev in 8e632541e473930eac8e15f3db3e464306de22bc fd1941fead8bbcf8da6fa22c8e30c11b7782306a HEAD; do
+            dir="$RUNNER_TEMP/$rev"
+            mkdir -p "$dir"
+            git archive "$rev:$project" | tar -xf - -C "$dir"
+            cp "$project/qa/render_contract_3d.gd" "$dir/qa/"
+            cp "$project/tools/render_compare_3d.py" "$dir/tools/"
+            godot --headless --path "$dir" --import > "$dir/import.log" 2>&1
+            xvfb-run -a -s '-screen 0 1280x720x24' python3 "$dir/tools/render_compare_3d.py" --timeout 240 --renderers gl_compatibility --out "$GITHUB_WORKSPACE/frames/$rev"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meadow-captures
+          path: frames/
+          retention-days: 3
