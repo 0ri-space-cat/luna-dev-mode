@@ -78,8 +78,9 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	portal_flight=.34 if not v.is_zero_approx() else 0.
 	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
 	action="ROAM";roaming_goal=Vector3.INF;girl.reset_motion();show()
-func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
+func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.):
 	if portal_in_transit:return
+	var dt:=real_dt*pace
 	age+=dt
 	_step_size(dt)
 	var dest:=Vector3.INF
@@ -135,7 +136,9 @@ func advance(dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3):
 		velocity.y-=19.*gravity_scale_value*field*dt
 	var previous:=position
 	var incoming:=velocity
+	velocity*=pace
 	move_and_slide()
+	velocity/=pace
 	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):return
 	var actual:Vector3=(position-previous)/maxf(dt,.001)
 	var distance:=Vector2(actual.x,actual.z).length()*dt

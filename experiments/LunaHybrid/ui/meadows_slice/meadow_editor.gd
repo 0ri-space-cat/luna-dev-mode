@@ -284,7 +284,7 @@ func open_target(target: String, spec: Dictionary, near: Vector2, screen_size: V
 		portrait = BAG_PORTRAIT
 	elif id == "CLOCK":
 		portrait=_parameter_icon("TIME")
-	elif id == "HOURGLASS":
+	elif id == "HOURGLASS" and portrait==null:
 		portrait=preload("res://assets/meadows_slice/ui/tools/showcase/hourglass.webp")
 	elif id == "PLAYER_CURSOR":
 		portrait=preload("res://assets/meadows_slice/ui/hack/cursor-v42.png")

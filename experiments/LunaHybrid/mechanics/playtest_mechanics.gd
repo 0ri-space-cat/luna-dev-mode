@@ -3,6 +3,7 @@ extends Node3D
 ## HybridHUD (original source), fox state from the real shared EntityRecord,
 ## all gameplay targeting and contacts from 3D physics queries.
 const FoxBody=preload("res://mechanics/fox_body.gd")
+const WorldClock=preload("res://mechanics/world_clock_3d.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const Stance=preload("res://mechanics/element_stance_3d.gd")
@@ -20,6 +21,7 @@ const SPELL_REACH:=4.0
 const BODY_MASK:=1|4|8
 const PICK_MASK:=1|4
 var world:Node3D
+var world_clock:=WorldClock.new()
 var hud:CanvasLayer
 var portals:Node3D
 var foxes:Dictionary={}
@@ -74,12 +76,14 @@ var eye_hold:=false
 var fx_nodes:Array[Node3D]=[]
 func setup(owner:Node3D):
 	world=owner
+	world_clock.install()
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
 	magic_stance=Stance.new();add_child(magic_stance)
 	var source:=load("res://ui/hybrid_hud.gd")
 	if source!=null:
 		hud=source.new()
+		hud.world_clock=world_clock
 		world.add_child(hud)
 		hud.tool_selected.connect(select_tool)
 		hud.spell_selected.connect(select_spell)
@@ -99,6 +103,20 @@ func setup(owner:Node3D):
 		var angle:=PI*.20+i*TAU/12.
 		var p:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.65
 		if is_instance_valid(spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,"axolotl")):break
+func _exit_tree():
+	world_clock.dispose()
+
+func begin_world_tick(real_dt:float):
+	world_clock.begin_tick(real_dt)
+	for body:RigidBody3D in foxes.values():
+		if is_instance_valid(body):body.set_time_pace(world_clock.simulation_scale())
+
+func _hourglass_spec()->Dictionary:
+	var fields:Array[Dictionary]=[{"id":"AFFECTS_LUNA","label":"AFFECTS_LUNA","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna}]
+	var portrait:Texture2D=hud.tool_preview_texture("hourglass") if is_instance_valid(hud) else null
+	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/hourglass.webp")
+	return {"title":"Песочные часы","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
+
 func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue:float=-1.,species:="fox")->RigidBody3D:
 	var base:=floor_point(at)
 	if not base.is_finite():return null
@@ -108,6 +126,7 @@ func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue
 	body.name=id
 	body.setup(id,world.player,params,species)
 	add_child(body)
+	body.set_time_pace(world_clock.simulation_scale())
 	body.global_position=base+Vector3.UP*.08
 	if not body.can_place(body.global_position,body.size_current):
 		body.queue_free()
@@ -211,6 +230,11 @@ func _compass_spec()->Dictionary:
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
 	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func apply_hack(id:String,values:Dictionary):
+	if id=="HOURGLASS":
+		if values.is_empty():hud.close_hack();return
+		if values.size()!=1 or not values.has("AFFECTS_LUNA") or not values.AFFECTS_LUNA is bool:return
+		world_clock.affects_luna=values.AFFECTS_LUNA
+		hud.close_hack();return
 	if is_instance_valid(world.lake) and world.lake.owns_clone(id):
 		world.lake.apply_hack(id,values);return
 	if id=="LUNA":
@@ -302,7 +326,7 @@ func start_pull(body:RigidBody3D):
 func repel(body:RigidBody3D):
 	if not _near(body):return
 	var dir:Vector3=(body.global_position-world.player.global_position).normalized()
-	body.apply_central_impulse(dir*2.6+Vector3.UP*.45)
+	body.sim_impulse(dir*2.6+Vector3.UP*.45)
 	show_tool(body.global_position+Vector3.UP*.4)
 func start_capsule(screen:Vector2):
 	if not capsule_flight.is_empty():return
@@ -524,6 +548,9 @@ func handle_input(e:InputEvent)->bool:
 				if is_instance_valid(b):start_pull(b);return true
 			"compass":
 				if is_instance_valid(hud):hud.show_hack("GRAVITY_COMPASS",_compass_spec(),e.position);return true
+			"hourglass":
+				click_goal=Vector3.INF
+				if is_instance_valid(hud):hud.show_hack("HOURGLASS",_hourglass_spec(),e.position);return true
 			"tamagotchi":start_capsule(e.position);return true
 	return false
 func _portal_shot(screen:Vector2,slot:int):
@@ -582,7 +609,9 @@ func tick(dt:float):
 		if pending_delay<=0.:
 			var id:=pending_spell;pending_spell=-1
 			_release_spell(id,pending_aim)
-	_tick_magic(dt);_tick_projectiles(dt);_tick_capsule(dt)
+	# Input latch/windup, cooldown and mana recovery are unscaled real time.
+	# Once launched, a projectile is an object in the advancing world.
+	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	portals.tick(dt)
 	if pull_held:
 		if not _near(pull_target):release_pull()
@@ -592,10 +621,10 @@ func tick(dt:float):
 			if approach.length_squared()<.01:approach=world.girl.global_basis.z
 			var to:Vector3=world.player.global_position+approach.normalized()*.83+Vector3.UP*.43
 			var error:Vector3=to-pull_target.global_position
-			var force:Vector3=error*32.-pull_target.linear_velocity*8.+Vector3.UP*minf(pull_target.mass*19.,42.)
+			var force:Vector3=error*32.-pull_target.sim_velocity()*8.+Vector3.UP*minf(pull_target.mass*19.,42.)
 			# Finite Newton force: real mass changes acceleration, a massive
 			# boulder cannot be lifted like a tiny fox.
-			pull_target.apply_central_force(force.limit_length(65.))
+			pull_target.sim_force(force.limit_length(65.))
 			if not is_instance_valid(pull_fx):pull_fx=FX.new();add_child(pull_fx)
 			var endpoint:Vector3=pull_target.global_position+Vector3.UP*.33*pull_target.size_current
 			pull_fx.beam(-2,_muzzle(endpoint),endpoint)
@@ -608,7 +637,7 @@ func tick(dt:float):
 			b.gravity_multiplier=next_gravity
 			# Wake a resting body only when the actual field changes; do
 			# not modify its personal gravity, mass, velocity or capture.
-			b.gravity_scale=float(b.get_parameter("gravity_scale"))*next_gravity
+			b.gravity_scale=float(b.get_parameter("gravity_scale"))*next_gravity*b.time_pace*b.time_pace
 			if not b.stored and not b.portal_pending():b.sleeping=false
 		if b.global_position.y< -3. and not b.stored and not b.portal_pending():
 			# Restore in the same actual region, even while Luna explores the other.
@@ -626,5 +655,5 @@ func tick(dt:float):
 				var c:Node3D=world.lake.clones[k]
 				if is_instance_valid(c) and not c.portal_in_transit and (c.global_position.x>20.)==(world.player.global_position.x>20.):markers[k]={"kind":"luna","position":world.stage.source_point(c.global_position)/world.stage.VIEW}
 		hud.set_position_marker(world.camera.unproject_position(world.player.global_position+Vector3.UP*.40),uv,markers)
-		hud.set_time(720+floori(physics_clock/4.))
+		hud.set_time(world_clock.minute_of_day())
 		for k in cooldowns:hud.set_spell_cooldown(k,cooldowns[k])

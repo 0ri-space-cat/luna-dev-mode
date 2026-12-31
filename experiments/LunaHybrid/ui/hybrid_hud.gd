@@ -55,6 +55,7 @@ class UtilityReadModel extends Node:
 	var gravity_index = 0
 	var compass_dragging = false
 	var compass_start = 0
+	var hourglass_dragging = false
 	var capsule = CapsuleReadModel.new()
 	var tool_colors = preload("res://scripts/meadows/meadow_tool_colors.gd").new()
 
@@ -94,6 +95,7 @@ var _location_id:="MEADOWS"
 var world_clock=null
 var _portrait_cache:Dictionary={}
 var _owns_click = false
+var _hourglass_start:=1.0
 
 func _ready() -> void:
 	layer = 5
@@ -137,6 +139,7 @@ func _ready() -> void:
 func _process(dt: float) -> void:
 	if not is_instance_valid(hud): return
 	if utility_artifacts.compass_dragging and not _compass_allowed():_cancel_compass_drag()
+	if utility_artifacts.hourglass_dragging and not _hourglass_allowed():_cancel_hourglass_drag(true)
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),not is_modal_open(),dt)
 	hud.refresh_map_player()
 	hud.queue_redraw()
@@ -146,6 +149,7 @@ func _sync_selection() -> void:
 	var tool: String = hud.active_tool()
 	if tool != _last_tool:
 		_cancel_compass_drag()
+		_cancel_hourglass_drag(true)
 		_last_tool = tool
 		tool_selected.emit(tool)
 	if magic.selected != _last_spell:
@@ -256,6 +260,7 @@ func is_pointer_over_ui(point: Vector2) -> bool:
 	if remote.visible or pause_menu.visible or bestiary.visible or hud.map_large or hud.wheel_open or hud.catalog_open: return true
 	if editor.visible and editor.get_global_rect().has_point(point): return true
 	if utility_artifacts.compass_dragging or (_compass_allowed() and _compass_rect().has_point(point)): return true
+	if _hourglass_allowed() and hud.hourglass_arc_hit(point):return true
 	return not hud.hit(point).is_empty()
 func _compass_rect() -> Rect2:
 	var k:float=hud.compass_scale()
@@ -319,14 +324,60 @@ func _route_compass(event:InputEvent)->bool:
 	_compass_pick(event.position)
 	return true
 
+func _hourglass_allowed()->bool:
+	return world_clock!=null and is_instance_valid(hud) and hud.hourglass_arc_visible() and tool_is_carried("hourglass") and not _selected_pocket() and not is_modal_open() and not get_tree().paused and not hud.surveying
+
+func _hourglass_pick(point:Vector2):
+	var fraction:float=hud.hourglass_arc_fraction(point)
+	var value:=Hud.RadialValue.speed_from_fraction(fraction,world_clock.MAX_PACE_SCALE)
+	world_clock.set_pace_scale(roundf(value*100.)/100.)
+	hud.queue_redraw()
+
+func _cancel_hourglass_drag(rollback:bool):
+	if not utility_artifacts.hourglass_dragging:return
+	if rollback:world_clock.set_pace_scale(_hourglass_start)
+	utility_artifacts.hourglass_dragging=false
+	if is_instance_valid(hud):hud.queue_redraw()
+
+func _route_hourglass(event:InputEvent)->bool:
+	if utility_artifacts.hourglass_dragging:
+		if not _hourglass_allowed():
+			_cancel_hourglass_drag(true)
+			# Consume the original release even if a modal/tool interrupted it.
+			if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:return true
+			return false
+		if event is InputEventMouseMotion:
+			if not event.button_mask&MOUSE_BUTTON_MASK_LEFT:_cancel_hourglass_drag(true)
+			else:_hourglass_pick(event.position)
+			return true
+		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT:
+			if not event.pressed:
+				if not event.canceled:_hourglass_pick(event.position)
+				_cancel_hourglass_drag(event.canceled)
+			return true
+		if event is InputEventKey and event.pressed and not event.echo:
+			if event.keycode==KEY_ESCAPE:
+				_cancel_hourglass_drag(true);return true
+			if event.keycode in [KEY_TAB,KEY_M]:_cancel_hourglass_drag(true)
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and _hourglass_allowed() and hud.hourglass_arc_hit(event.position):
+		_hourglass_start=world_clock.scale()
+		utility_artifacts.hourglass_dragging=true
+		var mechanics:Node=get_parent().gameplay
+		if is_instance_valid(mechanics):
+			mechanics.click_goal=Vector3.INF;mechanics.click_run=false
+			mechanics.cancel_pointer()
+		_hourglass_pick(event.position)
+		return true
+	return false
+
 func _notification(what:int):
-	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(hud):_cancel_compass_drag()
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(hud):
+		_cancel_compass_drag()
+		_cancel_hourglass_drag(true)
 
 func _input(event: InputEvent) -> void:
 	if not is_instance_valid(hud): return
-	if _route_compass(event):
-		get_viewport().set_input_as_handled()
-		return
+	if _route_compass(event) or _route_hourglass(event):get_viewport().set_input_as_handled();return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode==KEY_ESCAPE:
 			if pause_menu.visible:return # Menu owns escape while tree is paused.

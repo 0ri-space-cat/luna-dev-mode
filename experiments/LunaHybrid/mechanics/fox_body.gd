@@ -38,6 +38,10 @@ var remote_hue:=-1.
 var color_from:=COLOR_ORIGINAL
 var color_progress:=1.
 var gravity_multiplier:=1.
+# Real-space velocity = canonical simulation velocity times the local rate.
+var time_pace:=1.
+var _base_linear_damp:=1.6
+var _base_angular_damp:=5.0
 var grounded:=false
 var rng:=RandomNumberGenerator.new()
 var collision_ready:=false
@@ -69,8 +73,12 @@ func _ready():
 	max_contacts_reported=6
 	can_sleep=false
 	continuous_cd=true
-	linear_damp=1.6
-	angular_damp=5.0
+	_base_linear_damp=1.6+float(ProjectSettings.get_setting("physics/3d/default_linear_damp",.1))
+	_base_angular_damp=5.0+float(ProjectSettings.get_setting("physics/3d/default_angular_damp",.1))
+	linear_damp_mode=RigidBody3D.DAMP_MODE_REPLACE
+	angular_damp_mode=RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp=_base_linear_damp
+	angular_damp=_base_angular_damp
 	physics_material_override=PhysicsMaterial.new()
 	physics_material_override.friction=.68 if species=="fox" else .22
 	model=Fox.new() if species=="fox" else Creature.new(species);model.name="FoxModel";add_child(model);model.position.y=.021
@@ -135,8 +143,22 @@ func apply_portal_size(value:float):
 	size_goal=value;size_velocity=0.;_write_size(value)
 func _sync_physics():
 	mass=float(record.get_parameter("mass"))
-	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
 	physics_material_override.bounce=float(record.get_parameter("bounciness"))
+func set_time_pace(rate:float):
+	if is_equal_approx(rate,time_pace):return
+	var ratio:=rate/time_pace
+	linear_velocity*=ratio
+	angular_velocity*=ratio
+	time_pace=rate
+	linear_damp=_base_linear_damp*rate
+	angular_damp=_base_angular_damp*rate
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate
+
+func sim_velocity()->Vector3:return linear_velocity/time_pace
+func sim_force(force:Vector3):apply_central_force(force*time_pace*time_pace)
+func sim_impulse(impulse:Vector3):apply_central_impulse(impulse*time_pace)
+
 func get_parameter(key:String)->Variant:
 	if key=="health":return hp
 	return record.get_parameter(key) if record!=null else null
@@ -201,8 +223,8 @@ func spell_contact(spell:int,axis:Vector3):
 	match spell:
 		0:damage(8);burned=2.2;burn_clock=.62
 		1:frozen=3.0
-		2:damage(8);apply_central_impulse(axis.normalized()*.20)
-		3:apply_central_impulse(axis.normalized()*2.2+Vector3.UP*.34)
+		2:damage(8);sim_impulse(axis.normalized()*.20)
+		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:pass # Visual-only in F6; do not invent harm.
 func capture():
 	if stored or portal_in_transit:return
@@ -243,17 +265,18 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	if _portal_pending.is_empty():return
 	if not stored:
 		var tr:=state.transform;tr.origin=_portal_pending.position
-		state.transform=tr;state.linear_velocity=_portal_pending.velocity
+		state.transform=tr;state.linear_velocity=(_portal_pending.velocity as Vector3)*time_pace
 		previous=tr.origin;_portal_grace=.35
 		collision_layer=_portal_layer;collision_mask=_portal_mask
 		portal_in_transit=false;show();model.reset_motion()
 	_portal_pending.clear()
 
-func _physics_process(dt:float):
+func _physics_process(real_dt:float):
 	if not collision_ready or stored or portal_in_transit:return
+	var dt:=real_dt*time_pace
 	phase_time+=dt
-	_portal_grace=maxf(0.,_portal_grace-dt)
-	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier
+	_portal_grace=maxf(0.,_portal_grace-real_dt)
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
 	# A critically near-damped spring with a small overshoot. Every visible
 	# step is also the actual capsule; growth never enters occupied geometry.
 	if absf(size_current-size_goal)>.001 or absf(size_velocity)>.005:
@@ -277,8 +300,9 @@ func _physics_process(dt:float):
 	var query:=PhysicsRayQueryParameters3D.create(global_position+Vector3.UP*.09,global_position-Vector3.UP*.13,1)
 	query.exclude=[get_rid()]
 	var contact:=get_world_3d().direct_space_state.intersect_ray(query)
-	grounded=not contact.is_empty() and absf(linear_velocity.y)<.8
-	var travel:=Vector2(linear_velocity.x,linear_velocity.z)
+	var canonical:=sim_velocity()
+	grounded=not contact.is_empty() and absf(canonical.y)<.8
+	var travel:=Vector2(canonical.x,canonical.z)
 	if _portal_grace<=0. and not held and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(record.get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		if mode=="AUTO":
@@ -296,10 +320,10 @@ func _physics_process(dt:float):
 			if mode=="FLEE":d=-d;stopping=0.
 			if d.length()>stopping:desired=d.normalized()*float(record.get_parameter("speed"))*(1.0 if mode=="CHASE" else .78)
 		if frozen>0.:desired=Vector3.ZERO
-		var error:=desired-Vector3(linear_velocity.x,0.,linear_velocity.z)
-		apply_central_force(error.limit_length(3.)*mass*(4. if species=="fox" else 12.))
+		var error:=desired-Vector3(canonical.x,0.,canonical.z)
+		sim_force(error.limit_length(3.)*mass*(4. if species=="fox" else 12.))
 	elif frozen>0. and grounded:
-		apply_central_force(-Vector3(linear_velocity.x,0.,linear_velocity.z)*mass*7.)
+		sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
 	if travel.length()>.07:
 		var yaw:=atan2(travel.x,travel.y)
 		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*9.))
@@ -307,4 +331,4 @@ func _physics_process(dt:float):
 	phase=fposmod(phase+moved/maxf(.16,.36*size_current),1.)
 	previous=global_position
 	var strength:=clampf(travel.length()/1.25,0.,1.)
-	model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(linear_velocity.y/4.,-1.,1.),dt,linear_velocity,grounded)
+	model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)

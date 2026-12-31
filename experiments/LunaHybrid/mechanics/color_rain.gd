@@ -29,7 +29,7 @@ func _ready():
 		add_child(s);splashes.append(s)
 func _process(dt:float):
 	if not is_instance_valid(target) or target.stored:queue_free();return
-	t+=dt;global_position=target.global_position
+	t+=dt*target.time_pace;global_position=target.global_position
 	var scale:=float(target.size_current)
 	for i in drops.size():
 		var a:=float(i)*2.3998

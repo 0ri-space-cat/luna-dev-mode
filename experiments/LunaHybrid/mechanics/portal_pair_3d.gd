@@ -486,9 +486,9 @@ func step_player(previous:Vector3,incoming:Vector3)->bool:
 func _travel_rigid_bodies():
 	for b:RigidBody3D in gameplay.foxes.values():
 		if not is_instance_valid(b) or b.stored or b.held or b.freeze or b.portal_pending():continue
-		var v:Vector3=b.linear_velocity
+		var v:Vector3=b.sim_velocity()
 		var previous:Vector3=b.previous
-		var measured:Vector3=(b.global_position-previous)*Engine.physics_ticks_per_second
+		var measured:Vector3=(b.global_position-previous)*Engine.physics_ticks_per_second/b.time_pace
 		if measured.length()>v.length() and measured.length()<14.:v=measured
 		var result:=_transfer(b,previous,v,true)
 		if not result.is_empty():_begin_other_route(b,previous,result)

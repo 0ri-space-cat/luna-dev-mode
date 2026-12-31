@@ -152,7 +152,8 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	newborn.hp=b.hp;fauna_count+=1
 	births[newborn.entity_id]={"body":newborn,"exit":p.exit,"age":0.}
 	return true
-func tick(dt:float):
+func tick(real_dt:float,pace:=1.):
+	var dt:=real_dt*pace
 	label.visible=near_gate() and not world.gameplay.modal()
 	label.position=gate_point()+Vector3.UP*2.15
 	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
@@ -161,7 +162,7 @@ func tick(dt:float):
 	global_cooldown=maxf(0.,global_cooldown-dt)
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	for id in clones:
-		var b:Node3D=clones[id];b.advance(dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN))
+		var b:Node3D=clones[id];b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace)
 		if births.has(id) and not cave.in_water(b.position):births.erase(id)
 	# Physical fauna move out of their birthing water before they may copy.
 	for id in births.keys():
@@ -174,7 +175,7 @@ func tick(dt:float):
 		state.age+=dt
 		if state.age>.85 and not b.held:
 			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
-			b.apply_central_force(d.normalized()*maxf(6.,b.mass*14.))
+			b.sim_force(d.normalized()*maxf(6.,b.mass*14.))
 	if global_cooldown>0.:return
 	if inside and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(world.player,"LUNA",world.physical_size):

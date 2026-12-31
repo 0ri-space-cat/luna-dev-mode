@@ -196,14 +196,19 @@ func _unhandled_input(e:InputEvent):
 		get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()
 
-func _physics_process(dt:float):
+func _physics_process(real_dt:float):
 	if not is_instance_valid(player):return
+	var pace:=1.
+	if is_instance_valid(gameplay):
+		gameplay.begin_world_tick(real_dt)
+		pace=gameplay.world_clock.luna_scale()
+	var dt:=real_dt*pace
 	steps+=1
 	clock+=dt
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
-		gameplay.portals.player_transit.advance(dt)
+		gameplay.portals.player_transit.advance(real_dt)
 		jump_queued=false
-		_finish_frame(dt)
+		_finish_frame(real_dt)
 		return
 	_step_body_size(dt)
 	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
@@ -237,10 +242,15 @@ func _physics_process(dt:float):
 	jump_queued=false
 	var prev:=player.position
 	var incoming:=player.velocity
+	# CharacterBody's sweep integrates the real solver delta. Keep canonical
+	# velocities in simulation seconds so a pace change never adds momentum,
+	# and portals continue to transform the canonical incoming vector.
+	player.velocity*=pace
 	player.move_and_slide()
+	player.velocity/=pace
 	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
 	if teleported:
-		_finish_frame(dt)
+		_finish_frame(real_dt)
 		return
 	if player.position.y<-3.:
 		reset_player()
@@ -270,7 +280,7 @@ func _physics_process(dt:float):
 	var rising:=clampf(player.velocity.y/JUMP,-1.,1.)
 	girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
 	if is_instance_valid(gameplay):gameplay.portals.player_transit.update_flight(dt)
-	_finish_frame(dt)
+	_finish_frame(real_dt)
 
 func _finish_frame(dt:float):
 	if is_instance_valid(gameplay):
@@ -290,8 +300,8 @@ func _finish_frame(dt:float):
 	else:shadow.visible=false
 	_update_fox_shadows()
 	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
-	stage.animate(clock)
-	if is_instance_valid(lake):lake.tick(dt)
+	stage.animate(gameplay.world_clock.world_seconds if is_instance_valid(gameplay) else clock)
+	if is_instance_valid(lake):lake.tick(dt,gameplay.world_clock.simulation_scale() if is_instance_valid(gameplay) else 1.)
 	_update_camera(dt)
 
 func _update_fox_shadows():
