@@ -533,7 +533,8 @@ func pose_tool(dt:float):
 	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)
 	if portal_aim and portals.fired.is_empty():
 		tool_aim=portals.aimed.get("center",aim_point(mouse_pos))
-	var active:bool=portal_aim or tool_show>0. or cast_button or pull_held or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
+	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible
+	var active:bool=portal_aim or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
 	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
 	held_mesh.visible=tool_blend>.08
 	grip.pose(world.girl,tool_aim,tool_blend)

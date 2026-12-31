@@ -52,7 +52,12 @@ func _test():
 		b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",false)
 	var axo:RigidBody3D=by_species["axolotl"]
 	if not baseline:
-		check_mask(axo,["Body","Belly","Head","Chin","Cheek","Stem","Petal","Frill","SoftPaw","Toe","Fin","TailMuscle"],["Button","Highlight","Smile"])
+		check_mask(axo,["Body","Belly","Head","Cheek","Stem","Petal","Frill","SoftPaw","Toe","Fin","TailMuscle"],["Button","Highlight","Smile"])
+		assert(not is_instance_valid(axo.model.head.get_node_or_null("Chin")),"Axolotl must use one continuous oval")
+		var mouth:MeshInstance3D=axo.model.head.get_node("Smile")
+		for v:Vector3 in mouth.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+			var radius:=Vector3(v.x/.295,v.y/.213,v.z/.231).length()
+			assert(radius>1.0 and radius<1.025,"Smile must conform to one actual ellipsoid")
 		check_mask(by_species["turtle"],["Head","SoftPaw","Tail"],["Shell","Rim","Belly","Cheek","Button","Highlight","Smile","Toe"])
 	w.player.position=w.start_pos;w.player.velocity=Vector3.ZERO
 	for b in by_species.values():

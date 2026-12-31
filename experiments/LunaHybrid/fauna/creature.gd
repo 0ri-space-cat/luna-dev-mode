@@ -36,7 +36,65 @@ func stroke(parent:Node3D,label:String,path:Array[Vector3],r:float,c:String):
  for i in path.size()-1:
   sculpt.rod(path[i],path[i+1],r,c,r,12)
  sculpt.finish(parent,label,Vector3.ZERO,false,false)
+# Map the facial artwork onto the same continuous oval, instead of
+# attaching a second muzzle volume or flat ornaments that float in profile.
+# X/Y are the projected facial coordinates; the surface and its outward
+# normal determine depth. A tiny lift prevents coincident triangles.
+func axo_surface(p:Vector2,w:float,hh:float,d:float,lift:=.003)->Vector3:
+ var z:=d*sqrt(maxf(.0001,1.-pow(p.x/w,2.)-pow(p.y/hh,2.)))
+ var n:=Vector3(p.x/(w*w),p.y/(hh*hh),z/(d*d)).normalized()
+ return Vector3(p.x,p.y,z)+n*lift
+func axo_patch(parent:Node3D,label:String,center:Vector2,radius:Vector2,w:float,hh:float,d:float,ink,origin:=Vector3.ZERO,lift:=.003):
+ var n:=40
+ var rings:=5
+ var color:=Color(ink)
+ sculpt.verts.append(axo_surface(center,w,hh,d,lift)-origin)
+ sculpt.colors.append(color)
+ for ring in range(1,rings+1):
+  for i in n:
+   var p:=center+Vector2.from_angle(TAU*float(i)/n)*radius*(float(ring)/rings)
+   sculpt.verts.append(axo_surface(p,w,hh,d,lift)-origin)
+   sculpt.colors.append(color)
+   var a:=1+(ring-1)*n+i
+   var b:=1+(ring-1)*n+(i+1)%n
+   if ring==1:sculpt.tri(0,b,a)
+   else:
+    sculpt.tri(a-n,b,a)
+    sculpt.tri(a-n,b-n,b)
+ sculpt.finish(parent,label,Vector3.ZERO,false,false)
+func axo_face_features(h:Node3D,w:float,hh:float,d:float):
+ for side in [-1,1]:
+  var pos:=Vector2(side*w*.54,hh*.10)
+  var anchor:=axo_surface(pos,w,hh,d,0.)
+  var eye:=joint("Eye%d"%side,anchor,h)
+  axo_patch(eye,"Button",pos,Vector2(w*.19,hh*.34),w,hh,d,PLUM,anchor)
+  axo_patch(eye,"Highlight",pos+Vector2(-.011,hh*.13),Vector2(.013,.018),w,hh,d,"fff7f5",anchor,.005)
+  eyes.append(eye)
+  axo_patch(h,"Cheek%d"%side,Vector2(side*w*.65,-hh*.36),Vector2(w*.15,hh*.095),w,hh,d,tint("ed91ad"))
+ # The ink itself is a smooth ribbon on the ellipsoid, including its
+ # rounded endpoints. The same head geometry determines every vertex.
+ var n:=36
+ var span:=w*.21
+ for i in n+1:
+  var t:=float(i)/n
+  var x:=lerpf(-span-.003,span+.003,t)
+  var f:=clampf(x/span,-1.,1.)
+  var y:=-hh*.27-hh*.17*(1.-f*f)
+  var tangent:=Vector2(1.,2.*hh*.17*f/span).normalized()
+  var perpendicular:=Vector2(-tangent.y,tangent.x)
+  var width:=.008*sqrt(maxf(.002,1.-pow(clampf(1.-minf(t,1.-t)*18.,0.,1.),2.)))
+  for side in [-1.,1.]:
+   sculpt.verts.append(axo_surface(Vector2(x,y)+perpendicular*width*side,w,hh,d,.003))
+   sculpt.colors.append(Color(PLUM))
+  if i>0:
+   var a:=2*(i-1)
+   sculpt.tri(a,a+2,a+1)
+   sculpt.tri(a+1,a+2,a+3)
+ sculpt.finish(h,"Smile",Vector3.ZERO,false,false)
 func face_features(h:Node3D,w:float,hh:float,d:float,axolotl:bool):
+ if axolotl:
+  axo_face_features(h,w,hh,d)
+  return
  for side in [-1,1]:
   var pos:=Vector3(side*w*.54,hh*.10,d*.82)
   var eye:=joint("Eye%d"%side,pos,h)
@@ -45,11 +103,11 @@ func face_features(h:Node3D,w:float,hh:float,d:float,axolotl:bool):
   ell(eye,"Highlight",Vector3(-.011,hh*.13,.018),Vector3(.013,.018,.006),"fff7f5",Basis.IDENTITY,false)
   eyes.append(eye)
   var blush:=Vector3(side*w*.65,-hh*.29,d*.69)
-  ell(h,"Cheek%d"%side,blush,Vector3(w*.16,hh*.095,.014),tint("ed91ad") if axolotl else "f0d99e",Basis(Vector3.UP,.47*side),false)
+  ell(h,"Cheek%d"%side,blush,Vector3(w*.16,hh*.095,.014),"f0d99e",Basis(Vector3.UP,.47*side),false)
  var points:Array[Vector3]=[]
  for i in 11:
   var x:float=lerpf(-w*.21,w*.21,i/10.)
-  points.append(Vector3(x,-hh*.27-hh*.17*(1.-pow(x/(w*.21),2.)),((.256 if axolotl else d*.98))))
+  points.append(Vector3(x,-hh*.27-hh*.17*(1.-pow(x/(w*.21),2.)),d*.98))
  stroke(h,"Smile",points,.008,PLUM)
 func foot(label:String,p:Vector3,size:Vector3,c,fore:bool):
  var j:=joint(label,p)
@@ -102,8 +160,8 @@ func build_axo():
  ell(self,"Body",Vector3(0,.205,-.085),Vector3(.215,.173,.337),tint("f5b1ca"))
  ell(self,"Belly",Vector3(0,.12,-.045),Vector3(.187,.092,.272),tint("ffe0e8"),Basis.IDENTITY,false)
  head=joint("Head",Vector3(0,.26,.225))
- ell(head,"Head",Vector3.ZERO,Vector3(.295,.213,.231),tint("ffd0dd"))
- ell(head,"Chin",Vector3(0,-.10,.115),Vector3(.209,.1,.132),tint("ffe7eb"),Basis.IDENTITY,false)
+ sculpt.ball(Vector3.ZERO,Vector3(.295,.213,.231),tint("ffd0dd"),56)
+ sculpt.finish(head,"Head",Vector3.ZERO,false,true)
  face_features(head,.295,.213,.231,true)
  # Three rounded feathery gills on each side, visibly separate petals.
  for side in [-1,1]:

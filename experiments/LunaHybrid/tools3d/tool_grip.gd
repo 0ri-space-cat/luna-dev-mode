@@ -14,6 +14,13 @@ func clear():
 func prepare(obj:Node3D,id:String):
 	clear()
 	tool=obj;kind=id
+	# A broad rectangular remote cannot use the cylindrical tool grip.
+	# Its authored casing spans x=-.16..+.16; the old .075 grip hid the
+	# fingers AND the wrist inside that solid. Build its own hand around
+	# the lower-right corner, off the screen, with a palm on the back.
+	if id=="remote":
+		_make_remote_hand()
+		return
 	var a:=Tools.bounds(obj)
 	var dual:=id in Tools.TWO_HANDS
 	# Two-handed covers span a physical edge, palms behind rather than
@@ -40,6 +47,63 @@ func prepare(obj:Node3D,id:String):
 			"portal-gun":contact=Vector3(0,.015,0)
 		var rad:float={"wand":.036,"gravity-gun":.080,"portal-gun":.070,"scanner":.072,"remote":.075,"mia-lab":.073}.get(id,.078)
 		make_hand("R",contact,1,rad,false)
+func _make_remote_hand():
+	var hand:=Node3D.new()
+	hand.name="PhysicalGripR"
+	tool.add_child(hand)
+	# Wrist and heel lead up into a single relaxed palm on the *outside*
+	# of the pink shell. Keep enough side projection for the unlit skin
+	# to be legible at actual gameplay scale, without oversized fingers.
+	var palm:MeshInstance3D=Tools._sphere(hand,Vector3(.180,-.065,-.093),Vector3(.112,.177,.104),SKIN,.002)
+	palm.name="RemotePalm"
+	var wrist:MeshInstance3D=Tools._sphere(hand,Vector3(.194,-.139,-.086),Vector3(.071,.100,.078),SKIN,.0015)
+	wrist.name="RemoteWrist"
+	# Four distinct curved fingers wrap the right edge of the casing.
+	# Roots are behind the device, knuckles follow its bevel and the
+	# fingertips press into the front sidewall, not the actual buttons.
+	for i in 4:
+		var y:float=-.123+.041*i
+		var r:float=.022 if i!=0 else .019
+		var reach:float=.116 if i>=1 else .136
+		var curve:=PackedVector3Array([
+			Vector3(.158,y-.012,-.110),Vector3(.192,y-.006,-.083),
+			Vector3(.191,y,-.040),Vector3(.182,y,.012),
+			Vector3(.173,y+.007,.066),Vector3(.155,y+.007,.10),
+			Vector3(reach,y+.004,.103)])
+		Tools._tube(hand,_smooth_digit(curve),r,r*.90,SKIN,.0008)
+		# _tube attaches its mesh directly; preserve anatomical names
+		# so the QA can inspect all four non-overlapping digits.
+		hand.get_child(hand.get_child_count()-1).name="Finger%d"%i
+	# Opposing thumb comes from the top of the palm, hooks the side and
+	# rests near the lower face of the remote, below the colour wheel.
+	var thumb_curve:=PackedVector3Array([
+		Vector3(.153,.008,-.099),Vector3(.196,.038,-.049),
+		Vector3(.184,.072,.020),Vector3(.165,.084,.085),
+		Vector3(.126,.089,.147),Vector3(.098,.067,.153)])
+	Tools._tube(hand,_smooth_digit(thumb_curve),.026,.022,SKIN,.0012)
+	hand.get_child(hand.get_child_count()-1).name="RemoteThumb"
+	# The character's skin is a clean warm cel family. A hardware
+	# material's much darker violet underside made the digits look gray.
+	var skin_shader:=Shader.new()
+	skin_shader.code="shader_type spatial;render_mode unshaded,cull_back,fog_disabled;uniform vec4 ink:source_color=vec4(1.,.812,.706,1.);varying vec3 world_n;void vertex(){world_n=MODEL_NORMAL_MATRIX*NORMAL;}void fragment(){float d=dot(normalize(world_n),normalize(vec3(-.52,.78,.43)));ALBEDO=mix(ink.rgb*vec3(.90,.82,.83),ink.rgb,smoothstep(-.32,.08,d));}"
+	for child:MeshInstance3D in hand.get_children():
+		var mat:ShaderMaterial=child.material_override
+		mat.shader=skin_shader
+		mat.set_shader_parameter("ink",Color(SKIN))
+	hand.set_meta("wrist_anchor",Vector3(.194,-.168,-.086))
+	hands["R"]=hand
+
+# Smooth the articulated finger curve before lofting it, avoiding
+# hard knuckle corners on a very small hand.
+func _smooth_digit(points:PackedVector3Array)->PackedVector3Array:
+	var path:=PackedVector3Array()
+	for i in points.size()-1:
+		var pre:Vector3=points[maxi(0,i-1)]
+		var post:Vector3=points[mini(points.size()-1,i+2)]
+		for j in 5:path.append(points[i].cubic_interpolate(points[i+1],pre,post,float(j)/5.))
+	path.append(points[-1])
+	return path
+
 func make_hand(side:String,contact:Vector3,s:int,r:float,dual:bool):
 	var hand:=Node3D.new()
 	hand.name="PhysicalGrip"+side
@@ -100,7 +164,13 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 	# The book's cover and laptop screen face Luna, while its open page
 	# remains readable from above; aimed tools follow the actual direction.
 	var basis:=Basis(Vector3.RIGHT,-1.0) if dual else Basis.IDENTITY
-	if dual and kind=="laptop":basis=Basis(Vector3.UP,PI)
+	if kind=="remote":
+		# Rest at chest height with the top tilted slightly outward and
+		# the buttons angled upward. The real wrist enters from below the
+		# hand rather than driving a sleeve straight into the casing.
+		pos=spine.origin+Vector3(.135,.130,.245)
+		basis=Basis(Vector3.RIGHT,-.49)*Basis(Vector3.FORWARD,.18)
+	elif dual and kind=="laptop":basis=Basis(Vector3.UP,PI)
 	elif kind in AIMED:
 		var forward:=pos.direction_to(local_aim)
 		if forward.length_squared()<.01:forward=Vector3.BACK

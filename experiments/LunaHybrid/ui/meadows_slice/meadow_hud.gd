@@ -1671,9 +1671,9 @@ func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: fl
 	var rect:=Rect2(center-icon*.5,icon)
 	var tint:=Color(1,1,1,opacity)
 	rift_icon_calls.append({"key":owner_view.rift.hud_key(id),"texture":tex,"rect":rect,"transform":_native_icon_transform,"tint":tint})
-	# Wand/prism already have the approved crisp treatment; other symbols
-	# use full-resolution pixel footprint integration (not a resized texture).
-	if id in ["wand","prism"]:
+	# Preserve the 2D wand/prism treatment, but native 3D viewports
+	# need the same alpha-weighted footprint integration as the other icons.
+	if id in ["wand","prism"] and not owner_view.has_method("tool_preview_texture"):
 		draw_texture_rect(tex,rect,false,tint)
 	else:
 		_native_icon_calls.append({"texture":tex,"rect":rect,"transform":_native_icon_transform,"tint":tint})

@@ -10,7 +10,8 @@ func _ready():
 	mouse_filter=Control.MOUSE_FILTER_IGNORE
 	stretch=false
 	viewport=SubViewport.new()
-	viewport.size=Vector2i(192,192)
+	viewport.size=Vector2i(256,256)
+	viewport.msaa_3d=Viewport.MSAA_4X
 	viewport.transparent_bg=true
 	viewport.own_world_3d=true
 	viewport.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -31,7 +32,7 @@ func _populate():
 	stage.add_child(model)
 	var a:=Tools.bounds(model)
 	var mid:=a.get_center()
-	var side:=Vector3(2.9,1.7,2.4) if tool_id in ["gravity-gun","portal-gun","scanner"] else Vector3(1.1,2.4,4.0) if tool_id in ["time-button","laptop"] else Vector3(1.7,1.35,3.8)
+	var side:=Vector3(2.9,1.7,2.4) if tool_id in ["gravity-gun","portal-gun","scanner"] else Vector3(1.1,2.4,4.0) if tool_id in ["time-button","laptop"] else Vector3(.20,.70,3.8) if tool_id=="mia-lab" else Vector3(1.7,1.35,3.8)
 	camera.position=mid+side
 	camera.look_at(mid)
 	# Fit the actual projected silhouette, not the midpoint of a world-space

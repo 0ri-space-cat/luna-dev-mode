@@ -274,23 +274,30 @@ static func _ball(p:Node3D):
 	_sphere(p,center+Vector3(0,0,.228),Vector3(.081,.081,.022),"fff9e6",.001)
 
 static func _wand(p:Node3D):
-	# The original rig's crescent and handle are authored in build.gd;
-	# reuse it as a static mesh instead of approximating the established model.
+	# Preserve Luna's established grip and emitter. The shared source
+	# already has a smoothly sampled crescent; only its layered star and
+	# collar are replaced with clean, closed colored solids.
 	var build:=preload("res://luna/build.gd").new()
 	build.paint.shader=preload("res://luna/cel.gdshader")
 	build.paint.next_pass=ShaderMaterial.new()
-	build.paint.next_pass.shader=preload("res://luna/line.gdshader")
+	build.paint.next_pass.shader=LINE
+	build.paint.next_pass.set_shader_parameter("stroke",.006)
 	build.make_wand()
-	# Retain the canonical grip, shaft and muzzle. The 2D reference gives
-	# far more visual weight to the open moon than the slender shaft.
-	var hub:=Vector3(.519,.855,0)*.559
+	var axis:=Vector3(.519,.855,0)
+	var hub:=axis*.559
+	var discarded:=PackedByteArray();discarded.resize(build.verts.size())
 	for j in build.verts.size():
 		var ink:Color=build.colors[j];ink.a=1.
-		if ink.is_equal_approx(Color("ff7fb9")):
-			build.verts[j]-=Vector3(.519,.855,0)*.072
+		if ink.is_equal_approx(Color("ff7fb9")) or ink.is_equal_approx(Color("8a366e")) or ink.is_equal_approx(Color("ff86bd")):
+			discarded[j]=1
 		elif not ink.is_equal_approx(Color("ce9ae7")):
 			var q:Vector3=build.verts[j]-hub
 			build.verts[j]=hub+q*Vector3(1.34,1.34,1.13)
+	var keep:=PackedInt32Array()
+	for i in range(0,build.idx.size(),3):
+		if not (discarded[build.idx[i]] or discarded[build.idx[i+1]] or discarded[build.idx[i+2]]):
+			keep.append_array([build.idx[i],build.idx[i+1],build.idx[i+2]])
+	build.idx=keep
 	for j in build.verts.size():
 		build.uv.append(Vector2(.86,.8));build.contour.append(Vector2.ZERO)
 	build.finish("Wand",null)
@@ -299,6 +306,40 @@ static func _wand(p:Node3D):
 		build.skeleton.remove_child(wand_mesh)
 		p.add_child(wand_mesh)
 	build.skeleton.free()
+	var axis_basis:=Basis(Quaternion(Vector3.UP,axis.normalized()))
+	var collar_profile:Array[Vector2]=[Vector2(.001,-.034),Vector2(.044,-.033),Vector2(.059,-.023),Vector2(.063,0.),Vector2(.059,.023),Vector2(.044,.033),Vector2(.001,.034)]
+	_add(p,_lathe_profile(collar_profile),axis*.331,axis_basis,"ff85be",.0035)
+	var tilt:=Basis(Vector3.BACK,.21)
+	var star_center:=hub+(tilt*Vector3(.056,0,0))*Vector3(1.34,1.34,1.13)
+	_wand_star(p,star_center,.111,tilt)
+
+static func _wand_star(p:Node3D,center:Vector3,radius:float,basis:Basis):
+	# A single beveled star, not two stacked pyramids or an outline that
+	# expands separate side normals into checkerboard speckles.
+	var pts:=PackedVector2Array()
+	for i in 10:
+		var theta:=PI*.5+TAU*float(i)/10.
+		pts.append(Vector2(cos(theta),sin(theta))*radius*(1. if i%2==0 else .44))
+	var interior:=pts.duplicate()
+	for i in interior.size():interior[i]*=.89
+	var v:=PackedVector3Array();var n:=PackedVector3Array();var colors:=PackedColorArray();var ids:=PackedInt32Array()
+	for signum in [-1,1]:
+		var z:float=.018*signum
+		for i in pts.size():
+			var j:=(i+1)%pts.size();var a:=pts[i];var b:=pts[j];var u:=interior[i];var w:=interior[j]
+			var normal:Vector3=(Vector3(b.y-a.y,a.x-b.x,0).normalized()+Vector3.BACK*signum).normalized()
+			var c:=Color("91416e")
+			_colored_triangle(v,n,colors,ids,Vector3(a.x,a.y,0),Vector3(b.x,b.y,0),Vector3(w.x,w.y,z),c,normal)
+			_colored_triangle(v,n,colors,ids,Vector3(a.x,a.y,0),Vector3(w.x,w.y,z),Vector3(u.x,u.y,z),c,normal)
+		var triangles:=Geometry2D.triangulate_polygon(interior)
+		for j in range(0,triangles.size(),3):
+			var a:=interior[triangles[j]];var b:=interior[triangles[j+1]];var c:=interior[triangles[j+2]]
+			_colored_triangle(v,n,colors,ids,Vector3(a.x,a.y,z),Vector3(b.x,b.y,z),Vector3(c.x,c.y,z),Color("fa83b9"),Vector3.BACK*signum)
+	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX]=v;arr[Mesh.ARRAY_NORMAL]=n;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=colors
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var solid:=_add(p,mesh,center,basis,"ffffff",0.)
+	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
 
 # Decorative symbols are raised, closed relief polygons; all covers and
 # screens have independent solid geometry, not a pasted image plane.
@@ -379,46 +420,71 @@ static func _stamp(p:Node3D):
 	for s in [-1,1]:_sphere(p,Vector3(s*.147,.145,0),Vector3(.069,.09,.08),"a0d8f8",.003)
 
 
+# One closed convex mesh, with non-overlapping bevels and face facets.
+# The separate coplanar relief triangles on the old bottom rim flickered
+# at preview scale. Here each triangle has exactly one owner and material.
+static func _colored_triangle(v:PackedVector3Array,n:PackedVector3Array,colors:PackedColorArray,ids:PackedInt32Array,a:Vector3,b:Vector3,c:Vector3,col:Color,normal:Vector3):
+	var i:=v.size()
+	if (b-a).cross(c-a).dot(normal)>0.:
+		var temp:=b;b=c;c=temp
+	v.append_array([a,b,c])
+	for j in 3:n.append(normal);colors.append(col)
+	ids.append_array([i,i+1,i+2])
+
 static func _prism(p:Node3D):
-	# A real faceted triangular glass prism with clipped corners, a clear
-	# beveled rim and the original lavender / cyan / pink refractions.
-	var pts:=PackedVector2Array([Vector2(-.29,-.12),Vector2(.24,-.12),Vector2(.29,-.085),Vector2(.037,.365),Vector2(.006,.382),Vector2(-.032,.366),Vector2(-.30,-.084)])
-	_poly(p,pts,Vector3.ZERO,.135,"a39add",.004)
-	var f:=Vector3(0,0,.071)
-	var top:=Vector2(.005,.344)
-	var left:=Vector2(-.265,-.093)
-	var right:=Vector2(.252,-.093)
-	var join:=Vector2(.032,.030)
-	var bottom:=Vector2(.032,-.059)
-	_poly(p,PackedVector2Array([left,right,top]),f,.009,"ddd2fa",0.)
-	_poly(p,PackedVector2Array([left,join,top]),f+Vector3(0,0,.005),.007,"9e8edc",0.)
-	_poly(p,PackedVector2Array([top,join,right]),f+Vector3(0,0,.005),.007,"8d81cb",0.)
-	_poly(p,PackedVector2Array([join,right,left]),f+Vector3(0,0,.005),.007,"75d5e0",0.)
-	_poly(p,PackedVector2Array([left,join,bottom]),f+Vector3(0,0,.009),.004,"b2aff5",0.)
-	_poly(p,PackedVector2Array([join,Vector2(.112,.165),Vector2(.165,.070)]),f+Vector3(0,0,.009),.004,"f0a3de",0.)
-	_poly(p,PackedVector2Array([join,Vector2(.165,.070),right]),f+Vector3(0,0,.009),.004,"6ba9ce",0.)
-	# Shaped physical bevel facets catch the same pale rim on both faces.
-	for z in [-.076,.084]:
-		_poly(p,PackedVector2Array([Vector2(-.28,-.109),Vector2(.26,-.109),Vector2(.254,-.086),Vector2(-.257,-.086)]),Vector3(0,0,z),.010,"c6ebf0",0.)
-		_poly(p,PackedVector2Array([Vector2(-.28,-.103),Vector2(-.258,-.087),Vector2(.007,.342),Vector2(-.012,.362)]),Vector3(0,0,z),.010,"ece5ff",0.)
-	_poly(p,PackedVector2Array([Vector2(-.125,.106),Vector2(-.097,.105),Vector2(-.051,.193),Vector2(-.079,.193)]),f+Vector3(0,0,.013),.004,"fff8eb",0.)
-	_poly(p,PackedVector2Array([Vector2(-.164,.052),Vector2(-.133,.054),Vector2(-.114,.083),Vector2(-.143,.083)]),f+Vector3(0,0,.013),.004,"fff8eb",0.)
+	var pts:=PackedVector2Array([Vector2(-.29,-.12),Vector2(.24,-.12),Vector2(.29,-.085),Vector2(.19,.084),Vector2(.135,.182),Vector2(.037,.365),Vector2(.006,.382),Vector2(-.032,.366),Vector2(-.30,-.084)])
+	var center:=Vector2(.0,.08)
+	var inner:=PackedVector2Array()
+	for q in pts:inner.append(center+(q-center)*.91)
+	var verts:=PackedVector3Array();var normals:=PackedVector3Array();var colors:=PackedColorArray();var ids:=PackedInt32Array()
+	var front_colors:=["79dce4","65bddb","659ece","f29bdb","9f91dc","a79bdf","a79bdf","a89ae2","b9b3ed"]
+	for i in pts.size():
+		var j:=(i+1)%pts.size()
+		var a:=pts[i];var b:=pts[j];var u:=inner[i];var w:=inner[j]
+		var side:=Vector3(b.y-a.y,a.x-b.x,0).normalized()
+		var a0:=Vector3(a.x,a.y,-.055);var b0:=Vector3(b.x,b.y,-.055)
+		var a1:=Vector3(a.x,a.y,.055);var b1:=Vector3(b.x,b.y,.055)
+		var c:=Color("9285c9")
+		_colored_triangle(verts,normals,colors,ids,a0,b0,b1,c,side)
+		_colored_triangle(verts,normals,colors,ids,a0,b1,a1,c,side)
+		for signum in [-1,1]:
+			var z:float=.055*signum
+			var zi:float=.082*signum
+			var outer_a:=Vector3(a.x,a.y,z);var outer_b:=Vector3(b.x,b.y,z)
+			var inner_a:=Vector3(u.x,u.y,zi);var inner_b:=Vector3(w.x,w.y,zi)
+			var bevel_normal:Vector3=(side+Vector3.BACK*signum).normalized()
+			var bevel_color:=Color("c4eff2" if i<2 or i==8 else "e5ddfa" if i>=6 else "aca3e6")
+			_colored_triangle(verts,normals,colors,ids,outer_a,outer_b,inner_b,bevel_color,bevel_normal)
+			_colored_triangle(verts,normals,colors,ids,outer_a,inner_b,inner_a,bevel_color,bevel_normal)
+			var hub:=Vector3(.020,.026,zi)
+			var face_color:=Color(front_colors[i])
+			_colored_triangle(verts,normals,colors,ids,inner_a,inner_b,hub,face_color,Vector3.BACK*signum)
+	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX]=verts;arr[Mesh.ARRAY_NORMAL]=normals;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=colors
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var solid:=_add(p,mesh,Vector3.ZERO,Basis.IDENTITY,"ffffff",.0045)
+	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
+	# Two clean, inset glass glints, entirely above the continuous surface.
+	for signum in [-1,1]:
+		var f:=Vector3(0,0,.085*signum)
+		_poly(p,PackedVector2Array([Vector2(-.133,.104),Vector2(-.107,.104),Vector2(-.050,.194),Vector2(-.078,.194)]),f,.002,"fff8eb",0.)
+		_poly(p,PackedVector2Array([Vector2(-.167,.052),Vector2(-.139,.052),Vector2(-.116,.083),Vector2(-.144,.083)]),f,.002,"fff8eb",0.)
 
 
 static func _hourglass(p:Node3D):
-	# Amber / peach / golden sand with pale lilac as a supporting accent.
+	# Honey-orange frame, light peach glass, sand with warmer highlights.
 	for s in [-1,1]:
-		_cyl(p,Vector3(0,.10+s*.30,0),.19,.065,"f0b955",Basis.IDENTITY,.004)
-		_cyl(p,Vector3(0,.10+s*.255,0),.164,.030,"ffe2a0",Basis.IDENTITY,.002)
-		_sphere(p,Vector3(0,.10+s*.15,0),Vector3(.281,.30,.281),"ffdbc0",.004)
-		_sphere(p,Vector3(0,.10+s*.191,.063),Vector3(.235,.105,.225),"f9c64b",.002)
+		_cyl(p,Vector3(0,.10+s*.30,0),.19,.065,"e9984c",Basis.IDENTITY,.004)
+		_cyl(p,Vector3(0,.10+s*.255,0),.164,.030,"ffc583",Basis.IDENTITY,.002)
+		_sphere(p,Vector3(0,.10+s*.15,0),Vector3(.281,.30,.281),"ffddc6",.004)
+		_sphere(p,Vector3(0,.10+s*.191,.063),Vector3(.235,.105,.225),"f6b65b",.002)
 		_sphere(p,Vector3(-.07,.10+s*.11,.125),Vector3(.034,.083,.012),"fff2d6",0.)
-	_cyl(p,Vector3(0,.10,0),.025,.13,"ffbf42",Basis.IDENTITY,.001)
+	_cyl(p,Vector3(0,.10,0),.025,.13,"ed9c45",Basis.IDENTITY,.001)
 	var path:=PackedVector3Array()
 	for i in 49:
 		var t:=float(i)/48.
 		path.append(Vector3(sin(TAU*t)*.207,-.18+t*.56,cos(TAU*t)*.165))
-	_tube(p,path,.038,.038,"e2a8e8",.004)
+	_tube(p,path,.038,.038,"f0a25d",.004)
 
 static func _time(p:Node3D):
 	_cyl(p,Vector3(0,.015,0),.252,.15,"56145d",Basis.IDENTITY,.005)
@@ -523,34 +589,93 @@ static func _laptop(p:Node3D):
 	for s in [-1,1]:_sphere(p,Vector3(s*.26,.405,-.18),Vector3(.08,.069,.072),"d063bd",.002)
 
 
+# Continuous rounded vessel with a shaped narrow neck and bulb. The
+# profile is sampled smoothly rather than joining separate spheres.
+static func _lathe_profile(profile:Array[Vector2],depth_scale:float=1.)->ArrayMesh:
+	var verts:=PackedVector3Array();var normals:=PackedVector3Array();var ids:=PackedInt32Array()
+	var rings:Array[Vector2]=[]
+	for i in range(profile.size()-1):
+		for step in 7:
+			var t:=float(step)/7.
+			var a:Vector2=profile[maxi(0,i-1)]
+			var b:Vector2=profile[i];var c:Vector2=profile[i+1];var d:Vector2=profile[mini(profile.size()-1,i+2)]
+			var q:Vector2=b.cubic_interpolate(c,a,d,t)
+			q.x=maxf(.0001,q.x);rings.append(q)
+	rings.append(profile[-1])
+	const N:=72
+	for i in rings.size():
+		var point:=rings[i]
+		var delta:Vector2=rings[mini(rings.size()-1,i+1)]-rings[maxi(0,i-1)]
+		var slope:=delta.x/maxf(.0001,delta.y)
+		for j in N+1:
+			var theta:=TAU*float(j)/N
+			verts.append(Vector3(point.x*cos(theta),point.y,point.x*sin(theta)*depth_scale))
+			normals.append(Vector3(cos(theta),-slope,sin(theta)/depth_scale).normalized())
+	for i in range(rings.size()-1):
+		for j in N:
+			var k:=i*(N+1)+j
+			ids.append_array([k,k+1,k+N+1,k+1,k+N+2,k+N+1])
+	return _mesh_shell(verts,normals,ids)
+
+static func _profile_radius(profile:Array[Vector2],y:float)->float:
+	for i in range(profile.size()-1):
+		if y<=profile[i+1].y:
+			return lerpf(profile[i].x,profile[i+1].x,clampf(inverse_lerp(profile[i].y,profile[i+1].y,y),0.,1.))
+	return profile[-1].x
+
+static func _lab_stopper(p:Node3D):
+	var profile:Array[Vector2]=[Vector2(.096,.451),Vector2(.118,.462),Vector2(.105,.507),Vector2(.066,.536)]
+	var v:=PackedVector3Array();var n:=PackedVector3Array();var color:=PackedColorArray();var ids:=PackedInt32Array()
+	for i in 8:
+		var theta:=TAU*float(i)/8.
+		var next:=TAU*float(i+1)/8.
+		var side:=Vector3(cos((theta+next)*.5),0,sin((theta+next)*.5))
+		for k in range(profile.size()-1):
+			var a:=profile[k];var b:=profile[k+1]
+			var low_a:=Vector3(cos(theta)*a.x,a.y,sin(theta)*a.x)
+			var low_b:=Vector3(cos(next)*a.x,a.y,sin(next)*a.x)
+			var high_a:=Vector3(cos(theta)*b.x,b.y,sin(theta)*b.x)
+			var high_b:=Vector3(cos(next)*b.x,b.y,sin(next)*b.x)
+			var normal:Vector3=(side*(b.y-a.y)-Vector3.UP*(b.x-a.x)).normalized()
+			var c:=Color(["397cce","609fe9","b2e3ff"][k])
+			_colored_triangle(v,n,color,ids,low_a,low_b,high_b,c,normal)
+			_colored_triangle(v,n,color,ids,low_a,high_b,high_a,c,normal)
+		for k in [0,profile.size()-1]:
+			var r:Vector2=profile[k]
+			var c:=Color("d8efff" if k>0 else "397cce")
+			_colored_triangle(v,n,color,ids,Vector3(0,r.y,0),Vector3(cos(theta)*r.x,r.y,sin(theta)*r.x),Vector3(cos(next)*r.x,r.y,sin(next)*r.x),c,Vector3.UP if k>0 else Vector3.DOWN)
+	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX]=v;arr[Mesh.ARRAY_NORMAL]=n;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=color
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var solid:=_add(p,mesh,Vector3.ZERO,Basis.IDENTITY,"ffffff",.0045)
+	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
+
 static func _lab(p:Node3D):
-	# Canonical portable alchemy flask: sapphire faceted cap, glass neck,
-	# tapered round bulb, liquid and the cyan relief around its lower band.
-	_sphere(p,Vector3(0,.12,0),Vector3(.40,.38,.35),"d2edff",.004)
-	# Rounded shoulder connects organically to its long narrow neck.
-	_sphere(p,Vector3(0,.267,0),Vector3(.218,.265,.218),"d2edff",.002)
-	_cyl(p,Vector3(0,.347,0),.079,.145,"eaf7fb",Basis.IDENTITY,.003)
-	_cyl(p,Vector3(0,.392,0),.09,.046,"6da7ed",Basis.IDENTITY,.002)
-	var cap:=CylinderMesh.new();cap.top_radius=.103;cap.bottom_radius=.113;cap.height=.073;cap.radial_segments=8
-	_add(p,cap,Vector3(0,.442,0),Basis.IDENTITY,"75b3f4",.003)
-	var top:=CylinderMesh.new();top.top_radius=.080;top.bottom_radius=.103;top.height=.028;top.radial_segments=8
-	_add(p,top,Vector3(0,.488,0),Basis.IDENTITY,"baebff",.002)
-	_sphere(p,Vector3(0,.104,.062),Vector3(.345,.249,.258),"3ba9ec",.001)
-	_sphere(p,Vector3(.035,.058,.120),Vector3(.206,.157,.15),"9b8df6",0.)
-	_sphere(p,Vector3(-.05,.16,.154),Vector3(.082,.086,.038),"6de7e8",0.)
-	_sphere(p,Vector3(-.065,.205,.168),Vector3(.042,.083,.016),"f7fcff",0.)
-	# Two swept cyan strips run from the sides toward the lower clasp.
-	for s in [-1,1]:
+	var profile:Array[Vector2]=[Vector2(.001,-.095),Vector2(.083,-.085),Vector2(.149,-.060),Vector2(.192,-.020),Vector2(.214,.045),Vector2(.219,.114),Vector2(.200,.176),Vector2(.159,.233),Vector2(.108,.29),Vector2(.074,.343),Vector2(.071,.386),Vector2(.073,.407),Vector2(.001,.408)]
+	var glass:=_add(p,_lathe_profile(profile,.89),Vector3.ZERO,Basis.IDENTITY,"d6f1ff",.0045)
+	var material:=glass.material_override as ShaderMaterial
+	material.shader=preload("res://tools3d/lab_glass.gdshader")
+	# Faceted blue stopper and its pale ceramic collar from the 2D icon.
+	_cyl(p,Vector3(0,.390,0),.083,.022,"589ee4",Basis.IDENTITY,.003)
+	_cyl(p,Vector3(0,.418,0),.095,.032,"e7f5ff",Basis.IDENTITY,.0035)
+	_cyl(p,Vector3(0,.446,0),.080,.025,"56a1e8",Basis.IDENTITY,.002)
+	_lab_stopper(p)
+	# Cyan belt sweeps along the curved glass to a centered white clasp.
+	# Its two arms use identical geometry, no protruding offset patch.
+	for signum in [-1,1]:
 		var path:=PackedVector3Array()
-		for i in 31:
-			var t:=float(i)/30.
-			var y:=lerpf(.11,-.017,t)
-			var theta:=lerpf(1.43,.34,t)
-			var bulb:=sqrt(maxf(.0,1.-pow((y-.12)/.19,2.)))
-			path.append(Vector3(s*sin(theta)*.209*bulb,y,cos(theta)*.196*bulb))
-		_tube(p,path,.021,.017,"49e4ee",.0025)
-	_sphere(p,Vector3(0,-.015,.15),Vector3(.108,.108,.060),"eef8fe",.003)
-	_sphere(p,Vector3(0,-.015,.181),Vector3(.070,.070,.035),"49d8f6",.002)
+		for i in 41:
+			var t:=float(i)/40.
+			var y:=lerpf(.080,-.038,t)
+			var theta:=lerpf(1.58,.22,t)
+			var radius:=_profile_radius(profile,y)+.013
+			path.append(Vector3(signum*sin(theta)*radius,y,cos(theta)*radius*.89))
+		_tube(p,path,.014,.014,"338cae",.0022)
+		_tube(p,path,.009,.009,"59e6ed",0.,Vector3(0,0,.004))
+	var face:=Basis(Vector3.RIGHT,PI*.5)
+	var clasp:=Vector3(0,-.045,.171)
+	_cyl(p,clasp,.062,.047,"f3faff",face,.004)
+	_cyl(p,clasp+Vector3(0,0,.028),.036,.016,"3bd6eb",face,.0025)
 
 static func _door(p:Node3D):
 	var pts:=PackedVector2Array([Vector2(-.2,-.12),Vector2(.2,-.12),Vector2(.2,.36),Vector2(.15,.45),Vector2(0,.53),Vector2(-.15,.45),Vector2(-.2,.36)])
