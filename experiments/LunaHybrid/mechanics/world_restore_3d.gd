@@ -31,8 +31,8 @@ func _params(b:RigidBody3D)->Dictionary:
 		if out[k] is Color:out[k]=(out[k] as Color).to_html()
 	return out
 # Restricted reversible status passport. No alchemy recipe, inventory
-# consumption, RNG, active flight, size or tempo transaction is silently
-# rewound. Optional health leases are backward-compatible with version 1.
+# consumption, RNG, active flight or tempo transaction is silently
+# rewound. Optional health/size leases are backward-compatible with version 1.
 const PLAYER_STATUS_KEY:="@LUNA"
 const DoseProfile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 func _status_capture()->Dictionary:
@@ -49,15 +49,21 @@ func _status_capture()->Dictionary:
 		var sleep_active:bool=b.has_meta("alchemy_sleep_active")
 		var cooldown:float=0. if player else b.pursuit.social_shove_cooldown
 		var burn_active:bool=b.has_meta("alchemy_burn_active")
+		var scale_active:bool=b.has_meta("alchemy_size_active")
 		if b.has_meta("alchemy_burn_extend"):return {}
 		if not a.is_empty():
-			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
-			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining"):return {}
+			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining","baseline","remaining","mode","expected"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
+			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining") and not a.has("baseline"):return {}
 		if sleep_active!=a.has("sleep_remaining") or (sleep_active and b.get_meta("alchemy_sleep_active")!=true) or (social!="")!=a.has("social_remaining"):return {}
 		if burn_active!=a.has("burn_remaining") or (burn_active and b.get_meta("alchemy_burn_active")!=true):return {}
+		if scale_active!=a.has("baseline") or (scale_active and b.get_meta("alchemy_size_active")!=true):return {}
+		if ["baseline","remaining","mode","expected"].any(func(k):return a.has(k)!=scale_active):return {}
 		var row:Dictionary={"music":music,"sleep":a.get("sleep_remaining",0.),"social":social,"social_remaining":a.get("social_remaining",0.),"shove_cooldown":cooldown}
 		if float(a.get("regen",0.))>0.:row.regen=a.regen
 		if burn_active:row.burn=a.burn_remaining
+		if scale_active:
+			row.scale_lease={"baseline":a.baseline,"remaining":a.remaining,"mode":a.mode,"expected":a.expected}
+			if not _valid_scale_lease(row.scale_lease,w.size_goal if player else b.size_goal,_scale_limits(b,player)):return {}
 		if not _valid_status(row,player):return {}
 		if _has_lease(row):
 			if (g.health<=0. if player else not bool(b.record.get_parameter("alive"))):return {}
@@ -69,15 +75,27 @@ func _status_capture()->Dictionary:
 		if sources.get(id)!=b or not rows.has(id):return {}
 	return {"rows":rows}
 func _has_lease(row:Dictionary)->bool:
-	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn")
+	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease")
 func _valid_status(row:Variant,player:=false)->bool:
-	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn"]):return false
+	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease"]):return false
 	if row.has("regen") and not bound(row.regen,.000000001,DoseProfile.REGEN_LIMIT):return false
 	if row.has("burn") and not bound(row.burn,.000000001,DoseProfile.PYRO_LIMIT):return false
 	if not bound(row.music,0.,30.) or not bound(row.sleep,0.,40.) or not row.social is String or row.social not in ["","CHARM","RAGE"]:return false
 	if player and (row.music!=0. or row.sleep!=0. or row.social!=""):return false
 	if row.social=="":return row.social_remaining==0. and row.shove_cooldown==0.
 	return bound(row.social_remaining,.000001,22. if row.social=="CHARM" else 18.) and bound(row.shove_cooldown,0.,1.5 if row.social=="RAGE" else 0.)
+func _scale_limits(b:Node3D,player:bool)->Dictionary:
+	return {"min":.55,"max":1.55} if player else b.parameters.get_spec(b.species,"size")
+func _valid_scale_lease(lease:Variant,goal:Variant,limits:Dictionary)->bool:
+	if not lease is Dictionary or lease.size()!=4 or not lease.has_all(["baseline","remaining","mode","expected"]):return false
+	var lo:float=limits.min;var hi:float=limits.max
+	if not bound(lease.baseline,lo,hi) or not bound(lease.expected,lo,hi) or not bound(lease.remaining,0.,DoseProfile.SIZE_POTION_LIMIT) or not lease.mode in ["SHRINK","GROW"] or not number(goal):return false
+	var base:float=lease.baseline
+	var dose:=clampf(minf(base*.5,.5) if lease.mode=="SHRINK" else maxf(base,base*1.6),lo,minf(hi,3.))
+	# Expired leases may still be waiting for enough physical clearance,
+	# or returning to their baseline through the original size spring.
+	if absf(float(lease.expected)-dose)>.00001 and (lease.remaining>0. or absf(float(lease.expected)-base)>.00001):return false
+	return absf(float(goal)-float(lease.expected))<=.01
 func _apply_statuses(rows:Dictionary):
 	# A validated plan contains no unsupported alchemy state. Restore
 	# exactly once after physical identity and persistent fields are set.
@@ -85,7 +103,7 @@ func _apply_statuses(rows:Dictionary):
 	var sources:Dictionary=g.foxes.duplicate();sources[PLAYER_STATUS_KEY]=w.player
 	for id:String in sources:
 		var b:Node3D=sources[id];var player:bool=b==w.player
-		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active"]:
+		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active"]:
 			if b.has_meta(meta):b.remove_meta(meta)
 		# Discard only stale cosmetic puffs; existing visual follows the
 		# restored physical effect on the next frame, without applying damage.
@@ -96,6 +114,10 @@ func _apply_statuses(rows:Dictionary):
 		if rows.has(id):
 			var row:Dictionary=rows[id]
 			if row.has("regen"):g.alchemy._binding(b).regen=float(row.regen)
+			if row.has("scale_lease"):
+				var binding:Dictionary=g.alchemy._binding(b)
+				for k in row.scale_lease:binding[k]=row.scale_lease[k]
+				b.set_meta("alchemy_size_active",true)
 			if row.has("burn"):
 				g.alchemy._binding(b).burn_remaining=float(row.burn)
 				b.set_meta("alchemy_burn_active",true)
@@ -336,11 +358,13 @@ func _validate(raw:Dictionary)->Dictionary:
 		if not id is String:return _fail("status_schema")
 		if id==PLAYER_STATUS_KEY:
 			if not _valid_status(statuses[id],true) or not _has_lease(statuses[id]) or not number(player.get("health")) or player.health<=0.:return _fail("status_schema")
+			if statuses[id].has("scale_lease") and not _valid_scale_lease(statuses[id].scale_lease,player.get("size_goal"),_scale_limits(w.player,true)):return _fail("status_schema")
 			continue
 		if not bodies.has(id) or not g.foxes.has(id) or not bodies[id] is Dictionary or not bodies[id].get("parameters") is Dictionary or not _valid_status(statuses[id]):return _fail("status_schema")
 		var status:Dictionary=statuses[id]
 		var state:Dictionary=bodies[id]
 		if not bool(state.get("parameters",{}).get("alive",false)) or not _has_lease(status):return _fail("status_schema")
+		if status.has("scale_lease") and not _valid_scale_lease(status.scale_lease,state.get("goal"),_scale_limits(g.foxes[id],false)):return _fail("status_schema")
 	if _canon(raw.get("pockets",{}))!=_canon(g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {}):return _fail("unsupported_pocket_change")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
@@ -543,6 +567,9 @@ func _matches(plan:Dictionary)->bool:
 	var actual_statuses:=_status_capture()
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
 	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
+	var player_factor:float=float(raw.player.size)*w.BASE_SCALE/1.05
+	var player_shape:CapsuleShape3D=w.collider.shape
+	if absf(w.size_goal-float(raw.player.size_goal))>.001 or absf(w.size_velocity-float(raw.player.size_velocity))>.001 or absf(player_shape.radius-.21*player_factor)>.001 or absf(player_shape.height-1.42*player_factor)>.001:return false
 	if absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
 	if absf(g.reverse_pull_threshold-float(raw.get("reverse_pull_threshold",3.)))>.001:return false
