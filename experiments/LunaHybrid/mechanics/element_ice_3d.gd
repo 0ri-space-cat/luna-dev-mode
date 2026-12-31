@@ -207,36 +207,21 @@ static func draw(host:Node3D,a:Vector3,b:Vector3,short:bool,fade:float):
 		var envelope:=pow(sin(u*PI),.56)
 		var lateral:=frame.x*sin(i*2.399-time*3.5)+frame.y*cos(i*4.12+time*3.)
 		var p:=a.lerp(b,u)+lateral*radius*(.07+.24*u)*envelope
-		var r:=radius*(.29+.29*u)*life
+		var r:=radius*(.42+.37*u)*life
 		var tint:=Color("#b8eafa").lerp(Color("#f1fcff"),.38+.25*cos(i*1.8))
-		tint.a=life*.19
+		tint.a=life*.40
 		host._lumpy_cloud(host.vapor,p,Vector3(r*1.32,r*.94,r),i*.71,tint)
 		# A few little chalky billows at the broad leading half.
 		if i%3==0:
-			var puff:=tint;puff.a*=.65
-			host._lumpy_cloud(host.vapor,p+lateral*r*.45,Vector3.ONE*r*.57,i*1.4+2.,puff)
-	# Spear-shaped glints streak out between the drifting facets.
-	for i in 5:
-		var az:=i*2.39
-		var radial:=frame.x*cos(az)+frame.y*sin(az)
-		var u:=fposmod(time*.97+.2*i,1.)
-		var life:=sin(PI*u)*fade
-		var pos:=a.lerp(b,u)+radial*radius*(.35+.68*u)*life
-		var extent:=axis*minf(span*.15,.51)*life
-		var widths:=PackedVector2Array([Vector2.ONE*.001,Vector2.ONE*maxf(.001,.018*life),Vector2.ONE*.001])
-		var glow:=Color("#e9ffff")
-		host._tube(host.solid,PackedVector3Array([pos-extent,pos,pos+extent*.21]),widths,PackedColorArray([Color("#86abff"),glow,glow]),6)
-	# Snowflakes and crisp crystals drift through a turbulent volume, with
-	# intentionally uneven spacing. Nothing traces a visible helix path.
-	for i in 32:
-		var u:=fposmod(time*(1.1+.08*sin(i*1.7))+float(i)/32.+.02*sin(i*2.9),1.)
+			var puff:=tint;puff.a*=.84
+			host._lumpy_cloud(host.vapor,p+lateral*r*.72,Vector3.ONE*r*.68,i*1.4+2.,puff)
+	# Snow, including at the tip. Only a short cast owns a large crystal.
+	for i in 28:
+		var u:=fposmod(time*(1.1+.08*sin(i*1.7))+float(i)/28.+.02*sin(i*2.9),1.)
 		var life:=smoothstep(.0,.12,u)*(1.-smoothstep(.90,1.,u))*fade
 		var theta:=i*2.399+time*(2.2+.22*sin(i))+.58*sin(time*4.+i*1.7)
 		var radial:=frame.x*cos(theta)+frame.y*sin(theta)
-		var spread:=radius*(.12+1.07*u)*(.61+.39*sin(i*3.2)*sin(i*3.2))
+		var spread:=radius*(.16+1.12*u)*(.61+.39*sin(i*3.2)*sin(i*3.2))
 		var pos:=a.lerp(b,u)+radial*spread
-		var size:=minf(span*.15,.082+.028*float(i%4))*life
-		if i%4==0:host._flake(pos,(radial*.78+axis*.51).normalized(),size*1.18,theta+time*.8)
-		else:crystal(host,pos,(axis*.93+radial*.31).normalized(),size*1.89,size*.38,theta,i%3)
-	var length:=minf(.87,span*.35)
-	crystal(host,b-axis*length*.50,axis,length,minf(.201,length*.25),.28)
+		var size:=minf(span*.15,.055+.026*float(i%4))*life
+		host._flake(pos,(radial*.78+axis*.51).normalized(),size,theta+time*.8)

@@ -80,7 +80,18 @@ func _test():
 	assert(art.drawn_end.distance_to(row.pos)<6./hz+.04, str([art.drawn_end,row.pos]))
 	assert(live[0].mesh.get_aabb().size.x>.1 and live[0].mesh.get_aabb().size.y>.1 and live[0].mesh.get_aabb().size.z>.9)
 	await shot("01-short-single-crystal")
-	await frames(ceili(.75*hz))
+	var start:Vector3=row.node.launch
+	# physics_frame is emitted before the next simulation tick.
+	await physics_frame
+	var previous:Vector3=row.pos
+	var furthest:=0.
+	for i in 3*hz:
+		await physics_frame
+		if g.projectiles.is_empty():break
+		assert(previous.distance_to(row.pos)>.01,"stalled shard")
+		previous=row.pos
+		furthest=start.distance_to(previous)
+	assert(furthest>g.SPELL_REACH and g.projectiles.is_empty(),str(["flight to physical perimeter",furthest]))
 	assert(g.ice_ground.groups.is_empty() and g.ice_ground.trace_count==0)
 	# Real creature contact produces a translucent enclosure, not ground art.
 	for creature in g.foxes.values():
@@ -115,6 +126,8 @@ func _test():
 	art=g.channel_fx.elemental_art
 	assert(art.drawable and art.vapor_vertices>100 and art.particle_used>=20)
 	assert(art.vapor_vertices<3500 and art.cloud_used>=12)
+	for particle in art.particle_nodes:
+		if particle.visible:assert(particle.mesh==art.flake_shape,"unexpected held crystal")
 	assert(g.ice_ground.groups.is_empty() and g.ice_ground.trace_count==0)
 	assert(art.drawn_start.distance_to(g._muzzle(g.tool_aim))<.035)
 	assert(art.drawn_axis.dot((g.held_mesh.global_basis*g.Grip.WAND_EMITTER).normalized())>.98)
