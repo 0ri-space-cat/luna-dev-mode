@@ -20,7 +20,7 @@ void vertex() {
  fur = UV.y;
  height = (MODEL_MATRIX * vec4(VERTEX,1.)).y;
 }
-uniform vec3 daylight_ambient=vec3(1.0);
+#include "res://rendering/toon_style_3d.gdshaderinc"
 void fragment() {
  vec3 n=normalize(world_n);
  vec3 luma=vec3(.2126,.7152,.0722);
@@ -31,11 +31,10 @@ void fragment() {
  vec3 from=clamp(a*dot(base,luma),vec3(0.),vec3(1.));
  vec3 to=clamp(b*dot(base,luma),vec3(0.),vec3(1.));
  vec3 local_base=mix(mix(base,from,fur*previous_strength),mix(base,to,fur*recolor_strength),fill);
- float d=dot(n,normalize(vec3(-.52,.78,.43)));
- float half_light=smoothstep(-.26,-.04,d);
- float sunlight=smoothstep(.50,.70,d);
- vec3 shade=mix(local_base*vec3(.71,.61,.76)+vec3(.016,.006,.02),local_base,half_light);
- shade=mix(shade,local_base*vec3(1.03,1.025,1.04)+vec3(.008,.006,.01),sunlight);
+ float d=luna_toon_key(n);
+ // The fox retains its warmer and differently spaced cel bands.
+ vec3 shade=luna_toon_ramp(local_base,d,vec2(-.26,-.04),vec2(.50,.70),
+  vec3(.71,.61,.76),vec3(.016,.006,.02),vec3(1.03,1.025,1.04),vec3(.008,.006,.01));
  vec3 final_color=mix(shade,local_base,1.-UV.x);
  vec3 ember_tint=vec3(1.0,final_color.g*.46+.10,final_color.b*.49+.09);
  ALBEDO=mix(final_color,ember_tint,clamp(burn_tint*fur*.22,0.,.22));

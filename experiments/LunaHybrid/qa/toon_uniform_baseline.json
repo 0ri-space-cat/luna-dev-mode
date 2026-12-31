@@ -1,0 +1,290 @@
+{
+  "fox/line.gdshader": {
+    "parser_fields": {
+      "daylight_ambient": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      }
+    },
+    "declarations": [
+      "vec3daylight_ambient=vec3(1.0)"
+    ]
+  },
+  "fox/paint.gdshader": {
+    "parser_fields": {
+      "burn_tint": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "daylight_ambient": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "fur_from": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 20
+      },
+      "fur_to": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 20
+      },
+      "ground_y": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "height_scale": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "previous_strength": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "recolor_strength": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "wave": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      }
+    },
+    "declarations": [
+      "floatburn_tint=0.0",
+      "floatground_y=0.0",
+      "floatheight_scale=1.0",
+      "floatprevious_strength=0.0",
+      "floatrecolor_strength=0.0",
+      "floatwave=1.0",
+      "vec3daylight_ambient=vec3(1.0)",
+      "vec4fur_from:source_color=vec4(1.,.86,.66,1.)",
+      "vec4fur_to:source_color=vec4(1.,.86,.66,1.)"
+    ]
+  },
+  "luna/cel.gdshader": {
+    "parser_fields": {
+      "daylight_ambient": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "fabric_tint": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 20
+      },
+      "join_detail": {
+        "hint": 1,
+        "hint_string": "0.0,1.0,0.0010000000475",
+        "type": 3
+      },
+      "portal_axis_x": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_axis_y": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_clipping": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 1
+      },
+      "portal_depth_bias": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "portal_floor_arc": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 1
+      },
+      "portal_plane_normal": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_plane_origin": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_radii": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 5
+      },
+      "recolor_strength": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "sleeve_detail": {
+        "hint": 1,
+        "hint_string": "0.0,1.0,0.0010000000475",
+        "type": 3
+      }
+    },
+    "declarations": [
+      "boolportal_clipping=false",
+      "boolportal_floor_arc=false",
+      "floatjoin_detail:hint_range(0.0,1.0)=1.0",
+      "floatportal_depth_bias=0.0",
+      "floatrecolor_strength=0.0",
+      "floatsleeve_detail:hint_range(0.0,1.0)=1.0",
+      "vec2portal_radii",
+      "vec3daylight_ambient=vec3(1.0)",
+      "vec3portal_axis_x",
+      "vec3portal_axis_y",
+      "vec3portal_plane_normal",
+      "vec3portal_plane_origin",
+      "vec4fabric_tint:source_color=vec4(.57,.30,.76,1.)"
+    ]
+  },
+  "luna/line.gdshader": {
+    "parser_fields": {
+      "daylight_ambient": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "join_detail": {
+        "hint": 1,
+        "hint_string": "0.0,1.0,0.0010000000475",
+        "type": 3
+      },
+      "portal_axis_x": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_axis_y": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_clipping": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 1
+      },
+      "portal_depth_bias": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "portal_floor_arc": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 1
+      },
+      "portal_plane_normal": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_plane_origin": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "portal_radii": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 5
+      },
+      "sleeve_detail": {
+        "hint": 1,
+        "hint_string": "0.0,1.0,0.0010000000475",
+        "type": 3
+      },
+      "stroke": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      }
+    },
+    "declarations": [
+      "boolportal_clipping=false",
+      "boolportal_floor_arc=false",
+      "floatjoin_detail:hint_range(0.0,1.0)=1.0",
+      "floatportal_depth_bias=0.0",
+      "floatsleeve_detail:hint_range(0.0,1.0)=1.0",
+      "floatstroke=1.0",
+      "vec2portal_radii",
+      "vec3daylight_ambient=vec3(1.0)",
+      "vec3portal_axis_x",
+      "vec3portal_axis_y",
+      "vec3portal_plane_normal",
+      "vec3portal_plane_origin"
+    ]
+  },
+  "tools3d/tool_line.gdshader": {
+    "parser_fields": {
+      "daylight_ambient": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "stroke": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      }
+    },
+    "declarations": [
+      "floatstroke=.005",
+      "vec3daylight_ambient=vec3(1.0)"
+    ]
+  },
+  "tools3d/tool_paint.gdshader": {
+    "parser_fields": {
+      "daylight_ambient": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 9
+      },
+      "ink": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 20
+      },
+      "recolor_strength": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 3
+      },
+      "tint": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 20
+      },
+      "use_vertex_ink": {
+        "hint": 0,
+        "hint_string": "",
+        "type": 1
+      }
+    },
+    "declarations": [
+      "booluse_vertex_ink=false",
+      "floatrecolor_strength=0.0",
+      "vec3daylight_ambient=vec3(1.0)",
+      "vec4ink:source_color=vec4(.8,.5,.75,1.)",
+      "vec4tint:source_color=vec4(1.)"
+    ]
+  }
+}
