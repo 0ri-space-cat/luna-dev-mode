@@ -14,20 +14,14 @@ var serial:=0
 var history:Array[Dictionary]=[]
 var pending:=false
 var active:=false
-var label:Label
+var report:Node3D
+var incident_date:=""
 var gameplay:Node
 func setup(g:Node):
 	gameplay=g
 	process_mode=Node.PROCESS_MODE_ALWAYS
-	var overlay:=CanvasLayer.new();overlay.layer=73;add_child(overlay)
-	label=Label.new();label.position=Vector2(28,152)
-	label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_override("font",preload("res://assets/meadows_slice/ui/font/Pixel.ttf"))
-	label.add_theme_font_size_override("font_size",18)
-	label.add_theme_color_override("font_color",Color("#d8bff7"))
-	label.add_theme_color_override("font_outline_color",Color("#201832"))
-	label.add_theme_constant_override("outline_size",4)
-	overlay.add_child(label);label.hide()
+	report=preload("res://mechanics/eternia_os_report_3d.gd").new()
+	add_child(report);report.setup(gameplay.world.camera)
 func busy()->bool:return pending or active
 func warning()->bool:return reserved_work>=WARNING_WORK
 func reserve_supernova()->bool:
@@ -49,6 +43,7 @@ func reserve_batch(work:int,owners:int)->bool:
 	return true
 func _incident(cost:int,owners:int,source:String):
 	serial+=1
+	incident_date=report.local_date()
 	history.append({"id":serial,"time":active_seconds,"cost":cost,"scripts":owners,"source":source})
 	if history.size()>HISTORY_LIMIT:history.pop_front()
 	reserved_work=0.
@@ -64,14 +59,14 @@ func _suspend():
 	pending=false;active=true;remaining=DURATION
 	gameplay.cancel_pointer();gameplay.release_pull();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
 	gameplay.magic_held=false
-	label.text="Simulation capacity exceeded\nUncommitted spell discarded\nWorld checkpoint retained\nSimulation suspended" if history.back().source=="SUPERNOVA" else "Script queue capacity exceeded\nUncommitted batch discarded\nWorld checkpoint retained\nSimulation suspended"
-	label.show();get_tree().paused=true
+	report.show_overload(history.back(),int(LIMIT),incident_date)
+	get_tree().paused=true
 func _process(dt:float):
 	if pending and not get_tree().paused:_suspend()
 	if not active:return
 	remaining=maxf(0.,remaining-dt)
 	if remaining<=.00001:
-		active=false;label.hide();get_tree().paused=false
+		active=false;report.dismiss();get_tree().paused=false
 func _input(_event:InputEvent):
 	if active:get_viewport().set_input_as_handled()
 func snapshot()->Dictionary:
