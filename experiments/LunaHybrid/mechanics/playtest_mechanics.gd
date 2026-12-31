@@ -5,6 +5,7 @@ extends Node3D
 const FoxBody=preload("res://mechanics/fox_body.gd")
 const Rain=preload("res://mechanics/color_rain.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
+const Stance=preload("res://mechanics/element_stance_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const PortalPair=preload("res://mechanics/portal_pair_3d.gd")
 const Grip=preload("res://tools3d/tool_grip.gd")
@@ -41,6 +42,8 @@ var last_click:=Vector3.INF
 var last_click_time:=-10.
 var cast_button:=false
 var cast_age:=0.
+var cast_id:=-1
+var magic_stance:MeshInstance3D
 var magic_held:=false
 var pending_spell:=-1
 var pending_delay:=0.
@@ -73,6 +76,7 @@ func setup(owner:Node3D):
 	world=owner
 	name="SpatialMechanics"
 	portals=PortalPair.new();add_child(portals);portals.setup(world,self)
+	magic_stance=Stance.new();add_child(magic_stance)
 	var source:=load("res://ui/hybrid_hud.gd")
 	if source!=null:
 		hud=source.new()
@@ -140,6 +144,7 @@ func select_tool(id:String):
 	if is_instance_valid(hud):hud.select_tool(id)
 func select_spell(id:int):
 	if id not in [0,1,2,3,12]:return
+	if id!=spell and cast_button:cancel_pointer()
 	spell=id
 	if is_instance_valid(hud):hud.set_spell(id)
 func set_gravity_index(idx:int):
@@ -164,6 +169,15 @@ func aim_point(screen:Vector2)->Vector3:
 	if absf(ray.y)<.001:return origin+ray*10.
 	var dist:=maxf(0.,-origin.y/ray.y)
 	return origin+ray*dist
+func spell_aim(screen:Vector2)->Vector3:
+	var hit:=cursor_ray(screen)
+	if not hit.is_empty() and (hit.collider is FoxBody or (hit.normal as Vector3).y<.60 or not world.player.is_on_floor()):
+		return hit.position
+	var ray:Vector3=world.camera.project_ray_normal(screen)
+	var origin:Vector3=world.camera.project_ray_origin(screen)
+	var height:float=world.player.global_position.y+.76*world.physical_size
+	if absf(ray.y)<.001:return origin+ray*10.
+	return origin+ray*maxf(0.,(height-origin.y)/ray.y)
 func target_fox(screen:Vector2)->RigidBody3D:
 	var hit:=cursor_ray(screen)
 	if not hit.is_empty() and hit.collider is FoxBody and not hit.collider.stored:
@@ -333,45 +347,53 @@ func show_tool(aim:Vector3):
 	tool_show=.34
 func begin_spell():
 	if pending_spell>=0 or spell not in SPELL_COST or float(cooldowns.get(spell,0.))>0. or mana<float(SPELL_COST[spell]):return
-	cast_button=true;cast_age=0.;cast_channel=false;channel_pulse=0.
+	cast_button=true;cast_age=0.;cast_id=spell;cast_channel=false;channel_pulse=0.
 	click_goal=Vector3.INF
-	show_tool(aim_point(mouse_pos))
+	show_tool(spell_aim(mouse_pos))
 func finish_spell():
 	if not cast_button:return
 	cast_button=false
 	if cast_channel:
-		cooldowns[spell]=SPELL_COOLDOWN[spell]
+		cooldowns[cast_id]=SPELL_COOLDOWN[cast_id]
 		cast_channel=false
 		if is_instance_valid(channel_fx):channel_fx.queue_free()
 		channel_fx=null
 	elif cast_age<.24:
-		pending_spell=spell
-		pending_delay=.085
-		pending_aim=aim_point(mouse_pos)
+		pending_spell=cast_id
+		pending_delay=.045
+		pending_aim=spell_aim(mouse_pos)
 		show_tool(pending_aim)
 func _muzzle(aim:Vector3)->Vector3:
 	if is_instance_valid(held_mesh) and held_mesh.visible:
-		return held_mesh.to_global(Vector3(.519,.855,0.)*.56) if active_tool=="wand" else held_mesh.to_global(Vector3(0.,.14,.338) if active_tool=="portal-gun" else Vector3(0.,.146,.295) if active_tool=="gravity-gun" else Vector3(0.,0.,.20))
+		return held_mesh.to_global(Grip.WAND_EMITTER) if active_tool=="wand" else held_mesh.to_global(Vector3(0.,.14,.338) if active_tool=="portal-gun" else Vector3(0.,.146,.295) if active_tool=="gravity-gun" else Vector3(0.,0.,.20))
 	var pos:Vector3=world.player.global_position+Vector3.UP*(.65*world.physical_size)
 	var dir:=pos.direction_to(aim)
 	return pos+dir*.20
+func wand_axis(target:Vector3)->Vector3:
+	# Direction belongs to the physical wand, not the distance to the
+	# cursor. A point between the grip and star must never reverse the cast.
+	if active_tool=="wand" and is_instance_valid(held_mesh) and held_mesh.visible:
+		return (held_mesh.global_basis*Grip.WAND_EMITTER).normalized()
+	var fallback:=_muzzle(target).direction_to(target)
+	return world.girl.global_basis.z.normalized() if fallback.is_zero_approx() else fallback
 func _release_spell(id:int,locked_aim:=Vector3.INF):
 	if mana<float(SPELL_COST[id]) or float(cooldowns.get(id,0.))>0.:return
 	mana-=float(SPELL_COST[id])
 	cooldowns[id]=SPELL_COOLDOWN[id]
 	releases+=1
 	last_spell_contact=""
-	var at:=locked_aim if locked_aim.is_finite() else aim_point(mouse_pos)
+	var at:=locked_aim if locked_aim.is_finite() else spell_aim(mouse_pos)
 	show_tool(at)
 	var start:=_muzzle(at)
-	var axis:=start.direction_to(at)
-	if axis.is_zero_approx():axis=world.girl.global_basis.z.normalized()
-	if id in [2,3]:
+	var axis:=wand_axis(at)
+	if id==3:
 		var end:=_spell_ray(start,start+axis*SPELL_REACH,id)
-		var effect:=FX.new();add_child(effect);effect.duration=.20 if id==2 else .29;effect.beam(id,start,end)
+		var effect:=FX.new();add_child(effect);effect.duration=.29;effect.setup_art(world.camera);effect.beam(id,start,end)
 	else:
-		var v:=FX.new();add_child(v);v.projectile(id);v.global_position=start;v.basis=Basis(Quaternion(Vector3.BACK,axis))
-		projectiles.append({"node":v,"spell":id,"pos":start,"vel":axis*(8. if id==0 else 6.),"left":SPELL_REACH})
+		var v:=FX.new();add_child(v);v.global_position=start;v.basis=Basis(Quaternion(Vector3.BACK,axis))
+		if id in [0,1,2]:v.setup_art(world.camera)
+		v.projectile(id)
+		projectiles.append({"node":v,"spell":id,"pos":start,"vel":axis*(8. if id==0 else 16. if id==2 else 6.),"left":SPELL_REACH})
 func _spell_ray(start:Vector3,end:Vector3,id:int)->Vector3:
 	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
@@ -384,7 +406,7 @@ func _tick_projectiles(dt:float):
 	for i in range(projectiles.size()-1,-1,-1):
 		var r:Dictionary=projectiles[i]
 		var start:Vector3=r.pos
-		var delta:Vector3=r.vel*dt
+		var delta:Vector3=(r.vel as Vector3).limit_length(float(r.left)/maxf(dt,.00001))*dt
 		var end:=start+delta
 		var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 		var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
@@ -401,21 +423,21 @@ func _tick_projectiles(dt:float):
 func _tick_magic(dt:float):
 	if not cast_button:return
 	cast_age+=dt
-	show_tool(aim_point(mouse_pos))
+	show_tool(spell_aim(mouse_pos))
 	if cast_age>=.24 and not cast_channel:
-		if mana<float(SPELL_COST[spell])+1.:
-			finish_spell();return
-		mana-=float(SPELL_COST[spell]);releases+=1;cast_channel=true
+		if mana<float(SPELL_COST[cast_id])+1.:
+			cast_button=false;pending_spell=cast_id;pending_delay=.0;pending_aim=spell_aim(mouse_pos);return
+		mana-=float(SPELL_COST[cast_id]);releases+=1;cast_channel=true
 		channel_pulse=0.
 		channel_fx=FX.new();add_child(channel_fx)
+		if cast_id in [0,1,2,3]:channel_fx.setup_art(world.camera)
 	if not cast_channel:return
-	mana=maxf(0.,mana-float(STREAM_COST[spell])*dt)
+	mana=maxf(0.,mana-float(STREAM_COST[cast_id])*dt)
 	if mana<=0.:finish_spell();return
 	channel_pulse-=dt
-	var target:=aim_point(mouse_pos)
+	var target:=tool_aim
 	var start:=_muzzle(target)
-	var axis:=start.direction_to(target)
-	if axis.is_zero_approx():axis=world.girl.global_basis.z.normalized()
+	var axis:=wand_axis(target)
 	var end:=start+axis*SPELL_REACH
 	var q:=PhysicsRayQueryParameters3D.create(start,end,BODY_MASK);q.exclude=[world.player.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
@@ -423,10 +445,10 @@ func _tick_magic(dt:float):
 	if channel_pulse<=0.:
 		channel_pulse=.24
 		if not hit.is_empty() and hit.collider is FoxBody:
-			hit.collider.spell_contact(spell,axis)
+			hit.collider.spell_contact(cast_id,axis)
 			last_spell_contact=hit.collider.entity_id
 	# Keep the stream straight and physically clipped, independent of cursor distance.
-	if is_instance_valid(channel_fx):channel_fx.beam(spell,start,end)
+	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
 	pending_spell=-1
 	release_pull()
@@ -434,14 +456,19 @@ func cancel_pointer():
 		if cast_channel:finish_spell()
 		else:cast_button=false
 func _notification(what:int):
-	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:cancel_pointer()
+	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		magic_held=false;cancel_pointer()
 func _input(e:InputEvent):
 	# A release must never stick because the cursor moved over an editor.
 	if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
 		if pull_held:release_pull()
 		if cast_button:finish_spell()
 	if e is InputEventMouseMotion:mouse_pos=e.position
-	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:magic_held=e.pressed
+	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
+		magic_held=e.pressed
+		if not magic_held and cast_button:
+			if cast_channel:finish_spell()
+			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
 	if modal():return false
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -535,11 +562,16 @@ func pose_tool(dt:float):
 	var portal_aim:bool=active_tool=="portal-gun" and portals._aim_active() and not hud.is_pointer_over_ui(mouse_pos)
 	if portal_aim and portals.fired.is_empty():
 		tool_aim=portals.aimed.get("center",aim_point(mouse_pos))
+	var preparing:bool=active_tool=="wand" and magic_held and not modal()
+	if active_tool=="wand" and pending_spell>=0:tool_aim=pending_aim
+	elif active_tool=="wand" and (cast_button or preparing):tool_aim=spell_aim(mouse_pos)
 	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible
-	var active:bool=portal_aim or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
+	var active:bool=portal_aim or preparing or tool_show>0. or cast_button or pull_held or remote_hold or (is_instance_valid(hud) and active_tool=="bestiary" and hud.bestiary.visible)
 	tool_blend=move_toward(tool_blend,1. if active else 0.,dt*10.)
 	held_mesh.visible=tool_blend>.08
 	grip.pose(world.girl,tool_aim,tool_blend)
+	var tint:Color=FX.COLORS.get(cast_id if cast_button else spell,Color.WHITE)
+	magic_stance.present(preparing,tint,dt,world.player.global_position,world.physical_size,world.camera)
 	if active_tool=="portal-gun" and held_mesh.visible:portals.emit_shot(_muzzle(tool_aim))
 func tick(dt:float):
 	physics_clock+=dt

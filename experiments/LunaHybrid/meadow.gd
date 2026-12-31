@@ -256,6 +256,11 @@ func _physics_process(dt:float):
 		var aim:Vector3=gameplay.portals.aimed.center-player.position
 		if Vector2(aim.x,aim.z).length()>.15:
 			girl.rotation.y=lerp_angle(girl.rotation.y,atan2(aim.x,aim.z),1.-exp(-dt*12.))
+	elif is_instance_valid(gameplay) and gameplay.active_tool=="wand" and (gameplay.magic_held or gameplay.cast_button or gameplay.pending_spell>=0 or gameplay.tool_show>0.) and not gameplay.modal():
+		var target:Vector3=gameplay.pending_aim if gameplay.pending_spell>=0 else gameplay.spell_aim(gameplay.mouse_pos) if (gameplay.magic_held or gameplay.cast_button) else gameplay.tool_aim
+		var aim:=target-player.position
+		if Vector2(aim.x,aim.z).length()>.15:
+			girl.rotation.y=lerp_angle(girl.rotation.y,atan2(aim.x,aim.z),1.-exp(-dt*12.))
 	var moved:=Vector2(player.position.x-prev.x,player.position.z-prev.z).length()
 	var effect:=clampf(moved/maxf(.001,dt*speed),0.,1.)
 	amount=move_toward(amount,effect,dt*9.)

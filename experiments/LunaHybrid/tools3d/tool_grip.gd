@@ -3,6 +3,8 @@ extends RefCounted
 ## anchor metadata derived from the same local solid as the instrument.
 const Tools=preload("res://tools3d/held_tools.gd")
 const SKIN="ffcfb4"
+# Reuse the exact center of the solid star authored by HeldTools._wand.
+const WAND_EMITTER=Vector3(.519,.855,0.)*.559+Vector3(.056*cos(.21)*1.34,.056*sin(.21)*1.34,0.)
 const AIMED=["wand","gravity-gun","portal-gun","scanner"]
 var hands:Dictionary={}
 var tool:Node3D
@@ -130,7 +132,7 @@ func pose(girl:Node3D,aim:Vector3,blend:float):
 		var forward:=pos.direction_to(local_aim)
 		if forward.length_squared()<.01:forward=Vector3.BACK
 		if kind=="wand":
-			basis=Basis(Quaternion(Vector3(.519,.855,0.).normalized(),forward.normalized()))
+			basis=Basis(Quaternion(WAND_EMITTER.normalized(),forward.normalized()))
 		else:
 			# The actual authored emitter sits on +Z (Godot FORWARD is -Z).
 			# Keep the instrument upright and refine the direction from the

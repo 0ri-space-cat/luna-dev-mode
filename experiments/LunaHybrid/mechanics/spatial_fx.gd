@@ -1,6 +1,7 @@
 extends Node3D
 ## Short-lived real geometry for elemental spells and the capsule flash.
 ## The physical ray/rigid force is owned by playtest mechanics, not this effect.
+const ElementArt=preload("res://mechanics/element_art_3d.gd")
 const COLORS={0:Color("#ff9454"),1:Color("#9ce2ff"),2:Color("#ffe985"),3:Color("#b7f4df"),12:Color("#ff8294")}
 var age:=0.
 var duration:=-1.
@@ -10,6 +11,13 @@ var mode:=""
 var pool:Array[MeshInstance3D]=[]
 var used:=0
 var pooling:=false
+var elemental_art:Node3D
+var elemental_kind:=-1
+var beam_start:=Vector3.ZERO
+var beam_end:=Vector3.ZERO
+var launch:=Vector3.ZERO
+func setup_art(camera:Camera3D):
+	elemental_art=ElementArt.new();add_child(elemental_art);elemental_art.setup(camera)
 static func _mat(color:Color)->StandardMaterial3D:
 	var m:=StandardMaterial3D.new()
 	m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -53,6 +61,9 @@ func rod(a:Vector3,b:Vector3,r:float,color:Color)->MeshInstance3D:
 	return n
 func projectile(spell:int):
 	mode="projectile"
+	elemental_kind=spell
+	launch=global_position
+	if is_instance_valid(elemental_art) and spell in [0,1,2]:return
 	beam_color=COLORS.get(spell,Color.WHITE)
 	if spell==1:
 		var outer:=MeshInstance3D.new()
@@ -70,6 +81,9 @@ func projectile(spell:int):
 		for i in 3:orb(.045-float(i)*.008,beam_color,Vector3(0.,0.,-.07-float(i)*.06))
 func beam(spell:int,a:Vector3,b:Vector3):
 	mode="beam"
+	elemental_kind=spell;beam_start=a;beam_end=b
+	if is_instance_valid(elemental_art) and spell in [0,1,2,3]:
+		elemental_art.channel(spell,a,b,age,duration);return
 	beam_color=COLORS.get(spell,Color.WHITE)
 	pooling=true;used=0
 	var d:=b-a
@@ -132,6 +146,11 @@ func burst(spell:int,at:Vector3):
 	nodes.append(ring(.11,beam_color))
 func _process(dt:float):
 	age+=dt
+	if is_instance_valid(elemental_art):
+		if mode=="beam" and elemental_kind in [0,1,2,3]:
+			elemental_art.channel(elemental_kind,beam_start,beam_end,age,duration)
+		elif mode=="projectile" and elemental_kind in [0,1,2]:
+			elemental_art.projectile(elemental_kind,launch,global_position,global_basis.z.normalized(),age)
 	if mode=="burst":
 		for n:MeshInstance3D in nodes:
 			if n.has_meta("dir"):n.position+=n.get_meta("dir")*dt*.85
