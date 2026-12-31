@@ -3071,11 +3071,20 @@ func _input(event: InputEvent) -> void:
 		_release_magic_gesture(event.is_canceled())
 		get_viewport().set_input_as_handled()
 		return
+	# A lost physical release inside the window cannot complete the
+	# deliberate hold on the other wand. H is independently held and
+	# must still accept ordinary pointer motion without a mouse button.
+	if _mouse_hack_hold and event is InputEventMouseMotion and not (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+		_mouse_hack_hold=false
+		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and _mouse_hack_hold:
 		_mouse_hack_hold=false
 		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 		get_viewport().set_input_as_handled()
 		return
+	# H releases only its own lake hold, not a newer mouse capture.
+	if event is InputEventKey and not event.pressed and _event_key(event)==Controls.HACK and not _mouse_hack_hold and is_instance_valid(duplication_lake):
+		duplication_lake.cancel_other_hold()
 	if dialogue.route(event):
 		get_viewport().set_input_as_handled()
 		return
@@ -3092,7 +3101,6 @@ func _input(event: InputEvent) -> void:
 		if _event_key(event)==Controls.ITEM:montage_seams.cancel()
 		if _self_hold>=0.0 or (is_instance_valid(utility_artifacts) and utility_artifacts.reality_stamp._self_hold>=0.0):
 			_clear_self_hold()
-		if is_instance_valid(duplication_lake):duplication_lake.cancel_other_hold()
 	# A second physical action interrupts the planted two-hand hold.
 	# Pointer movement alone does not require pixel-perfect aiming.
 	if montage_seams.busy():
@@ -3198,6 +3206,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if is_instance_valid(duplication_lake) and ((event is InputEventMouseButton and ((event.button_index==MOUSE_BUTTON_RIGHT and not event.pressed) or (event.button_index==MOUSE_BUTTON_LEFT and event.pressed))) or (event is InputEventKey and event.pressed and not event.echo)):
 		duplication_lake.cancel_other_hold()
+		_mouse_hack_hold=false # The next accepted press owns its own gesture.
 	if event is InputEventMouseButton and ((event.button_index == MOUSE_BUTTON_RIGHT and not event.pressed) or (event.button_index == MOUSE_BUTTON_LEFT and event.pressed)):
 		_clear_self_hold()
 	if event is InputEventKey and not event.echo and is_instance_valid(utility_artifacts):
