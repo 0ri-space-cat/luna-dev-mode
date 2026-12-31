@@ -256,6 +256,15 @@ func present_statuses() -> void:
 		status.present(body,art,_visible_light_bounds(art),active,view.cam.zoom)
 
 
+# A deliberately aimed own silhouette is an intent, not permission to
+# stamp. It must take precedence over a nearby, unpointed threshold even
+# when no template is loaded or the existing mark forbids another one.
+func self_target_at(point: Vector2) -> bool:
+	var body: Body=view.actor
+	if not point.is_finite() or not is_instance_valid(body) or body.record.category!="player" or body.stowed or not view._hack_pick_rect(body).has_point(point):return false
+	var painted:=_self_overlap_paint(point)
+	return not is_instance_valid(painted) or painted==body
+
 func _can_self_hold(point: Vector2) -> bool:
 	if not point.is_finite() or not view._can_use_scene_controls() or not view.observer.luna_eyes_open or view._underside_figure_active or not view._drag_id.is_empty() or view._selected_pocket():
 		return false
@@ -268,9 +277,7 @@ func _can_self_hold(point: Vector2) -> bool:
 	for id in marks:
 		var other: Body=marks[id].body.get_ref()
 		if is_instance_valid(other) and other.record.category=="player":return false
-	if not view._hack_pick_rect(body).has_point(point):return false
-	var painted:=_self_overlap_paint(point)
-	return not is_instance_valid(painted) or painted==body
+	return self_target_at(point)
 
 func start_self_hold(point: Vector2) -> bool:
 	cancel_self_hold()

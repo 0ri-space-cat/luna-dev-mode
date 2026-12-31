@@ -3599,6 +3599,7 @@ func _interaction_context(screen:Vector2)->String:
 	# Deliberately aimed compatible tools outrank incidental nearby scenery.
 	if pointed and held:
 		if tool in ["scanner","stamp","remote","laptop"] and is_instance_valid(_preview_body(screen)):return "TARGET_TOOL"
+		if tool=="stamp" and utility_artifacts.reality_stamp.self_target_at(screen):return "SELF_HOLD"
 		if tool=="tamagotchi" and is_instance_valid(utility_artifacts.capsule.aim(screen)):return "CAPSULE"
 	# Directly pointed visible door outranks a nearby but unpointed rift.
 	if pointed and is_instance_valid(luna_door):

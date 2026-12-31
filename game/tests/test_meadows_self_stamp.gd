@@ -1,15 +1,18 @@
 extends SceneTree
-const Entry=preload("res://scenes/meadows/interface_demo.tscn")
+const Entry=preload("res://scenes/meadows/interface_demo.tscn") # isolated snapshot restore
+const Session=preload("res://scenes/meadows/meadow_session.tscn")
 const Profile=preload("res://scripts/meadows/meadow_profile.gd")
 var m: Node
+var host:Node
+var hz:=60
 
 func _initialize()->void:call_deferred("_test")
 func frames(n:int)->void:
-	for i in n:await physics_frame
+	for i in ceili(float(n)*hz/60.):await physics_frame
 	await process_frame
 func mouse(point:Vector2,button:MouseButton,down:bool)->void:
 	var e:=InputEventMouseButton.new()
-	e.position=point
+	e.position=host.game_rect().position+point
 	e.button_index=button
 	e.pressed=down
 	root.push_input(e,true)
@@ -30,10 +33,11 @@ func self_point()->Vector2:
 func hold_self(dt:float)->void:
 	var p:=self_point()
 	var move:=InputEventMouseMotion.new()
-	move.position=p
+	move.position=host.game_rect().position+p
 	root.push_input(move,true)
 	key(KEY_E,true)
-	m._step_self_hack(dt)
+	for i in ceili(dt*hz):await physics_frame
+	await process_frame
 	key(KEY_E,false)
 func capture(suffix:String)->void:
 	var prefix:=OS.get_environment("MEADOWS_SELF_STAMP_CAPTURE")
@@ -43,14 +47,27 @@ func capture(suffix:String)->void:
 		assert(root.get_texture().get_image().save_png(prefix+"-"+suffix+".png")==OK)
 
 func _test()->void:
-	root.size=Vector2i(1024,640) if "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
-	m=Entry.instantiate()
-	root.add_child(m)
-	await frames(9)
+	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
+	Engine.physics_ticks_per_second=hz
+	root.size=Vector2i(1024,640) if OS.get_environment("LUNA_MODULE_VIEWPORT")=="1024" or "--qa-compact" in OS.get_cmdline_user_args() else Vector2i(1280,800)
+	host=Session.instantiate()
+	host.profile_path="user://self_stamp_live_%d.json"%OS.get_process_id()
+	host.display_path=host.profile_path+".cfg"
+	root.add_child(host);current_scene=host
+	await frames(12);m=host.world
 	var service=m.utility_artifacts.module_bank
 	var stamp=m.utility_artifacts.reality_stamp
 	var lamp=stamp.lamp
 	var original:Node=m.actor
+	# The real self silhouette selects the stamp even alongside the rift.
+	# A missing template is a deliberate no-op, not an accidental head dip.
+	assert(m.hud.activate_tool("stamp"))
+	move(original,Vector2(610,444));m.cam.position_smoothing_enabled=false
+	await frames(6)
+	assert(not m.rift.head_dip_candidate().is_empty(),"Use the real overlapping threshold")
+	assert(m._interaction_context(self_point())=="SELF_HOLD" and not stamp._can_self_hold(self_point()))
+	await hold_self(.28)
+	assert(not m.rift.dip_busy() and original.temporary_ability.is_empty())
 	# Physical donor to bank and stamp slot. No pre-seeded player ability.
 	assert(service.move_instance(m.ENTITY_ID,lamp.entity_id,"MEADOWS_LAMP_GLOW",true))
 	assert(stamp.load_template("MEADOWS_LAMP_GLOW"))
@@ -62,21 +79,25 @@ func _test()->void:
 	mouse(self_point(),MOUSE_BUTTON_LEFT,true)
 	mouse(self_point(),MOUSE_BUTTON_LEFT,false)
 	assert(original.temporary_ability.is_empty() and not stamp.apply(original))
-	hold_self(1.0)
+	await hold_self(1.0)
 	assert(original.temporary_ability.is_empty())
-	m.set_luna_eyes(false)
-	hold_self(3.21)
+	key(KEY_V,true)
+	await frames(4)
+	assert(not m.observer.luna_eyes_open)
+	await hold_self(3.21)
 	assert(original.temporary_ability.is_empty())
-	m.set_luna_eyes(true)
-	hold_self(3.21)
+	key(KEY_V,false)
+	await frames(4)
+	assert(m.observer.luna_eyes_open)
+	await hold_self(3.45)
 	assert(original.temporary_ability=="GLOW" and original.emits_local_light())
 	assert(original.record.get_component("ABILITY_SET").is_empty())
 	assert(stamp.current().id=="MEADOWS_LAMP_GLOW" and stamp.rows().is_empty())
 	assert(not service.accepts(original.entity_id,"GLOW"),"hero's permanent bank path is still forbidden")
 	assert(stamp.marks.size()==1 and original.has_meta(&"temporary_status_visual"))
 	var remaining:float=stamp.marks[original.entity_id].remaining
-	hold_self(4.0)
-	assert(is_equal_approx(remaining,stamp.marks[original.entity_id].remaining),"cannot refresh a temporary mark")
+	await hold_self(4.0)
+	assert(stamp.marks[original.entity_id].remaining < remaining-3.5 and stamp.marks[original.entity_id].remaining > remaining-5.,"elapsed real hold does not renew the mark")
 	assert(not stamp.unload_template())
 	m.world_clock.set_time_of_day(70)
 	await frames(8)
@@ -136,7 +157,7 @@ func _test()->void:
 	assert(m.hud.activate_tool("stamp"))
 	move(original,Vector2(610,444))
 	await frames(5)
-	hold_self(3.21)
+	await hold_self(3.45)
 	assert(original.temporary_ability=="FLY" and original.can_fly())
 	key(KEY_SPACE,true)
 	await frames(55)
@@ -169,6 +190,6 @@ func _test()->void:
 	assert(stamp.unload_template())
 	assert(stamp.rows().size()==2 and original.record.get_component("ABILITY_SET").is_empty())
 	print("MEADOWS SELF STAMP OK: actual hidden hold, one token, real glow, profile, drop/switch, controlled physics flight, expiry glide and landing")
-	m.queue_free()
+	host.queue_free()
 	await process_frame
 	quit(0)
