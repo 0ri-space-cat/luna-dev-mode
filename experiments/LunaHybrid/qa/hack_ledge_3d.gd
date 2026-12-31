@@ -126,7 +126,7 @@ func _test():
 		var d:=TAU*float(i)/12.;var at:=base+Vector3(cos(d),0.,sin(d))*.85;at.y=w.stage.height_at(Vector2(at.x,at.z),-4.)
 		if w.stage.is_walkable(at) and not w.stage.in_water(at) and fox.release_at(at):pos=at;break
 	assert(pos.is_finite());await frames(hz/3)
-	var near:=point(fox);assert(near.is_finite() and g.ordinary_hack_reachable(fox));click(near);await frames(3);assert(ui.editor.visible and ui.editor.id==fox.entity_id)
+	var near:=point(fox);assert(near.is_finite() and g.ordinary_hack_reachable(fox));w.girl.rotation.y=atan2(fox.global_position.x-w.player.global_position.x,fox.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(ui.editor.visible and ui.editor.id==fox.entity_id)
 	await shot("01-ordinary-close-editor");ui.close_hack();fox.capture();await frames(3)
 	# A real 3D static support in this QA scene only. Existing meadow art is
 	# not altered and the fox rests on an actual elevated collision shape.
@@ -169,7 +169,7 @@ func _test():
 	var obstacle:=support(fx.shot.global_position+fx.heading*.85,Vector3(1.25,1.25,.12),"QA_SolidInterveningWall")
 	obstacle.look_at(obstacle.global_position-fx.heading,Vector3.UP);await frames(2);await shot("05-real-obstacle")
 	await finish();assert(not ui.editor.visible and fx.last_receiver.is_empty() and fx.last_reflections==0 and fox.get_rid()==rid and absf(fox.mass-1.7)<.03)
-	print("PASS real physical wand UI unlock, adjacent ordinary LMB, elevated ordinary refusal, actual upward projectile lease/commit, solid wall refusal ",hz);quit()
+	print("PASS real physical wand UI unlock, adjacent ordinary E, elevated ordinary refusal, actual upward projectile lease/commit, solid wall refusal ",hz);quit()
 
 func clone_check():
 	# Actual Lake birth, then a dry bank positioning fixture for repeatable
@@ -181,11 +181,11 @@ func clone_check():
 	body.position=Lake.ground_point(Vector2(728,610))+Vector3.UP*.08;body.velocity=Vector3.ZERO;body.ai_enabled=false;body.action="ROAM"
 	await frames(hz/3)
 	var near:=point(body);assert(near.is_finite() and g.ordinary_hack_reachable(body))
-	click(near);await frames(3);assert(ui.editor.visible and ui.editor.id==identity);ui.close_hack()
+	w.girl.rotation.y=atan2(body.global_position.x-w.player.global_position.x,body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(ui.editor.visible and ui.editor.id==identity);ui.close_hack()
 	body.position=Lake.ground_point(Vector2(890,610))+Vector3.UP*.08;body.velocity=Vector3.ZERO
 	await frames(hz/3)
 	var far:=point(body);assert(far.is_finite() and not g.ordinary_hack_reachable(body))
-	click(far);await frames(2);assert(not ui.editor.visible);g.click_goal=Vector3.INF;g.click_run=false
+	click(far);await frames(2);assert(not ui.editor.visible);w.girl.rotation.y=atan2(body.global_position.x-w.player.global_position.x,body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(not ui.editor.visible);g.click_goal=Vector3.INF;g.click_run=false
 	await firing(far);assert(await launch());await finish()
 	assert(fx.last_receiver==identity and ui.editor.visible and ui.editor.id==identity and fx.lease_valid(body),str([fx.last_receiver,identity,ui.editor.visible,fx.heading]))
 	await shot("00-clone-physical-lease")

@@ -81,7 +81,7 @@ func test():
 	g.wands.modes[token]="DEVELOPER";w.girl.rotation.y=atan2(g.inventory.records["gravity-gun"].body.global_position.x-w.player.global_position.x,g.inventory.records["gravity-gun"].body.global_position.z-w.player.global_position.z);tap(KEY_E);await frames(ceili(hz*2.7));assert(g.hud.editor.visible and g.hud.editor.id=="GRAVITY_GUN",str([gp,g._gravity_gun_edit_allowed()]))
 	g.hud.editor.pending["REVERSE_PULL_THRESHOLD"]=11.;await save();assert(g.hud.editor.visible and g.reverse_pull_threshold==3.)
 	var slider:HSlider=g.hud.editor.controls["REVERSE_PULL_THRESHOLD"];slider.value=10.;await save();assert(not g.hud.editor.visible and g.reverse_pull_threshold==10.)
-	motion(gp);tap(KEY_E);await frames(4);assert(g.active_tool=="gravity-gun" and g.inventory.carried("gravity-gun"))
+	motion(gp);tap(KEY_F);await frames(4);assert(g.active_tool=="gravity-gun" and g.inventory.carried("gravity-gun"))
 	# At the higher threshold the very same heavy fox moves, not Luna.
 	w.player.position=old_player;w.player.velocity=Vector3.ZERO;await frames(hz/2)
 	p=point_fox();assert(p.is_finite());old_player=w.player.global_position;old_fox=fox.global_position

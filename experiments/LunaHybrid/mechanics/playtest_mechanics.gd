@@ -410,15 +410,16 @@ func _open_clock_hack():
 func hud_hack_spec(id:String)->Dictionary:
 	var field:Dictionary={}
 	var title:String=""
+	var portrait:Texture2D
 	match id:
-		"HEALTH":title="Здоровье";field={"id":"max_health","label":"MAX_HEALTH","kind":"int","min":1,"max":200,"step":1,"value":int(max_health)}
-		"MANA":title="Мана";field={"id":"MANA","kind":"int","min":0,"max":100,"step":1,"value":int(mana)}
-		"STAMINA":title="Выносливость";field={"id":"STAMINA","kind":"int","min":0,"max":100,"step":1,"value":int(stamina)}
-		"MINIMAP":title="Мини-карта";field={"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.hud.zoom_steps}
+		"HEALTH":title="Здоровье";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/health.webp");field={"id":"max_health","label":"MAX_HEALTH","kind":"int","min":1,"max":200,"step":1,"value":int(max_health)}
+		"MANA":title="Мана";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/mana.webp");field={"id":"MANA","kind":"int","min":0,"max":100,"step":1,"value":int(mana)}
+		"STAMINA":title="Выносливость";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/stamina.webp");field={"id":"STAMINA","kind":"int","min":0,"max":100,"step":1,"value":int(stamina)}
+		"MINIMAP":title="Мини-карта";portrait=hud.hud.map_art();field={"id":"ZOOM","kind":"int","min":0,"max":3,"step":1,"value":hud.hud.zoom_steps}
 		_:return {}
 	field["strict_integer"]=true
 	var fields:Array[Dictionary]=[field]
-	return {"title":title,"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+	return {"title":title,"portrait":portrait,"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 func _commit_hud_hack(id:String,values:Dictionary)->bool:
 	if not direct_hack.system_lease_valid(id):return false
 	if values.is_empty():hud.close_hack();return true

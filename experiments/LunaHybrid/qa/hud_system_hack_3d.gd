@@ -7,6 +7,9 @@ func _hold_hud(id:String):
  assert(not ui.editor.visible and ui._hud_contact_previews.is_empty())
  await frames(ceili(hz*.4))
  assert(ui.editor.visible and ui.editor.id==id and g.script_recovery.report.access_id==id,str([id,g.direct_hack.pending]))
+ var icon:TextureRect=ui.editor.get_node("TargetPortrait")
+ if id=="MINIMAP":assert(icon.texture==ui.hud.map_art())
+ else:assert(icon.texture.resource_path=="res://assets/meadows_slice/ui/vitals/icons/"+id.to_lower()+".webp")
  button(point,false);await frames(2)
 func _set_value(field:String,v:String):
  var slider:Control=ui.editor.controls[field]
@@ -51,7 +54,7 @@ func test():
  assert(found,"No physically reachable MANA edge with actual locked camera")
  motion(Vector2(900,650));tap(KEY_E);await frames(ceili(hz*.3))
  assert(d.pending.get("id","")=="MANA" and ui._hud_contact_previews==["MANA"])
- await frames(ceili(hz*2.4));assert(ui.editor.visible and ui.editor.id=="MANA")
+ await frames(ceili(hz*2.4));assert(ui.editor.visible and ui.editor.id=="MANA" and ui.editor.get_node("TargetPortrait").texture.resource_path.ends_with("mana.webp"))
  await screenshot("01-local-E-mana")
  g.apply_hack("MANA",{"MANA":37});await frames(2)
  assert(not ui.editor.visible and g.mana>=37. and g.mana<38.)
@@ -73,9 +76,9 @@ func test():
  # Exact, real max HP does not heal, lowering clamps and restore keeps it.
  g.health=63.
  await _hold_hud("HEALTH")
+ await screenshot("02-remote-health")
  g.apply_hack("HEALTH",{"max_health":201});assert(ui.editor.visible and g.max_health==100.)
  await _set_value("max_health","120.5");assert(ui.editor.visible and g.max_health==100. and not ui.editor.validation_error.is_empty())
- await screenshot("02-remote-health")
  await _set_value("max_health","150");await frames(2)
  assert(g.max_health==150. and g.health==63. and ui.max_vitals()[0]==150.)
  await _hold_hud("HEALTH");g.apply_hack("HEALTH",{"max_health":45});await frames(2)

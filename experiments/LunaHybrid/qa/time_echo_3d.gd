@@ -158,12 +158,20 @@ func _test():
 	assert(g.releases==count+1 and g.time_echo.last_result.target==b.entity_id and g.mana<mana-17. and float(g.cooldowns[6])>4.8,str([g.releases,count,g.mana,mana,g.cooldowns[6],g.time_echo.last_rejection,g.time_echo.last_result,current,remembered,g.cursor_ray(w.camera.unproject_position(b.global_position+Vector3.UP*.36))]))
 	assert(b.get_rid()==rid and b.hp==old_hp and b.paint_color==Color("#72cc9e") and b.global_position.distance_to(remembered)<.13 and g.world_clock.world_seconds>clock_before)
 	await shot("04-after-echo")
+	# Wait for the actual solver relocation to commit, plus a clean
+	# three-second history window. Whether a sample straddles the transit
+	# boundary is tick-rate dependent; never rely on a missing witness.
+	for i in hz:
+		if not b.portal_pending() and b.grounded:break
+		await physics_frame
+	assert(not b.portal_pending() and b.grounded)
+	await frames(ceili(hz*3.4))
 	# A fresh real body at the stored pose blocks the return without
 	# resource or cooldown changes. Then a static wall blocks the path.
 	b.sim_impulse((axis*3.4+Vector3.UP*5.)*b.mass)
 	await frames(ceili(hz*.65))
 	remembered=g.world_history.echo_position(b,3.)
-	assert(remembered.is_finite() and b.global_position.distance_to(remembered)>.45)
+	assert(remembered.is_finite() and b.global_position.distance_to(remembered)>.45,str([remembered,b.global_position,b.sim_velocity(),b.local_history_epoch,g.world_history.now]))
 	var blocker:RigidBody3D=g.spawn_fox(remembered,{"ai_enabled":false})
 	assert(is_instance_valid(blocker))
 	await frames(3)
