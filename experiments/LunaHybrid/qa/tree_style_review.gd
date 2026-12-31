@@ -3,7 +3,7 @@ const Playground=preload("res://qa/tree_playground.tscn")
 const Stage=preload("res://world/hybrid_stage.gd")
 var demo:Node3D
 var world:Node3D
-var tree:StaticBody3D
+var tree:CharacterBody3D
 func _initialize():call_deferred("_review")
 func frames(n:int):
  for i in n:await physics_frame

@@ -1,6 +1,7 @@
-extends StaticBody3D
+extends CharacterBody3D
 ## True sculpted woody trunk, tapered roots and independently rounded crowns.
 ## Pigment is generated from real 3D normals; the original art is thumbnail only.
+const Gait=preload("res://world/maple_gait.gd")
 const Shape=preload("res://art/organic-maple.res")
 const TieredShape=preload("res://art/tiered-maple.res")
 var variant:=0
@@ -19,12 +20,25 @@ var spring_speed:=0.0
 var hue:=0.0
 var pick:Area3D
 var pick_shape:CollisionShape3D
+var rig:Node3D
+var gait:Node3D
+var alive:=false
+var rig_active:=false
+var anchor:=Vector3.ZERO
+var heading:=1.0
+var alive_time:=0.0
+var reorient_timer:=0.0
+var entity_id:="ITEM_MAPLE"
+var clock_source:Node
+var has_world_clock:=false
 func _ready():
  name="SculptedMeadowMaple"
- collision_layer=4;collision_mask=0
+ collision_layer=4;collision_mask=1|2|4|8
+ floor_snap_length=.12;safe_margin=.015
+ rig=Node3D.new();rig.name="MapleRig";rig.scale=Vector3.ONE*BASE_SCALE;add_child(rig)
  var sculpt:ArrayMesh=Shape if variant==0 else TieredShape
  stem_radius=.24 if variant==0 else .13
- model=MeshInstance3D.new();model.mesh=sculpt;model.scale=Vector3.ONE*BASE_SCALE
+ model=MeshInstance3D.new();model.mesh=sculpt;model.scale=Vector3.ONE
  # Crown puffs are ordered so their local hues resemble the original teal/green
  # foliage, but are volumetric with controlled broad soft-cell lighting.
  var palette:Array=[
@@ -50,12 +64,30 @@ func _ready():
    mat.set_shader_parameter("crown_center",centers[i-1]);mat.set_shader_parameter("crown_radii",radii[i-1]);mat.set_shader_parameter("crown_phase",float(i)*1.3)
   var ink:=ShaderMaterial.new();ink.shader=Ink;ink.set_shader_parameter("ink",Color("512c55") if i==0 else Color("154653"))
   outline.set_surface_override_material(i,ink)
- model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(model)
- outline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(outline)
+ model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;rig.add_child(model)
+ outline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;rig.add_child(outline)
  collider=CollisionShape3D.new();var shape:=CapsuleShape3D.new();shape.radius=stem_radius*BASE_SCALE;shape.height=1.48*BASE_SCALE
  collider.shape=shape;collider.position=Vector3(.06,.74,0.)*BASE_SCALE;add_child(collider)
  pick=Area3D.new();pick.collision_layer=16;pick.collision_mask=0;add_child(pick)
  pick_shape=CollisionShape3D.new();pick_shape.shape=sculpt.create_convex_shape(true);pick_shape.scale=Vector3.ONE*BASE_SCALE;pick.add_child(pick_shape)
+func set_clock_source(source:Node):
+ clock_source=source
+ for p:Dictionary in source.get_property_list():
+  if p.name=="world_clock":has_world_clock=true;break
+func _simulation_scale()->float:
+ if has_world_clock and is_instance_valid(clock_source):
+  var clock:Variant=clock_source.get("world_clock")
+  if is_instance_valid(clock) and clock.has_method("simulation_scale"):return maxf(0.,float(clock.simulation_scale()))
+ return 1.
+func set_alive(value:bool):
+ if value==alive:return
+ alive=value
+ if alive:
+  anchor=global_position;heading=-1.;alive_time=0.
+  if not is_instance_valid(gait):
+   gait=Gait.new();gait.name="RootArticulation";rig.add_child(gait);gait.build(Shape if variant==0 else TieredShape,variant)
+  if not rig_active:
+   gait.attach_to(model);gait.attach_to(outline);rig_active=true
 func set_tree_size(value:float)->bool:
  if value<.7 or value>1.3 or not is_finite(value):return false
  requested_size=value;return true
@@ -63,11 +95,32 @@ func set_tree_hue(amount:float):
  hue=clampf(amount,0.,1.)
  for mat:ShaderMaterial in leaf_materials:mat.set_shader_parameter("hue_shift",hue)
 func _physics_process(dt:float):
+ var sim:=_simulation_scale()
+ if sim<=0.:return
+ dt*=sim
  spring_speed+=(requested_size-current_size)*165.*dt;spring_speed*=exp(-dt*15.0)
  current_size=clampf(current_size+spring_speed*dt,.68,1.32)
  var scale_factor:=current_size*BASE_SCALE
- model.scale=Vector3.ONE*scale_factor;outline.scale=model.scale
+ rig.scale=Vector3.ONE*scale_factor
  pick.scale=Vector3.ONE*current_size
  var shape:=collider.shape as CapsuleShape3D
  shape.radius=stem_radius*scale_factor;shape.height=1.48*scale_factor
  collider.position=Vector3(.06,.74,0.)*scale_factor
+ if rig_active:
+  var target_speed:=0.0
+  if alive:
+   alive_time+=dt;reorient_timer=maxf(0.,reorient_timer-dt)
+   if absf(global_position.x-anchor.x)>.62:heading=-signf(global_position.x-anchor.x)
+   if alive_time>.95:target_speed=(.31 if variant==0 else .14)*heading*sim
+  velocity.x=move_toward(velocity.x,target_speed,dt*.95)
+  velocity.z=move_toward(velocity.z,0.,dt*1.)
+  velocity.y=0. if is_on_floor() else maxf(velocity.y-dt*19.,-2.)
+  var before:=global_position
+  move_and_slide()
+  var actual:float=absf(global_position.x-before.x)/maxf(dt,.001)
+  if alive and target_speed!=0. and actual<.02 and absf(velocity.x)<.035 and reorient_timer<=0.:
+   heading=-heading;reorient_timer=.5
+  gait.update_gait(dt,alive,actual,Vector3(signf(target_speed) if target_speed!=0. else heading,0.,0.))
+  if not alive and gait.blend<=0.:
+   velocity=Vector3.ZERO;gait.restore(model);gait.restore(outline);rig_active=false
+ else:velocity=Vector3.ZERO
