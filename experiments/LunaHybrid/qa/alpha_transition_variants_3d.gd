@@ -31,7 +31,17 @@ func test():
  click(a.trash.get_global_rect().get_center());await frames(3)
  click(a.app.get_global_rect().get_center());await frames(7)
  assert(a.scene.prepared and not a.scene.active and a.scene.entities.list_ids()==["MEADOWS_FOX"])
- a.scene._fox.set_parameter("ai_enabled",false)
+ # The actual original active fox moves and animates without any fixture
+ # pause; disabling AI also deliberately desaturates it in F6.
+ var fox:Node=a.scene._fox;var fox_cel:Sprite2D=a.scene._fox_cel
+ assert(fox.get_parameter("ai_enabled") and fox_cel.coat_palette==&"original")
+ var start_fox:Vector2=fox.position;var positions:Array[Vector2]=[];var cels:Dictionary={}
+ for i in ceili(hz*2.5):
+  await physics_frame
+  positions.append(fox.position);cels[fox_cel.cel_index]=true
+ assert(positions.any(func(pt):return pt.distance_to(start_fox)>8.) and cels.size()>=2,str([start_fox,fox.position,cels,fox_cel.pose]))
+ assert(float(fox_cel.get_meta("dormant_strength",0.))<.01 and fox_cel.modulate==Color.WHITE)
+ await reel(ceili(hz*.65),"living-fox")
  await screenshot("chrome")
  a.transition_variant=variant
  f.solid=false
