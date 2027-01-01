@@ -19,7 +19,7 @@ func _floor(p:Vector3)->Vector3:
  if not p.is_finite() or not stage.is_walkable(p) or stage.in_water(p):return Vector3.INF
  var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.15,p-Vector3.UP*.20,1)
  var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(q)
- if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<.65 or hit.collider.has_meta("temporary_ice") or absf(hit.position.y-p.y)>.16:return Vector3.INF
+ if hit.is_empty() or not hit.collider is StaticBody3D or hit.normal.y<.65 or hit.collider.has_meta("temporary_ice") or hit.collider.has_meta("temporary_alchemy_support") or absf(hit.position.y-p.y)>.16:return Vector3.INF
  return hit.position
 func valid_at(p:Vector3)->bool:return _floor(p).is_finite()
 func calm(b:Node3D)->bool:

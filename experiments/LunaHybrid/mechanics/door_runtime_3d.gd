@@ -49,7 +49,7 @@ func _floor(stage:Node3D,p:Vector3)->Vector3:
 	if p.y< -4. or not stage.is_walkable(p) or stage.in_water(p):return Vector3.INF
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.15,p-Vector3.UP*.18,1)
 	var h:=world.get_world_3d().direct_space_state.intersect_ray(q)
-	if h.is_empty() or h.normal.y<.85 or absf(h.position.y-p.y)>.07:return Vector3.INF
+	if h.is_empty() or h.collider.has_meta("temporary_alchemy_support") or h.normal.y<.85 or absf(h.position.y-p.y)>.07:return Vector3.INF
 	return Vector3(p.x,h.position.y,p.z)
 func _shape_clear(p:Vector3,shape:Shape3D,exclude:Array[RID])->bool:
 	var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.transform=Transform3D(Basis.IDENTITY,p);q.collision_mask=1|2|4|8;q.exclude=exclude

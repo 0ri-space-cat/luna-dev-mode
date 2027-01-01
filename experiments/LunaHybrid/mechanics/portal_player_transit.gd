@@ -269,7 +269,7 @@ func _return_position()->Vector3:
 		if p.y< -4. or not stage.is_walkable(p) or stage.in_water(p):continue
 		var exclude:Array[RID]=[world.player.get_rid()]
 		var support:Dictionary=pair._ray(p+Vector3.UP*.15,p-Vector3.UP*.18,1|2|8,exclude)
-		if support.is_empty() or not support.collider is StaticBody3D or (support.normal as Vector3).y<cos(world.player.floor_max_angle):continue
+		if support.is_empty() or not support.collider is StaticBody3D or support.collider.has_meta("temporary_alchemy_support") or (support.normal as Vector3).y<cos(world.player.floor_max_angle):continue
 		p.y=float(support.position.y)+.065
 		if pair._clear_position(p,stage,shape,world.player):return p
 	return Vector3.INF

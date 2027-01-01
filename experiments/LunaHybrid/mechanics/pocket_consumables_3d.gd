@@ -117,7 +117,7 @@ func _floor_anchor(r:Dictionary,p:Vector3)->Vector3:
  if not p.is_finite() or not _same_region(p) or p.distance_to(world.player.global_position)>REACH or not world.stage.is_walkable(p) or world.stage.in_water(p) or not _clear_line(p+Vector3.UP*.14,r.body):return Vector3.INF
  var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.20,p-Vector3.UP*.15,1);q.exclude=[r.body.get_rid()]
  var h:=world.get_world_3d().direct_space_state.intersect_ray(q)
- if h.is_empty() or not h.collider is StaticBody3D or h.normal.y<.65 or absf(h.position.y-p.y)>.12:return Vector3.INF
+ if h.is_empty() or not h.collider is StaticBody3D or h.collider.has_meta("temporary_alchemy_support") or h.normal.y<.65 or absf(h.position.y-p.y)>.12:return Vector3.INF
  var at:Vector3=h.position+Vector3.UP*(r.collider.shape.size.y*.5+.075)
  var check:=PhysicsShapeQueryParameters3D.new();check.shape=r.collider.shape;check.transform=Transform3D(Basis.IDENTITY,at);check.collision_mask=1|2|4|8;check.exclude=[r.body.get_rid()]
  if not world.get_world_3d().direct_space_state.intersect_shape(check,1).is_empty():return Vector3.INF

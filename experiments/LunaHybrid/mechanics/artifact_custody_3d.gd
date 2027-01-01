@@ -122,7 +122,7 @@ func floor_anchor(id:String,point:Vector3,reach:float)->Vector3:
 	if not point.is_finite() or not world.stage.is_walkable(point) or world.stage.in_water(point) or point.distance_to(world.player.global_position)>reach or not _clear_line(point+Vector3.UP*.08):return Vector3.INF
 	var support_ray:=PhysicsRayQueryParameters3D.create(point+Vector3.UP*.20,point-Vector3.UP*.15,1)
 	var support:=world.get_world_3d().direct_space_state.intersect_ray(support_ray)
-	if support.is_empty() or (support.normal as Vector3).y<.65 or absf((support.position as Vector3).y-point.y)>.12:return Vector3.INF
+	if support.is_empty() or support.collider.has_meta("temporary_alchemy_support") or (support.normal as Vector3).y<.65 or absf((support.position as Vector3).y-point.y)>.12:return Vector3.INF
 	var r:=record(id)
 	if r.is_empty():return Vector3.INF
 	var half_height:float=r.collider.shape.size.y*.5

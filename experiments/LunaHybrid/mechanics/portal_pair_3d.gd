@@ -137,6 +137,7 @@ func _visible_wall(stage:Node3D,p:Vector3)->bool:
 	return stage.underlayer_visible or (stage.has_method("portal_wall_visible") and stage.portal_wall_visible(p))
 
 func _surface_candidate(hit:Dictionary,stage:Node3D,s:float)->Dictionary:
+	if hit.collider.has_meta("temporary_alchemy_support"):return {}
 	var center:Vector3=hit.position
 	var n:Vector3=hit.normal.normalized()
 	if absf(n.y)>.8:

@@ -33,7 +33,7 @@ func _permanent_ground(b:Node3D)->bool:
 	var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.13,p-Vector3.UP*.17,1|2|8)
 	q.exclude=[b.get_rid()]
 	var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
-	return not hit.is_empty() and hit.collider is StaticBody3D and (hit.normal as Vector3).y>=cos(world.player.floor_max_angle) and not stage.in_water(hit.position) and absf(float(hit.position.y)-p.y)<=.15
+	return not hit.is_empty() and hit.collider is StaticBody3D and not hit.collider.has_meta("temporary_alchemy_support") and (hit.normal as Vector3).y>=cos(world.player.floor_max_angle) and not stage.in_water(hit.position) and absf(float(hit.position.y)-p.y)<=.15
 func _body_snapshot(b:Node3D,id:String)->Dictionary:
 	var rigid:=b is RigidBody3D
 	var player:bool=b==world.player

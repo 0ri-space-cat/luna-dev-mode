@@ -127,7 +127,7 @@ func _dry_support(shape:CapsuleShape3D,feet:Vector3,excluded:Array[RID])->bool:
 		var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.13,p-Vector3.UP*.17,1|2|8)
 		q.exclude=excluded
 		var support:=world.get_world_3d().direct_space_state.intersect_ray(q)
-		if support.is_empty() or not support.collider is StaticBody3D or (support.normal as Vector3).y<cos(world.player.floor_max_angle) or world.stage.in_water(support.position):return false
+		if support.is_empty() or not support.collider is StaticBody3D or support.collider.has_meta("temporary_alchemy_support") or (support.normal as Vector3).y<cos(world.player.floor_max_angle) or world.stage.in_water(support.position):return false
 		if absf(float(support.position.y)-feet.y)>.15:return false
 	return true
 
