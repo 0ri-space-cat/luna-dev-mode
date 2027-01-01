@@ -28,6 +28,7 @@ var anchor:=Vector3.ZERO
 var heading:=1.0
 var alive_time:=0.0
 var reorient_timer:=0.0
+var gait_speed:=0.0
 var authored_position:=Vector3.INF
 var entity_id:="ITEM_MAPLE"
 var clock_source:Node
@@ -120,6 +121,7 @@ func _physics_process(dt:float):
   var actual:float=absf(global_position.x-before.x)/maxf(dt,.001)
   if alive and target_speed!=0. and actual<.02 and absf(velocity.x)<.035 and reorient_timer<=0.:
    heading=-heading;reorient_timer=.5
+  gait_speed=actual
   gait.update_gait(dt,alive,actual,Vector3(signf(target_speed) if target_speed!=0. else heading,0.,0.))
   if not alive and gait.blend<=0.:
    velocity=Vector3.ZERO;gait.restore(model);gait.restore(outline);rig_active=false
@@ -158,3 +160,13 @@ func apply_changes(values:Dictionary)->bool:
  return true
 func quiet_root()->bool:return not alive and not rig_active and velocity.is_zero_approx() and absf(requested_size-current_size)<.0001 and absf(spring_speed)<.001
 func unchanged_root()->bool:return quiet_root() and global_position.distance_to(authored_position)<.002 and is_equal_approx(requested_size,1.) and is_zero_approx(hue)
+
+func portable_motion()->bool:
+ return rig_active and is_instance_valid(gait) and is_on_floor() and velocity.is_finite() and anchor.is_finite()
+func restore_motion_staging(row:Dictionary):
+ set_alive(true)
+ alive=row.alive;anchor=Vector3(row.anchor[0],row.anchor[1],row.anchor[2]);heading=float(row.heading);alive_time=float(row.age);reorient_timer=float(row.reorient)
+ gait_speed=float(row.speed);gait.blend=float(row.blend);gait.phase=float(row.phase);gait.direction=Vector3(row.direction[0],row.direction[1],row.direction[2]);var face:RefCounted=gait.living_face
+ face.gaze=Vector2(row.face.gaze[0],row.face.gaze[1]);face.clock=float(row.face.clock);face.awake_clock=float(row.face.awake);face.next_blink=float(row.face.next);face.blink_start=float(row.face.start);face.alive_before=row.face.was_alive
+ gait.update_gait(0.,alive,gait_speed,Vector3(heading,0.,0.))
+ velocity=Vector3(row.velocity[0],row.velocity[1],row.velocity[2]);reset_physics_interpolation()

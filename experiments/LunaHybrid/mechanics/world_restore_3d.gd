@@ -164,7 +164,7 @@ func _has_tempo(rows:Dictionary)->bool:
 func _quiet(portable_profile:=false)->bool:
 	if w.player_outside:return false
 	for tree:Node3D in w.maples.values():
-		if (not tree.quiet_root() if portable_profile else not tree.unchanged_root()):return false
+		if (not (tree.quiet_root() or tree.portable_motion()) if portable_profile else not tree.unchanged_root()):return false
 	if w.window_slide.transient_active() or is_instance_valid(w.shell_host) and w.shell_host.window_inertia.active():return false
 	if is_instance_valid(g.hud) and g.hud.map_drag.busy():return false
 	if is_instance_valid(g.direct_hack) and g.direct_hack.busy():return false
