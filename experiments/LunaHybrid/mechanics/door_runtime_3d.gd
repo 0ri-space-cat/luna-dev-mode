@@ -204,11 +204,16 @@ func _new_end(id:String)->Dictionary:
 			var a:=TAU*float(i)/12.;var point:=_floor(stage,start+Vector3(cos(a),0,sin(a))*radius)
 			if point.is_finite() and _spaced(id,point) and _threshold(stage,point):return {"id":PREFIX+str(ends.size()+1),"point":point,"location":id}
 	return {}
-func _mount(row:Dictionary,reverse:String):
-	var b:=StaticBody3D.new();b.name=row.id;add_child(b);b.global_position=row.point;b.collision_layer=4;b.collision_mask=1|2|4|8
+# Both live traversal and a verified time transaction build the exact
+# native threshold with the same model, hinge and closed collision.
+func _build_end(row:Dictionary,reverse:String)->StaticBody3D:
+	var b:=StaticBody3D.new();b.name=row.id;b.collision_layer=4;b.collision_mask=1|2|4|8
 	var col:=CollisionShape3D.new();var box:=BoxShape3D.new();box.size=Vector3(.89,1.30,.20);col.shape=box;col.position.y=.65;b.add_child(col)
 	row.body=b;row.target=reverse
-	var model:=Tools.make(ID);b.add_child(model);_model(row,model);ends.append(row)
+	var model:=Tools.make(ID);b.add_child(model);_model(row,model)
+	return b
+func _mount(row:Dictionary,reverse:String):
+	var b:=_build_end(row,reverse);add_child(b);b.global_position=row.point;ends.append(row)
 func _clear_ends():
 	for row in ends:
 		if is_instance_valid(row.body):row.body.queue_free()

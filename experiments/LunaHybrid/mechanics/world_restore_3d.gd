@@ -984,13 +984,27 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		if clone_tx.is_empty():
 			for b:Node in tx.created.values():b.free()
 			last_rejection="clone_construction_preflight";return false
+	var door_tx:Dictionary={}
+	if not portable_profile:
+		door_tx=DoorHistory.prepare(g.door_runtime,plan.doors)
+		if door_tx.is_empty():
+			for b:Node in tx.created.values():b.free()
+			for b:Node in clone_tx.made.values():b.free()
+			last_rejection="door_construction_preflight";return false
+		# All geometry and construction plans have succeeded. Retire a
+		# currently held model before the exact physical root gets its hinge.
+		g._retire_held();g.held_name=""
+		DoorHistory.install(g.door_runtime,plan.doors,door_tx)
 		CloneHistory.install(w,plan.clones,clone_tx)
 	_install_structure(plan,tx)
 	_apply(plan)
 	if not portable_profile:CloneHistory.apply(w,plan.clones)
 	if not _matches(plan):
 		_rollback_structure(tx)
-		if not portable_profile:CloneHistory.rollback(w,clone_tx)
+		if not portable_profile:
+			CloneHistory.rollback(w,clone_tx)
+			g._retire_held();g.held_name=""
+			DoorHistory.rollback(g.door_runtime,door_tx)
 		_apply(rollback)
 		if not portable_profile:CloneHistory.apply(w,rollback.clones)
 		if cross:
@@ -999,6 +1013,8 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
-	if not portable_profile:CloneHistory.finish(w,clone_tx)
+	if not portable_profile:
+		CloneHistory.finish(w,clone_tx)
+		DoorHistory.finish(door_tx)
 	if cross:w.reset_count+=1
 	return true

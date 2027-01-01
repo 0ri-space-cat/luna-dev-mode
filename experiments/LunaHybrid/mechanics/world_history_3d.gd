@@ -64,6 +64,11 @@ func _capture()->Dictionary:
 			var state:=_body_snapshot(b,id);entities.append(state)
 			if not state.stored and not state.transit and state.alive and b.visible:
 				witnesses[id]=[b.get_instance_id(),state.address,b.local_history_epoch]
+	# Door thresholds have independent physical witnesses even when a
+	# later collapse reuses their logical index. Capture from the live rows.
+	for row:Dictionary in [gameplay.door_runtime.root_row]+gameplay.door_runtime.ends:
+		if not row.is_empty() and is_instance_valid(row.get("body")) and not row.body.is_queued_for_deletion():
+			witnesses["DOOR:"+row.id]=[row.body.get_instance_id(),row.location]
 	var tools:Array[Dictionary]=[]
 	for id:String in gameplay.inventory.records:
 		var r:Dictionary=gameplay.inventory.records[id]
@@ -156,6 +161,11 @@ func restore_checkpoint(choice:Dictionary)->bool:
 		var witness:Array=selected.witnesses.get(id,[])
 		if witness.is_empty() or str(witness[0])!=clones[id]:
 			last_restore_rejection="clone_witness";return false
+	var doors:Dictionary=decoded.core.get("temporal_doors",{}).get("instances",{})
+	for id:String in doors:
+		var witness:Array=selected.witnesses.get("DOOR:"+id,[])
+		if witness.is_empty() or str(witness[0])!=doors[id]:
+			last_restore_rejection="door_witness";return false
 	if not restore_core.restore(decoded.core,false,true):
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are
