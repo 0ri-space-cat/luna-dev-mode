@@ -69,8 +69,10 @@ func install(source:String):
 		for action in rule.actions:
 			var body:Node=available[subjects[action.target].id]
 			if action.op!="HEAL":
-				var n:Dictionary=body.parameters.normalize(body.species,action.field,action.value)
-				if not n.get("ok",false) or (action.op=="=" and n.value!=action.value and (typeof(action.value)==TYPE_BOOL or not is_equal_approx(float(n.value),float(action.value)))):panel.result("Значение вне диапазона");return
+				if action.op=="=":
+					var n:Dictionary=body.parameters.normalize(body.species,action.field,action.value)
+					if not n.get("ok",false) or (n.value!=action.value and (typeof(action.value)==TYPE_BOOL or not is_equal_approx(float(n.value),float(action.value)))):panel.result("Значение вне диапазона");return
+				elif typeof(body.get_parameter(action.field)) not in [TYPE_INT,TYPE_FLOAT]:panel.result("Недопустимая операция");return
 			if not action.condition.is_empty() and body.get_parameter(action.condition.field)==null:panel.result("Недоступное условие");return
 	if selected_id==0:selected_id=next_id;next_id+=1
 	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=0;parsed["last"]="Ожидает события";parsed["timers"]={}
@@ -86,7 +88,7 @@ func new_draft():
 	_select(0);panel.refresh_programs(programs,0);panel.load_draft()
 func select_program(id:int):
 	if not owns_pause or not programs.has(id):return
-	_select(id);panel.code.text=program.source;panel.refresh_programs(programs,id)
+	_select(id);panel.open_document(program.source);panel.refresh_programs(programs,id)
 func stop():
 	if not owns_pause or not programs.has(selected_id):return
 	program.enabled=false;program.last="Программа остановлена";_select(selected_id);panel.refresh_programs(programs,selected_id)
