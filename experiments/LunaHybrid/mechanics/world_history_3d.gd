@@ -75,6 +75,9 @@ func _capture()->Dictionary:
 		var b:RigidBody3D=r.body
 		if not is_instance_valid(b):continue
 		tools.append({"id":id,"carried":r.carried,"position":_v(b.global_position),"rotation":_v(b.rotation),"velocity":_v(b.linear_velocity/maxf(.1,float(r.pace))),"angular_velocity":_v(b.angular_velocity/maxf(.1,float(r.pace)))})
+	# Capture separate native witnesses, not the serialized core's copy.
+	var portal_witnesses:Dictionary=preload("res://mechanics/temporal_portals_3d.gd").witnesses(gameplay.portals)
+	for slot:String in portal_witnesses:witnesses["PORTAL:"+slot]=portal_witnesses[slot]
 	var mouths:Array=[]
 	for m:Dictionary in gameplay.portals.mouths:
 		if m.is_empty():mouths.append({});continue
@@ -166,6 +169,11 @@ func restore_checkpoint(choice:Dictionary)->bool:
 		var witness:Array=selected.witnesses.get("DOOR:"+id,[])
 		if witness.is_empty() or str(witness[0])!=doors[id]:
 			last_restore_rejection="door_witness";return false
+	var portals:Dictionary=decoded.core.get("temporal_portals",{}).get("instances",{})
+	for slot:String in portals:
+		var witness:Array=selected.witnesses.get("PORTAL:"+slot,[])
+		if witness.is_empty() or witness!=portals[slot]:
+			last_restore_rejection="portal_witness";return false
 	if not restore_core.restore(decoded.core,false,true):
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are

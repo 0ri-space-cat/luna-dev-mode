@@ -9,6 +9,7 @@ const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const DoorHistory=preload("res://mechanics/temporal_doors_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
+const PortalHistory=preload("res://mechanics/temporal_portals_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const CloneHistory=preload("res://mechanics/temporal_clones_3d.gd")
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
@@ -240,11 +241,7 @@ func _quiet(portable_profile:=false)->bool:
 	if not is_instance_valid(g.door_runtime) or g.door_runtime.busy():return false
 	if not DoorProfile.calm(g.door_runtime):return false
 	if g.portals.player_transit.active() or not g.portals.other_routes.is_empty() or not g.portals.reservations.is_empty() or not g.portals.fired.is_empty():return false
-	if portable_profile:
-		if not PortalProfile.calm(g.portals):return false
-	else:
-		for m:Dictionary in g.portals.mouths:
-			if not m.is_empty():return false
+	if not PortalProfile.calm(g.portals):return false
 	if g.wands.upgrade_pulse.active():return false
 	if g.cast_button or g.cast_channel or g.pending_spell>=0 or g.magic_held or g.eye_hold or g.modal() or g.wands.legacy_preview or g.pull_held or not g.capsule_flight.is_empty() or not g.projectiles.is_empty():return false
 	if g.script_recovery.busy() or g.supernova.age<g.supernova.FLASH_SECONDS or g.illusion_wand.remaining>0. or g.phantom_wand.active() or g.hidden_hack.windup>=0. or is_instance_valid(g.hidden_hack.shot) or not g.hidden_hack.lease.is_empty():return false
@@ -367,6 +364,9 @@ func capture(portable_profile:=false)->Dictionary:
 		var door_history:=DoorHistory.capture(g.door_runtime)
 		if door_history.is_empty():return {}
 		if door_history!=DoorHistory.empty_state(saved.region):saved.temporal_doors=door_history
+		var portal_history:=PortalHistory.capture(g.portals)
+		if portal_history.is_empty():return {}
+		saved.temporal_portals=portal_history
 	if portable_profile:
 		g.alchemy.sink.normalized_profile(saved)
 		var ghost_profile:Dictionary=g.alchemy.ghost.profile_snapshot()
@@ -583,14 +583,19 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors")):return _fail("temporal_history_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
+	var portal_plan:Dictionary={}
+	if not portable_profile:
+		portal_plan=PortalHistory.plan(g,raw.get("temporal_portals"),historical)
+		if portal_plan.is_empty():return _fail("temporal_portal_topology")
+	var portal_rows:Array=raw.get("profile_portals",{}).get("mouths",[]) if portable_profile else portal_plan.state.mouths
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not g.alchemy.mist.valid_snapshot(raw.get("mist_clouds",[])):return _fail("mist_cloud_schema")
 	if not g.alchemy.garden.valid_snapshot(raw.get("garden",{})):return _fail("garden_schema")
-	if not g.alchemy.supports.valid_snapshot(raw.get("alchemy_supports",[]),raw.get("profile_portals",{}).get("mouths",[])):return _fail("alchemy_support_schema")
+	if not g.alchemy.supports.valid_snapshot(raw.get("alchemy_supports",[]),portal_rows):return _fail("alchemy_support_schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	if portable_profile and not g.alchemy.ghost.valid_profile(raw.get("profile_ghost",{}),raw):return _fail("portable_ghost_schema")
@@ -796,7 +801,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -854,6 +859,7 @@ func _apply(plan:Dictionary):
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*r.pace,read_vec(state.angular)*r.pace)
 		if not r.carried and not anchored:b.sleeping=false
 	if not plan.doors.is_empty():DoorHistory.apply(g.door_runtime,plan.doors)
+	if not plan.portals.is_empty():PortalHistory.apply(g.portals,plan.portals)
 	g.inventory.sync_field()
 	_apply_pockets(plan.pockets,float(clock.effective))
 	g.alchemy.item_glow.restore(raw.get("item_glows",ItemGlow.empty_state()))
@@ -928,6 +934,7 @@ func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
 	if not plan.clones.is_empty() and not CloneHistory.matches(w,plan.clones):return false
 	if not plan.doors.is_empty() and not DoorHistory.matches(g.door_runtime,plan.doors):return false
+	if not plan.portals.is_empty() and not PortalHistory.matches(g.portals,plan.portals):return false
 	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
@@ -989,6 +996,7 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 	# rollback means no mutation is attempted, even if target was valid.
 	var rollback:=_validate(capture(portable_profile),portable_profile)
 	if rollback.is_empty():last_rejection="rollback_preflight";return false
+	var portal_presentation:Dictionary=PortalHistory.presentation(g.portals) if not portable_profile else {}
 	var tx:=_prepare_structure(plan)
 	if tx.is_empty():last_rejection="construction_preflight";return false
 	var clone_tx:Dictionary={}
@@ -1023,6 +1031,7 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		if cross:
 			w.camera.global_transform=old_camera.transform;w.camera.size=old_camera.size;w.camera_pan=old_camera.pan;w.start_pos=old_camera.start
 			g.camera_runtime.previous_region=old_camera.previous_region;g.camera_runtime.mode_flash=old_camera.flash;w.reset_count=int(old_camera.reset)
+		if not portable_profile:PortalHistory.restore_presentation(g.portals,portal_presentation)
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)

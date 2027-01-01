@@ -41,8 +41,9 @@ func test():
   await move_fox(b,Stage.ground_point(Vector2(415.+i*62.,565.)));i+=1
  await _ground(Stage.ground_point(Vector2(620.,515.)));g.select_tool("portal-gun");await frames(3)
  var a:=Stage.ground_point(Vector2(638.,455.));await _mouth(a,0)
- assert(pair.pair_mask()==1 and g.world_history.restore_core.capture().is_empty())
+ assert(pair.pair_mask()==1)
  g.select_tool("wand");await frames(hz);await _wait_quiet()
+ assert(not g.world_history.restore_core.capture().is_empty())
  path="user://luna_hybrid_profile_qa_apertures_%s_%s.json"%["shell" if shell else "world",hz];_cleanup()
  builder=StageBuilder.new();root.add_child(builder);store=Store.new();builder.staging_restored.connect(_witness_portals)
  assert(await builder.validate_and_save(g,store,path),builder.last_rejection)
@@ -95,5 +96,5 @@ func test():
  await screenshot("05-actual-visible-wall-mouth-verified")
  _cleanup()
  if shell:DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
- print("PASS actual settled single/cross-region live pair, new physical plane RIDs, wall surface, invalid plane/serial backup, actual restored traversal and original temporal prohibition ",hz," shell=",shell)
+ print("PASS actual settled single/cross-region live pair, new physical plane RIDs, wall surface, invalid plane/serial backup, actual restored traversal and settled temporal support ",hz," shell=",shell)
  builder.queue_free();quit()
