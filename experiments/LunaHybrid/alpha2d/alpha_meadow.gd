@@ -63,7 +63,7 @@ func cancel_native():
  _end_magic_gesture(true)
  apply_player_input(Vector2.ZERO)
 func can_leave()->bool:
- return active and not get_tree().paused and pause_world.mode.is_empty() and not editor.visible and not hud.wheel_open and not hud.bag_open and not actor.is_attached() and not actor.has_passenger() and actor.motion.grounded
+ return active and not get_tree().paused and pause_world.mode.is_empty() and not editor.visible and not hud.wheel_open and not hud.bag_open and not actor.is_attached() and not actor.has_passenger() and actor.motion.grounded and not utility_artifacts.capsule.busy() and not remote.busy() and _magic_source==0 and not tool_window.visible
 func _input(event:InputEvent):
  if active:super._input(event)
 func _pause_meadows():

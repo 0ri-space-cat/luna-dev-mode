@@ -87,10 +87,10 @@ func test():
  click(old_point);await frames(3);assert(a.scene.active)
  g.direct_hack.flags.DRAG_PLAYER=true
  old_point=alpha_outer(a,native._self_click_bounds().get_center())
- var outside_point:=Vector2(100,650)
+ var outside_point:=Vector2(100,a.content_rect().end.y+18)
  motion(old_point);button(old_point,true);motion(outside_point,true);button(outside_point,false)
  await frames(hz)
- assert(not native.active and model.visible and f.outside)
+ assert(not native.active and model.visible and f.outside,str([native.active,model.visible,f.outside,a.transition,a.drag_candidate,native.can_leave(),old_point,a.content_rect(),native._self_click_bounds(),native.actor.motion.grounded,native.pause_world.mode,host.desktop_unlocked(),g.direct_hack.flags.DRAG_PLAYER]))
  assert(f.return_to_game(true,"TEST") and not f.outside and w.girl==model and w.player.get_rid()==rid)
  print("PASS Alpha native handoff ",hz)
  quit()
