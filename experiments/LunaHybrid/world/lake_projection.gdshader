@@ -3,6 +3,7 @@ shader_type spatial;
 uniform float world_time=0.0;
 render_mode unshaded, cull_disabled;
 uniform float movement : hint_range(0.0,1.0) = 1.0;
+#include "res://world/local_glow_3d.gdshaderinc"
 float shore_edge(float x) {
   // Traced from the bright water/ground transition in the approved plate.
   if (x<0.059) return mix(0.390,0.440,clamp((x-0.000)/0.059,0.0,1.0));
@@ -84,5 +85,7 @@ void fragment() {
   float edge_light=.5+.5*sin(p.x*8.0-t*.77+noise2(vec2(p.x*4.4,t*.08))*1.6);
   float reflected_edge=edge_ends*cyan*exp(-pow(edge_distance/.050,2.0));
   vec3 shore_light=TINT*reflected_edge*(edge_light-.35)*.067;
-  ALBEDO = clamp(base+movement*(underwater_light+reflected_light+shore_light),0.0,1.0);
+  vec3 lit_base=clamp(base+movement*(underwater_light+reflected_light+shore_light),0.0,1.0);
+  float illumination=local_glow_at(UV*vec2(1280.,800.));
+  ALBEDO=mix(lit_base,clamp(lit_base*vec3(1.32,1.17,.98)+vec3(.055,.025,.005),0.,1.),illumination*.65);
 }

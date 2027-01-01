@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -109,6 +109,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="GLOW"):return Color("#fff0ac")
 	if effects.any(func(e):return e.id=="HEAL" or e.id=="REGEN"):return Color("#e9add1")
 	if effects.any(func(e):return e.id=="PYRO"):return Color("#e69483")
 	if effects.any(func(e):return e.id=="NIGHT"):return Color("#7778b7")
@@ -174,7 +175,7 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
@@ -209,6 +210,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 				var s:=_binding(body);s.regen=maxf(float(s.regen),float(e.value))
 			"CLEAR":_clear(body)
 			"ENERGY":_start_energy(body,float(e.value))
+			"GLOW":_start_glow(body,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -461,10 +463,14 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		if s.has("glow_remaining"):
+			s.glow_remaining=maxf(0.,float(s.glow_remaining)-pace)
+			if s.glow_remaining<=.00001:_finish_glow(body,s)
+			elif is_instance_valid(s.glow_light):s.glow_light.omni_range=_glow_radius(body)
 		if s.has("energy_remaining"):
 			s.energy_remaining=maxf(0.,float(s.energy_remaining)-pace)
 			if s.energy_remaining<=.00001:_finish_energy(body,s)
@@ -502,6 +508,30 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
+
+# Lumo is a real local source attached to the physical carrier. The
+# authored plate and cel bodies use the same world-local source field.
+func _glow_radius(body:Node3D)->float:return 100.*Stage.UNIT*_size(body)
+func _start_glow(body:Node3D,seconds:float):
+	var s:=_binding(body);s.glow_remaining=maxf(float(s.get("glow_remaining",0.)),seconds)
+	if not is_instance_valid(s.get("glow_light")):
+		var light:=OmniLight3D.new();light.name="LumoLocalLight";light.light_color=Color("#ffe7aa");light.light_energy=.9;light.omni_attenuation=1.6;light.shadow_enabled=false;body.add_child(light);s.glow_light=light
+	s.glow_light.position=Vector3.UP*.40*_size(body);s.glow_light.omni_range=_glow_radius(body);body.set_meta("alchemy_glow_active",true)
+func _finish_glow(body:Node3D,s:Dictionary):
+	if is_instance_valid(s.get("glow_light")):
+		s.glow_light.hide();s.glow_light.queue_free()
+	s.erase("glow_light");s.erase("glow_remaining")
+	if is_instance_valid(body) and body.has_meta("alchemy_glow_active"):body.remove_meta("alchemy_glow_active")
+func glow_sources()->Array[Dictionary]:
+	var out:Array[Dictionary]=[]
+	for s:Dictionary in state.values():
+		var body:Node3D=s.get("body")
+		if not s.has("glow_remaining") or not is_instance_valid(body) or not body.is_visible_in_tree() or not is_instance_valid(s.get("glow_light")):continue
+		if (gameplay.health<=0. or world.player_outside) if body==world.player else (body.stored or not bool(body.get_parameter("alive"))):continue
+		var power:=smoothstep(0.,.30,float(s.glow_remaining))*.9
+		s.glow_light.light_energy=power;s.glow_light.position=Vector3.UP*.40*_size(body)
+		out.append({"point":body.global_position,"radius":_glow_radius(body),"power":power})
+	return out

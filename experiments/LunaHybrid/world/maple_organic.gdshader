@@ -3,6 +3,7 @@ render_mode unshaded,cull_back,shadows_disabled,fog_disabled;
 uniform vec4 pigment_dark : source_color=vec4(.08,.30,.31,1.);
 uniform vec4 pigment_mid : source_color=vec4(.36,.63,.30,1.);
 uniform vec4 pigment_light : source_color=vec4(.72,.80,.20,1.);
+uniform vec3 daylight_ambient=vec3(1.);
 uniform float hue_shift=0.;
 uniform bool wood=false;
 uniform bool leaf_layers=true;
@@ -44,5 +45,5 @@ void fragment(){
   float grain=sin(local_p.y*3.1+local_p.x*15.0+local_p.z*8.0);
   color=mix(color,mid,.13*smoothstep(.60,.90,grain));
  }
- ALBEDO=color;
+ ALBEDO=color*daylight_ambient;
 }

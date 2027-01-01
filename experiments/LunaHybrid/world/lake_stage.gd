@@ -19,6 +19,8 @@ var adapted_art:=true
 var art_variant:=0
 var plate:MeshInstance3D
 var paint:ShaderMaterial
+var _local_glow_values:=PackedVector4Array()
+var _local_glow_count:=0
 var ripple:MeshInstance3D
 var wet_material:ShaderMaterial
 var proof_meshes:Array[MeshInstance3D]=[]
@@ -112,3 +114,8 @@ func water_bodies(actors:Array):
 		m.show()
 	for id in body_ripples.keys():
 		if not living.has(id):body_ripples[id].queue_free();body_ripples.erase(id)
+
+func set_local_glow(values:PackedVector4Array,count:int):
+	if values==_local_glow_values and count==_local_glow_count:return
+	_local_glow_values=values.duplicate();_local_glow_count=count
+	paint.set_shader_parameter("local_glow_count",count);paint.set_shader_parameter("local_glow_sources",values)

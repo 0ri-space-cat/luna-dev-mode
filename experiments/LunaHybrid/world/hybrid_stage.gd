@@ -55,6 +55,9 @@ var adapted_art:=false
 var art_variant:=0
 var alternative_material:StandardMaterial3D
 var alternative_grade:ShaderMaterial
+var _full_day:=true
+var _local_glow_active:=false
+var _local_glow_values:=PackedVector4Array()
 var reserve_material:StandardMaterial3D
 var reserve_grade:ShaderMaterial
 var alternative_plate:MeshInstance3D
@@ -95,7 +98,7 @@ func setup(cam:Camera3D):
 	margin.cull_mode=BaseMaterial3D.CULL_DISABLED
 	margin.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	_plate("CameraReserve",ART_BOUNDS,-20.,margin)
-	reserve_grade=ShaderMaterial.new();reserve_grade.shader=preload("res://world/daylight_plate_3d.gdshader");reserve_grade.set_shader_parameter("plate",MARGIN)
+	reserve_grade=ShaderMaterial.new();reserve_grade.shader=preload("res://world/daylight_plate_3d.gdshader");reserve_grade.set_shader_parameter("plate",MARGIN);reserve_grade.set_shader_parameter("local_glow_rect",Vector4(-112.,-152.,1504.,912.))
 	var paint:=ShaderMaterial.new()
 	paint.shader=PAINT_SHADER
 	paint.set_shader_parameter("plate",SOURCE)
@@ -281,12 +284,21 @@ func _update_art_visibility():
 func set_daylight(night:float,warmth:float,ambient:Color):
 	var v:=Vector3(ambient.r,ambient.g,ambient.b)
 	var daylight:=night==0. and warmth==0. and ambient==Color.WHITE
+	_full_day=daylight
 	# At full day use the exact original unshaded StandardMaterial3D,
 	# preserving the approved variant even if shader rounding differs.
-	alternative_plate.material_override=alternative_material if daylight else alternative_grade
-	get_node("CameraReserve").material_override=reserve_material if daylight else reserve_grade
+	alternative_plate.material_override=alternative_material if daylight and not _local_glow_active else alternative_grade
+	get_node("CameraReserve").material_override=reserve_material if daylight and not _local_glow_active else reserve_grade
 	var materials:Array[ShaderMaterial]=[alternative_grade,reserve_grade,get_node("OriginalMeadow").material_override]
 	materials.append_array(falls)
 	for mat in materials:
 		mat.set_shader_parameter("daylight_night",night);mat.set_shader_parameter("daylight_warmth",warmth);mat.set_shader_parameter("daylight_ambient",v)
 	wet_material.set_shader_parameter("daylight_ambient",v)
+
+func set_local_glow(values:PackedVector4Array,count:int):
+	if _local_glow_values==values and _local_glow_active==(count>0):return
+	_local_glow_values=values.duplicate();_local_glow_active=count>0
+	alternative_plate.material_override=alternative_material if _full_day and not _local_glow_active else alternative_grade
+	get_node("CameraReserve").material_override=reserve_material if _full_day and not _local_glow_active else reserve_grade
+	for mat:ShaderMaterial in [alternative_grade,reserve_grade,get_node("OriginalMeadow").material_override]:
+		mat.set_shader_parameter("local_glow_count",count);mat.set_shader_parameter("local_glow_sources",values)

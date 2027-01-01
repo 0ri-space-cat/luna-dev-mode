@@ -3,6 +3,8 @@ extends Node
 ## WorldClock. No separate lighting clock, overlay or user-data mutation.
 ## Cave art is already emissive/unshaded in F6; its physical inhabitants
 ## receive a fixed soft cave ambient while the ordinary clock advances.
+const Stage=preload("res://world/hybrid_stage.gd")
+const Lake=preload("res://world/lake_stage.gd")
 const CAVE_AMBIENT:=Color("#d3e4fa")
 const KEYS:=[
 	[0.,Color("#8298df"),.82,0.],
@@ -17,7 +19,7 @@ const KEYS:=[
 	[1200.,Color("#b7adf0"),.59,.12],
 	[1320.,Color("#8298df"),.82,0.],
 	[1440.,Color("#8298df"),.82,0.]]
-const WORLD_MATERIALS:=["res://luna/cel.gdshader","res://luna/line.gdshader","res://fox/paint.gdshader","res://fox/line.gdshader","res://tools3d/tool_paint.gdshader","res://tools3d/tool_line.gdshader","res://tools3d/lab_glass.gdshader","res://mechanics/flora_vine_3d.gdshader"]
+const WORLD_MATERIALS:=["res://luna/cel.gdshader","res://luna/line.gdshader","res://fox/paint.gdshader","res://fox/line.gdshader","res://tools3d/tool_paint.gdshader","res://tools3d/tool_line.gdshader","res://tools3d/lab_glass.gdshader","res://mechanics/flora_vine_3d.gdshader","res://world/maple_organic.gdshader","res://world/maple_organic_ink.gdshader"]
 var world:Node3D
 var ambient:=Color.WHITE
 var outside_ambient:=Color.WHITE
@@ -25,6 +27,7 @@ var night_mix:=0.
 var warmth:=0.
 var _cache:Dictionary={}
 var _sample:Dictionary={}
+var _glows:Array[Dictionary]=[]
 var _refresh_age:=1.
 var _dirty_roots:Dictionary={}
 var _mesh_roots:Dictionary={}
@@ -123,7 +126,7 @@ func _materials(root:Node3D,refresh:bool)->Array:
 	return _cache[id].materials
 func _shade(root:Node3D,at:Vector3,refresh:bool,seen:Dictionary):
 	if not is_instance_valid(root):return
-	var shade:=CAVE_AMBIENT if at.x>20. else outside_ambient
+	var shade:=local_shade(at)
 	var v:=Vector3(shade.r,shade.g,shade.b)
 	var materials:=_materials(root,refresh)
 	var entry:Dictionary=_cache[root.get_instance_id()]
@@ -148,6 +151,8 @@ func present(real_dt:float):
 	ambient=CAVE_AMBIENT if cave else outside_ambient
 	night_mix=.82 if cave else sample.night
 	warmth=0. if cave else sample.warmth
+	_glows=g.alchemy.glow_sources() if is_instance_valid(g.alchemy) else []
+	_update_glow_plate()
 	if _sample!=sample:
 		world.lake.meadow.set_daylight(sample.night,sample.warmth,sample.ambient)
 		_sample=sample
@@ -167,6 +172,10 @@ func present(real_dt:float):
 			if is_instance_valid(ghost) and ghost.visible:_shade(ghost,ghost.global_position,refresh,seen)
 	for body in g.foxes.values():
 		if is_instance_valid(body):_shade(body.model,body.global_position,refresh,seen)
+	for tree:Node3D in world.maples.values():
+		if is_instance_valid(tree):
+			_shade(tree.rig,tree.global_position,refresh,seen)
+			if is_instance_valid(tree.gait):tree.gait.living_face.set_ambient(local_shade(tree.global_position))
 	for body in world.lake.clones.values():
 		if is_instance_valid(body):_shade(body.girl,body.global_position,refresh,seen)
 	for r:Dictionary in g.inventory.records.values():
@@ -174,3 +183,28 @@ func present(real_dt:float):
 	# A deployed dimensional door and capsule launch are independent
 	# physical models; do not grade their emissive portal surfaces.
 	if is_instance_valid(g.capsule_node):_shade(g.capsule_node,g.capsule_node.global_position,refresh,seen)
+
+func local_shade(at:Vector3)->Color:
+	var shade:=CAVE_AMBIENT if at.x>20. else outside_ambient
+	var power:=0.
+	for row:Dictionary in _glows:
+		var point:Vector3=row.point
+		if (point.x>20.)!=(at.x>20.):continue
+		var delta:=Vector2(point.x-at.x,point.z-at.z).length()/maxf(.001,float(row.radius))
+		var falloff:=1.-smoothstep(0.,1.,delta)
+		power=maxf(power,falloff*falloff*float(row.power))
+	return shade.lerp(Color("#fff6d0"),power)
+func _update_glow_plate():
+	for cave:bool in [false,true]:
+		var eligible:Array[Dictionary]=[]
+		for row:Dictionary in _glows:
+			if (row.point.x>20.)==cave:eligible.append(row)
+		var origin:Vector3=world.player.global_position
+		eligible.sort_custom(func(a,b):return a.point.distance_squared_to(origin)<b.point.distance_squared_to(origin))
+		var packed:=PackedVector4Array();packed.resize(8)
+		var count:=mini(8,eligible.size())
+		for i in count:
+			var r:Dictionary=eligible[i];var point:Vector3=r.point;var px:=Lake.source_point(point) if cave else Stage.source_point(point)
+			packed[i]=Vector4(px.x,px.y,float(r.radius)/Stage.UNIT,float(r.power))
+		if cave:world.lake.cave.set_local_glow(packed,count)
+		else:world.lake.meadow.set_local_glow(packed,count)

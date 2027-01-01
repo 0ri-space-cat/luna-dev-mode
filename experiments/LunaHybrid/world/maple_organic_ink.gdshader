@@ -11,4 +11,4 @@ void vertex(){
  p.z-=.022;
  POSITION=PROJECTION_MATRIX*p;
 }
-void fragment(){ALBEDO=ink.rgb;}
+void fragment(){ALBEDO=ink.rgb*daylight_ambient;}

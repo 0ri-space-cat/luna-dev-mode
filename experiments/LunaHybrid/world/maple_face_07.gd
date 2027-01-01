@@ -186,3 +186,9 @@ func _cheeks(y:float,gap:float,w:float):
 		cheek_mouth.append(p)
 		p.rotation.z=side*.16
 		_ellipsoid(p,Vector3.ZERO,Vector3(w,w*.44,.022),CHEEK)
+
+var shade:=Color.WHITE
+func set_ambient(value:Color):
+	if shade==value:return
+	shade=value
+	for color:String in materials:materials[color].albedo_color=Color(color)*shade
