@@ -1,0 +1,68 @@
+name: Alpha creature return real native proof
+on:
+  push:
+    branches: [experiment/luna-alpha-creature-return-proof-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        rate: [30, 60]
+        shell: [0, 1]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - run: |
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fL --retry 4 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o godot.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  godot.zip" | sha256sum -c
+          unzip -q godot.zip
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Real native drag, Alpha rejection and preservation
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_STRUCTURE_SLICE: "1"
+          LUNA_MODULE_FPS: ${{ matrix.rate }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+        run: |
+          set -o pipefail
+          mkdir -p "$GITHUB_WORKSPACE/creature-proof"
+          timeout 300 godot --headless --import > "$GITHUB_WORKSPACE/creature-proof/import.log" 2>&1
+          export LUNA_ALPHA_CREATURE_PROOF="$GITHUB_WORKSPACE/creature-proof"
+          xvfb-run -a -s '-screen 0 1600x1000x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/alpha_creature_return_3d.gd |& tee "$GITHUB_WORKSPACE/creature-proof/native.log"
+          grep -q 'PASS original creature drag' "$GITHUB_WORKSPACE/creature-proof/native.log"
+          ! grep -E 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|ERROR:' "$GITHUB_WORKSPACE/creature-proof/native.log"
+          test -f "$GITHUB_WORKSPACE/creature-proof/01-normal-real-drop.png"
+          if [ "$LUNA_PROFILE_SHELL" = 1 ]; then
+            test -f "$GITHUB_WORKSPACE/creature-proof/02-creature-above-alpha.png"
+            test -f "$GITHUB_WORKSPACE/creature-proof/04-moved-resized-window.png"
+            cd "$GITHUB_WORKSPACE/creature-proof"
+            for d in 02-enter-window 03-return-from-alpha 05-return-after-window-movement 06-return-to-original 07-occupied-point-refused; do
+              test "$(find "$d" -name '*.png' | wc -l)" -gt 3
+              ffmpeg -hide_banner -loglevel error -framerate "$LUNA_MODULE_FPS" -pattern_type glob -i "$d/*.png" -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart "$d.mp4"
+            done
+            printf "file '02-enter-window.mp4'\nfile '03-return-from-alpha.mp4'\n" > reel.txt
+            ffmpeg -hide_banner -loglevel error -f concat -safe 0 -i reel.txt -c copy -movflags +faststart creature-alpha-return.mp4
+            cd "$GITHUB_WORKSPACE/experiments/LunaHybrid"
+          fi
+          unset LUNA_ALPHA_CREATURE_PROOF
+          export LUNA_HOOK_SHELL="$LUNA_PROFILE_SHELL"
+          for script in physical_hook_drag_3d clone_cursor_drag_3d; do
+            timeout 240 godot --headless --script res://qa/$script.gd |& tee "$GITHUB_WORKSPACE/creature-proof/$script.log"
+            ! grep -E 'SCRIPT ERROR|ERROR:' "$GITHUB_WORKSPACE/creature-proof/$script.log"
+            grep -q PASS "$GITHUB_WORKSPACE/creature-proof/$script.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: creature-return-${{ matrix.rate }}-${{ matrix.shell }}
+          path: creature-proof
