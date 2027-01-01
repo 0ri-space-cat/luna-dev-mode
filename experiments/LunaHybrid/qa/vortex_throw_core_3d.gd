@@ -36,7 +36,10 @@ func run():
  for i in range(hz*8):
   field.tick(1./hz,g.foxes)
   await frames(1)
-  if i%hz==0:await shot("pull-%02d"%i)
+  if i%hz==0:
+   var delta:=Vector3(center.x-b.global_position.x,0.,center.z-b.global_position.z)
+   print("TRACE ",i," p ",b.global_position," v ",b.linear_velocity," eligible ",b.can_vortex_capture()," floor ",field._floor(b.global_position)," ahead ",field._floor(b.global_position+delta.normalized()*18.*Stage.UNIT)," clear ",field._clear_path(b)," bodies ",b.get_colliding_bodies().map(func(o):return o.name))
+   await shot("pull-%02d"%i)
   if b.vortex_captured:break
  assert(b.vortex_captured,str([before,b.global_position,b.grounded]))
  var capture:=b.global_position
