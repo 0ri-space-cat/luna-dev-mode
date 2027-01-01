@@ -131,7 +131,7 @@ func _test():
 	button(first,true);motion(edge);assert(ui.utility_artifacts.hourglass_dragging)
 	tap(KEY_ESCAPE);assert(not ui.utility_artifacts.hourglass_dragging and not ui.pause_menu.visible and is_equal_approx(g.world_clock.scale(),1.))
 	button(edge,true);motion(ui.hud.hourglass_secret_point(1));button(ui.hud.hourglass_secret_point(1),false)
-	assert(is_equal_approx(g.world_clock.scale(),8.) and not g.world_clock.superposition_active())
+	assert(is_equal_approx(g.world_clock.scale(),8.) and g.world_clock.superposition_active())
 	await frames(5)
 	await shot("01-fast-arc")
 	await rate(1.)

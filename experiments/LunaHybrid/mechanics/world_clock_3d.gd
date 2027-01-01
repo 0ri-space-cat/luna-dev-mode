@@ -5,9 +5,12 @@ extends RefCounted
 const MAX_PACE_SCALE:=8.0
 const MIN_PACE_SCALE:=.10
 const MINUTES_PER_SIM_SECOND:=1.0
+const SUPERPOSITION_IDLE_RATE:=3.0
+const SUPERPOSITION_MINUTES_PER_SECOND:=300.0 # Original F6 calendar: one cycle in 4.8 real seconds
 const START_MINUTE:=720.0 # Existing hybrid begins at noon.
 var affects_luna:=true
 var _rate:=1.0
+var _superposition:=false
 var _effective_rate:=1.0
 var _luna_base_rate:=1.0
 var _world_haste:=1.0
@@ -54,10 +57,15 @@ func set_alchemy_rates(world_factor:float,luna_factor:float,fauna_factor:float):
 	_world_haste=clampf(world_factor,1.,2.)
 	_luna_local=clampf(luna_factor,.55,1.7)
 	_fauna_local_max=clampf(fauna_factor,1.,1.7)
-func superposition_active()->bool:return false # Secret modes need their own real implementation.
+func superposition_active()->bool:return _superposition
+func enter_superposition():
+	if _superposition:return
+	set_pace_scale(MAX_PACE_SCALE);_superposition=true
+func idle_visual_delta(real_dt:float,player_dt:float)->float:
+	return real_dt*SUPERPOSITION_IDLE_RATE if _superposition else player_dt
 func set_pace_scale(value:float)->bool:
 	if not is_finite(value) or value<0. or (value>0. and value<MIN_PACE_SCALE) or value>MAX_PACE_SCALE:return false
-	_rate=value
+	_rate=value;_superposition=false
 	return true
 
 # Private absence accelerator. The public Hourglass remains unchanged.
@@ -79,7 +87,7 @@ func _ordinary_steps(ticks:int)->int:return maxi(_base_steps,ceili(float(ticks)/
 func absence_active()->bool:return _absence_saved_scale>0.
 func absence_factor()->int:return _absence_factor
 func begin_absence(duration:float)->bool:
-	if not _active or not _owns_solver or absence_active() or not is_finite(duration) or duration<=0. or not is_finite(Engine.time_scale) or Engine.time_scale<=0.:return false
+	if not _active or not _owns_solver or absence_active() or not is_finite(duration) or duration<=0. or _superposition or not is_finite(Engine.time_scale) or Engine.time_scale<=0.:return false
 	if _absence_owner!=null and _absence_owner.get_ref()!=null:return false
 	var gear:=_gear_ticks()
 	var pace:=_rate*_world_haste
@@ -118,7 +126,7 @@ func begin_tick(real_dt:float):
 	if is_finite(real_dt) and real_dt>=0.0:
 		var elapsed:=sim_delta(real_dt)
 		world_seconds+=elapsed
-		day_minute=fposmod(day_minute+elapsed*MINUTES_PER_SIM_SECOND,1440.)
+		day_minute=fposmod(day_minute+(real_dt*SUPERPOSITION_MINUTES_PER_SECOND if _superposition else elapsed*MINUTES_PER_SIM_SECOND),1440.)
 
 func sim_delta(real_dt:float)->float:return maxf(0.,real_dt)*_effective_rate
 func luna_base_delta(real_dt:float)->float:return maxf(0.,real_dt)*luna_base_scale()

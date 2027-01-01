@@ -99,6 +99,7 @@ var _portrait_cache:Dictionary={}
 var _owns_click = false
 var _hourglass_edge:=0
 var _hourglass_start:=1.0
+var _hourglass_start_superposition:=false
 var _clock_pause:=false
 var _clock_previous_process:=Node.PROCESS_MODE_INHERIT
 
@@ -410,8 +411,9 @@ func _hourglass_pick(point:Vector2,allow_secret:=true):
 	var fraction:float=hud.hourglass_arc_fraction(point)
 	var overshoot:int=hud.hourglass_overpull(point)
 	# Exact F6 capture -> ordinary endpoint -> deliberate elastic overpull.
-	# The right superposition detent remains closed until its real mechanics exist.
-	if overshoot==-1 and _hourglass_edge==-1 and allow_secret:world_clock.set_pace_scale(0.)
+	if overshoot!=0 and _hourglass_edge==overshoot and allow_secret:
+		if overshoot<0:world_clock.set_pace_scale(0.)
+		else:world_clock.enter_superposition()
 	elif overshoot==0 or hud.hourglass_secret_side()!=overshoot:
 		var value:=Hud.RadialValue.speed_from_fraction(fraction,world_clock.MAX_PACE_SCALE)
 		world_clock.set_pace_scale(roundf(value*100.)/100.)
@@ -420,7 +422,9 @@ func _hourglass_pick(point:Vector2,allow_secret:=true):
 
 func _cancel_hourglass_drag(rollback:bool):
 	if not utility_artifacts.hourglass_dragging:return
-	if rollback:world_clock.set_pace_scale(_hourglass_start)
+	if rollback:
+		if _hourglass_start_superposition:world_clock.enter_superposition()
+		else:world_clock.set_pace_scale(_hourglass_start)
 	utility_artifacts.hourglass_dragging=false
 	_hourglass_edge=0
 	if is_instance_valid(hud):hud.queue_redraw()
@@ -446,7 +450,7 @@ func _route_hourglass(event:InputEvent)->bool:
 				_cancel_hourglass_drag(true);return true
 			if event.keycode in [KEY_TAB,KEY_M]:_cancel_hourglass_drag(true)
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and _hourglass_allowed() and hud.hourglass_arc_hit(event.position):
-		_hourglass_start=world_clock.scale()
+		_hourglass_start=world_clock.scale();_hourglass_start_superposition=world_clock.superposition_active()
 		utility_artifacts.hourglass_dragging=true
 		_hourglass_edge=hud.hourglass_secret_side()
 		var mechanics:Node=get_parent().gameplay
@@ -463,6 +467,8 @@ func _notification(what:int):
 		_cancel_hourglass_drag(true)
 
 func _input(event: InputEvent) -> void:
+	var service:Node=get_parent().temporal_realm
+	if is_instance_valid(service) and service.busy() and service.route_input(event):get_viewport().set_input_as_handled();return
 	var forward_game:Node=get_parent().gameplay
 	if is_instance_valid(forward_game) and is_instance_valid(forward_game.luna_nap) and forward_game.luna_nap.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(forward_game) and is_instance_valid(forward_game.time_forward) and forward_game.time_forward.active():get_viewport().set_input_as_handled();return

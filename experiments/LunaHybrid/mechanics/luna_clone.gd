@@ -98,6 +98,8 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	var dt:=real_dt*pace
 	age+=dt
 	_step_size(dt)
+	if has_meta(&"temporal_discrete"):
+		velocity=Vector3.ZERO;girl.motion_pose(phase,0.,age,0.,0.,0.,dt,Vector3.ZERO,true);return
 	var dest:=Vector3.INF
 	var running:=false
 	var rooted:=has_meta("alchemy_rooted")

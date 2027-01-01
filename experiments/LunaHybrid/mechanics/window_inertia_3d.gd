@@ -50,6 +50,7 @@ func step(dt:float):
 func sensitivity(mass_value:float,grounded:bool)->float:
  return (1. if grounded else .65)/sqrt(clampf(mass_value,.35,30.))
 func _same_region(body:Node3D)->bool:
+ if is_instance_valid(host.world.temporal_realm) and host.world.temporal_realm.realm.active:return false
  return is_instance_valid(body) and not body.is_queued_for_deletion() and body.is_visible_in_tree() and (body.global_position.x>20.)==host.world.lake.inside
 func _delta(v:Vector3,jolt:Vector3,mass_value:float,grounded:bool)->Vector3:
  # Add only the incremental window velocity. Maintain a faster existing
@@ -61,7 +62,7 @@ func _apply(jolt:Vector3):
  var w:Node=host.world;var g:Node=w.gameplay
  if not is_instance_valid(dizzy):
   dizzy=preload("res://mechanics/window_dizzy_fx_3d.gd").new();w.add_child(dizzy);dizzy.setup(w)
- if not w.player.has_meta("alchemy_sink_active") and not w.player_outside and g.world_clock.luna_scale()>0. and not g.ride.busy() and not g.hand_carry.busy():
+ if not (is_instance_valid(w.temporal_realm) and w.temporal_realm.escaping()) and not w.player.has_meta("alchemy_sink_active") and not w.player_outside and g.world_clock.luna_scale()>0. and not g.ride.busy() and not g.hand_carry.busy():
   if w.window_slide.add(_delta(w.window_slide.velocity,jolt,g.luna_effective_mass(),w.player.is_on_floor()),w.player,w.girl,w.stage):
    g.cancel_pointer();g.click_goal=Vector3.INF;g.click_run=false;g.magic_held=false;w.jump_queued=false;w.magic_jump_kind=-1
  if g.world_clock.simulation_scale()<=0.:return

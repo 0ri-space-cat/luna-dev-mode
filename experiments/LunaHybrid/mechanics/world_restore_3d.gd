@@ -232,6 +232,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet(portable_profile:=false)->bool:
+	if g.world_clock.superposition_active() or (is_instance_valid(w.temporal_realm) and w.temporal_realm.busy()):return false
 	if is_instance_valid(g.time_forward) and g.time_forward.active():return false
 	if is_instance_valid(g.luna_nap) and g.luna_nap.active():return false
 	if w.player_outside:return false
@@ -782,7 +783,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		luna_motion_plan=LunaMotion.plan(w,player,raw.get("temporal_luna_motion"),historical,history._active_luna_witness)
 		if luna_motion_plan.is_empty():return _fail("temporal_luna_motion")
 	var clock:Dictionary=raw.clock
-	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
+	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]) or clock.get("superposition",false)!=false:return _fail("clock_schema")
 	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,0.,8.) or not bound(clock.effective,0.,8.) or not clock.affects_luna is bool:return _fail("clock")
 	var stopped:bool=float(clock.rate)==0.
 	if stopped and float(clock.effective)!=0. or not stopped and (float(clock.rate)<.10 or float(clock.effective)<.10):return _fail("clock")

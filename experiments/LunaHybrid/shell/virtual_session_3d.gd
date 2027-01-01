@@ -254,6 +254,8 @@ func _route_ui_item_capture(event:InputEventMouse)->bool:
 func _input(event:InputEvent):
 	if profile_staging:return
 	if not is_instance_valid(world):return
+	# White Void owns native game input, not hacked cursor/world transfers.
+	if is_instance_valid(world.temporal_realm) and world.temporal_realm.busy() and event is InputEventMouse and game_rect().has_point(event.position) and not dragging and not resizing:return
 	if is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if event is InputEventMouse and _route_creature_capture(event):get_viewport().set_input_as_handled();return
 	if alpha.owns_outside() and alpha.route(event):get_viewport().set_input_as_handled();return
