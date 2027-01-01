@@ -88,6 +88,7 @@ func _process(_dt:float):
 	if is_instance_valid(world):_refresh_rights();alpha.refresh()
 func _physics_process(dt:float):
 	window_inertia.step(dt)
+	alpha.window_shake.step(dt)
 	if alpha.owns_outside():alpha.step(dt)
 	else:frame_runtime.step(dt)
 func _clamp_extent(extent:Vector2)->Vector2:

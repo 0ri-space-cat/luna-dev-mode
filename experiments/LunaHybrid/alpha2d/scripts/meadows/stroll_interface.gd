@@ -2503,9 +2503,10 @@ func _open_meta_target(point: Vector2) -> bool:
 	_open_window(id,spec,point)
 	return true
 
-func apply_window_jolt(delta_v: Vector2) -> void:
+func apply_window_jolt(delta_v: Vector2,embedded_authorized:=false) -> void:
 	if bag_traveler.active():return
-	if not is_instance_valid(meta_host) or window_limit or not meta_host.desktop_unlocked() \
+	var desktop_ok:bool=(embedded_authorized and alpha_embedded) or (is_instance_valid(meta_host) and not window_limit and meta_host.desktop_unlocked())
+	if not desktop_ok \
 			or get_tree().paused or not pause_world.mode.is_empty() \
 			or not delta_v.is_finite() or not is_instance_valid(actor) \
 			or not _target.is_empty() or hud.map_large or tool_window.visible \
@@ -2535,6 +2536,11 @@ func apply_window_jolt(delta_v: Vector2) -> void:
 		var shear := velocity_delta.length()
 		var balance := minf(200.0,float(body.get_meta("window_balance",0.0))+maxf(0.0,shear-24.0)*.85)
 		var toppled := living and grounded and not body.has_passenger() and balance>86.0 and shear>38.0
+		# Living bodies keep their footing during ordinary window movement;
+		# retain the original F6 balance accumulation and turn-over threshold.
+		if living and not toppled and not Knockdown.active(body):
+			body.set_meta("window_balance",balance)
+			continue
 		var lift := 0.0
 		if toppled and shear>95.0 and body._current_water()==null and body.motion.vertical_speed<=0.0:
 			lift=clampf(shear*.48,44.0,112.0)*mass
