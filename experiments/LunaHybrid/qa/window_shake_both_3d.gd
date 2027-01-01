@@ -59,7 +59,7 @@ func test():
  assert(f.depart(Vector2(90,650),w.player.global_position,"TEST"))
  assert(a.begin_entry("WALK",a.content_rect().get_center()))
  await frames(hz);assert(a.scene.active and not a.scene.external_hold)
- var s:Node=a.scene;var af:Node=s._fox;af.set_parameter("ai_enabled",false)
+ var s:Node=a.scene;var af:Node=s._fox;af.set_parameter("behavior_mode","IDLE");af.set_parameter("ai_enabled",true)
  af.position=s.actor.position+Vector2(85.,0);assert(af.motion.start_on_safe_support(af.position,0.,s._surfaces));await frames(hz/2)
  var ap:Vector2=s.actor.position;var afp:Vector2=af.position;var apos:Vector2=a.window.position
  start=a.window.position+Vector2(210.,15.);await drag_smooth(start,1.)
