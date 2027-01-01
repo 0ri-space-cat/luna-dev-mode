@@ -3,16 +3,18 @@ extends RefCounted
 ## old native physics is activated only after the actual model has flattened;
 ## the same original 3D body returns after the inverse hand-off.
 const TITLE="LUNA_alpha_0.0.1"
-const LEGACY=preload("res://alpha2d/alpha_meadow.tscn")
+const LEGACY_PATH="res://alpha2d/alpha_meadow.tscn"
 const DESK=preload("res://shell/virtual_desktop_3d.gd")
 const FONT=preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
-const APP_ICON=preload("res://alpha2d/assets/meadows_slice/characters/luna/empty/idle/south.webp")
+const APP_ICON=preload("res://alpha2d/assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp")
 var host:Control
 var trash:Control
 var bin:Control
 var app:Control
 var window:Control
 var content:TextureRect
+var fx:Control
+var apparent_ratio:=1.
 var viewport:SubViewport
 var scene:Node2D
 var transition:=-1.
@@ -25,6 +27,7 @@ var exit_hold:=0.
 var drag_candidate:=false
 var drag_start:=Vector2.ZERO
 var drag_last:=Vector2.ZERO
+var native_drag_offset:=Vector2.ZERO
 var close_after:=false
 var opened:=false
 var old_hp:=0.
@@ -37,12 +40,14 @@ func setup(owner:Control):
  app=Control.new();app.mouse_filter=Control.MOUSE_FILTER_IGNORE;bin.add_child(app);app.draw.connect(_paint_app)
  window=Control.new();window.mouse_filter=Control.MOUSE_FILTER_IGNORE;window.z_index=6;host.add_child(window);window.hide();window.draw.connect(_paint_window)
  content=TextureRect.new();content.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;content.stretch_mode=TextureRect.STRETCH_SCALE;content.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;window.add_child(content)
+ fx=Control.new();fx.mouse_filter=Control.MOUSE_FILTER_IGNORE;fx.z_index=11;host.add_child(fx);fx.draw.connect(_paint_transfer);fx.hide()
  layout()
 func layout():
  if not is_instance_valid(trash):return
- trash.position=host.size-Vector2(103,115);trash.size=Vector2(85,92)
+ trash.position=host.size-Vector2(120,115);trash.size=Vector2(102,92)
  bin.position=host.size-Vector2(338,340);bin.size=Vector2(305,210)
- app.position=Vector2(16,54);app.size=Vector2(150,105)
+ app.position=Vector2(16,46);app.size=Vector2(273,115)
+ fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var width:=minf(host.size.x*.70,host.size.y*.76*1280./800.)
  window.position=Vector2(22,92);window.size=Vector2(width,width*800./1280.+30)
  content.position=Vector2(0,30);content.size=window.size-Vector2(0,30)
@@ -59,13 +64,30 @@ func _paint_trash():
  trash.draw_style_box(DESK.rounded_style(color,ink,3,2),Rect2(18,12,50,9))
  trash.draw_line(Vector2(34,12),Vector2(34,6),ink,2.,true);trash.draw_line(Vector2(34,6),Vector2(52,6),ink,2.,true);trash.draw_line(Vector2(52,6),Vector2(52,12),ink,2.,true)
  for x:float in [34.,43.,52.]:trash.draw_line(Vector2(x,26),Vector2(x,52),ink,2.,true)
- trash.draw_string(FONT,Vector2(0,80),"Корзина",HORIZONTAL_ALIGNMENT_CENTER,85,14,color)
+ _center_label(trash,"Корзина",81.,14,color)
 func _paint_bin():_panel(bin,"Корзина")
+func _center_label(control:Control,label:String,y:float,font_size:int,tone:Color):
+ var width:=FONT.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x
+ control.draw_string(FONT,Vector2((control.size.x-width)*.5,y),label,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,tone)
 func _paint_app():
- var footprint:=APP_ICON.get_size()
- var k:=57./maxf(footprint.x,footprint.y)
- app.draw_texture_rect(APP_ICON,Rect2(Vector2(75.,30.)-footprint*k*.5,footprint*k),false)
- app.draw_string(FONT,Vector2(0,76),TITLE,HORIZONTAL_ALIGNMENT_CENTER,150,13,Color("#71469e"))
+ var pos:=Vector2((app.size.x-64.)*.5,4.)
+ app.draw_style_box(DESK.rounded_style(Color("#f7d9f1"),Color("#cba6e5"),12,2),Rect2(pos,Vector2.ONE*64.))
+ app.draw_texture_rect(APP_ICON,Rect2(pos+Vector2.ONE*5.,Vector2.ONE*54.),false)
+ _center_label(app,TITLE,92.,13,Color("#71469e"))
+func _paint_transfer():
+ if transition<0.:return
+ var t:=clampf(transition/.75,0.,1.)
+ var k:=1.-smoothstep(.0,.21,absf(t-.5))
+ if k<=.01:return
+ # A brief pair of restrained chromatic scan bands marks the file-format
+ # change. The character is always the real 3D rig or the original 2D cel.
+ var foot:Vector2=host.frame_runtime.outer_point if not scene.active else _screen_foot()
+ var h:=maxf(70.,host.frame_runtime.margins.y*apparent_ratio)
+ for i in 3:
+  var y:=foot.y-h*(.24+.25*float(i))
+  var reach:=10.+9.*sin(float(i)*1.8+t*4.)
+  fx.draw_line(Vector2(foot.x-reach-5.,y),Vector2(foot.x-4.,y),Color(.28,.92,1.,.55*k),1.6,true)
+  fx.draw_line(Vector2(foot.x+4.,y-2.),Vector2(foot.x+reach+5.,y-2.),Color(1.,.52,.83,.50*k),1.6,true)
 func _paint_window():_panel(window,TITLE)
 func can_open()->bool:return host.display_mode==host.WINDOWED and host.desktop_unlocked() and not host.frame_runtime.in_meta_test_space
 func refresh():
@@ -84,7 +106,8 @@ func open_app()->bool:
   viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS
   viewport.process_mode=Node.PROCESS_MODE_ALWAYS
   window.add_child(viewport)
-  scene=LEGACY.instantiate();viewport.add_child(scene)
+  var legacy:PackedScene=load(LEGACY_PATH)
+  scene=legacy.instantiate();viewport.add_child(scene)
   scene.wants_exit.connect(request_exit)
   if not scene.prepared:
    viewport.queue_free();scene=null;return false
@@ -110,7 +133,10 @@ func begin_entry(reason:String,point:Vector2)->bool:
  return_point=point
  destination=_screen_foot()
  original_basis=host.world.girl.basis
- entering=true;transition=0.
+ var measured:float=maxf(20.,f.margins.y+f.margins.w)
+ var expected:float=scene.moon.IDLE_HEIGHT_WORLD*scene.cam.zoom.y*content_rect().size.y/float(viewport.size.y)*host.world.physical_size
+ apparent_ratio=clampf(expected/measured,.65,1.8)
+ entering=true;transition=0.;fx.show()
  old_hp=host.world.gameplay.health;old_max=host.world.gameplay.max_health
  return true
 func request_exit():
@@ -127,17 +153,17 @@ func request_exit():
  else:destination=Vector2(r.position.x+20.,r.end.y+32.)
  destination=f._clamp_outside(destination)
  scene.cancel_native()
- entering=false;transition=0.;drag_candidate=false
+ entering=false;transition=0.;drag_candidate=false;fx.show()
 func _screen_foot()->Vector2:
  var r:=content_rect()
- return r.position+(scene.actor.get_global_transform_with_canvas().origin/Vector2(viewport.size))*r.size
+ return r.position+(scene.moon.get_global_transform_with_canvas().origin/Vector2(viewport.size))*r.size
 func _write_vitals():
  var g:Node=host.world.gameplay
  g.health=clampf(float(scene.actor.get_parameter("health"))+(old_hp-roundf(old_hp)),0.,old_max)
  g.mana=scene.mana;g.stamina=scene.stamina
-func _compressed_basis(amount:float)->Basis:
+func _compressed_basis(amount:float,ratio:float)->Basis:
  var camera_basis:Basis=host.frame_runtime.desktop_camera.global_basis
- return camera_basis*Basis.from_scale(Vector3(amount,1.,1.))*camera_basis.inverse()*original_basis
+ return camera_basis*Basis.from_scale(Vector3(amount,1.,1.)*ratio)*camera_basis.inverse()*original_basis
 func step(dt:float):
  cooldown=maxf(0.,cooldown-dt)
  if not owns_outside():return
@@ -151,7 +177,7 @@ func step(dt:float):
    if t<.5:
     # Render the actual three-dimensional rig as it compresses into a cel.
     f.outer_point=source_point.lerp(destination,smoothstep(0.,.5,t));f._position_model()
-    model.basis=_compressed_basis(maxf(.04,1.-half))
+    model.basis=_compressed_basis(maxf(.04,1.-half),lerpf(1.,apparent_ratio,half))
    elif not scene.active:
     if not scene.enter_native(host.world.physical_size,old_hp,old_max,host.world.gameplay.mana,host.world.gameplay.stamina):
      model.basis=original_basis;transition=-1.;return
@@ -160,13 +186,15 @@ func step(dt:float):
   else:
    if t<.5:scene.moon.scale=Vector2(maxf(.04,1.-half),1.)
    elif scene.active:
-    _write_vitals();scene.leave_native();scene.moon.scale=Vector2.ONE
+    _write_vitals();scene.leave_native();scene.moon.scale=Vector2.ONE;scene.moon.position=native_drag_offset
     f.outer_point=source_point;f._position_model();model.show()
    if not scene.active:
     f.outer_point=source_point.lerp(destination,smoothstep(.5,1.,t));f._position_model()
-    model.basis=_compressed_basis(maxf(.04,smoothstep(.5,1.,t)))
+    var unroll:=smoothstep(.5,1.,t)
+    model.basis=_compressed_basis(maxf(.04,unroll),lerpf(apparent_ratio,1.,unroll))
+  fx.queue_redraw()
   if t>=1.:
-   transition=-1.;scene.moon.scale=Vector2.ONE;model.basis=original_basis;cooldown=.6
+   fx.hide();transition=-1.;scene.moon.scale=Vector2.ONE;model.basis=original_basis;cooldown=.6
    if not entering and close_after:close_after=false;opened=false;window.hide()
   return
  # A deliberate walk back out of the original meadow's left edge.
@@ -188,21 +216,27 @@ func route(event:InputEvent)->bool:
    var e:=event as InputEventMouse
    if drag_candidate:
     if e is InputEventMouseMotion:
-     if not e.button_mask&MOUSE_BUTTON_MASK_LEFT:drag_candidate=false
-     else:drag_last=e.position
+     if not e.button_mask&MOUSE_BUTTON_MASK_LEFT:drag_candidate=false;scene.moon.position=native_drag_offset
+     else:
+      drag_last=e.position
+      if drag_last.distance_to(drag_start)>12.:
+       var r:=content_rect()
+       var p:=drag_last.clamp(r.position+Vector2(12.,24.),r.end-Vector2(12.,12.))
+       scene.moon.position=native_drag_offset+(p-drag_start)*Vector2(viewport.size)/r.size/scene.cam.zoom
      return true
     if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
      drag_candidate=false
      if not e.canceled and e.position.distance_to(drag_start)>12. and not contains(e.position) and host.frame_runtime._can_cursor_drag() and not host.frame_runtime.solid and scene.can_leave():
       request_exit()
-      if transition>=0.:destination=host.frame_runtime._clamp_outside(e.position)
+      if transition>=0.:destination=host.frame_runtime._clamp_outside(e.position);return true
+     scene.moon.position=native_drag_offset
      return true
    if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and window.get_global_rect().has_point(e.position) and e.position.y<window.position.y+30:
     if e.position.x<window.position.x+29:close_app()
     return true
    if contains(e.position):
     if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and host.frame_runtime._can_cursor_drag() and not host.frame_runtime.solid and scene._self_click_bounds().has_point(_local(e).position):
-     drag_candidate=true;drag_start=e.position;drag_last=e.position
+     drag_candidate=true;drag_start=e.position;drag_last=e.position;native_drag_offset=scene.moon.position
      return true
     viewport.push_input(_local(e),true)
    elif e is InputEventMouseButton and not e.pressed:viewport.push_input(_local(e),true)
@@ -220,7 +254,8 @@ func route(event:InputEvent)->bool:
    return true
  return window.visible and event is InputEventMouse and window.get_global_rect().has_point(event.position)
 func cancel():
+ if drag_candidate and is_instance_valid(scene):scene.moon.position=native_drag_offset
  drag_candidate=false
  if transition>=0. and entering and not scene.active:
-  host.world.girl.basis=original_basis;host.frame_runtime.outer_point=source_point;host.frame_runtime._position_model();transition=-1.
+  host.world.girl.basis=original_basis;host.frame_runtime.outer_point=source_point;host.frame_runtime._position_model();transition=-1.;fx.hide()
  if is_instance_valid(scene) and scene.active:scene.cancel_native()

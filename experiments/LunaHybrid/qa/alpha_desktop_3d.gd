@@ -1,6 +1,9 @@
 extends "res://qa/desktop_tear_3d.gd"
 func alpha_outer(a:RefCounted,point:Vector2)->Vector2:
  return a.content_rect().position+point/Vector2(a.viewport.size)*a.content_rect().size
+func alpha_reel(n:int,folder:String):
+ if hz==30:await reel(n,folder)
+ else:await frames(n)
 func test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
@@ -36,7 +39,7 @@ func test():
  var from:Vector2=f.outer_point-Vector2(0,40)
  var to:Vector2=a.content_rect().get_center()-Vector2(0,40)
  motion(from);button(from,true);motion(to,true);button(to,false)
- await reel(hz,"entry")
+ await alpha_reel(hz,"entry")
  assert(a.scene.active and not model.visible and a.scene.actor.visible and a.scene.entities.get_entity(a.scene.actor.entity_id)==a.scene.actor)
  await screenshot("03-native")
  assert(a.scene.hud.available_tools==["wand","remote","tamagotchi"])
@@ -66,13 +69,13 @@ func test():
  await screenshot("06-native-capsule")
  click(alpha_outer(a,native.get_viewport().get_canvas_transform()*(native.actor.position+Vector2(95,0))));await frames(2*hz)
  assert(not native.utility_artifacts.capsule.occupied() and not fox.stowed)
- a.request_exit();await reel(hz,"reverse")
+ a.request_exit();await alpha_reel(hz,"reverse")
  assert(not a.scene.active and model.visible and f.outside and w.player.get_rid()==rid)
  await screenshot("07-return")
  # Test an actual separate physical walking entrance, not a second avatar.
  f.outer_point=Vector2(90,a.content_rect().end.y+38);f._position_model()
- Input.action_press("walk_forward");await frames(ceili(hz*.65));Input.action_release("walk_forward")
- await frames(hz)
+ Input.action_press("walk_forward");await alpha_reel(ceili(hz*.65),"walk-start");Input.action_release("walk_forward")
+ await alpha_reel(hz,"walk-entry")
  assert(a.scene.active and f.outside and not model.visible and native.entities.get_entity(fox.entity_id)==fox)
  await screenshot("08-walk-entry")
  # Native old engine still drives real body movement and its original sprite.
@@ -88,8 +91,8 @@ func test():
  g.direct_hack.flags.DRAG_PLAYER=true
  old_point=alpha_outer(a,native._self_click_bounds().get_center())
  var outside_point:=Vector2(100,a.content_rect().end.y+18)
- motion(old_point);button(old_point,true);motion(outside_point,true);button(outside_point,false)
- await frames(hz)
+ motion(old_point);button(old_point,true);motion(outside_point,true);await alpha_reel(ceili(hz*.3),"drag-hold");button(outside_point,false)
+ await alpha_reel(hz,"drag-back")
  assert(not native.active and model.visible and f.outside,str([native.active,model.visible,f.outside,a.transition,a.drag_candidate,native.can_leave(),old_point,a.content_rect(),native._self_click_bounds(),native.actor.motion.grounded,native.pause_world.mode,host.desktop_unlocked(),g.direct_hack.flags.DRAG_PLAYER]))
  assert(f.return_to_game(true,"TEST") and not f.outside and w.girl==model and w.player.get_rid()==rid)
  print("PASS Alpha native handoff ",hz)
