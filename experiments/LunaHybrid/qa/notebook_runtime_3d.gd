@@ -38,8 +38,8 @@ func _test():
 	for b in g.foxes.values():
 		b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",false)
 	assert(not g.notebook.open())
-	await select_tool("laptop");tap(KEY_ENTER);await frames(12);assert(panel.visible and paused and not g.hud.hud.visible)
-	assert(not panel.known.is_empty())
+	await select_tool("laptop");tap(KEY_ENTER);await frames(hz*3);assert(panel.visible and paused and not g.hud.hud.visible)
+	assert(not panel.known.is_empty());click(panel.new_button.get_global_rect().get_center());await frames(3)
 	var idx:=0
 	for i in panel.known.size():
 		if panel.known[i].id==fox.entity_id:idx=i
@@ -54,7 +54,7 @@ func _test():
 	await shot("02-held-model")
 	tap(KEY_SPACE);await frames(hz*2);assert(g.notebook.executions==1 and absf(float(fox.get_parameter("size"))-1.4)<.01)
 	await shot("03-real-fox-changed")
-	tap(KEY_ENTER);await frames(8);assert(panel.visible and panel.count==1)
+	tap(KEY_ENTER);await frames(hz*3);assert(panel.visible and panel.count==1);click(panel.library_buttons[1].get_global_rect().get_center());await frames(3)
 	await shot("04-executed")
 	click(panel.stop_button.get_global_rect().get_center());await process_frame;tap(KEY_ESCAPE);await frames(3);tap(KEY_SPACE);await frames(hz);assert(g.notebook.executions==1)
 	print("PASS F5 notebook real named binding, validated V2 reaction, actual jump/size, rejection, stop and input pause ",hz);quit()
