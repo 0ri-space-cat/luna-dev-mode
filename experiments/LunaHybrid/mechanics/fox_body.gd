@@ -25,6 +25,36 @@ var size_current:=1.
 var size_goal:=1.
 var size_velocity:=0.
 var stored:=false
+
+# Independent temporary capture lease. Not a stored/capsule or portal body.
+var vortex_captured:=false
+var _vortex_layer:=0
+var _vortex_mask:=0
+func can_vortex_capture()->bool:
+	return collision_ready and visible and not vortex_captured and not stored and not held and not hand_carried and not mounted and not portal_pending() and not freeze and not in_stasis() and not earth_encased and grounded and hp>0 and bool(record.get_parameter("alive")) and record.get_parameter("control_source")=="NONE" and not has_meta("alchemy_sink_active") and not has_meta("alchemy_rooted") and not has_meta("flora_rooted") and not has_meta("water_bubble") and not has_meta("alchemy_ghost_active")
+func begin_vortex_capture()->bool:
+	if not can_vortex_capture():return false
+	local_history_epoch+=1
+	vortex_captured=true
+	_vortex_layer=collision_layer;_vortex_mask=collision_mask
+	StopMotion.discard(self)
+	window_brace=Vector3.ZERO;window_knockdown.clear()
+	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	freeze=true;collision_layer=0;collision_mask=0;hide()
+	return true
+func release_vortex_capture()->bool:
+	if not vortex_captured or time_pace<=0. or not can_place(global_position,size_current):return false
+	local_history_epoch+=1
+	vortex_captured=false
+	collision_layer=_vortex_layer;collision_mask=_vortex_mask
+	freeze=false
+	StopMotion.discard(self)
+	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	previous=global_position
+	show();model.reset_motion();sleeping=false
+	return true
+
+
 var held:=false
 var hand_carried:=false
 var hand_yaw:=0.
@@ -36,6 +66,7 @@ var window_knockdown:=preload("res://mechanics/window_knockdown_3d.gd").new()
 var frozen:=0.
 var earth_encased:=false
 func begin_earth_encase()->bool:
+	if vortex_captured:return false
 	if earth_encased or stored or held or portal_pending() or freeze or in_stasis() or not grounded or not bool(record.get_parameter("alive")):return false
 	window_knockdown.clear();window_brace=Vector3.ZERO;model.reset_motion()
 	earth_encased=true;local_history_epoch+=1;freeze=true;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -86,6 +117,7 @@ var stasis_angular_velocity:=Vector3.ZERO
 var _stasis_release_pending:=false
 func in_stasis()->bool:return magic_stasis_remaining>0. or _stasis_release_pending
 func begin_magic_stasis(seconds:float)->bool:
+	if vortex_captured:return false
 	if time_pace<=0. or has_meta("alchemy_sink_active") or has_meta("alchemy_ghost_active") or in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
 	stasis_velocity=sim_velocity();stasis_angular_velocity=sim_angular_velocity()
 	magic_stasis_remaining=seconds;freeze=true
@@ -218,7 +250,7 @@ func set_time_pace(rate:float):
 		gravity_scale=0.;linear_damp=0.;angular_damp=0.
 		return
 	if time_pace<=0.:
-		StopMotion.resume(self,rate,not stored and not held and not in_stasis() and not earth_encased and not hand_carried and not mounted)
+		StopMotion.resume(self,rate,not vortex_captured and not stored and not held and not in_stasis() and not earth_encased and not hand_carried and not mounted)
 	elif is_equal_approx(rate,time_pace):return
 	else:
 		var ratio:=rate/time_pace
@@ -234,9 +266,9 @@ func sim_velocity()->Vector3:return StopMotion.linear(self,time_pace)
 func sim_angular_velocity()->Vector3:return StopMotion.angular(self,time_pace)
 func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)*(.52 if has_meta("alchemy_titan_active") else 1.)
 func sim_force(force:Vector3):
-	if not in_stasis():apply_central_force(force*time_pace*time_pace)
+	if not vortex_captured and not in_stasis():apply_central_force(force*time_pace*time_pace)
 func sim_impulse(impulse:Vector3):
-	if not in_stasis():apply_central_impulse(impulse*time_pace)
+	if not vortex_captured and not in_stasis():apply_central_impulse(impulse*time_pace)
 
 func get_parameter(key:String)->Variant:
 	if key=="health":return hp
@@ -270,6 +302,7 @@ func target_schema()->Dictionary:
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
+	if vortex_captured:return false
 	if earth_encased or has_meta("alchemy_sink_active"):return false
 	if stored or portal_in_transit or hand_carried or mounted or changes.is_empty():return false
 	var normalized:Dictionary={}
@@ -293,6 +326,7 @@ func apply_changes(changes:Dictionary)->bool:
 	_sync_physics()
 	return true
 func resume_suspended_life()->bool:
+	if vortex_captured:return false
 	if life_suspended_remaining<=0. or stored or portal_pending() or held or hand_carried or mounted:return false
 	if not apply_changes({"alive":true}):return false
 	life_suspended_remaining=0.
@@ -300,14 +334,17 @@ func resume_suspended_life()->bool:
 func can_voluntary_nap()->bool:
 	return species=="fox" and grounded and not stored and not held and not hand_carried and not mounted and not portal_pending() and not freeze and not in_stasis() and not earth_encased and frozen<=0. and burned<=0. and hp>0 and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and record.get_parameter("control_source")=="NONE" and record.get_parameter("luna_relation") in ["NEUTRAL","FRIEND","LOVE"] and record.get_parameter("behavior_mode") not in ["CHASE","ATTACK"] and pursuit.phase.is_empty() and get_meta("alchemy_social","")!="RAGE" and not has_meta("alchemy_sink_active") and not has_meta("alchemy_ghost_active") and not has_meta("alchemy_rooted") and not has_meta("flora_rooted") and not has_meta("water_bubble")
 func try_voluntary_nap(seconds:float)->bool:
+	if vortex_captured:return false
 	if not can_voluntary_nap() or not is_finite(seconds) or seconds<=0.:return false
 	voluntary_nap_remaining=maxf(voluntary_nap_remaining,minf(seconds,30.));music_goal=Vector3.INF;illusion_goal=Vector3.INF;pursuit.clear()
 	return true
 func try_music_sleep(seconds:float)->bool:
+	if vortex_captured:return false
 	if stored or held or portal_pending() or in_stasis() or not grounded or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<=0.:return false
 	music_sleep_remaining=maxf(music_sleep_remaining,minf(seconds,30.));music_goal=Vector3.INF
 	return true
 func begin_recolor(tint:Color,hue:float):
+	if vortex_captured:return
 	if is_instance_valid(rain_fx):rain_fx.finish()
 	color_from=paint_color
 	paint_color=tint
@@ -319,12 +356,14 @@ func _step_recolor(dt:float):
 	color_progress=minf(1.,color_progress+dt/1.12)
 	model.set_color_wave(color_from,paint_color,clampf(color_progress,0.,1.))
 func take_comic_nudge(impulse:Vector3)->bool:
+	if vortex_captured:return false
 	if stored or held or portal_pending() or in_stasis() or freeze or not bool(record.get_parameter("alive")) or not impulse.is_finite():return false
 	hp=maxi(1,hp-1)
 	comic_nudge_grace=.30
 	sim_impulse(impulse)
 	return true
 func take_window_jolt(dv:Vector3)->bool:
+	if vortex_captured:return false
 	if not dv.is_finite() or dv.is_zero_approx() or stored or held or hand_carried or mounted or portal_pending() or in_stasis() or freeze or earth_encased or frozen>0. or has_meta("flora_rooted") or has_meta("alchemy_rooted") or has_meta("water_bubble") or not bool(record.get_parameter("alive")):return false
 	var owner:Node=get_parent()
 	if is_instance_valid(owner) and is_instance_valid(owner.world):window_knockdown.add_shear(dv,self,model,owner.world.stage)
@@ -334,6 +373,7 @@ func take_window_jolt(dv:Vector3)->bool:
 	window_brace=(window_brace+dv).limit_length(2.8)
 	return true
 func heal_body(value:int)->bool:
+	if vortex_captured:return false
 	# Handheld care can heal while the same living body is stowed.
 	# No possible care action resurrects a zero-HP or deleted body.
 	if value<=0 or hp<=0 or not bool(record.get_parameter("alive")):return false
@@ -344,6 +384,7 @@ func heal_body(value:int)->bool:
 	return true
 
 func damage(value:int):
+	if vortex_captured:return
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	if value>0:voluntary_nap_remaining=0.
 	hp=maxi(0,hp-value)
@@ -351,6 +392,7 @@ func damage(value:int):
 		window_knockdown.clear();window_brace=Vector3.ZERO
 		local_history_epoch+=1;record.set_parameter("alive",false);end_magic_stasis()
 func spell_contact(spell:int,axis:Vector3):
+	if vortex_captured:return
 	if portal_in_transit:return
 	voluntary_nap_remaining=0.
 	match spell:
@@ -397,6 +439,7 @@ func _present_joy(dt:float):
 	joy_fx.joy_hearts(collider.shape.height+.105*size_current*bounce,size_current,JOY_SECONDS)
 
 func wind_short_contact(axis:Vector3):
+	if vortex_captured:return
 	if stored or portal_in_transit or in_stasis() or earth_encased:return
 	spell_contact(3,axis)
 	wind_spin_elapsed=0.
@@ -404,6 +447,7 @@ func wind_short_contact(axis:Vector3):
 	wind_spin_axis=Vector3(axis.x,0.,axis.z).normalized()
 	if wind_spin_axis.is_zero_approx():wind_spin_axis=Vector3.RIGHT
 func capture():
+	if vortex_captured:return
 	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried or mounted:return
 	_end_joy()
 	voluntary_nap_remaining=0.
@@ -434,6 +478,7 @@ func release_at(point:Vector3)->bool:
 # setting position from a render frame can be reverted by Godot's solver.
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
+	if vortex_captured:return
 	if stored or portal_in_transit or in_stasis() or earth_encased or mounted:return
 	window_brace=Vector3.ZERO;window_knockdown.clear()
 	voluntary_nap_remaining=0.
@@ -442,12 +487,14 @@ func begin_portal_route():
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	freeze=true;hide()
 func finish_portal_route(at:Vector3,v:Vector3):
+	if vortex_captured:return
 	if not portal_in_transit:return
 	_portal_pending={"position":at,"velocity":v}
 	# Actual transform and ejection velocity must be committed by the
 	# solver; never unhide at the obsolete entry position.
 	freeze=false
 func relocate_local(at:Vector3):
+	if vortex_captured:return
 	if earth_encased:return
 	window_brace=Vector3.ZERO;window_knockdown.clear()
 	_local_pending=at
@@ -456,6 +503,7 @@ func relocate_local(at:Vector3):
 	reset_physics_interpolation();model.reset_motion();sleeping=false
 
 func _integrate_forces(state:PhysicsDirectBodyState3D):
+	if vortex_captured:return
 	if not _world_restore_pending.is_empty():
 		var tr:=state.transform;tr.origin=_world_restore_pending.position;state.transform=tr
 		state.linear_velocity=_world_restore_pending.velocity;state.angular_velocity=_world_restore_pending.angular
@@ -476,6 +524,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	_portal_pending.clear()
 
 func _physics_process(real_dt:float):
+	if vortex_captured:return
 	if time_pace<=0. or has_meta("alchemy_sink_active"):return
 	if not collision_ready or stored or portal_in_transit or in_stasis() or earth_encased:
 		if stored or portal_in_transit or earth_encased:window_brace=Vector3.ZERO;window_knockdown.clear()
