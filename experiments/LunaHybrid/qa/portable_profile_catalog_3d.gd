@@ -10,7 +10,6 @@ var host:Node
 var shell:=false
 var witnessed:Dictionary={}
 var path:=""
-var staged_shots:=0
 
 func _cleanup():
  for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
@@ -23,17 +22,6 @@ func _witness():
   var b:RigidBody3D=sg.foxes[id]
   bodies[id]={"rid":b.get_rid(),"species":b.species,"position":b.global_position,"hp":b.hp,"size":b.size_current,"speed":b.get_parameter("speed"),"paint":b.paint_color.to_html(),"hue":b.remote_hue,"printed":bool(b.get_meta(&"catalog_printed",false)),"collision":b.collision_layer,"components":b.record.get_components(),"care":sg.tama_runtime.meters(b)}
  witnessed={"bodies":bodies,"order":sg.foxes.keys(),"known":sg.catalog.known.duplicate(true),"last":sg.catalog.last_id,"serial":sg.serial,"region":sg.camera_runtime.region(),"isolated":sw.get_world_3d()!=w.get_world_3d()}
- # The actual independent restored viewport, not a reconstruction of its
- # recorded rows. Only the native proof renders it once before disposal.
- if not proof.is_empty() and DisplayServer.get_name()!="headless":
-  var vp:SubViewport=builder.sandbox
-  vp.render_target_update_mode=SubViewport.UPDATE_ONCE
-  RenderingServer.force_draw()
-  var img:Image=vp.get_texture().get_image()
-  assert(img!=null and not img.is_empty() and img.get_size()==Vector2i(1280,720))
-  staged_shots+=1;DirAccess.make_dir_recursive_absolute(proof)
-  assert(img.save_png(proof.path_join("staged-%02d.png"%staged_shots))==OK)
-  vp.render_target_update_mode=SubViewport.UPDATE_DISABLED
 func _assert_witness(payload:Dictionary)->bool:
  assert(witnessed.isolated and witnessed.region==payload.core.region and witnessed.order==payload.core.fauna_order and witnessed.last==payload.core.catalog_last_id and witnessed.serial==int(payload.core.serial))
  assert(Store._canonical(witnessed.known)==Store._canonical(payload.core.extensions.catalog))
@@ -60,6 +48,26 @@ func _print(kind:String,palette:int)->RigidBody3D:
  assert(is_instance_valid(body) and body.species==kind and bool(body.get_meta(&"catalog_printed",false)) and body.record.get_components().is_empty() and body.remote_hue>=0.)
  body.record.set_parameter("behavior_mode","IDLE");body.record.set_parameter("ai_enabled",false)
  await frames(hz);return body
+
+func _replace_with_saved(payload:Dictionary,expected_rids:Dictionary,label:String):
+ if shell:host.queue_free()
+ else:w.queue_free()
+ current_scene=null;await frames(3)
+ if shell:
+  host=Session.instantiate();host.preferences_path="user://luna_hybrid_profile_qa_catalog_fresh_%s.cfg"%hz
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path));root.add_child(host);current_scene=host;await frames(hz/2);w=host.world
+ else:
+  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
+ g=w.gameplay;panel=g.catalog.panel
+ if payload.core.region=="DUPLICATION_LAKE":await _travel()
+ await _wait_quiet()
+ g.set_meta(&"profile_import_staging",true);var profile:=Profile.new();assert(profile.restore_staging(g,payload),profile.last_rejection)
+ for id:String in payload.core.fauna:
+  var state:Dictionary=payload.core.fauna[id];var body:RigidBody3D=g.foxes[id]
+  assert(body.get_rid()!=expected_rids[id] and body.paint_color.to_html()==state.color and body.hp==int(state.hp) and body.global_position.distance_to(g.world_history.restore_core.read_vec(state.position))<.004)
+ # The independently restored game now actually runs and draws its
+ # own reconstructed actors and world HUD, not the pre-restore frame.
+ await frames(5);await shot(label)
 
 func _test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
@@ -127,6 +135,12 @@ func _test():
  var c:RigidBody3D=await _print("fox",2)
  assert(c.entity_id!=a_id and c.entity_id!=b_id and g.serial==serial+1)
  await shot("03-live-meadow-after-lake-load")
+ # Native visual proof: load the validated portable data into independently
+ # created actual playable scenes, let rendering and physics settle.
+ var old_rids:Dictionary={}
+ for id:String in from_meadow.core.fauna:old_rids[id]=g.foxes[id].get_rid()
+ await _replace_with_saved(saved,old_rids,"04-restored-lake-actual-native")
+ await _replace_with_saved(from_meadow,old_rids,"05-restored-meadow-actual-native")
  _cleanup()
  if shell:DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
  print("PASS actual Catalog prints in both worlds, portable isolated real body reconstruction, serial/known/care preserved, forged logical id fallback and unchanged live RIDs ",hz," shell=",shell)
