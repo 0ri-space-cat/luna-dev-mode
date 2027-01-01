@@ -79,6 +79,13 @@ func test():
  await frames(3)
  assert(not native.hud.visible and not native.hud.wheel_open and not native.hud.bag_open and not native.hud.map_large and native.magic.selected<0 and not native.utility_artifacts.capsule.occupied())
  fox.set_parameter("ai_enabled",true)
+ # Focus loss/cancel after deliberate pickup returns the original native
+ # actor at its prior legal point, without committing an accidental drop.
+ var cancel_pick:=alpha_outer(a,native._self_click_bounds().get_center())
+ motion(cancel_pick);button(cancel_pick,true);motion(cancel_pick+Vector2(20.,0.),true)
+ assert(a.transition>=0. and not a.entering)
+ a.cancel();await frames(ceili(hz*1.6))
+ assert(native.active and not model.visible and not f.drag_held and native.entities.get_entity(native.actor.entity_id)==native.actor)
  # Pickup inside Alpha begins inverse on drag slop, not boundary. Release
  # back inside while the cursor still owns the same body re-enters.
  var pick:=alpha_outer(a,native._self_click_bounds().get_center())

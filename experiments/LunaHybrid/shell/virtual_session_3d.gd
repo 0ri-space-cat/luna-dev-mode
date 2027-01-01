@@ -162,6 +162,7 @@ func _frame_mouse_exit():
 	if not is_instance_valid(world) or frame_runtime.outside:return
 	var d:Node=world.gameplay.direct_hack
 	if not frame_runtime.solid and desktop_unlocked() and bool(d.flags.DRAG_PLAYER) and (d.dragging_player() or d.mouse_candidate.get("body")==world.player):return
+	if _ui_item_captured():return
 	cancel_world_capture()
 func cancel_world_capture():
 	if not is_instance_valid(world) or not is_instance_valid(world.gameplay):return
@@ -188,6 +189,38 @@ func _clip_pointer(event:InputEventMouse)->bool:
 			Input.mouse_mode=Input.MOUSE_MODE_HIDDEN;cursor_hidden=true
 		cursor_overlay.queue_redraw();cancel_world_capture();return true
 	_release_clip();return false
+# Captured 2D inventory icons cannot drop into a different app or desktop.
+# The same original inventory transaction stays owned through release.
+func _ui_item_captured()->bool:
+	if not is_instance_valid(world) or frame_runtime.outside:return false
+	var g:Node=world.gameplay
+	return not g.inventory.dragging_id.is_empty() or not g.pockets.drag.is_empty() and int(g.pockets.drag.get("slot",-1))>=0
+func _route_ui_item_capture(event:InputEventMouse)->bool:
+	if not _ui_item_captured():return false
+	var foreign:=not game_rect().has_point(event.position) or alpha.window.visible and alpha.window.get_global_rect().has_point(event.position)
+	if not foreign:return false
+	var g:Node=world.gameplay
+	if not desktop_unlocked() and not game_rect().has_point(event.position):
+		if not g.inventory.dragging_id.is_empty():g.inventory._return_to_origin()
+		elif not g.pockets.drag.is_empty():g.pockets._finish_drag(Vector2(-1,-1))
+		g.inventory.cancel_drag();g.pockets._cancel_gestures()
+		return false # the ordinary cursor-limit path still owns the screen edge
+	if event is InputEventMouseMotion:
+		if not event.button_mask&MOUSE_BUTTON_MASK_LEFT:
+			g.inventory.cancel_drag();g.pockets._cancel_gestures()
+		else:
+			var local:=event.position-frame.position
+			if not g.inventory.dragging_id.is_empty():
+				g.hud.physical_drag.retarget("tool",local)
+			else:g.hud.physical_drag.retarget("pocket",local)
+		return true
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		if not event.canceled:
+			if not g.inventory.dragging_id.is_empty():g.inventory._return_to_origin()
+			elif not g.pockets.drag.is_empty():g.pockets._finish_drag(Vector2(-1,-1))
+		g.inventory.cancel_drag();g.pockets._cancel_gestures()
+		return true
+	return true
 func _input(event:InputEvent):
 	if profile_staging:return
 	if not is_instance_valid(world):return
@@ -195,6 +228,7 @@ func _input(event:InputEvent):
 	if alpha.owns_outside() and alpha.route(event):get_viewport().set_input_as_handled();return
 	if event is InputEventMouse:
 		if frame_runtime.route_pointer(event):get_viewport().set_input_as_handled();return
+		if _route_ui_item_capture(event):get_viewport().set_input_as_handled();return
 		if _clip_pointer(event):get_viewport().set_input_as_handled();return
 		if alpha.route(event):get_viewport().set_input_as_handled();return
 		if dragging or resizing:

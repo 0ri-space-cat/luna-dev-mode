@@ -30,6 +30,7 @@ var last_departure:=""
 var last_return:=""
 var drag_held:=false
 var drag_from_world:=false
+var drag_from_alpha:=false
 var drag_start:=Vector2.ZERO
 var drag_offset:=Vector2.ZERO
 var in_meta_test_space:=false
@@ -259,9 +260,11 @@ func _can_cursor_drag()->bool:
 func cancel_desktop_drag():
  if not drag_held:return
  var from_world:=drag_from_world
- drag_held=false;drag_from_world=false
+ var from_alpha:=drag_from_alpha
+ drag_held=false;drag_from_world=false;drag_from_alpha=false
  if from_world and return_to_game(true,"DRAG_CANCEL"):return
  outer_point=_clamp_outside(drag_start);_position_model()
+ if from_alpha and not solid:host.alpha.begin_entry("WALK",outer_point)
 func route_pointer(event:InputEventMouse)->bool:
  # Actual root-viewport pointer before the child container receives or
  # loses capture. Both independent cursor permissions are required.
@@ -276,14 +279,14 @@ func route_pointer(event:InputEventMouse)->bool:
     return true
    if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
     if event.canceled:cancel_desktop_drag();return true
-    drag_held=false;drag_from_world=false
+    drag_held=false;drag_from_world=false;drag_from_alpha=false
     outer_point=_clamp_outside(event.position+drag_offset);_position_model()
     if host.alpha.contains(event.position) and host.alpha.begin_entry("DRAG",outer_point):return true
     if not host.minimized and host.game_rect().has_point(outer_point):return_to_game(true,"DRAG")
     return true
    return true
   if _can_cursor_drag() and event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and _desktop_hit_distance(event.position)<=2.:
-   drag_held=true;drag_from_world=false;drag_start=outer_point;drag_offset=outer_point-event.position
+   drag_held=true;drag_from_world=false;drag_from_alpha=false;drag_start=outer_point;drag_offset=outer_point-event.position
    return true
   return false
  if (host.game_rect().has_point(event.position) and not host.alpha.contains(event.position)) or not available():return false
@@ -302,7 +305,7 @@ func route_pointer(event:InputEventMouse)->bool:
  var origin:Vector3=w.player.global_position
  d._finish_drag(false);d.mouse_candidate.clear()
  if not depart(event.position+offset,origin,"DRAG",true):d.cancel();return true
- drag_held=true;drag_from_world=true;drag_start=outer_point;drag_offset=offset
+ drag_held=true;drag_from_world=true;drag_from_alpha=false;drag_start=outer_point;drag_offset=offset
  return true
 
 func reverse_rect()->Rect2:

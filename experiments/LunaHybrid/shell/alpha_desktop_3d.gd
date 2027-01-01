@@ -163,7 +163,7 @@ func begin_entry(reason:String,point:Vector2)->bool:
  destination=point
  # Enter only at the release edge; the 3D actor owns the entire hold.
  held_transfer=false;held_release=false;grab_canceled=false
- f.drag_held=false;f.drag_from_world=false
+ f.drag_held=false;f.drag_from_world=false;f.drag_from_alpha=false
  original_basis=host.world.girl.basis
  var measured:float=maxf(20.,f.margins.y+f.margins.w)
  var expected:float=scene.moon.IDLE_HEIGHT_WORLD*scene.cam.zoom.y*content_rect().size.y/float(viewport.size.y)*host.world.physical_size
@@ -308,7 +308,7 @@ func _step_expressive(dt:float):
    var aborted:=grab_canceled
    held_transfer=false;held_release=false;drag_candidate=false;grab_canceled=false
    if carried and not released:
-    f.drag_held=true;f.drag_from_world=false;f.drag_start=grab_origin;f.drag_offset=grab_offset
+    f.drag_held=true;f.drag_from_world=false;f.drag_from_alpha=true;f.drag_start=grab_origin;f.drag_offset=grab_offset
    elif carried and released:
     if aborted:
      f.outer_point=grab_origin;f._position_model()
@@ -364,6 +364,11 @@ func route(event:InputEvent)->bool:
    return true
  return window.visible and event is InputEventMouse and window.get_global_rect().has_point(event.position)
 func cancel():
+ # Finish the in-flight visual transaction and restore its original native
+ # point rather than stranding the model inside a foreign viewport.
+ if held_transfer and transition>=0. and not entering:
+  held_release=true;grab_canceled=true;drag_candidate=false
+  return
  if held_transfer and is_instance_valid(scene) and scene.active:scene.release_hold()
  held_transfer=false;held_release=false;drag_candidate=false
  if transition>=0. and entering and not scene.active:
