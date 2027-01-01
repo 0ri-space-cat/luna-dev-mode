@@ -31,13 +31,17 @@ float unified_code(vec2 pos,float down){
  return glyph*(.18+.28*pulse)*(1.0-.52*smoothstep(.72,1.0,noise));
 }
 float level_grid(vec2 pos){
- // The world uses fixed orthographic pitch 25°. Same physical-size grid
- // on the horizontal field: rectangular on screen, square in world space.
- vec2 tile=pos/vec2(55.0,23.24);
+ // The painted meadow has its own shallow perspective despite the fixed
+ // orthographic gameplay camera. The distant rows compress, foreground
+ // cells expand and depth lines converge toward the painted horizon.
+ // Anchored to source-space coordinates: camera zoom/pan cannot slide it.
+ float depth=max(200.0,pos.y+390.0);
+ vec2 tile=vec2((pos.x-650.0)/(depth*.065),31000.0/depth);
  vec2 line=abs(fract(tile+.5)-.5);
  vec2 aa=max(fwidth(tile),vec2(.0001));
- vec2 g=1.0-smoothstep(aa*.20,aa*1.35,line);
- return max(g.x,g.y);
+ vec2 g=1.0-smoothstep(aa*.16,aa*1.14,line);
+ float distance_fade=mix(.47,1.0,smoothstep(130.0,590.0,pos.y));
+ return max(g.x,g.y)*distance_fade;
 }
 vec3 lake_palette(vec3 color){
  // Match the Lake's deep-blue darks and restrained turquoise highlights;
@@ -55,7 +59,7 @@ vec3 apply_art_code(vec3 color,vec2 uv,vec2 pos,bool grass){
  float preserve_edges=1.0-.86*smoothstep(.22,.74,peak);
  // The outline and underlying paint are preserved; the square mesh only
  // appears on grass; its color and thinness follow the Lake's geometry lines.
- if(grass)color=mix(color,vec3(.10,.39,.50),level_grid(pos)*masks.b*.29*preserve_edges);
+ if(grass)color=mix(color,vec3(.10,.39,.50),level_grid(pos)*smoothstep(.15,.92,masks.b)*.20*preserve_edges);
  if(!code_enabled)return color;
  float flow=clamp(masks.r*.92,0.0,1.0);
  float glyph=unified_code(pos,flow);

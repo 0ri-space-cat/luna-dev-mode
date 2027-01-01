@@ -60,6 +60,7 @@ var camera_pan:=Vector2.ZERO
 const UnderlayerActorStyle=preload("res://rendering/underlayer_actor_style_3d.gd")
 var _underlayer_actor_active:=false
 var _underlayer_glow:ColorRect
+var underlayer_data_stream:CanvasLayer
 var _underlayer_actor_refresh:=0.
 func _refresh_underlayer_actors(dt:float,force:=false):
 	if not is_instance_valid(stage):return
@@ -102,6 +103,7 @@ func _ready():
 	var glow_layer:=CanvasLayer.new();glow_layer.name="UnderlayerWorldGlow";glow_layer.layer=0;add_child(glow_layer)
 	_underlayer_glow=ColorRect.new();_underlayer_glow.name="SharedNeonHalo";_underlayer_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);_underlayer_glow.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	var glow_material:=ShaderMaterial.new();glow_material.shader=preload("res://rendering/underlayer_glow_3d.gdshader");_underlayer_glow.material=glow_material;glow_layer.add_child(_underlayer_glow);_underlayer_glow.hide()
+	underlayer_data_stream=preload("res://rendering/underlayer_data_stream_3d.gd").new();add_child(underlayer_data_stream);underlayer_data_stream.setup(self)
 	player=CharacterBody3D.new()
 	player.name="LunaBody"
 	player.collision_layer=2
@@ -264,8 +266,8 @@ func _unhandled_key_input(e:InputEvent):
 	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=.86
 	if e.is_action_pressed("camera_close") and not e.is_echo():view_ratio=.72
 	if e.keycode==KEY_F8 and e.pressed and not e.echo:
-		if e.shift_pressed and stage.underlayer_visible and stage.has_method("set_code_filter"):
-			stage.set_code_filter(not stage.code_filter)
+		if e.shift_pressed and stage.underlayer_visible and is_instance_valid(underlayer_data_stream):
+			underlayer_data_stream.toggle()
 		else:
 			stage.set_underlayer(not stage.underlayer_visible)
 			_refresh_underlayer_actors(0.,true)

@@ -14,8 +14,20 @@ def registration(screen,w,h):
  for x,y in zip(xx,seed):
   x0=min(sw-1,max(0,int(x*(sw-1)))); lo=max(0,int((y-.09)*sh));hi=min(sh,int((y+.09)*sh)); v=a[lo:hi,max(0,x0-2):min(sw,x0+3),:]
   if not v.size:detected.append(y);continue
-  score=(v[:,:,1]+.8*v[:,:,2]-.5*v[:,:,0]).mean(1);eligible=np.flatnonzero(score>max(350.,score.max()*.90));
-  detected.append((lo+int(eligible[-1]))/sh if eligible.size else y)
+  score=(v[:,:,1]+.8*v[:,:,2]-.5*v[:,:,0]).mean(1)
+  if cfg.get('sampling')=='ridge':
+   # Bright center, not the lower halo. Constrain sampling near the
+   # authored 16:10 reference so the decorative S-curl cannot switch to
+   # an unrelated reflection. This never changes physical coordinates.
+   local=np.arange(len(score))+lo;distance=abs(local-y*sh)
+   eligible=np.flatnonzero((score>max(300.,score.max()*.94))&(distance<.042*sh))
+   if eligible.size:
+    peak=eligible[np.argmin(distance[eligible])];near=eligible[abs(eligible-peak)<=5]
+    detected.append(float(np.average(lo+near,weights=score[near]))/sh)
+   else:detected.append(y)
+  else:
+   eligible=np.flatnonzero(score>max(350.,score.max()*.90))
+   detected.append((lo+int(eligible[-1]))/sh if eligible.size else y)
  detected=np.asarray(detected); padded=np.pad(detected,4,mode='edge');smooth=np.convolve(padded,np.ones(9)/9.,mode='valid');smooth=np.clip(smooth,0,1)
  a16=np.round(actual*65535).astype(np.uint16);b16=np.round(smooth*65535).astype(np.uint16)
  reg=np.stack([np.stack([a16>>8,a16&255,np.full(w,255)],axis=1),np.stack([b16>>8,b16&255,np.full(w,255)],axis=1)],axis=0).astype(np.uint8)

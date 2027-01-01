@@ -16,7 +16,7 @@ func shot(dir:String,name:String):
  assert(root.get_texture().get_image().save_png(out.path_join(dir).path_join(name+".png"))==OK)
 func _test():
  Engine.physics_ticks_per_second=30;root.size=Vector2i(1280,720);out=OS.get_environment("LUNA_MATRIX_PROOF")
- w=Meadow.instantiate();w.meadow_cat_enabled=true;root.add_child(w);current_scene=w;await frames(30)
+ w=Meadow.instantiate();w.meadow_cat_enabled=true;root.add_child(w);current_scene=w;await frames(30);w.underlayer_data_stream.enabled=false
  tap(KEY_F8);await frames(5);w.stage.set_code_filter(false)
  var concept:=Concepts.new();w.add_child(concept);concept.setup(w);await frames(5);assert(concept.anchors.size()>=32)
  for mode in range(1,6):

@@ -31,7 +31,7 @@ var underlayer_water_mesh:MeshInstance3D
 const Scenery=preload("res://world/level_scenery_3d.gd")
 const Blueprint=preload("res://world/level_blueprint_3d.gd")
 var cave_scenery:Node3D
-const UnderlayerArt=preload("res://art/lake-underlayer-painted-v1.webp")
+const UnderlayerArt=preload("res://art/lake-underlayer-painted-v2.webp")
 const Presentation=preload("res://world/underlayer_presentation_3d.gd")
 const ART_SHORE:=[.4516,.4878,.5717,.5919,.6259,.6472,.6472,.6153,.5972,.5951,.5887,.5654,.5228,.4963]
 var underlayer_plate:MeshInstance3D

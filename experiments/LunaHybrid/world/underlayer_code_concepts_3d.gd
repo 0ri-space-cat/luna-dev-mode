@@ -80,13 +80,8 @@ func _draw_code():
    var c:=INK;c.a=.12
    art.draw_line(Vector2(0.,sweep),Vector2(size.x,sweep),c,1.0,true)
    art.draw_line(Vector2(0.,sweep+2.),Vector2(size.x,sweep+2.),Color(.12,.53,.73,.045),3.,true)
-  4: # Long sparse vertical strands are screen-space ambience, no terrain map.
-   for i in 17:
-    var x:=size.x*(float(i)+.37)/17.0
-    var y:=fposmod(clock*(75.+float(i%4)*12.)+float(i*97),size.y+210.)-100.
-    for j in 5:
-     var alpha:=.24*(1.-float(j)/5.0)
-     symbol(Vector2(x,y-float(j)*21.),glyph(i*5+j,clock),alpha,15)
+  4: # The production renderer is exactly the selected concept.
+   preload("res://rendering/underlayer_data_stream_3d.gd").draw_strands(art,size,clock)
   5: # The living simulation broadcasts tiny state signals near real actors.
    var actors:Array[Node3D]=[world.player]
    for body in world.gameplay.foxes.values():

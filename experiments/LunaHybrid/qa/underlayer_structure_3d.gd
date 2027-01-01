@@ -113,7 +113,7 @@ func lake_depth_witness()->bool:
 func _test():
 	Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
 	w=Meadow.instantiate();root.add_child(w);current_scene=w
-	await frames(hz)
+	await frames(hz);w.underlayer_data_stream.enabled=false
 	assert(w.player.is_on_floor())
 	if not await witness("01-meadow"):quit(1);return
 	if w.stage.physical_slice and not await passage():quit(1);return
