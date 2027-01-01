@@ -212,6 +212,7 @@ var slot_selected := -1
 var dragged_item := ""
 var native_drag_model:=false
 var native_flat_drag:=false
+var shell_flat_overlay:=false
 var returning_drag_item:=""
 var return_drag_center:=Vector2.ZERO
 var return_drag_edge:=0.
@@ -1426,7 +1427,7 @@ func _draw() -> void:
 		_native_icon_calls=_native_icon_calls.filter(func(call):return not modal_rect.intersects(call.transform*call.rect))
 		_native_badge_calls=_native_badge_calls.filter(func(call):return not modal_rect.has_point(call.transform.origin))
 		draw_catalog()
-	if not dragged_item.is_empty() and not native_drag_model:
+	if not dragged_item.is_empty() and not native_drag_model and not (native_flat_drag and shell_flat_overlay):
 		draw_set_transform(Vector2.ZERO)
 		var k := vitals_scale(get_viewport_rect().size)
 		var ghost: Texture2D
@@ -1449,7 +1450,7 @@ func _draw() -> void:
 			var rift_key:String=owner_view.rift.hud_key("wand") if dragged_item=="WAND_TOOL" else ("T:"+dragged_item.trim_prefix("TOOL_PREVIEW/") if dragged_item.begins_with("TOOL_PREVIEW/") else "B:"+dragged_item)
 			rift_icon_calls.append({"key":rift_key,"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,edge),"transform":Transform2D(rotation,held_center),"drag":true})
 			draw_set_transform(Vector2.ZERO)
-	if not returning_drag_item.is_empty():
+	if not returning_drag_item.is_empty() and not shell_flat_overlay:
 		var return_tex:Texture2D=showcase_tool_art(returning_drag_item.trim_prefix("TOOL_PREVIEW/")) if returning_drag_item.begins_with("TOOL_PREVIEW/") else pocket_art(returning_drag_item)
 		if return_tex!=null:_native_drag_calls.append({"texture":return_tex,"rect":_pocket_art_rect(return_tex,Vector2.ZERO,return_drag_edge),"transform":Transform2D(return_drag_tilt,return_drag_center),"tint":Color.WHITE})
 	if surveying:

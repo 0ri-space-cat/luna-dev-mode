@@ -40,6 +40,7 @@ var clipped_pointer:=Vector2.ZERO
 var alpha:=preload("res://shell/alpha_desktop_3d.gd").new()
 var frame_runtime:=preload("res://shell/frame_runtime_3d.gd").new()
 var creature_drag_overlay:=preload("res://shell/creature_drag_overlay_3d.gd").new()
+var flat_drag_overlay:=preload("res://shell/flat_item_drag_overlay_3d.gd").new()
 var window_inertia:=preload("res://mechanics/window_inertia_3d.gd").new()
 
 func _ready():
@@ -73,6 +74,7 @@ func _ready():
 	frame_runtime.setup(self)
 	alpha.setup(self)
 	creature_drag_overlay.setup(self)
+	flat_drag_overlay.setup(self)
 	world.gameplay.hud.pause_menu.configure_virtual_display(func()->String:return display_mode,set_display_mode)
 	frame.grab_focus();_refresh_rights()
 
@@ -87,7 +89,7 @@ func _refresh_rights():
 	if allowed and cursor_hidden:_release_clip()
 	if is_instance_valid(resize_handle):resize_handle.queue_redraw()
 func _process(_dt:float):
-	if is_instance_valid(world):_refresh_rights();alpha.refresh()
+	if is_instance_valid(world):_refresh_rights();alpha.refresh();flat_drag_overlay.sync()
 func _physics_process(dt:float):
 	window_inertia.step(dt)
 	alpha.window_shake.step(dt)
