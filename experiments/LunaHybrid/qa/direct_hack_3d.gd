@@ -59,6 +59,7 @@ func test():
  assert(d.pending.get("id","")=="PLAYER_CURSOR",str(d.pending))
  await frames(ceili(hz*2.6))
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR" and not d.flags.HACK_VIA_CURSOR and g.script_recovery.report.access_id=="PLAYER_CURSOR")
+ assert(g.script_recovery.report.rows.all(func(row):return row[0].modulate==Color.WHITE))
  var portrait:TextureRect=ui.editor.get_node("TargetPortrait")
  assert(portrait.texture.resource_path=="res://assets/ui/cursor/prism.svg" and ProjectSettings.get_setting("display/mouse_cursor/custom_image")=="res://assets/ui/cursor/prism.png")
  await screenshot("02-cursor-editor")

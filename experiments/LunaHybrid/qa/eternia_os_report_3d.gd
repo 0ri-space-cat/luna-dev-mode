@@ -9,6 +9,7 @@ func check_plane(report:Node3D):
  assert(report.shadow_mesh.material_override==report.shadow_material)
  for row in report.rows:
   for label:Label3D in row:
+   assert(label.modulate==Color.WHITE)
    assert(not label.no_depth_test and label.alpha_cut==Label3D.ALPHA_CUT_DISCARD)
    assert(absf(-camera.to_local(label.global_position).z-report.PLATE_DEPTH)<.05)
 func _test():
@@ -37,7 +38,7 @@ func _test():
  assert(paused and recovery.active and report.visible and recovery.history.size()==1)
  var event:Dictionary=recovery.history.back()
  assert(event.source=="SUPERNOVA" and event.cost==576 and report.incident_id==event.id)
- assert(report.rows[0][0].modulate==Color.WHITE and report.rows[3][0].modulate==Color("#ffc17a") and report.rows[4][0].modulate==Color("#b8f6d8") and report.rows[5][0].modulate==Color("#ffc17a"))
+ assert(report.rows.all(func(row):return row[0].modulate==Color.WHITE))
  assert(report.lines[0]=="ETERNIA OS REPORT "+report.local_date() and report.lines[2]=="WORK QUEUE: 576 / 512" and report.lines[3]=="UNCOMMITTED CAST DISCARDED" and report.lines[5]=="SIMULATION SUSPENDED")
  await wait_real(.12);check_plane(report);await shot("01-report-intro")
  await wait_real(.55);check_plane(report)

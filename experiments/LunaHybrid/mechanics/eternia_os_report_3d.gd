@@ -93,13 +93,9 @@ func _begin(value:PackedStringArray):
 	for i in rows.size():
 		for label:Label3D in rows[i]:
 			label.text=lines[i] if i<lines.size() else ""
-			label.modulate=_status_color(label.text)
+			label.modulate=Color.WHITE
 	show();set_process(true);_layout()
 
-func _status_color(line:String)->Color:
-	if "DISCARDED" in line or "COMPROMISED" in line or "SUSPENDED" in line:return Color("#ffc17a")
-	if "RETAINED" in line or "RESTORED" in line or "RETURNED" in line or "GRANTED" in line:return Color("#b8f6d8")
-	return Color.WHITE
 func dismiss():
 	hide();set_process(false);access_id="";access_remaining=-1.
 	if is_instance_valid(shadow_view):shadow_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
