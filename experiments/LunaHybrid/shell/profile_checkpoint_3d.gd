@@ -3,6 +3,7 @@ extends RefCounted
 ## red close button until the whole 3D world has portable coverage.
 ## This does not reinterpret elapsed time or preserve process-local RIDs:
 ## stable authored logical ids are rebound only in a fresh staging scene.
+const ConsoleState=preload("res://mechanics/eternia_console_state_3d.gd")
 const ModuleDeath=preload("res://mechanics/profile_module_death_3d.gd")
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
@@ -34,6 +35,7 @@ static func valid_payload(data:Dictionary)->bool:
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
  if raw.player.has("instance") or not raw.pockets.get("items") is Array:return false
  if raw.has("profile_module_death") and not ModuleDeath.valid(raw,raw.profile_module_death):return false
+ if not ConsoleState.valid(raw.get("console_state",{}),raw.fauna,raw.get("serial")):return false
  for section:Dictionary in [raw.fauna,raw.artifacts]:
   for id in section:
    if not id is String or not section[id] is Dictionary or section[id].has("instance"):return false
@@ -81,6 +83,9 @@ func _portable_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
   var address:String=game.world_history.address(at)
   if row.catalog_printed:
    if not known.has(species) or not core._ordinary_catalog(id,row,address,true):return {}
+  elif row.get("spawn_origin","")=="console_spawn":
+   if species=="cat" and not game.world.meadow_cat_enabled:return {}
+   if not core._ordinary_console(id,row,address,raw.get("console_state",{}),raw.serial,true):return {}
   else:
    if not core._ordinary_copy(id,row,address,true):return {}
    if row.spawn_origin=="lake_copy":

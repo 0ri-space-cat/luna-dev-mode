@@ -16,6 +16,9 @@ const YUKI_TEXT_CURSOR=preload("res://assets/ui/cursor/yuki-text.svg")
 const WORLD_CURSOR=preload("res://assets/ui/cursor/prism.png")
 var _yuki_cursor_active:=false
 var notebook_cursor:CanvasLayer
+const Console=preload("res://scripts/meadows/meadow_console_3d.gd")
+var runtime_owner:Node
+var console:Control
 const JournalApps=preload("res://ui/meadows_slice/meadow_yuki_journal_apps.gd")
 const WallpaperCollection=preload("res://ui/meadows_slice/meadow_yuki_wallpapers.gd")
 const ICON_DIR="res://assets/meadows_slice/ui/notebook/desktop-2026-12-24/"
@@ -150,10 +153,7 @@ func _desktop_shortcut(id:String,caption:String,art:Texture2D):
 	var label:=Label.new();label.name="AppLabel";label.text=caption;label.mouse_filter=MOUSE_FILTER_IGNORE;label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;Prism.heading(label,13);label.add_theme_color_override("font_color",Color("#58355e"));stack.add_child(label)
 	var indicator:=ColorRect.new();indicator.name="Indicator";indicator.color=Color("#b16ac6");indicator.modulate.a=0.;indicator.custom_minimum_size=Vector2(12,3);indicator.size_flags_horizontal=SIZE_SHRINK_CENTER;indicator.mouse_filter=MOUSE_FILTER_IGNORE;stack.add_child(indicator)
 	dock_buttons.append(shortcut);dock_by_id[id]=shortcut
-	# Unported apps keep the approved art and plate; only availability differs.
-	shortcut.disabled=id=="console"
-	if shortcut.disabled:shortcut.tooltip_text=caption+" · Недоступно"
-	else:shortcut.pressed.connect(_toggle_desktop_app.bind(id))
+	shortcut.pressed.connect(_toggle_desktop_app.bind(id))
 func _layout_dock():
 	if not is_instance_valid(workspace) or workspace.size.x<1. or dock_buttons.is_empty():return
 	var gap:=clampi(roundi(workspace.size.x*.009),3,11);var margin:=clampi(roundi(workspace.size.x*.012),7,13);var tile_width:=clampf((workspace.size.x-42.-2*margin-7*gap-1)/7.,33.,94.);var icon_edge:=minf(75.,minf(tile_width-7.,workspace.size.x*.085));var label_size:=clampi(floori(tile_width*.15),9,14);var cell_height:=icon_edge+float(label_size)*1.6+10.
@@ -194,9 +194,11 @@ func _app(id:String):
 	if is_instance_valid(wm.window_for(id)):
 		wm.focus_app(id);return
 	var specs:Dictionary={"scripts":["Скрипты","#d8ceff",Vector2(940,510)],"console":["Консоль","#d8e6ff",Vector2(590,350)],"gallery":["Галерея","#ccf6e8",Vector2(740,470)],"notes":["Заметки","#ffe6bd",Vector2(615,396)],"messages":["Сообщения","#ffcee8",Vector2(535,445)],"wallpapers":["Обои","#e0caff",Vector2(740,430)],"trash":["Корзина","#ffdaef",Vector2(690,430)]}
-	if not specs.has(id) or id=="console":return
+	if not specs.has(id):return
 	var spec:Array=specs[id];var win:Control=wm.spawn(id,spec[0],_filtered_dock_icon(load(ICON_DIR+id+".png")),Color(spec[1]),spec[2],Vector2(435,280) if id=="messages" else Vector2(448,290))
 	if id=="scripts":_fill_scripts(win);return
+	if id=="console":
+		console=Console.new();console.name="EterniaConsole";console.setup(runtime_owner.game.world,runtime_owner);win.body.add_child(console);return
 	if id=="wallpapers":WallpaperCollection.present(self,win.body);return
 	var app:=JournalApps.new();app.name="YukiJournalApp";app.embedded=true;win.body.add_child(app)
 	match id:
