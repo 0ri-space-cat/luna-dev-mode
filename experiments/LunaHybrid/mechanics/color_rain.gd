@@ -8,7 +8,7 @@ const INKS=Profile.INKS
 const RAIN=Profile.RAIN
 const SLOPES=Profile.SLOPES
 const OWNER:=&"luna_rain_owner"
-const MATERIALS:=["res://fox/paint.gdshader","res://fox/line.gdshader"]
+const MATERIALS:=["res://fox/paint.gdshader","res://fox/line.gdshader","res://cat/sdf_cat.gdshader","res://cat/sdf_cat_line.gdshader"]
 class Strips extends Control:
  var bounds:=Rect2()
  var elapsed:=0.

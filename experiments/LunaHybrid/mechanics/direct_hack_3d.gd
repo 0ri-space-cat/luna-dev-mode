@@ -13,7 +13,7 @@ const SECRET_DISCOVERY:=6.
 const SECRET_SILENCE:=3.
 const CURSOR_REACH:=36.*Stage.UNIT
 const Fox=preload("res://mechanics/fox_body.gd")
-const OUTLINES:=["res://fox/line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
+const OUTLINES:=["res://fox/line.gdshader","res://cat/sdf_cat_line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
 var game:Node
 var discoveries:Dictionary={"cursor":false,"interface":false,"self":false,"wand_slot":false,"wand_upgrade":false}
 var focus_amount:=0.

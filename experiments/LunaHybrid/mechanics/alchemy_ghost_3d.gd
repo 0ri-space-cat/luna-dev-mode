@@ -3,7 +3,7 @@ extends Node
 ## and explicitly authored ghost_permeable walls are excepted. Ground
 ## and world boundaries stay solid; after expiry no forced teleport.
 const Profile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
-const PAINTS:=["res://luna/cel.gdshader","res://luna/line.gdshader","res://fox/paint.gdshader","res://fox/line.gdshader"]
+const PAINTS:=["res://luna/cel.gdshader","res://luna/line.gdshader","res://fox/paint.gdshader","res://fox/line.gdshader","res://cat/sdf_cat.gdshader","res://cat/sdf_cat_line.gdshader"]
 var game:Node
 var w:Node
 var rows:Dictionary={}

@@ -61,6 +61,15 @@ var _local_glow_values:=PackedVector4Array()
 var reserve_material:StandardMaterial3D
 var reserve_grade:ShaderMaterial
 var alternative_plate:MeshInstance3D
+const StructureSample=preload("res://world/meadow_structure_slice_3d.gd")
+const Blueprint=preload("res://world/level_blueprint_3d.gd")
+var layout:Dictionary={}
+const SurfaceQuery=preload("res://world/lake_bathymetry_3d.gd")
+var terrace_faces:=PackedVector3Array()
+const Scenery=preload("res://world/level_scenery_3d.gd")
+var schematic:Node3D
+var physical_slice:=false
+var curtain:MeshInstance3D
 var camera:Camera3D
 var collision_bodies:Array[StaticBody3D]=[]
 var falls:Array[ShaderMaterial]=[]
@@ -89,7 +98,11 @@ static func billboard_point(p:Vector2,depth:float)->Vector3:
 
 func setup(cam:Camera3D):
 	camera=cam
-	walk_poly=as_points(WALKABLE)
+	physical_slice=OS.get_environment("LUNA_STRUCTURE_SLICE")=="1"
+	if physical_slice:
+		layout=Blueprint.load_layout("res://world/levels/meadow_structure.json")
+		walk_poly=Blueprint.polygon(layout,"walkable")
+	else:walk_poly=as_points(WALKABLE)
 	river_polys.assign([as_points(WET_LEFT),as_points(WET_FAR),as_points(WET_STREAM)])
 	# Full, seamless reserve behind the original artwork, used only during
 	# camera tracking. No generated geometry or placeholder paint is visible.
@@ -119,7 +132,14 @@ func setup(cam:Camera3D):
 	_plate("CelAdaptation",Rect2(Vector2.ZERO,VIEW),-18.9,flat)
 	alternative_plate=get_node("CelAdaptation")
 	alternative_plate.hide()
-	_make_collision()
+	if physical_slice:
+		collision_bodies=Blueprint.compile(self,layout)
+		floor=get_node("MeadowWalkableFloor") as StaticBody3D
+		for body in collision_bodies:
+			if body.get_meta("structure_role","")=="terrace":terrace_faces.append_array(body.get_child(0).shape.get_faces())
+		curtain=StructureSample.curtain_view(self,CEL_ADAPTATION_3,layout.occluders[0])
+		schematic=Scenery.new();add_child(schematic);schematic.setup(self,layout,river_polys)
+	else:_make_collision()
 	_make_wet_contact()
 
 func _plate(label:String,rect:Rect2,depth:float,material:Material):
@@ -151,18 +171,10 @@ func _waterfall(label:String,rect:Rect2,atlas:Texture2D):
 	falls.append(material)
 	_plate(label,rect,-18.96,material)
 
+const LevelStructure=preload("res://world/level_structure_3d.gd")
 func _body(label:String,faces:PackedVector3Array)->StaticBody3D:
-	var body:=StaticBody3D.new()
-	body.name=label
-	body.collision_layer=1
-	body.collision_mask=0
-	var collider:=CollisionShape3D.new()
-	var shape:=ConcavePolygonShape3D.new()
-	shape.backface_collision=true
-	shape.set_faces(faces)
-	collider.shape=shape
-	body.add_child(collider)
-	add_child(body)
+	var role:="floor" if label=="MeadowWalkableFloor" else "wall"
+	var body:=LevelStructure.make_body(self,label,faces,1,role)
 	collision_bodies.append(body)
 	return body
 
@@ -188,10 +200,12 @@ func _make_collision():
 	border.collision_layer=8
 
 func is_walkable(v:Vector3)->bool:
-	return Geometry2D.is_point_in_polygon(source_point(Vector3(v.x,0.,v.z)),walk_poly)
+	if Geometry2D.is_point_in_polygon(source_point(Vector3(v.x,0.,v.z)),walk_poly):return true
+	return physical_slice and is_finite(SurfaceQuery.height(terrace_faces,Vector2(v.x,v.z),INF))
 
 func height_at(p:Vector2,fallback:=-4.)->float:
-	return 0. if is_walkable(Vector3(p.x,0.,p.y)) else fallback
+	if Geometry2D.is_point_in_polygon(source_point(Vector3(p.x,0.,p.y)),walk_poly):return 0.
+	return SurfaceQuery.height(terrace_faces,p,fallback) if physical_slice else fallback
 
 # Two measured dry rock faces on the authored image. The actual aperture
 # is still fitted against the underlying collision plane sample by sample;
@@ -249,25 +263,9 @@ var underlayer_visible:=false
 var underlayer_meshes:Array[MeshInstance3D]=[]
 func set_underlayer(enabled:bool):
 	underlayer_visible=enabled
-	RenderingServer.set_default_clear_color(Color("#201b32") if enabled else Color("#268afa"))
-	if underlayer_meshes.is_empty():
-		for body:StaticBody3D in collision_bodies:
-			var shape:ConcavePolygonShape3D=body.get_child(0).shape
-			var faces:=shape.get_faces()
-			var st:=SurfaceTool.new()
-			st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for v:Vector3 in faces:st.add_vertex(v)
-			st.generate_normals()
-			var m:=MeshInstance3D.new();m.name=body.name+"ActualSurface"
-			m.mesh=st.commit()
-			var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-			mat.cull_mode=BaseMaterial3D.CULL_DISABLED
-			mat.albedo_color=Color("#bba5eb") if body==floor else Color("#68549f70")
-			if body!=floor:mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.material_override=mat
-			add_child(m);underlayer_meshes.append(m)
+	LevelStructure.show_geometry(self,collision_bodies,underlayer_meshes,enabled)
+	if is_instance_valid(schematic):schematic.visible=enabled
 	_update_art_visibility()
-	for m:MeshInstance3D in underlayer_meshes:m.visible=enabled
 
 func set_adapted_art(enabled:bool):
 	set_art_variant(1 if enabled else 0)
@@ -287,6 +285,9 @@ func _update_art_visibility():
 		var art:=get_node_or_null(n)
 		if is_instance_valid(art):art.visible=not underlayer_visible and not adapted_art
 	if is_instance_valid(alternative_plate):alternative_plate.visible=adapted_art and not underlayer_visible
+	if is_instance_valid(curtain):
+		curtain.visible=not underlayer_visible
+		curtain.material_override.albedo_texture=alternative_material.albedo_texture if adapted_art else SOURCE
 
 func set_daylight(night:float,warmth:float,ambient:Color):
 	var v:=Vector3(ambient.r,ambient.g,ambient.b)

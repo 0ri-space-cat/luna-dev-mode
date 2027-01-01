@@ -4,7 +4,7 @@ extends Node
 const PanelUI=preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const Props=preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
-const FORMS={"fox":{"label":"Лиса","speed":1.25,"size":1.,"original":Color("#ffdba8")},"turtle":{"label":"Черепаха","speed":.62,"size":.8,"original":Color("#acc17a")},"axolotl":{"label":"Аксолотль","speed":.86,"size":1.,"original":Color("#f8b4ce"),"description":"Водяное существо с мягкими жабрами и хвостом."}}
+const FORMS={"fox":{"label":"Лиса","speed":1.25,"size":1.,"original":Color("#ffdba8")},"turtle":{"label":"Черепаха","speed":.62,"size":.8,"original":Color("#acc17a")},"axolotl":{"label":"Аксолотль","speed":.86,"size":1.,"original":Color("#f8b4ce"),"description":"Водяное существо с мягкими жабрами и хвостом."},"cat":{"label":"Котик","speed":.95,"size":1.,"original":Color("#f18130"),"description":"Трёхцветный луговой котик."}}
 const LIMIT=32
 var game:Node
 var bank:RefCounted
@@ -78,8 +78,8 @@ func _input(e:InputEvent):
 func _safe(at:Vector3,kind:String,size:float)->bool:
 	var p:Vector3=game.floor_point(at)
 	if not p.is_finite() or game.world.stage.in_water(p) or (p.x>20.)!=(game.world.player.global_position.x>20.):return false
-	var radius:float=(Fox.BASE_RADIUS if kind=="fox" else .32 if kind=="turtle" else .34)*size
-	var height:float=(Fox.BASE_HEIGHT if kind=="fox" else .66 if kind=="turtle" else .69)*size
+	var radius:float=Fox.radius_for(kind)*size
+	var height:float=Fox.height_for(kind)*size
 	for i in 8:
 		var theta:=i*TAU/8.
 		var edge:Vector3=game.floor_point(p+Vector3(cos(theta),0,sin(theta))*radius)

@@ -70,7 +70,7 @@ func get_spec(category: String, parameter_id: String) -> Dictionary:
 	if category == "administrator" and parameter_id == "luna_relation":
 		return ADMIN_RELATION.duplicate(true)
 	var spec:=super.get_spec(category, parameter_id)
-	if parameter_id=="behavior_mode" and category in ["fox","turtle","axolotl"] and not spec.is_empty():
+	if parameter_id=="behavior_mode" and category in ["fox","turtle","axolotl","cat"] and not spec.is_empty():
 		spec["choices"].append({"name":"ATTACK","value":"ATTACK"})
 	return spec
 
@@ -78,7 +78,7 @@ func get_spec(category: String, parameter_id: String) -> Dictionary:
 func normalize(category: String, parameter_id: String, proposed: Variant) -> Dictionary:
 	if category == "administrator" and parameter_id == "luna_relation":
 		return _normalize_using_spec(ADMIN_RELATION, proposed)
-	if parameter_id=="behavior_mode" and category in ["fox","turtle","axolotl"]:return _normalize_using_spec(get_spec(category,parameter_id),proposed)
+	if parameter_id=="behavior_mode" and category in ["fox","turtle","axolotl","cat"]:return _normalize_using_spec(get_spec(category,parameter_id),proposed)
 	if parameter_id in PHYSICS_FIELDS or parameter_id in FOX_FIELDS or parameter_id in ["size", "speed", "sense_range", "follow_distance", "gravity_scale"]:
 		var spec := get_spec(category, parameter_id)
 		if spec.is_empty():

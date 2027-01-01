@@ -24,6 +24,13 @@ var _local_glow_count:=0
 var ripple:MeshInstance3D
 var wet_material:ShaderMaterial
 var proof_meshes:Array[MeshInstance3D]=[]
+const Bathymetry=preload("res://world/lake_bathymetry_3d.gd")
+var physical_depth:=false
+var actual_floor_faces:=PackedVector3Array()
+var underlayer_water_mesh:MeshInstance3D
+const Scenery=preload("res://world/level_scenery_3d.gd")
+const Blueprint=preload("res://world/level_blueprint_3d.gd")
+var cave_scenery:Node3D
 var body_ripples:Dictionary={}
 static func ground_point(p:Vector2,y:=0.)->Vector3:
 	var d:Vector2=(p-VIEW*.5)*UNIT
@@ -41,6 +48,7 @@ static func depth_at(p:Vector2)->float:
 	if not BANK.has_point(p):return 0.
 	return clampf(shore_y(p.x)-p.y,0.,DEPTH)
 func setup(_camera:Camera3D):
+	physical_depth=OS.get_environment("LUNA_STRUCTURE_SLICE")=="1"
 	for i in range(41):
 		var x:=lerpf(BANK.position.x,BANK.end.x,float(i)/40.)
 		walk_poly.append(Vector2(x,shore_y(x)-DEPTH-12.))
@@ -61,25 +69,50 @@ func setup(_camera:Camera3D):
 	plate=MeshInstance3D.new();plate.name="OriginalDuplicationLake";plate.mesh=mesh;plate.material_override=paint
 	plate.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(plate)
 	var face:=PackedVector3Array()
-	for i:int in Geometry2D.triangulate_polygon(walk_poly):face.append(ground_point(walk_poly[i]))
+	if physical_depth:
+		var terrain:Dictionary=Bathymetry.make(self)
+		face=terrain.floor
+		actual_floor_faces=face
+		var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for v:Vector3 in terrain.water:
+			var depth:=clampf(depth_at(source_point(v))/DEPTH,0.,1.);st.set_uv(Vector2(0.,depth));st.add_vertex(v+Vector3.UP*.004)
+		underlayer_water_mesh=MeshInstance3D.new();underlayer_water_mesh.name="ActualWaterSurface";underlayer_water_mesh.mesh=st.commit()
+		var material:=ShaderMaterial.new();material.shader=preload("res://world/underlayer_water_3d.gdshader");material.set_shader_parameter("physical_shore",true)
+		underlayer_water_mesh.material_override=material;underlayer_water_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(underlayer_water_mesh);underlayer_water_mesh.hide()
+	else:
+		for i:int in Geometry2D.triangulate_polygon(walk_poly):face.append(ground_point(walk_poly[i]))
 	_body("LakeShallowAndDryFloor",face,1)
 	var walls:=PackedVector3Array()
 	for i in walk_poly.size():
 		var a:=ground_point(walk_poly[i]);var b:=ground_point(walk_poly[(i+1)%walk_poly.size()])
-		walls.append_array(PackedVector3Array([a-Vector3.UP*.1,b-Vector3.UP*.1,b+Vector3.UP*2.35,a-Vector3.UP*.1,b+Vector3.UP*2.35,a+Vector3.UP*2.35]))
+		var lower:=.1+DEPTH*Bathymetry.DEPTH_SCALE if physical_depth else .1
+		var high_a:=2.35;var high_b:=2.35
+		if physical_depth:
+			high_a=1.13+.20*sin(float(i)*.27) if i<40 else .57
+			high_b=1.13+.20*sin(float(i+1)*.27) if i<39 else .57
+		walls.append_array(PackedVector3Array([a-Vector3.UP*lower,b-Vector3.UP*lower,b+Vector3.UP*high_b,a-Vector3.UP*lower,b+Vector3.UP*high_b,a+Vector3.UP*high_a]))
 	_body("LakeBankBarrier",walls,8)
+	if physical_depth:
+		cave_scenery=Scenery.new();add_child(cave_scenery);cave_scenery.setup(self,Blueprint.load_layout("res://world/levels/lake_structure.json"))
 	ripple=MeshInstance3D.new();var q:=PlaneMesh.new();q.size=Vector2(1.34,1.34);ripple.mesh=q
 	wet_material=ShaderMaterial.new();wet_material.shader=preload("res://world/lake_ripple.gdshader")
 	ripple.material_override=wet_material;ripple.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(ripple);ripple.hide()
+const LevelStructure=preload("res://world/level_structure_3d.gd")
 func _body(label:String,faces:PackedVector3Array,layer:int):
-	var body:=StaticBody3D.new();body.name=label;body.collision_layer=layer;body.collision_mask=0
-	var shape:=ConcavePolygonShape3D.new();shape.backface_collision=true;shape.set_faces(faces)
-	var coll:=CollisionShape3D.new();coll.shape=shape;body.add_child(coll);add_child(body);collision_bodies.append(body)
+	var body:=LevelStructure.make_body(self,label,faces,layer,"floor" if layer==1 else "wall")
+	collision_bodies.append(body)
+
 func is_walkable(v:Vector3)->bool:return Geometry2D.is_point_in_polygon(source_point(Vector3(v.x,0,v.z)),walk_poly)
-func height_at(p:Vector2,fallback:=-4.)->float:return 0. if is_walkable(Vector3(p.x,0,p.y)) else fallback
-func in_water(v:Vector3)->bool:return v.y<=.1 and is_walkable(v) and depth_at(source_point(Vector3(v.x,0,v.z)))>0.
+func height_at(p:Vector2,fallback:=-4.)->float:
+	if physical_depth:return Bathymetry.height(actual_floor_faces,p,fallback)
+	return 0. if is_walkable(Vector3(p.x,0,p.y)) else fallback
+func in_water(v:Vector3)->bool:
+	if physical_depth:return v.y<=.1 and is_walkable(v) and height_at(Vector2(v.x,v.z),0.)<-.00001
+	return v.y<=.1 and is_walkable(v) and depth_at(source_point(Vector3(v.x,0,v.z)))>0.
 func liquid_contact(v:Vector3)->bool:return in_water(v)
-func copy_water(v:Vector3)->bool:return in_water(v) and depth_at(source_point(Vector3(v.x,0,v.z)))>=COPY_DEPTH
+func copy_water(v:Vector3)->bool:
+	if physical_depth:return in_water(v) and -height_at(Vector2(v.x,v.z),0.)>=float(COPY_DEPTH)*Bathymetry.DEPTH_SCALE-.000001
+	return in_water(v) and depth_at(source_point(Vector3(v.x,0,v.z)))>=COPY_DEPTH
 func set_water_contact(v:Vector3,s:=1.):
 	ripple.visible=in_water(v)
 	if ripple.visible:ripple.position=Vector3(v.x,.025,v.z);ripple.scale=Vector3.ONE*s
@@ -88,15 +121,9 @@ func animate(time:float):
 func cycle_art():pass
 func set_underlayer(enabled:bool):
 	underlayer_visible=enabled;plate.visible=not enabled
-	if proof_meshes.is_empty():
-		for body in collision_bodies:
-			var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
-			for v:Vector3 in body.get_child(0).shape.get_faces():st.add_vertex(v)
-			st.generate_normals()
-			var m:=MeshInstance3D.new();m.mesh=st.commit()
-			var mat:=StandardMaterial3D.new();mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED;mat.cull_mode=BaseMaterial3D.CULL_DISABLED;mat.albedo_color=Color("#94aad3") if body.collision_layer==1 else Color("#67588f")
-			m.material_override=mat;add_child(m);proof_meshes.append(m)
-	for m in proof_meshes:m.visible=enabled
+	LevelStructure.show_geometry(self,collision_bodies,proof_meshes,enabled)
+	if is_instance_valid(underlayer_water_mesh):underlayer_water_mesh.visible=enabled
+	if is_instance_valid(cave_scenery):cave_scenery.visible=enabled
 
 func water_bodies(actors:Array):
 	var living:Array=[]

@@ -24,7 +24,8 @@ static func _integer(v:Variant)->bool:return (v is int or v is float) and is_fin
 static func _number(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
 
 static func valid_payload(data:Dictionary)->bool:
- if not data.keys().all(func(k):return k in ["contract","core","technical","camera","hack_discoveries"]) or not data.has_all(["contract","core","technical"]) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
+ if not data.keys().all(func(k):return k in ["contract","core","technical","camera","hack_discoveries","authored_cat"]) or not data.has_all(["contract","core","technical"]) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
+ if not data.get("authored_cat",false) is bool:return false
  var discoveries:Variant=data.get("hack_discoveries",{})
  if not discoveries is Dictionary or not discoveries.keys().all(func(k):return k in ["cursor","interface","self","wand_slot","wand_upgrade"] and discoveries[k] is bool):return false
  var raw:Dictionary=data.core
@@ -149,6 +150,8 @@ func capture(game:Node)->Dictionary:
  for row:Dictionary in raw.pockets.items:row.erase("instance");row.erase("model")
  raw.pockets.progress={"consumed":game.pockets.consumed,"last_consumed":game.pockets.last_consumed}
  var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
+ # Optional world variant; old no-cat profiles never need rewriting.
+ if game.world.meadow_cat_enabled:result["authored_cat"]=true
  if game.direct_hack.discoveries.values().has(true):result["hack_discoveries"]=game.direct_hack.discoveries.duplicate(true)
  if not valid_payload(result):last_rejection="payload";return {}
  return result
@@ -160,6 +163,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not game.has_meta(&"profile_import_staging") or game.get_meta(&"profile_import_staging")!=true:return _fail("not_staging")
  if not valid_payload(payload):return _fail("payload")
  var w:Node=game.world;var core:RefCounted=game.world_history.restore_core
+ if w.meadow_cat_enabled!=bool(payload.get("authored_cat",false)):return _fail("authored_cat_variant")
  var fresh:Dictionary=core.capture(true)
  if fresh.is_empty():return _fail("fresh_not_quiet")
  var raw:Dictionary=payload.core.duplicate(true)

@@ -21,6 +21,7 @@ var authored_maples_enabled:=true
 var maples:Dictionary={}
 var shell_host:Node
 @export var developer_demo:=true
+@export var meadow_cat_enabled:=false
 var profile_staging:=false
 var player_outside:=false
 var stage:Node3D
@@ -237,7 +238,10 @@ func _unhandled_key_input(e:InputEvent):
 	if e.is_action_pressed("reset_meadow") and not e.is_echo():reset_player()
 	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=.86
 	if e.is_action_pressed("camera_close") and not e.is_echo():view_ratio=.72
-	if e.keycode==KEY_F8 and e.pressed and not e.echo:stage.set_underlayer(not stage.underlayer_visible)
+	if e.keycode==KEY_F8 and e.pressed and not e.echo:
+		stage.set_underlayer(not stage.underlayer_visible)
+		for tree in maples.values():
+			if is_instance_valid(tree):tree.set_underlayer_style(stage.underlayer_visible)
 	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.cycle_art()
 	if e.keycode==KEY_F10 and e.pressed and not e.echo:contact_shadows_enabled=not contact_shadows_enabled
 	if e.keycode==KEY_F11 and e.pressed and not e.echo:gameplay.cycle_fox_face()
@@ -526,7 +530,7 @@ func _update_camera(dt:float):
 	var ref:=Vector2(centre.x,centre.z*Stage.S-(centre.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var foot:=Vector2(observed.x,observed.z*Stage.S-(observed.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var half:Vector2=Stage.VIEW*.5*camera_ratio
-	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art else Stage.ART_BOUNDS
+	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art and not stage.underlayer_visible else Stage.ART_BOUNDS
 	var low:Vector2=art_bounds.position-Stage.VIEW*.5+half
 	var high:Vector2=art_bounds.end-Stage.VIEW*.5-half
 	# The normal wide composition stays still. At a real elevated ledge

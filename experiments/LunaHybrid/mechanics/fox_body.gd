@@ -4,6 +4,7 @@ extends RigidBody3D
 ## force; the model animates measured displacement instead of moving a sprite.
 const Creature=preload("res://fauna/creature.gd")
 const Fox = preload("res://fox/fox.gd")
+const Cat=preload("res://cat/sdf_cat.gd")
 const Params = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const Record = preload("res://scripts/core/entity_record.gd")
 const BurnSmoke=preload("res://mechanics/fauna_burn_smoke.gd")
@@ -102,8 +103,8 @@ var _portal_layer:=4
 var _portal_mask:=1|2|4|8
 func setup(id:String,target:Node3D,overrides:Dictionary={},kind:="fox"):
 	species=kind
-	species_label={"fox":"Лиса","turtle":"Черепаха","axolotl":"Аксолотль"}.get(kind,"Лиса")
-	original_color={"fox":COLOR_ORIGINAL,"turtle":Creature.TURTLE,"axolotl":Creature.AXO}.get(kind,COLOR_ORIGINAL)
+	species_label={"fox":"Лиса","turtle":"Черепаха","axolotl":"Аксолотль","cat":"Котик"}.get(kind,"Лиса")
+	original_color={"fox":COLOR_ORIGINAL,"turtle":Creature.TURTLE,"axolotl":Creature.AXO,"cat":Cat.ORIGINAL}.get(kind,COLOR_ORIGINAL)
 	paint_color=original_color;color_from=original_color
 	entity_id=id
 	brain=target
@@ -111,6 +112,7 @@ func setup(id:String,target:Node3D,overrides:Dictionary={},kind:="fox"):
 	var defaults:Dictionary={"alive":true,"ai_enabled":true,"behavior_mode":"WANDER","speed":1.25,"mass":1.,"size":1.,"gravity_scale":1.,"max_health":100,"health":100,"bounciness":0.}
 	if kind=="turtle":defaults.speed=.62;defaults.mass=2.3
 	if kind=="axolotl":defaults.speed=.86;defaults.mass=.7
+	if kind=="cat":defaults.speed=.95;defaults.mass=.8
 	defaults.merge(overrides,true)
 	record=Record.new(id,species,species_label,parameters,defaults)
 	hp=int(record.get_parameter("health"))
@@ -131,8 +133,8 @@ func _ready():
 	linear_damp=_base_linear_damp
 	angular_damp=_base_angular_damp
 	physics_material_override=PhysicsMaterial.new()
-	physics_material_override.friction=.68 if species=="fox" else .22
-	model=Fox.new() if species=="fox" else Creature.new(species);model.name="FoxModel";add_child(model);model.position.y=.021
+	physics_material_override.friction=.68 if species in ["fox","cat"] else .22
+	model=Fox.new() if species=="fox" else Cat.new() if species=="cat" else Creature.new(species);model.name="FoxModel";add_child(model);model.position.y=.021
 	burn_smoke=BurnSmoke.new();burn_smoke.name="BurnSmoke";add_child(burn_smoke)
 	collider=CollisionShape3D.new();collider.name="RealFoxCollision";add_child(collider)
 	collision_ready=true
@@ -163,10 +165,13 @@ func set_body_style(variant:int):
 	model.reset_motion()
 	old.queue_free()
 
+static func radius_for(kind:String)->float:return BASE_RADIUS if kind=="fox" else .32 if kind=="turtle" else .23 if kind=="cat" else .34
+static func height_for(kind:String)->float:return BASE_HEIGHT if kind=="fox" else .66 if kind=="turtle" else .70 if kind=="cat" else .69
+static func display_scale_for(kind:String)->float:return BASE_SCALE if kind=="fox" else .79 if kind=="turtle" else .64 if kind=="cat" else .74
 func shape_at(value:float)->CapsuleShape3D:
 	var s:=CapsuleShape3D.new()
-	s.radius=(BASE_RADIUS if species=="fox" else .32 if species=="turtle" else .34)*value
-	s.height=(BASE_HEIGHT if species=="fox" else .66 if species=="turtle" else .69)*value
+	s.radius=radius_for(species)*value
+	s.height=height_for(species)*value
 	return s
 func _write_size(value:float):
 	if not collision_ready:return
@@ -174,7 +179,7 @@ func _write_size(value:float):
 	# No shared mutable shape between original or clone.
 	collider.shape=shape
 	collider.position.y=shape.height*.5+.013
-	model.scale=Vector3.ONE*((BASE_SCALE if species=="fox" else .79 if species=="turtle" else .74)*value)
+	model.scale=Vector3.ONE*(display_scale_for(species)*value)
 	size_current=value
 func can_place(point:Vector3,value:float)->bool:
 	if not point.is_finite() or not is_inside_tree():return false
@@ -539,7 +544,7 @@ func _physics_process(real_dt:float):
 			desired=lure.normalized()*speed*.78 if lure.length()>.30 else Vector3.ZERO
 		if frozen>0.:desired=Vector3.ZERO;pursuit.clear()
 		var error:=desired-Vector3(canonical.x,0.,canonical.z)
-		var gain:=26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.
+		var gain:=26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species in ["fox","cat"] else 12.
 		var drive_force:=error.limit_length(3.)*mass*gain
 		# Half drive must not become a fake full freeze because the reduced
 		# force no longer overcomes the unchanged real Coulomb friction.

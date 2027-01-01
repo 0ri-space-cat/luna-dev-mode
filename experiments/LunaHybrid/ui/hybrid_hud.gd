@@ -307,7 +307,7 @@ func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Te
 	_remote_entity=entity_id
 	# Native 3D portraits and masks are exact model renders, not substitutes
 	# using the wrong species. Legacy fox art remains only as fallback.
-	if paint_kind in ["fox","turtle","axolotl"]:
+	if paint_kind in ["fox","turtle","axolotl","cat"]:
 		var native:=_hybrid_portrait(paint_kind)
 		if native.has("art"):
 			art=native.art;mask=native.mask

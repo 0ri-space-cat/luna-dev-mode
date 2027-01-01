@@ -19,7 +19,7 @@ const KEYS:=[
 	[1200.,Color("#b7adf0"),.59,.12],
 	[1320.,Color("#8298df"),.82,0.],
 	[1440.,Color("#8298df"),.82,0.]]
-const WORLD_MATERIALS:=["res://luna/cel.gdshader","res://luna/line.gdshader","res://fox/paint.gdshader","res://fox/line.gdshader","res://tools3d/tool_paint.gdshader","res://tools3d/tool_line.gdshader","res://tools3d/lab_glass.gdshader","res://mechanics/flora_vine_3d.gdshader","res://world/maple_organic.gdshader","res://world/maple_organic_ink.gdshader"]
+const WORLD_MATERIALS:=["res://luna/cel.gdshader","res://luna/line.gdshader","res://fox/paint.gdshader","res://fox/line.gdshader","res://cat/sdf_cat.gdshader","res://cat/sdf_cat_line.gdshader","res://tools3d/tool_paint.gdshader","res://tools3d/tool_line.gdshader","res://tools3d/lab_glass.gdshader","res://mechanics/flora_vine_3d.gdshader","res://world/maple_organic.gdshader","res://world/maple_organic_ink.gdshader"]
 var world:Node3D
 var ambient:=Color.WHITE
 var outside_ambient:=Color.WHITE

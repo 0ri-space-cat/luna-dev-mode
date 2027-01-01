@@ -211,6 +211,11 @@ func setup(owner:Node3D):
 		var p:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.65
 		var donor:=spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,"axolotl")
 		if is_instance_valid(donor):module_bank.seed_authored_axolotl(donor);break
+	if world.meadow_cat_enabled:
+		for i in 12:
+			var angle:=PI*.12+TAU*float(i)/12.
+			var point:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.15
+			if is_instance_valid(spawn_fox(point,{},FoxBody.COLOR_ORIGINAL,-1.,"cat")):break
 	for id:String in foxes:
 		var actual:RigidBody3D=foxes[id]
 		profile_authored_fauna[id]=actual.species
@@ -628,8 +633,10 @@ func open_remote(body:RigidBody3D):
 	remote_target=body.entity_id
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.4)
-	var art:Texture2D=load("res://fauna/"+body.species+"-portrait.png")
-	var mask:Texture2D=load("res://fauna/"+body.species+"-mask.png")
+	var portrait:String="res://fauna/"+body.species+"-portrait.png"
+	var mask_path:String="res://fauna/"+body.species+"-mask.png"
+	var art:Texture2D=load(portrait) if ResourceLoader.exists(portrait) else null
+	var mask:Texture2D=load(mask_path) if ResourceLoader.exists(mask_path) else null
 	hud.show_remote(body.entity_id,body.species_label,art,mask,body.remote_hue,body.species)
 func remote_action(action:String,payload:Dictionary):
 	if action=="appearance_applied":
@@ -643,7 +650,7 @@ func remote_action(action:String,payload:Dictionary):
 		var rain:=Rain.new(body,target,hue);add_child(rain)
 	elif action=="spawn_selected":
 		var id:=str(payload.get("id","")).to_lower()
-		if id in ["fox","turtle","axolotl"]:
+		if id in ["fox","turtle","axolotl","cat"]:
 			for i in 12:
 				var dir:Vector3=world.girl.global_basis.z.rotated(Vector3.UP,TAU*float(i)/12.)
 				var p:Vector3=world.player.global_position+dir*1.2
@@ -1245,6 +1252,9 @@ func handle_input(e:InputEvent)->bool:
 				var entries:Array[Dictionary]=[{"id":"fox","label":"Лиса","name":"Лиса","category":"Существа","texture":art,"art":art,"description":"Луговая фауна"}]
 				entries.append({"id":"turtle","label":"Черепаха","name":"Черепаха","category":"Существа","texture":load("res://fauna/turtle-portrait.png"),"art":load("res://fauna/turtle-portrait.png"),"description":"Луговая фауна"})
 				entries.append({"id":"axolotl","label":"Аксолотль","name":"Аксолотль","category":"Существа","texture":load("res://fauna/axolotl-portrait.png"),"art":load("res://fauna/axolotl-portrait.png"),"description":"Луговая фауна"})
+				if ResourceLoader.exists("res://fauna/cat-portrait.png"):
+					var cat_art:Texture2D=load("res://fauna/cat-portrait.png")
+					entries.append({"id":"cat","label":"Котик","name":"Котик","category":"Существа","texture":cat_art,"art":cat_art,"description":"Луговая фауна"})
 				hud.show_remote_spawner(entries)
 				return true
 	if e is InputEventMouseButton and e.pressed:

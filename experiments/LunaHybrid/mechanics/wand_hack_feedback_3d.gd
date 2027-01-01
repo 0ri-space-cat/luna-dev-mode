@@ -6,7 +6,8 @@ extends Node
 ## mesh by its material pass; the whole model shifts as a visual-only
 ## camera registration. Physical transform, skin and paint are unchanged. No effect is applied to the separate system report.
 const GHOST=preload("res://rendering/wand_glitch_ghost_3d.gdshader")
-const PAINTS:=["res://fox/paint.gdshader","res://luna/cel.gdshader","res://tools3d/tool_paint.gdshader"]
+const CAT_GHOST=preload("res://cat/sdf_cat_ghost.gdshader")
+const PAINTS:=["res://fox/paint.gdshader","res://cat/sdf_cat.gdshader","res://luna/cel.gdshader","res://tools3d/tool_paint.gdshader"]
 const BURST:=.38
 const CEL_COUNT:=8
 const REPEAT_MIN:=2.8
@@ -187,12 +188,14 @@ func _begin_burst():
     tail=tail.next_pass;guard+=1
    if guard>=16 or tails.has(tail.get_instance_id()):continue
    tails[tail.get_instance_id()]=true
-   var mag:=ShaderMaterial.new();mag.shader=GHOST;mag.render_priority=1
-   var cyan:=ShaderMaterial.new();cyan.shader=GHOST;cyan.render_priority=1
+   var cat_skin:=str(mat.get_meta("alchemy_ghost_original",mat.shader.resource_path))=="res://cat/sdf_cat.gdshader"
+   var ghost_shader:Shader=CAT_GHOST if cat_skin else GHOST
+   var mag:=ShaderMaterial.new();mag.shader=ghost_shader;mag.render_priority=1
+   var cyan:=ShaderMaterial.new();cyan.shader=ghost_shader;cyan.render_priority=1
    mag.set_shader_parameter("register_color",Vector3(.95,.12,.68))
    cyan.set_shader_parameter("register_color",Vector3(.07,.82,1.0))
    mag.next_pass=cyan
-   ghost_rows.append({"tail":tail,"mag":mag,"cyan":cyan})
+   ghost_rows.append({"tail":tail,"mag":mag,"cyan":cyan,"cat_pose":mat if cat_skin else null})
    tail.next_pass=mag
  if paint_mats.is_empty():repeat_wait=REPEAT_MAX;return
  # Identity wrapper is presentation only. Animators keep writing the
@@ -227,6 +230,11 @@ func _present_burst():
  for m in paint_mats:
   if is_instance_valid(m):m.set_shader_parameter("wand_glitch_wash",strength)
  for row:Dictionary in ghost_rows:
+  if is_instance_valid(row.get("cat_pose")):
+   for parameter:String in ["gait_phase","gait_amount","idle_time","blink"]:
+    var current:Variant=row.cat_pose.get_shader_parameter(parameter)
+    if is_instance_valid(row.mag):row.mag.set_shader_parameter(parameter,current)
+    if is_instance_valid(row.cyan):row.cyan.set_shader_parameter(parameter,current)
   if is_instance_valid(row.mag):
    row.mag.set_shader_parameter("registration_px",reg[active_cel])
    row.mag.set_shader_parameter("register_opacity",.96*ghost*fade)

@@ -433,7 +433,7 @@ func _catalog_defaults(id:String,species:String)->RefCounted:
 	return Record.new(id,species,species,Params.new())
 func _ordinary_catalog(id:String,state:Dictionary,address:String,allow_stored:=false)->bool:
 	var species:String=state.get("species","")
-	if species not in ["fox","turtle","axolotl"] or not _catalog_id(id,species) or state.get("catalog_printed",false)!=true or state.get("spawn_origin","")!="" or state.get("spawn_parent","")!="" or state.get("lake_copy_index",0)!=0 or not state.get("stored") is bool or (state.stored and not allow_stored) or not state.get("components") is Dictionary or not state.components.is_empty():return false
+	if species not in ["fox","turtle","axolotl","cat"] or not _catalog_id(id,species) or state.get("catalog_printed",false)!=true or state.get("spawn_origin","")!="" or state.get("spawn_parent","")!="" or state.get("lake_copy_index",0)!=0 or not state.get("stored") is bool or (state.stored and not allow_stored) or not state.get("components") is Dictionary or not state.components.is_empty():return false
 	var at:=read_vec(state.get("position"))
 	if not at.is_finite() or history.address(at)!=address:return false
 	var record:=_catalog_defaults(id,species)
@@ -448,7 +448,7 @@ func _copy_serial(id:String,species:String)->int:
 # may reconstruct them; the ordinary historical roster law remains Catalog.
 func _ordinary_copy(id:String,state:Dictionary,address:String,allow_stored:=false)->bool:
 	var species:Variant=state.get("species");var origin:Variant=state.get("spawn_origin");var source:Variant=state.get("spawn_parent")
-	if not species is String or species not in ["fox","turtle","axolotl"] or origin not in ["lake_copy","hack_copy"] or not source is String or state.get("catalog_printed",true)!=false or not state.get("stored") is bool or (state.stored and not allow_stored) or not state.get("components") is Dictionary or not state.components.is_empty():return false
+	if not species is String or species not in ["fox","turtle","axolotl","cat"] or origin not in ["lake_copy","hack_copy"] or not source is String or state.get("catalog_printed",true)!=false or not state.get("stored") is bool or (state.stored and not allow_stored) or not state.get("components") is Dictionary or not state.components.is_empty():return false
 	var index:=_copy_serial(id,species);var source_index:=_copy_serial(source,species)
 	if index<2 or source_index<1 or source_index>=index:return false
 	var ordinal:Variant=state.get("lake_copy_index",-1)
@@ -730,8 +730,8 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if not bound(state.size,float(spec.min),float(spec.max)) or not bound(state.goal,float(spec.min),float(spec.max)) or not number(state.spring) or not bound(state.hp,0.,float(params.max_health)) or not state.stored is bool or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("fauna")
 		if state.stored:
 			stored_ids.append(id);continue
-		var radius:float=(Fox.BASE_RADIUS if state.species=="fox" else .32 if state.species=="turtle" else .34)*float(state.size)
-		var height:float=(Fox.BASE_HEIGHT if state.species=="fox" else .66 if state.species=="turtle" else .69)*float(state.size)
+		var radius:float=Fox.radius_for(state.species)*float(state.size)
+		var height:float=Fox.height_for(state.species)*float(state.size)
 		if not _capsule_geometry(planned,read_vec(state.position),radius,height,excluded):return _fail("fauna_geometry")
 	if stored_ids.size()>1 or (stored_ids.is_empty() and raw.capsule!="") or (not stored_ids.is_empty() and raw.capsule!=stored_ids[0]):return _fail("capsule_custody")
 	for id:String in artifacts:

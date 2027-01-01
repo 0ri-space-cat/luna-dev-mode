@@ -33,6 +33,19 @@ var authored_position:=Vector3.INF
 var entity_id:="ITEM_MAPLE"
 var clock_source:Node
 var has_world_clock:=false
+var underlayer_material:ShaderMaterial
+var underlayer_ink:ShaderMaterial
+func set_underlayer_style(enabled:bool):
+ if not is_instance_valid(model) or not is_instance_valid(outline):return
+ if enabled:
+  if underlayer_material==null:
+   underlayer_material=ShaderMaterial.new();underlayer_material.shader=preload("res://world/underlayer_surface_3d.gdshader")
+   underlayer_material.set_shader_parameter("base_color",Color("#061d30"));underlayer_material.set_shader_parameter("grid_strength",.18)
+   underlayer_ink=ShaderMaterial.new();underlayer_ink.shader=Ink;underlayer_ink.set_shader_parameter("ink",Color("#43dbe9"))
+  model.material_override=underlayer_material;outline.material_override=underlayer_ink
+ else:
+  model.material_override=null;outline.material_override=null
+
 func _ready():
  name="SculptedMeadowMaple"
  collision_layer=4;collision_mask=1|2|4|8
