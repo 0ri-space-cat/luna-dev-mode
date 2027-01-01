@@ -3,6 +3,7 @@ extends Node
 ## are committed together; no form grants a free module.
 const PanelUI=preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const Props=preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
+const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
 const FORMS={"fox":{"label":"Лиса","speed":1.25,"size":1.,"original":Color("#ffdba8")},"turtle":{"label":"Черепаха","speed":.62,"size":.8,"original":Color("#acc17a")},"axolotl":{"label":"Аксолотль","speed":.86,"size":1.,"original":Color("#f8b4ce"),"description":"Водяное существо с мягкими жабрами и хвостом."},"cat":{"label":"Котик","speed":.95,"size":1.,"original":Color("#f18130"),"description":"Трёхцветный луговой котик."}}
 const LIMIT=32
@@ -10,6 +11,7 @@ var game:Node
 var bank:RefCounted
 var panel:Control
 var known:Dictionary={}
+var discovery_receipts:Dictionary={}
 var owns_pause=false
 var old_hud=true
 var stage_id=0
@@ -33,7 +35,9 @@ func observe():
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or not FORMS.has(b.species) or known.has(b.species) or not b.is_visible_in_tree() or not game._near(b):continue
 		if game.world.camera.is_position_behind(b.global_position):continue
 		var point:Vector2=game.world.camera.unproject_position(b.global_position+Vector3.UP*.3)
-		if game.world.get_viewport().get_visible_rect().has_point(point):known[b.species]=true
+		if game.world.get_viewport().get_visible_rect().has_point(point):
+			known[b.species]=true
+			discovery_receipts[b.species]=[b.entity_id,str(b.get_instance_id()),str(b.get_rid().get_id()),game.world_clock.world_seconds]
 func forms()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for id:String in FORMS:
@@ -142,6 +146,7 @@ func tick(dt:float):
 	# and its finite module transaction succeeded. Ordinary forms with
 	# no extra components are eligible for the scoped structural history.
 	body.set_meta(&"catalog_printed",true)
+	CatalogHistory.note_print(game,body,game.serial)
 	last_id=body.entity_id
 	# Compact native summoning halo; actual printed body participates in physics.
 	_print_effect(body.global_position,body.size_current)
