@@ -1,0 +1,58 @@
+name: Native physical hook drag
+on:
+  push:
+    branches: [proof/luna-physical-hook-drag-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "30"
+      LUNA_HOOK_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Official Godot 4.8 and native X11
+        run: |
+          command -v xvfb-run && command -v Xvfb && command -v ffmpeg && command -v xauth || { sudo apt-get update -qq -o Acquire::Retries=1; sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg; }
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Actual ring and bag icon to 3D geometry and creature sway
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_HOOK_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps 30 --script res://qa/physical_hook_drag_3d.gd > "$out/hook.log" 2>&1
+          cat "$out/hook.log"
+          grep -q 'PASS original 3D tool/item mesh and actual held creature swing' "$out/hook.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|custom_samplers' "$out/hook.log"
+          cd "$out"
+          for reel in tool-start tool food-start food fox; do
+            ffmpeg -y -loglevel error -framerate 30 -i "$reel/%04d.png" -c:v libx264 -crf 18 -pix_fmt yuv420p "$reel.mp4"
+            cp "$reel/0008.png" "$reel-0008.png"
+            cp "$reel/0000.png" "$reel-0000.png"
+            rm -r "$reel"
+          done
+          printf "file 'tool-start.mp4'\nfile 'tool.mp4'\nfile 'food-start.mp4'\nfile 'food.mp4'\nfile 'fox.mp4'\n" > sequence.txt
+          ffmpeg -y -loglevel error -f concat -safe 0 -i sequence.txt -c copy "LUNA-physical-hook-drag-${LUNA_HOOK_SHELL}.mp4"
+          rm sequence.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hook-native-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
