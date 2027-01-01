@@ -41,6 +41,7 @@ func _body_snapshot(b:Node3D,id:String)->Dictionary:
 	var transit:bool=(world.player_outside or gameplay.portals.player_transit.active()) if player else b.portal_pending() if rigid else b.portal_in_transit
 	# A reserved cursor body is not an available past pose for local Echo.
 	if is_instance_valid(gameplay.direct_hack) and gameplay.direct_hack.dragging_subject(b):transit=true
+	if player and (gameplay.ride.busy() or gameplay.hand_carry.busy() or gameplay.door_runtime.busy() or gameplay.camera_runtime.released_luna):transit=true
 	if (player and (world.window_slide.active() or world.magnetic_slide.active())) or (not player and not rigid and b.window_slide.active()) or (rigid and (not b.window_brace.is_zero_approx() or b.window_knockdown.active())):transit=true
 	var alive:bool=gameplay.health>0. if player else bool(b.get_parameter("alive")) if rigid else true
 	var v:Vector3=b.sim_velocity() if rigid else b.velocity
@@ -55,6 +56,7 @@ func _body_snapshot(b:Node3D,id:String)->Dictionary:
 func _capture()->Dictionary:
 	var entities:Array[Dictionary]=[_body_snapshot(world.player,"LUNA")]
 	var witnesses:Dictionary={}
+	if entities[0].alive and not entities[0].transit and world.player.visible:witnesses["LUNA"]=[world.player.get_instance_id(),entities[0].address,world.reset_count,branch]
 	for registry:Dictionary in [gameplay.foxes,world.lake.clones]:
 		for id:String in registry:
 			var b:Node3D=registry[id]
@@ -112,8 +114,9 @@ func echo_position(b:Node3D,seconds:float)->Vector3:
 	if not is_instance_valid(b) or not is_finite(seconds) or seconds<=0. or seconds>60. or now<seconds:return Vector3.INF
 	var desired:=now-seconds
 	var previous:=now
-	var id:String=b.entity_id
-	var expected:Array=[b.get_instance_id(),address(b.global_position),b.local_history_epoch]
+	var player:bool=b==world.player
+	var id:String="LUNA" if player else b.entity_id
+	var expected:Array=[b.get_instance_id(),address(b.global_position),world.reset_count,branch] if player else [b.get_instance_id(),address(b.global_position),b.local_history_epoch]
 	for i in range(_records.size()-1,-1,-1):
 		var row:=_records[i]
 		var stamp:float=row.stamp

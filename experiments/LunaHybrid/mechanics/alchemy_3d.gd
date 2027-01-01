@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["DORMANT","MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["PHASE_SHIFT","DORMANT","MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -143,7 +143,7 @@ func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="CHARM"):return Color("#e6aedb")
 	if effects.any(func(e):return e.id=="RAGE"):return Color("#e7a174")
 	if effects.any(func(e):return e.id=="ENERGY"):return Color("#b5e5e3")
-	if effects.any(func(e):return e.id=="SHIFT"):return Color("#dc8df5")
+	if effects.any(func(e):return e.id in ["SHIFT","PHASE_SHIFT"]):return Color("#dc8df5")
 	if effects.any(func(e):return e.id=="WORLD_HASTE"):return Color("#b4a0ed").lerp(Color("#aba1e5"),.5)
 	if effects.any(func(e):return e.id=="TEMPO"):return Color("#aba1e5")
 	if effects.any(func(e):return e.id=="WIND"):return Color("#98d2d3")
@@ -157,7 +157,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","DORMANT","MIST"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","PHASE_SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","DORMANT","MIST"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -370,8 +370,8 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 		if effect.id=="DORMANT" and (body.freeze or body.frozen>0. or body.has_meta("water_bubble") or body.has_meta("flora_rooted") or body.has_meta("alchemy_rooted")):return {}
 		if effect.id=="MIST" and not mist.valid_at(body.global_position):return {}
 		if effect.id=="STONE" and (gameplay.ride.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
-		if effect.id=="SHIFT":
-			var dest:=_shift_destination(body)
+		if effect.id in ["SHIFT","PHASE_SHIFT"]:
+			var dest:=_phase_destination(body) if effect.id=="PHASE_SHIFT" else _shift_destination(body)
 			if not dest.is_finite():return {}
 			result.shift_destination=dest
 		# The current supported ASLEEP schema belongs to real fauna only.
@@ -417,7 +417,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"GLIDE":_start_glide(body,float(e.value))
 			"JET":_start_jet(body,float(e.value))
 			"MIST":return mist.release_at(body.global_position,float(e.value))
-			"SHIFT":_shift(body,plan.shift_destination)
+			"SHIFT","PHASE_SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
 			"WORLD_HASTE":world_haste_remaining=maxf(world_haste_remaining,float(e.value))
@@ -474,6 +474,17 @@ func _shift_destination(body:Node3D)->Vector3:
 		if not _shift_visible(shape,dest) or not gameplay.spatial_wand._dry_support(shape,dest,excluded) or not gameplay.spatial_wand._space(shape,dest,excluded):continue
 		return dest
 	return Vector3.INF
+# R36: the very same immutable physical history as Echo/HOUR, not a
+# random SHIFT or temporal reconstruction of health and inventory.
+func _phase_destination(body:Node3D)->Vector3:
+	if not _shift_eligible(body) or (body==world.player and (world.window_slide.active() or world.magnetic_slide.active())):return Vector3.INF
+	var past:Vector3=gameplay.world_history.echo_position(body,60.)
+	if not past.is_finite() or (past.x>20.)!=(body.global_position.x>20.):return Vector3.INF
+	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var excluded:Array[RID]=[body.get_rid()]
+	var dest:Vector3=past+Vector3.UP*gameplay.spatial_wand.CLEARANCE
+	if not gameplay.spatial_wand._dry_support(shape,dest,excluded) or not gameplay.spatial_wand._space(shape,dest,excluded):return Vector3.INF
+	return dest
 func _shift(body:Node3D,dest:Vector3):
 	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
 	var origin:Vector3=body.global_position
