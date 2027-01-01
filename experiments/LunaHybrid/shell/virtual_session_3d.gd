@@ -37,6 +37,7 @@ var cursor_overlay:Control
 var cursor_clipped:=false
 var cursor_hidden:=false
 var clipped_pointer:=Vector2.ZERO
+var alpha:=preload("res://shell/alpha_desktop_3d.gd").new()
 var frame_runtime:=preload("res://shell/frame_runtime_3d.gd").new()
 var window_inertia:=preload("res://mechanics/window_inertia_3d.gd").new()
 
@@ -69,6 +70,7 @@ func _ready():
 	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.developer_demo=developer_demo;world.meadow_cat_enabled=meadow_cat_enabled;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
 	frame_runtime.setup(self)
+	alpha.setup(self)
 	world.gameplay.hud.pause_menu.configure_virtual_display(func()->String:return display_mode,set_display_mode)
 	frame.grab_focus();_refresh_rights()
 
@@ -83,10 +85,11 @@ func _refresh_rights():
 	if allowed and cursor_hidden:_release_clip()
 	if is_instance_valid(resize_handle):resize_handle.queue_redraw()
 func _process(_dt:float):
-	if is_instance_valid(world):_refresh_rights()
+	if is_instance_valid(world):_refresh_rights();alpha.refresh()
 func _physics_process(dt:float):
 	window_inertia.step(dt)
-	frame_runtime.step(dt)
+	if alpha.owns_outside():alpha.step(dt)
+	else:frame_runtime.step(dt)
 func _clamp_extent(extent:Vector2)->Vector2:
 	var maximum:Vector2=(size-Vector2(28,94)).max(Vector2(1,1))
 	var minimum:Vector2=(size*Vector2(.46,.43)).min(maximum)
@@ -114,6 +117,7 @@ func _layout():
 	desktop.present(game_rect(),display_mode==WINDOWED,minimized)
 	_place_resize()
 	frame_runtime.layout()
+	alpha.layout()
 	queue_redraw()
 func _place_resize():
 	if not is_instance_valid(resize_handle):return
@@ -188,9 +192,11 @@ func _input(event:InputEvent):
 	if profile_staging:return
 	if not is_instance_valid(world):return
 	if is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
+	if alpha.owns_outside() and alpha.route(event):get_viewport().set_input_as_handled();return
 	if event is InputEventMouse:
 		if frame_runtime.route_pointer(event):get_viewport().set_input_as_handled();return
 		if _clip_pointer(event):get_viewport().set_input_as_handled();return
+		if alpha.route(event):get_viewport().set_input_as_handled();return
 		if dragging or resizing:
 			if event is InputEventMouseMotion:
 				if not event.button_mask&MOUSE_BUTTON_MASK_LEFT:dragging=false;resizing=false
@@ -223,7 +229,7 @@ func _input(event:InputEvent):
 	game_viewport.push_input(event,true);get_viewport().set_input_as_handled()
 func _notification(what:int):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		frame_runtime.cancel_desktop_drag();cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
+		alpha.cancel();frame_runtime.cancel_desktop_drag();cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
 func _exit_tree():_release_clip()
 func _paint_cursor():
 	if cursor_clipped:cursor_overlay.draw_texture(Cursor,clipped_pointer-Vector2(4,4))

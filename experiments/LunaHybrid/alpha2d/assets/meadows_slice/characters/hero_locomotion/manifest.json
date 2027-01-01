@@ -1,0 +1,3293 @@
+{
+  "schema": 1,
+  "edition": "illustrated_full_cels_v1",
+  "heroes": {
+    "ori": {
+      "source": {
+        "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+        "sha256": "71d994f20964d28adcf39592ef8acb982443904c1e0e1a788e99726f1e8e6ff8"
+      },
+      "cycle_seconds": 0.64,
+      "stride_world": 86.57895,
+      "nominal_height": 210,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "ori/idle-0.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.32761311
+          },
+          "walk": [
+            {
+              "file": "ori/idle-0.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-0.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-0.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-0.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "ori/idle-1.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.32761311
+          },
+          "walk": [
+            {
+              "file": "ori/idle-1.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-1.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-1.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-1.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "ori/idle-2.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.32761311
+          },
+          "walk": [
+            {
+              "file": "ori/idle-2.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-2.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-2.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-2.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "ori/idle-3.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.32761311
+          },
+          "walk": [
+            {
+              "file": "ori/idle-3.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-3.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-3.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-3.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "ori/idle-4.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.32761311
+          },
+          "walk": [
+            {
+              "file": "ori/idle-4.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-4.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-4.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            },
+            {
+              "file": "ori/idle-4.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.32761311
+            }
+          ]
+        }
+      }
+    },
+    "leya": {
+      "source": {
+        "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+        "sha256": "71d994f20964d28adcf39592ef8acb982443904c1e0e1a788e99726f1e8e6ff8"
+      },
+      "cycle_seconds": 0.64,
+      "stride_world": 84.10526,
+      "nominal_height": 204,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "leya/idle-0.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.31677019
+          },
+          "walk": [
+            {
+              "file": "leya/idle-0.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-0.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-0.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-0.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "leya/idle-1.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.31677019
+          },
+          "walk": [
+            {
+              "file": "leya/idle-1.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-1.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-1.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-1.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "leya/idle-2.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.31677019
+          },
+          "walk": [
+            {
+              "file": "leya/idle-2.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-2.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-2.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-2.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "leya/idle-3.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.31677019
+          },
+          "walk": [
+            {
+              "file": "leya/idle-3.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-3.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-3.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-3.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "leya/idle-4.webp",
+            "rect": [
+              0,
+              0,
+              560,
+              740
+            ],
+            "pivot": [
+              304.0,
+              690.0
+            ],
+            "unit": 0.31677019
+          },
+          "walk": [
+            {
+              "file": "leya/idle-4.webp",
+              "rect": [
+                560,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-4.webp",
+              "rect": [
+                1120,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-4.webp",
+              "rect": [
+                1680,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            },
+            {
+              "file": "leya/idle-4.webp",
+              "rect": [
+                2240,
+                0,
+                560,
+                740
+              ],
+              "pivot": [
+                304.0,
+                690.0
+              ],
+              "unit": 0.31677019
+            }
+          ]
+        }
+      }
+    },
+    "miya": {
+      "source": {
+        "archive": "LUNA-Miya-Actions-Godot43.zip",
+        "sha256": "6e3328bf0153dc9d5ef0904d0f9af9d2a62c278732785259e23f8895c0c95802"
+      },
+      "cycle_seconds": 0.98,
+      "stride_world": 106.14035,
+      "nominal_height": 220,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "miya/idle-0.webp",
+            "rect": [
+              0,
+              0,
+              384,
+              480
+            ],
+            "pivot": [
+              192.0,
+              455.0
+            ],
+            "unit": 0.50228311
+          },
+          "walk": [
+            {
+              "file": "miya/walk-0.webp",
+              "rect": [
+                0,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-0.webp",
+              "rect": [
+                384,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-0.webp",
+              "rect": [
+                768,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-0.webp",
+              "rect": [
+                1152,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-0.webp",
+              "rect": [
+                1536,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-0.webp",
+              "rect": [
+                1920,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "miya/idle-1.webp",
+            "rect": [
+              0,
+              0,
+              384,
+              480
+            ],
+            "pivot": [
+              192.0,
+              455.0
+            ],
+            "unit": 0.50228311
+          },
+          "walk": [
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                0,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                384,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                768,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                1152,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                1536,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                1920,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                2304,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-1.webp",
+              "rect": [
+                2688,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "miya/idle-2.webp",
+            "rect": [
+              0,
+              0,
+              384,
+              480
+            ],
+            "pivot": [
+              192.0,
+              455.0
+            ],
+            "unit": 0.50228311
+          },
+          "walk": [
+            {
+              "file": "miya/walk-2.webp",
+              "rect": [
+                0,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-2.webp",
+              "rect": [
+                384,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-2.webp",
+              "rect": [
+                768,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-2.webp",
+              "rect": [
+                1152,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "miya/idle-3.webp",
+            "rect": [
+              0,
+              0,
+              384,
+              480
+            ],
+            "pivot": [
+              192.0,
+              455.0
+            ],
+            "unit": 0.50228311
+          },
+          "walk": [
+            {
+              "file": "miya/walk-3.webp",
+              "rect": [
+                0,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-3.webp",
+              "rect": [
+                384,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-3.webp",
+              "rect": [
+                768,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-3.webp",
+              "rect": [
+                1152,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "miya/idle-4.webp",
+            "rect": [
+              0,
+              0,
+              384,
+              480
+            ],
+            "pivot": [
+              192.0,
+              455.0
+            ],
+            "unit": 0.50228311
+          },
+          "walk": [
+            {
+              "file": "miya/walk-4.webp",
+              "rect": [
+                0,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-4.webp",
+              "rect": [
+                384,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-4.webp",
+              "rect": [
+                768,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-4.webp",
+              "rect": [
+                1152,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-4.webp",
+              "rect": [
+                1536,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            },
+            {
+              "file": "miya/walk-4.webp",
+              "rect": [
+                1920,
+                0,
+                384,
+                480
+              ],
+              "pivot": [
+                192.0,
+                455.0
+              ],
+              "unit": 0.50228311
+            }
+          ]
+        }
+      }
+    },
+    "toffi": {
+      "source": {
+        "archive": "LUNA-Toffi-Sprites-v4.zip",
+        "sha256": "9914893d80e15d54f4b015a3d8ee40ae2f2fcfb5307ea8c2319c02666b7e15f2"
+      },
+      "cycle_seconds": 1.0,
+      "stride_world": 102.89474,
+      "nominal_height": 204,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "toffi/idle-0.webp",
+            "rect": [
+              0,
+              0,
+              432,
+              520
+            ],
+            "pivot": [
+              216.0,
+              485.0
+            ],
+            "unit": 0.48
+          },
+          "walk": [
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                0,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                432,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                864,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                1296,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                1728,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                2160,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                2592,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-0.webp",
+              "rect": [
+                3024,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "toffi/idle-0.webp",
+            "rect": [
+              432,
+              0,
+              432,
+              520
+            ],
+            "pivot": [
+              216.0,
+              485.0
+            ],
+            "unit": 0.48
+          },
+          "walk": [
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                0,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                432,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                864,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                1296,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                1728,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                2160,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                2592,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-1.webp",
+              "rect": [
+                3024,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "toffi/idle-0.webp",
+            "rect": [
+              864,
+              0,
+              432,
+              520
+            ],
+            "pivot": [
+              216.0,
+              485.0
+            ],
+            "unit": 0.48
+          },
+          "walk": [
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                0,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                432,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                864,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                1296,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                1728,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                2160,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                2592,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-2.webp",
+              "rect": [
+                3024,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "toffi/idle-0.webp",
+            "rect": [
+              1296,
+              0,
+              432,
+              520
+            ],
+            "pivot": [
+              216.0,
+              485.0
+            ],
+            "unit": 0.48
+          },
+          "walk": [
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                0,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                432,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                864,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                1296,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                1728,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                2160,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                2592,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-3.webp",
+              "rect": [
+                3024,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "toffi/idle-0.webp",
+            "rect": [
+              1728,
+              0,
+              432,
+              520
+            ],
+            "pivot": [
+              216.0,
+              485.0
+            ],
+            "unit": 0.48
+          },
+          "walk": [
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                0,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                432,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                864,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                1296,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                1728,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                2160,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                2592,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            },
+            {
+              "file": "toffi/walk-4.webp",
+              "rect": [
+                3024,
+                0,
+                432,
+                520
+              ],
+              "pivot": [
+                216.0,
+                485.0
+              ],
+              "unit": 0.48
+            }
+          ]
+        }
+      }
+    },
+    "yuki": {
+      "source": {
+        "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+        "sha256": "83a888e27ca6f6d7e0302a4486df3dccb25a60e7f0e617814b4e179ebed5cbb4"
+      },
+      "cycle_seconds": 0.76,
+      "stride_world": 91.98246,
+      "nominal_height": 214,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "yuki/idle-0.webp",
+            "rect": [
+              0,
+              0,
+              320,
+              512
+            ],
+            "pivot": [
+              160.0,
+              486.0
+            ],
+            "unit": 0.50234742
+          },
+          "walk": [
+            {
+              "file": "yuki/walk-0.webp",
+              "rect": [
+                0,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-0.webp",
+              "rect": [
+                320,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-0.webp",
+              "rect": [
+                640,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-0.webp",
+              "rect": [
+                960,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "yuki/idle-0.webp",
+            "rect": [
+              320,
+              0,
+              320,
+              512
+            ],
+            "pivot": [
+              160.0,
+              486.0
+            ],
+            "unit": 0.50234742
+          },
+          "walk": [
+            {
+              "file": "yuki/walk-1.webp",
+              "rect": [
+                0,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-1.webp",
+              "rect": [
+                320,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-1.webp",
+              "rect": [
+                640,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-1.webp",
+              "rect": [
+                960,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "yuki/idle-0.webp",
+            "rect": [
+              640,
+              0,
+              320,
+              512
+            ],
+            "pivot": [
+              160.0,
+              486.0
+            ],
+            "unit": 0.50234742
+          },
+          "walk": [
+            {
+              "file": "yuki/walk-2.webp",
+              "rect": [
+                0,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-2.webp",
+              "rect": [
+                320,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-2.webp",
+              "rect": [
+                640,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-2.webp",
+              "rect": [
+                960,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "yuki/idle-0.webp",
+            "rect": [
+              960,
+              0,
+              320,
+              512
+            ],
+            "pivot": [
+              160.0,
+              486.0
+            ],
+            "unit": 0.50234742
+          },
+          "walk": [
+            {
+              "file": "yuki/walk-3.webp",
+              "rect": [
+                0,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-3.webp",
+              "rect": [
+                320,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-3.webp",
+              "rect": [
+                640,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-3.webp",
+              "rect": [
+                960,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "yuki/idle-0.webp",
+            "rect": [
+              1280,
+              0,
+              320,
+              512
+            ],
+            "pivot": [
+              160.0,
+              486.0
+            ],
+            "unit": 0.50234742
+          },
+          "walk": [
+            {
+              "file": "yuki/walk-4.webp",
+              "rect": [
+                0,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-4.webp",
+              "rect": [
+                320,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-4.webp",
+              "rect": [
+                640,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            },
+            {
+              "file": "yuki/walk-4.webp",
+              "rect": [
+                960,
+                0,
+                320,
+                512
+              ],
+              "pivot": [
+                160.0,
+                486.0
+              ],
+              "unit": 0.50234742
+            }
+          ]
+        }
+      }
+    },
+    "oni": {
+      "source": {
+        "walk": {
+          "archive": "LUNA-Oni-Walk-Eight-Godot43.zip",
+          "sha256": "86d013b8ab8fca6f59007abd1291001299cfc798ad986c9058f70fea17296472"
+        },
+        "idle": {
+          "archive": "LUNA-Oni-First-Look-Godot43.zip",
+          "sha256": "8bef4c89c92d8cd6a4d6f350650eea88261fdc3384b88072694c22078bb1d23e"
+        }
+      },
+      "cycle_seconds": 0.76,
+      "stride_world": 88.54386,
+      "nominal_height": 206,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "oni/idle.webp",
+            "rect": [
+              49,
+              25,
+              276,
+              706
+            ],
+            "pivot": [
+              138.0,
+              704.0
+            ],
+            "unit": 0.29344729
+          },
+          "walk": [
+            {
+              "file": "oni/walk-0.webp",
+              "rect": [
+                213,
+                11,
+                226,
+                571
+              ],
+              "pivot": [
+                115.0,
+                568.5
+              ],
+              "unit": 0.36331569
+            },
+            {
+              "file": "oni/walk-0.webp",
+              "rect": [
+                822,
+                11,
+                222,
+                571
+              ],
+              "pivot": [
+                111.0,
+                568.5
+              ],
+              "unit": 0.36331569
+            },
+            {
+              "file": "oni/walk-0.webp",
+              "rect": [
+                218,
+                638,
+                222,
+                571
+              ],
+              "pivot": [
+                110.5,
+                568.5
+              ],
+              "unit": 0.36331569
+            },
+            {
+              "file": "oni/walk-0.webp",
+              "rect": [
+                823,
+                638,
+                221,
+                570
+              ],
+              "pivot": [
+                110.0,
+                567.5
+              ],
+              "unit": 0.36331569
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "oni/idle.webp",
+            "rect": [
+              382,
+              24,
+              262,
+              708
+            ],
+            "pivot": [
+              140.5,
+              706.0
+            ],
+            "unit": 0.29261364
+          },
+          "walk": [
+            {
+              "file": "oni/walk-1.webp",
+              "rect": [
+                219,
+                13,
+                244,
+                595
+              ],
+              "pivot": [
+                117.0,
+                592.5
+              ],
+              "unit": 0.34738618
+            },
+            {
+              "file": "oni/walk-1.webp",
+              "rect": [
+                725,
+                13,
+                225,
+                595
+              ],
+              "pivot": [
+                115.0,
+                592.5
+              ],
+              "unit": 0.34738618
+            },
+            {
+              "file": "oni/walk-1.webp",
+              "rect": [
+                210,
+                658,
+                287,
+                600
+              ],
+              "pivot": [
+                133.0,
+                597.5
+              ],
+              "unit": 0.34738618
+            },
+            {
+              "file": "oni/walk-1.webp",
+              "rect": [
+                730,
+                662,
+                226,
+                599
+              ],
+              "pivot": [
+                116.5,
+                596.5
+              ],
+              "unit": 0.34738618
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "oni/idle.webp",
+            "rect": [
+              700,
+              26,
+              253,
+              705
+            ],
+            "pivot": [
+              154.0,
+              703.0
+            ],
+            "unit": 0.2938659
+          },
+          "walk": [
+            {
+              "file": "oni/walk-2.webp",
+              "rect": [
+                228,
+                12,
+                247,
+                581
+              ],
+              "pivot": [
+                116.5,
+                578.5
+              ],
+              "unit": 0.35701906
+            },
+            {
+              "file": "oni/walk-2.webp",
+              "rect": [
+                799,
+                12,
+                209,
+                581
+              ],
+              "pivot": [
+                104.0,
+                578.5
+              ],
+              "unit": 0.35701906
+            },
+            {
+              "file": "oni/walk-2.webp",
+              "rect": [
+                230,
+                642,
+                268,
+                581
+              ],
+              "pivot": [
+                113.0,
+                578.5
+              ],
+              "unit": 0.35701906
+            },
+            {
+              "file": "oni/walk-2.webp",
+              "rect": [
+                799,
+                641,
+                204,
+                582
+              ],
+              "pivot": [
+                103.5,
+                579.5
+              ],
+              "unit": 0.35701906
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "oni/idle.webp",
+            "rect": [
+              51,
+              782,
+              242,
+              724
+            ],
+            "pivot": [
+              140.0,
+              722.0
+            ],
+            "unit": 0.28611111
+          },
+          "walk": [
+            {
+              "file": "oni/walk-3.webp",
+              "rect": [
+                210,
+                11,
+                264,
+                593
+              ],
+              "pivot": [
+                120.0,
+                590.5
+              ],
+              "unit": 0.3506383
+            },
+            {
+              "file": "oni/walk-3.webp",
+              "rect": [
+                733,
+                11,
+                242,
+                594
+              ],
+              "pivot": [
+                112.5,
+                591.5
+              ],
+              "unit": 0.3506383
+            },
+            {
+              "file": "oni/walk-3.webp",
+              "rect": [
+                211,
+                649,
+                276,
+                589
+              ],
+              "pivot": [
+                122.0,
+                586.5
+              ],
+              "unit": 0.3506383
+            },
+            {
+              "file": "oni/walk-3.webp",
+              "rect": [
+                733,
+                649,
+                227,
+                590
+              ],
+              "pivot": [
+                113.0,
+                587.5
+              ],
+              "unit": 0.3506383
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "oni/idle.webp",
+            "rect": [
+              382,
+              783,
+              271,
+              723
+            ],
+            "pivot": [
+              137.0,
+              721.0
+            ],
+            "unit": 0.28650904
+          },
+          "walk": [
+            {
+              "file": "oni/walk-4.webp",
+              "rect": [
+                222,
+                9,
+                233,
+                595
+              ],
+              "pivot": [
+                115.5,
+                592.5
+              ],
+              "unit": 0.34826712
+            },
+            {
+              "file": "oni/walk-4.webp",
+              "rect": [
+                751,
+                9,
+                228,
+                595
+              ],
+              "pivot": [
+                113.0,
+                592.5
+              ],
+              "unit": 0.34826712
+            },
+            {
+              "file": "oni/walk-4.webp",
+              "rect": [
+                219,
+                655,
+                238,
+                596
+              ],
+              "pivot": [
+                119.5,
+                593.5
+              ],
+              "unit": 0.34826712
+            },
+            {
+              "file": "oni/walk-4.webp",
+              "rect": [
+                751,
+                655,
+                229,
+                597
+              ],
+              "pivot": [
+                115.0,
+                594.5
+              ],
+              "unit": 0.34826712
+            }
+          ]
+        }
+      }
+    },
+    "chibi": {
+      "source": {
+        "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+        "sha256": "c3474bac2fc8e096c7d7236a0c88a057138d6f7026382f7ec39242c9fecc73f8"
+      },
+      "cycle_seconds": 0.5,
+      "stride_world": 53.62731,
+      "nominal_height": 145,
+      "views": {
+        "south": {
+          "idle": {
+            "file": "chibi/idle.webp",
+            "rect": [
+              139,
+              6,
+              254,
+              472
+            ],
+            "pivot": [
+              137.0,
+              470.0
+            ],
+            "unit": 0.30982906
+          },
+          "walk": [
+            {
+              "file": "chibi/walk-0.webp",
+              "rect": [
+                169,
+                7,
+                307,
+                596
+              ],
+              "pivot": [
+                171.0,
+                600.0
+              ],
+              "unit": 0.2417973
+            },
+            {
+              "file": "chibi/walk-0.webp",
+              "rect": [
+                796,
+                7,
+                307,
+                609
+              ],
+              "pivot": [
+                171.0,
+                600.0
+              ],
+              "unit": 0.2417973
+            },
+            {
+              "file": "chibi/walk-0.webp",
+              "rect": [
+                169,
+                634,
+                307,
+                609
+              ],
+              "pivot": [
+                171.0,
+                600.0
+              ],
+              "unit": 0.2417973
+            },
+            {
+              "file": "chibi/walk-0.webp",
+              "rect": [
+                796,
+                634,
+                307,
+                609
+              ],
+              "pivot": [
+                171.0,
+                600.0
+              ],
+              "unit": 0.2417973
+            }
+          ]
+        },
+        "south_east": {
+          "idle": {
+            "file": "chibi/idle.webp",
+            "rect": [
+              621,
+              6,
+              271,
+              471
+            ],
+            "pivot": [
+              165.0,
+              469.0
+            ],
+            "unit": 0.31049251
+          },
+          "walk": [
+            {
+              "file": "chibi/walk-1.webp",
+              "rect": [
+                185,
+                32,
+                319,
+                541
+              ],
+              "pivot": [
+                191.98,
+                544.5
+              ],
+              "unit": 0.26629054
+            },
+            {
+              "file": "chibi/walk-1.webp",
+              "rect": [
+                765,
+                33,
+                311,
+                545
+              ],
+              "pivot": [
+                190.48,
+                544.5
+              ],
+              "unit": 0.26629054
+            },
+            {
+              "file": "chibi/walk-1.webp",
+              "rect": [
+                185,
+                660,
+                313,
+                548
+              ],
+              "pivot": [
+                191.48,
+                544.5
+              ],
+              "unit": 0.26629054
+            },
+            {
+              "file": "chibi/walk-1.webp",
+              "rect": [
+                764,
+                660,
+                312,
+                548
+              ],
+              "pivot": [
+                190.98,
+                544.5
+              ],
+              "unit": 0.26629054
+            }
+          ]
+        },
+        "east": {
+          "idle": {
+            "file": "chibi/idle.webp",
+            "rect": [
+              1127,
+              6,
+              272,
+              472
+            ],
+            "pivot": [
+              165.0,
+              470.0
+            ],
+            "unit": 0.30982906
+          },
+          "walk": [
+            {
+              "file": "chibi/walk-2.webp",
+              "rect": [
+                210,
+                32,
+                298,
+                524
+              ],
+              "pivot": [
+                176.02,
+                522.0
+              ],
+              "unit": 0.27777297
+            },
+            {
+              "file": "chibi/walk-2.webp",
+              "rect": [
+                766,
+                32,
+                284,
+                524
+              ],
+              "pivot": [
+                174.77,
+                522.0
+              ],
+              "unit": 0.27777297
+            },
+            {
+              "file": "chibi/walk-2.webp",
+              "rect": [
+                210,
+                661,
+                301,
+                519
+              ],
+              "pivot": [
+                176.02,
+                522.0
+              ],
+              "unit": 0.27777297
+            },
+            {
+              "file": "chibi/walk-2.webp",
+              "rect": [
+                766,
+                661,
+                286,
+                525
+              ],
+              "pivot": [
+                176.02,
+                522.0
+              ],
+              "unit": 0.27777297
+            }
+          ]
+        },
+        "north_east": {
+          "idle": {
+            "file": "chibi/idle.webp",
+            "rect": [
+              125,
+              515,
+              270,
+              495
+            ],
+            "pivot": [
+              169.0,
+              493.0
+            ],
+            "unit": 0.29531568
+          },
+          "walk": [
+            {
+              "file": "chibi/walk-3.webp",
+              "rect": [
+                212,
+                38,
+                275,
+                509
+              ],
+              "pivot": [
+                173.04,
+                505.5
+              ],
+              "unit": 0.28682568
+            },
+            {
+              "file": "chibi/walk-3.webp",
+              "rect": [
+                756,
+                38,
+                275,
+                510
+              ],
+              "pivot": [
+                172.54,
+                505.5
+              ],
+              "unit": 0.28682568
+            },
+            {
+              "file": "chibi/walk-3.webp",
+              "rect": [
+                213,
+                668,
+                276,
+                505
+              ],
+              "pivot": [
+                172.04,
+                505.5
+              ],
+              "unit": 0.28682568
+            },
+            {
+              "file": "chibi/walk-3.webp",
+              "rect": [
+                757,
+                670,
+                275,
+                506
+              ],
+              "pivot": [
+                172.54,
+                505.5
+              ],
+              "unit": 0.28682568
+            }
+          ]
+        },
+        "north": {
+          "idle": {
+            "file": "chibi/idle.webp",
+            "rect": [
+              633,
+              514,
+              260,
+              495
+            ],
+            "pivot": [
+              151.0,
+              493.0
+            ],
+            "unit": 0.29531568
+          },
+          "walk": [
+            {
+              "file": "chibi/walk-4.webp",
+              "rect": [
+                223,
+                33,
+                285,
+                545
+              ],
+              "pivot": [
+                165.8,
+                543.0
+              ],
+              "unit": 0.26703514
+            },
+            {
+              "file": "chibi/walk-4.webp",
+              "rect": [
+                710,
+                33,
+                284,
+                545
+              ],
+              "pivot": [
+                165.8,
+                543.0
+              ],
+              "unit": 0.26703514
+            },
+            {
+              "file": "chibi/walk-4.webp",
+              "rect": [
+                223,
+                680,
+                285,
+                545
+              ],
+              "pivot": [
+                165.8,
+                543.0
+              ],
+              "unit": 0.26703514
+            },
+            {
+              "file": "chibi/walk-4.webp",
+              "rect": [
+                710,
+                680,
+                285,
+                545
+              ],
+              "pivot": [
+                165.8,
+                543.0
+              ],
+              "unit": 0.26703514
+            }
+          ]
+        }
+      }
+    }
+  },
+  "provenance": {
+    "ori/idle-0.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/ori_0.png",
+      "source_sha256": "0e11c0a609d1d058e09aea698947cb4b956067611c26eb81948821d5b38cb1d1"
+    },
+    "ori/idle-1.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/ori_1.png",
+      "source_sha256": "70c6ccdf612078612be268c7811b1a47a9855ae73da906bccc6092692fd4bf2f"
+    },
+    "ori/idle-2.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/ori_2.png",
+      "source_sha256": "9cf4835478b6ef6c3dc4e432bfff38ba5ed1ae86916ab3bc178648876386ed12"
+    },
+    "ori/idle-3.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/ori_3.png",
+      "source_sha256": "1e7590897d94da9e09849e14be8b8ccdb0a5a0376440737ee21b55fb9b50a180"
+    },
+    "ori/idle-4.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/ori_4.png",
+      "source_sha256": "c63b6cee8aa48d47b08b00f81124ca7b84422604e1a4505567dc9dcea0339baa"
+    },
+    "leya/idle-0.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/leya_0.png",
+      "source_sha256": "635feb85f44b88daf822c7a36935fae58fe5725fe5bb13a3bc3510c48fa1fb01"
+    },
+    "leya/idle-1.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/leya_1.png",
+      "source_sha256": "2c6814ad3863b12459f7cb60cea2ae633739a410aba2558827115c8a261c9f98"
+    },
+    "leya/idle-2.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/leya_2.png",
+      "source_sha256": "e665bcc8280156bb171fd5de24427b24e68f82ff8cb9fdab738113cf21b0199b"
+    },
+    "leya/idle-3.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/leya_3.png",
+      "source_sha256": "091815742cfd4e20244df8877771c50b8749d161a7cb76ff5d82810023db994d"
+    },
+    "leya/idle-4.webp": {
+      "archive": "LUNA-Ori-Leya-Walk-Godot43.zip",
+      "path": "art/leya_4.png",
+      "source_sha256": "37a7dd73bc7c464a652b4d3fa10bdd417e3ac780bff4375c698df255bba07b57"
+    },
+    "miya/idle-0.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/idle_0.png",
+      "source_sha256": "c47d664a61a4241f2a7eb4cec941b5ed4279e462515c2c5de76995f480c0f555"
+    },
+    "miya/walk-0.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/walk_0.png",
+      "source_sha256": "a5739b719807e0560f0296b9c2cb9f4edc6c1a47dfd62b76de74cfcb779c2197"
+    },
+    "miya/idle-1.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/idle_1.png",
+      "source_sha256": "f675b68d98dde0ac34b97573e98d622a1babdffd90af8e9fcaf53b48ea793887"
+    },
+    "miya/walk-1.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/walk_1.png",
+      "source_sha256": "8784d6cf087e1f33a4746cf19b7f080b52813d976c1d1c1676e19500af75bbde"
+    },
+    "miya/idle-2.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/idle_2.png",
+      "source_sha256": "3bb20eeae1ee9b1a22afc8466af92d3877710160d99319d5d3433f721890817c"
+    },
+    "miya/walk-2.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/walk_2.png",
+      "source_sha256": "19fe802c3aa2605e0c5b2b3f3ad9bb62b48e0b504f3fe5da950b7f8528276068"
+    },
+    "miya/idle-3.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/idle_3.png",
+      "source_sha256": "6c9eda70188c1d1a6d99f9d8cb7c151dce2d6a2d40cd256d289d116659b40e69"
+    },
+    "miya/walk-3.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/walk_3.png",
+      "source_sha256": "49a528dafd9e91bc5c98d0074546d9fa3950df8da4004083d7606a3b275ff8d9"
+    },
+    "miya/idle-4.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/idle_4.png",
+      "source_sha256": "b89a1fc18e67876a9afc41af3633e9c98a4ed79b0849cacd1fd7e158c682e958"
+    },
+    "miya/walk-4.webp": {
+      "archive": "LUNA-Miya-Actions-Godot43.zip",
+      "path": "art/walk_4.png",
+      "source_sha256": "c339fa9c2ebd0257ba5cf71a2ce501e9aabdcba5b7e1a8577fc2342289ed9267"
+    },
+    "toffi/idle-0.webp": {
+      "archive": "LUNA-Toffi-Sprites-v4.zip",
+      "path": "sprite-atlases/idle.png",
+      "source_sha256": "3f3fbd1174f42d95ad1f79d725d0a42439015a1823fe0d21bb84bedec3560f3d"
+    },
+    "toffi/walk-0.webp": {
+      "archive": "LUNA-Toffi-Sprites-v4.zip",
+      "path": "sprite-atlases/walk-0.png",
+      "source_sha256": "e5025b237f3585598e51a8486aa7a5bca351dc2828081f1b43bb4b07a8ca405d"
+    },
+    "toffi/walk-1.webp": {
+      "archive": "LUNA-Toffi-Sprites-v4.zip",
+      "path": "sprite-atlases/walk-1.png",
+      "source_sha256": "f7b21700791318dbfd896916e0615c568b71f3153eb41060f120d6e05993f3ed"
+    },
+    "toffi/walk-2.webp": {
+      "archive": "LUNA-Toffi-Sprites-v4.zip",
+      "path": "sprite-atlases/walk-2.png",
+      "source_sha256": "2c8f84b0a36cdd1f707c076950e3aa14b5109f32f898b641ffb54e9f834691fa"
+    },
+    "toffi/walk-3.webp": {
+      "archive": "LUNA-Toffi-Sprites-v4.zip",
+      "path": "sprite-atlases/walk-3.png",
+      "source_sha256": "4d31f0755a8f6b75def2f4bc81dfc747c7c383c108e59b6ad329fe8e534b1f53"
+    },
+    "toffi/walk-4.webp": {
+      "archive": "LUNA-Toffi-Sprites-v4.zip",
+      "path": "sprite-atlases/walk-4.png",
+      "source_sha256": "535ca37aa8fc81dca32209c63de46638093df3225af1db404b1a23ecda0c3162"
+    },
+    "yuki/idle-0.webp": {
+      "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+      "path": "Luna-Locomotion/art/yuki_lab/idle.png",
+      "source_sha256": "71525ec7eaf84ed2daa360e0b9e563b9ae4f044d03146986893536895b7c37e7"
+    },
+    "yuki/walk-0.webp": {
+      "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+      "path": "Luna-Locomotion/art/yuki_lab/walk_0.png",
+      "source_sha256": "cbff47048e680cc3ace0c57ee0a7becb5bb96254699960f2b5ac574970483ac2"
+    },
+    "yuki/walk-1.webp": {
+      "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+      "path": "Luna-Locomotion/art/yuki_lab/weight_1.png",
+      "source_sha256": "86f44bc1f006141abab306a0a5a76a4942de0ec750e82ff2c9bec1a4ce15e357"
+    },
+    "yuki/walk-2.webp": {
+      "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+      "path": "Luna-Locomotion/art/yuki_lab/walk_2.png",
+      "source_sha256": "670e8365e1499252d7f0682a495ef5829ba0f36513c86e428474fe0611237b24"
+    },
+    "yuki/walk-3.webp": {
+      "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+      "path": "Luna-Locomotion/art/yuki_lab/weight_3.png",
+      "source_sha256": "fc6f2f67cea97a2a3277a649c41c59bb10e8b04fe813a8a106f59c26e4521afa"
+    },
+    "yuki/walk-4.webp": {
+      "archive": "LUNA-Yuki-Weight-Walk-Godot43.zip",
+      "path": "Luna-Locomotion/art/yuki_lab/walk_4.png",
+      "source_sha256": "17505315fe03abb39119223cda1b572c1ed013e348b38d1756965af37b490892"
+    },
+    "oni/idle.webp": {
+      "archive": "LUNA-Oni-First-Look-Godot43.zip",
+      "path": "art/oni_turn.png",
+      "source_sha256": "11cf06555dec5b8a0472fb146c89833693376c3e48f1e1704ba138fcef80faff"
+    },
+    "oni/walk-0.webp": {
+      "archive": "LUNA-Oni-Walk-Eight-Godot43.zip",
+      "path": "Luna-Locomotion/art/oni_walk_south.png",
+      "source_sha256": "623abc4ef1be13243e6cd787771e195e04c4356408c2f7ee67f01beac1cb2ab4"
+    },
+    "oni/walk-1.webp": {
+      "archive": "LUNA-Oni-Walk-Eight-Godot43.zip",
+      "path": "Luna-Locomotion/art/oni_walk_south_east.png",
+      "source_sha256": "d20644e3401732866a032d68743f207f7d99753a8b13374fd6773db0e45aeaa0"
+    },
+    "oni/walk-2.webp": {
+      "archive": "LUNA-Oni-Walk-Eight-Godot43.zip",
+      "path": "Luna-Locomotion/art/oni_walk_east.png",
+      "source_sha256": "da113b6462fa26c237a6b2ef4ba0de1543f75f04f336662ebc3952a787c64c53"
+    },
+    "oni/walk-3.webp": {
+      "archive": "LUNA-Oni-Walk-Eight-Godot43.zip",
+      "path": "Luna-Locomotion/art/oni_walk_north_east.png",
+      "source_sha256": "ef753f1a1b034ed97ac0168c225db59b4a3db2f9a7ad54656a778dd962a6c92d"
+    },
+    "oni/walk-4.webp": {
+      "archive": "LUNA-Oni-Walk-Eight-Godot43.zip",
+      "path": "Luna-Locomotion/art/oni_walk_north.png",
+      "source_sha256": "4da7bba8d5610cad955fe7b616156f029a29e5dd5819b0dd5cfbca257883d8d1"
+    },
+    "chibi/idle.webp": {
+      "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+      "path": "art/chibi_turnaround.png",
+      "source_sha256": "075dad8bdc81fe7e002cc70168b2f999ae8a30f6ab1377548348cf657e5c0d77"
+    },
+    "chibi/walk-0.webp": {
+      "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+      "path": "art/chibi_front_walk.png",
+      "source_sha256": "73f36369380668509781b9bcaf0be752960c422a297785f70bd401eb90abbaa8"
+    },
+    "chibi/walk-1.webp": {
+      "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+      "path": "art/chibi_walk_front_right.png",
+      "source_sha256": "6aa175c3135fabdc811c8dda8b93c29797a0dad5600204c409d99fa7c570175a"
+    },
+    "chibi/walk-2.webp": {
+      "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+      "path": "art/chibi_walk_side_right.png",
+      "source_sha256": "0936d92ddf33bf2433e61f31e8417794e79a231801437893aa337cd54c50f47c"
+    },
+    "chibi/walk-3.webp": {
+      "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+      "path": "art/chibi_walk_back_right.png",
+      "source_sha256": "186516bc354877466ebbd956a6506ebc124d2e79dacc90bb29f33132613c538a"
+    },
+    "chibi/walk-4.webp": {
+      "archive": "LUNA-Chibi-Walk-Eight-Godot43.zip",
+      "path": "art/chibi_walk_back.png",
+      "source_sha256": "d97c2645d15af6069db2fba4f1c12197c70d701868458a803e3bc790ee910995"
+    }
+  }
+}
