@@ -72,9 +72,30 @@ func _test():
    point.y=w.stage.height_at(Vector2(point.x,point.z),-4.);var screen:Vector2=w.camera.unproject_position(point)
    if inv._surface("wand",screen).is_finite():dry=screen;break
  assert(dry.is_finite());await drag_wand(dry);await frames(ceili(hz*.9));assert(not inv.carried("wand") and not inv.physical_carried("wand") and not inv.physical_carried("wand-copy"))
+ # Do not let an actual tunneled native body pass as a grounded pickup
+ # checkpoint. The physical contact and velocity limits are unchanged.
+ for id:String in ["wand","wand-copy"]:
+  var row:Dictionary=inv.records[id];var body:RigidBody3D=row.body
+  assert(inv._grounded(row) and body.global_position.y>=w.stage.height_at(Vector2(body.global_position.x,body.global_position.z),-99.) and Vector2(body.linear_velocity.x,body.linear_velocity.z).length()<=.6 and absf(body.linear_velocity.y)<=1.,"physical supported wand "+id)
  await shot("02-real-two-grounded-wands")
  await _quiet();assert(await builder.validate_and_save(g,store,path),builder.last_rejection)
  var grounded:Dictionary=store.read(Profile.valid_payload,path);assert(witness.lake and not witness.copy_carried and not witness.original_carried and not witness.held and witness.retained=="wand-copy")
+ # A genuine old-format row preserves the exact visible model and logical
+ # custody after its collision-envelope migration, without altering disk.
+ var core:RefCounted=g.world_history.restore_core
+ var legacy:Dictionary=grounded.duplicate(true)
+ for id:String in ["wand","wand-copy"]:
+  var state:Dictionary=legacy.core.artifacts[id];var record:Dictionary=inv.records[id]
+  var delta:float=(float(state.wand_envelope)-float(record.legacy_wand_height))*.5
+  var pose:Basis=Basis.from_euler(core.read_vec(state.rotation))
+  state.position=core.vec(core.read_vec(state.position)-pose.y*delta)
+  state.last_support=core.vec(core.read_vec(state.last_support)-Vector3.UP*delta);state.erase("wand_envelope")
+ _forged(legacy);var migrated:Dictionary=await builder.validate_disk(g,store,path)
+ assert(not store.recovered_backup and Store._canonical(migrated)==Store._canonical(legacy) and witness.retained=="wand-copy" and witness.slots[Pair.DUPLICATE].selected==12 and witness.original_at.distance_to(core.read_vec(grounded.core.artifacts.wand.position))<.003 and witness.copy_at.distance_to(core.read_vec(grounded.core.artifacts["wand-copy"].position))<.003)
+ var impossible:Dictionary=legacy.duplicate(true);impossible.core.artifacts["wand-copy"].position[1]=-.605;_forged(impossible)
+ var recovered_floor:Dictionary=await builder.validate_disk(g,store,path);assert(store.recovered_backup and Store._canonical(recovered_floor)==Store._canonical(held) and not inv.physical_carried("wand-copy") and inv.records["wand-copy"].body.get_rid()==copy_rid)
+ var impossible_new:Dictionary=grounded.duplicate(true);impossible_new.core.artifacts["wand-copy"].position[1]=-.605;_forged(impossible_new)
+ recovered_floor=await builder.validate_disk(g,store,path);assert(store.recovered_backup and Store._canonical(recovered_floor)==Store._canonical(held))
  var forged:Dictionary=grounded.duplicate(true);forged.core.artifacts.wand.carried=true;forged.core.artifacts["wand-copy"].carried=true;_forged(forged)
  var recovered:Dictionary=await builder.validate_disk(g,store,path);assert(store.recovered_backup and Store._canonical(recovered)==Store._canonical(held))
  forged=grounded.duplicate(true);forged.core.wand_modes[Pair.DUPLICATE]="PLAYFUL";_forged(forged)

@@ -233,7 +233,27 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  for id:String in raw.artifacts:
   var live_record:Dictionary=game.inventory.record(id)
   if live_record.is_empty():return _fail("artifact_materialization")
-  raw.artifacts[id].instance=str(live_record.body.get_instance_id())
+  var item:Dictionary=raw.artifacts[id]
+  if live_record.has("legacy_wand_height") and not item.has("wand_envelope"):
+   # Version-one profiles made before the thicker native support have an
+   # unmarked .20 envelope. Preserve their visual pose exactly: the model
+   # local origin moved down by the added half-depth, so the body centre
+   # changes along its saved local up axis. No carried/hidden pose is moved.
+   # This changes only the fresh staging plan; the original disk bytes,
+   # logical ids, permissions and spell profiles never change here.
+   var old_at:Vector3=core.read_vec(item.get("position"));var old_rotation:Vector3=core.read_vec(item.get("rotation"))
+   if not old_at.is_finite() or not old_rotation.is_finite() or not item.get("carried") is bool:return _fail("legacy_wand_geometry")
+   var new_height:float=live_record.collider.shape.size.y
+   var delta:float=(new_height-float(live_record.legacy_wand_height))*.5
+   if not item.carried:
+    if old_at.x>20.:
+     var floor:float=w.lake.cave.height_at(Vector2(old_at.x,old_at.z),-99.)
+     if floor> -98. and old_at.y<floor-.045:return _fail("legacy_wand_below_floor")
+    item.position=core.vec(old_at+(Basis.from_euler(old_rotation).y)*delta)
+   var support:Vector3=core.read_vec(item.get("last_support"))
+   if support.is_finite():item.last_support=core.vec(support+Vector3.UP*delta)
+   item.wand_envelope=new_height
+  item.instance=str(live_record.body.get_instance_id())
  if not PocketProfile.rebuild_staging(game,pocket_plan):return _fail("pocket_materialization")
  if not _install_care_staging(game,care_plan):return _fail("care_materialization")
  if not game.module_bank.prepare_profile_staging(module_plan):return _fail("portable_module_custody")
