@@ -94,7 +94,7 @@ static func apply_tama_theme(root:Node3D,part:String,palette:String,occupied:boo
 		if m.has_meta("tama_occupied_detail"):m.visible=occupied
 		shader.set_shader_parameter("ink",next)
 
-static func _add(p: Node3D, mesh: Mesh, pos: Vector3, basis: Basis, col: String, stroke: float=.004, dye: bool=false) -> MeshInstance3D:
+static func _add(p: Node3D, mesh: Mesh, pos: Vector3, basis: Basis, col: String, stroke: float=.004, dye: bool=false, authored_stroke:float=-1.) -> MeshInstance3D:
 	var inst := MeshInstance3D.new()
 	inst.mesh=mesh
 	inst.transform=Transform3D(basis,pos)
@@ -105,11 +105,43 @@ static func _add(p: Node3D, mesh: Mesh, pos: Vector3, basis: Basis, col: String,
 		var line := ShaderMaterial.new()
 		line.shader=LINE
 		line.set_shader_parameter("stroke",stroke)
+		line.set_shader_parameter("item_ink",true)
+		# The old sphere stroke is divided by component scale so the spell ink
+		# measured metres. Item ink uses the authored main/detail hierarchy,
+		# not the inverse scale of a sesame seed or small ellipsoid.
+		var authored:=stroke if authored_stroke<0. else authored_stroke
+		line.set_shader_parameter("ink_weight",smoothstep(.00065,.0025,authored))
+		line.set_shader_parameter("ink_extent",mesh.get_aabb().size)
+		line.set_shader_parameter("ink_welded_normal",mesh is ArrayMesh and (mesh.surface_get_format(0)&Mesh.ARRAY_FORMAT_TEX_UV2)!=0)
 		material.next_pass=line
 	inst.material_override=material
 	if dye: inst.set_meta("recolorable",true)
 	p.add_child(inst)
 	return inst
+
+# Closed meshes often duplicate vertices at colour/material/normal seams.
+# Give those positions one identical silhouette normal, while retaining the
+# flat paint normal for the faceted bevels. UV2 is reserved here for this
+# direction (octahedral encode); no source art UV or mesh dimensions change.
+static func _outline_normal_uv(arr:Array):
+	var points:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+	var normals:PackedVector3Array=arr[Mesh.ARRAY_NORMAL]
+	var sum:Dictionary={}
+	var keys:Array[Vector3i]=[]
+	for i in points.size():
+		var key:=Vector3i((points[i]*100000.).round())
+		keys.append(key)
+		sum[key]=sum.get(key,Vector3.ZERO)+normals[i]
+	var data:=PackedVector2Array();data.resize(points.size())
+	for i in points.size():
+		var n:Vector3=sum[keys[i]]
+		n=n.normalized() if n.length_squared()>.00001 else normals[i].normalized()
+		n/=maxf(.00001,absf(n.x)+absf(n.y)+absf(n.z))
+		var q:=Vector2(n.x,n.y)
+		if n.z<0.:
+			q=Vector2(1.-absf(q.y),1.-absf(q.x))*Vector2(-1. if q.x<0. else 1.,-1. if q.y<0. else 1.)
+		data[i]=q
+	arr[Mesh.ARRAY_TEX_UV2]=data
 
 # Rounded box is an actual closed sculpted solid (six subdivided rounded faces)
 # rather than intersecting primitive panels. Positions and normals are rounded
@@ -144,6 +176,7 @@ static func _box_mesh(size: Vector3, radius: float) -> ArrayMesh:
 				else:ids.append_array([k,x,y,x,z,y])
 	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=v;arr[Mesh.ARRAY_NORMAL]=n;arr[Mesh.ARRAY_INDEX]=ids
+	_outline_normal_uv(arr)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	return mesh
 
@@ -152,7 +185,7 @@ static func _box(p:Node3D,pos:Vector3,size:Vector3,r:float,col:String,stroke:flo
 
 static func _sphere(p:Node3D,pos:Vector3,size:Vector3,col:String,stroke:float=.004,dye:bool=false):
 	var mesh:=SphereMesh.new();mesh.radius=.5;mesh.height=1.;mesh.radial_segments=40;mesh.rings=24
-	return _add(p,mesh,pos,Basis.from_scale(size),col,stroke/maxf(.05,minf(size.x,minf(size.y,size.z))),dye)
+	return _add(p,mesh,pos,Basis.from_scale(size),col,stroke/maxf(.05,minf(size.x,minf(size.y,size.z))),dye,stroke)
 
 static func _cyl(p:Node3D,pos:Vector3,r:float,h:float,col:String,basis:Basis=Basis.IDENTITY,stroke:float=.003):
 	var mesh:=CylinderMesh.new();mesh.top_radius=r;mesh.bottom_radius=r;mesh.height=h;mesh.radial_segments=48
@@ -165,6 +198,7 @@ static func _ring(p:Node3D,pos:Vector3,r:float,thick:float,basis:Basis,col:Strin
 static func _mesh_shell(points:PackedVector3Array, normals:PackedVector3Array, indices:PackedInt32Array)->ArrayMesh:
 	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=points;arr[Mesh.ARRAY_NORMAL]=normals;arr[Mesh.ARRAY_INDEX]=indices
+	_outline_normal_uv(arr)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr);return mesh
 
 # Closed polygon extrusion with a shallow bevel, used for faceted jewels,
@@ -391,6 +425,7 @@ static func _wand_crescent(p:Node3D,center:Vector3,basis:Basis):
 				idx.append_array([start,start+1,start+2])
 	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX]=v;arrays[Mesh.ARRAY_NORMAL]=n;arrays[Mesh.ARRAY_INDEX]=idx;arrays[Mesh.ARRAY_COLOR]=colors
+	_outline_normal_uv(arrays)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 	var solid:=_add(p,mesh,center,basis,"ffffff",.0034)
 	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
@@ -420,8 +455,9 @@ static func _wand_star(p:Node3D,center:Vector3,radius:float,basis:Basis):
 			_colored_triangle(v,n,colors,ids,Vector3.ZERO+Vector3.BACK*center_height,Vector3(a.x,a.y,z),Vector3(b.x,b.y,z),tone,Vector3.BACK*signum)
 	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=v;arr[Mesh.ARRAY_NORMAL]=n;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=colors
+	_outline_normal_uv(arr)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
-	var solid:=_add(p,mesh,center,basis,"ffffff",0.)
+	var solid:=_add(p,mesh,center,basis,"ffffff",.0022)
 	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
 
 # Decorative symbols are raised, closed relief polygons; all covers and
@@ -544,6 +580,7 @@ static func _prism(p:Node3D):
 			_colored_triangle(verts,normals,colors,ids,inner_a,inner_b,hub,face_color,Vector3.BACK*signum)
 	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=verts;arr[Mesh.ARRAY_NORMAL]=normals;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=colors
+	_outline_normal_uv(arr)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	var solid:=_add(p,mesh,Vector3.ZERO,Basis.IDENTITY,"ffffff",.0045)
 	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
@@ -663,13 +700,24 @@ static func _laptop(p:Node3D):
 		for col in 8:
 			_box(p,Vector3((col-3.5)*.056,.061,-.125+row*.057),Vector3(.047,.009,.042),.004,"a88cd7",.0009)
 	_box(p,Vector3(0,.061,.125),Vector3(.166,.009,.085),.009,"f0deee",.001)
+	# One common hinge and inclined lid frame for *all* screen pieces.
+	# The previous offsets were in world Z so the three planes and tiles did
+	# not travel together on the inclined lid; the connectors were unrotated.
 	var b:=Basis(Vector3.RIGHT,-.18)
-	_box(p,Vector3(0,.25,-.175),Vector3(.576,.421,.065),.028,"e999ed",.004,b)
-	_box(p,Vector3(0,.25,-.136),Vector3(.533,.378,.038),.023,"fef6fc",.003,b)
-	_box(p,Vector3(0,.25,-.108),Vector3(.463,.301,.022),.016,"5546a2",.002,b)
-	for i in 3:_box(p,Vector3((i-1)*.133,.239,-.089),Vector3(.102,.078,.016),.012,["e999ed","92ebd4","f7e594"][i],.001,b)
-	for i in 2:_box(p,Vector3((i-.5)*.133,.239,-.077),Vector3(.038,.013,.012),.003,"f0deee",0.)
-	for s in [-1,1]:_sphere(p,Vector3(s*.26,.405,-.18),Vector3(.08,.069,.072),"d063bd",.002)
+	var hinge:=Vector3(0,.062,-.148)
+	var lid:=hinge+b*Vector3(0,.199,0)
+	_cyl(p,hinge,.019,.474,"d063bd",Basis(Vector3.BACK,PI*.5),.0025)
+	_box(p,lid,Vector3(.576,.421,.065),.028,"e999ed",.004,b)
+	_box(p,lid+b*Vector3(0,0,.033),Vector3(.533,.378,.038),.023,"fef6fc",.003,b)
+	_box(p,lid+b*Vector3(0,0,.054),Vector3(.463,.301,.022),.016,"5546a2",.002,b)
+	# Connected three-node Crystal mark, inset safely in the actual screen.
+	for i in 2:
+		_box(p,lid+b*Vector3((i-.5)*.133,-.011,.067),Vector3(.056,.013,.008),.003,"f0deee",0.,b)
+	for i in 3:
+		_box(p,lid+b*Vector3((i-1)*.133,-.011,.073),Vector3(.102,.078,.014),.012,["e999ed","92ebd4","f7e594"][i],.001,b)
+	for s in [-1,1]:
+		var pad:MeshInstance3D=_sphere(p,lid+b*Vector3(s*.255,.168,.006),Vector3(.080,.069,.072),"d063bd",.002)
+		pad.basis=b*pad.basis
 
 
 # Continuous rounded vessel with a shaped narrow neck and bulb. The
@@ -729,6 +777,7 @@ static func _lab_stopper(p:Node3D):
 			_colored_triangle(v,n,color,ids,Vector3(0,r.y,0),Vector3(cos(theta)*r.x,r.y,sin(theta)*r.x),Vector3(cos(next)*r.x,r.y,sin(next)*r.x),c,Vector3.UP if k>0 else Vector3.DOWN)
 	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=v;arr[Mesh.ARRAY_NORMAL]=n;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=color
+	_outline_normal_uv(arr)
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
 	var solid:=_add(p,mesh,Vector3.ZERO,Basis.IDENTITY,"ffffff",.0045)
 	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
