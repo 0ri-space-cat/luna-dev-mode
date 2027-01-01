@@ -24,6 +24,7 @@ func _valid()->bool:
 	if "ride_runtime" in w.gameplay and is_instance_valid(w.gameplay.ride_runtime) and w.gameplay.ride_runtime.has_method("is_riding") and w.gameplay.ride_runtime.is_riding():return false
 	if b.get_parameter("target_group") not in ["LUNA","ANY"] or b.get_parameter("control_source")!="NONE" or b.stored or b.held or b.portal_pending() or b.freeze or b.in_stasis() or b.frozen>0. or not b.grounded:return false
 	if (b.global_position.x>20.)!=(b.brain.global_position.x>20.):return false
+	if is_instance_valid(w.gameplay.alchemy) and w.gameplay.alchemy.mist.obscures(b,w.player):return false
 	return b.global_position.distance_to(b.brain.global_position)<=float(b.record.get_parameter("sense_range"))*80.*UNIT
 func _attack_target()->bool:return _valid() and b.record.get_parameter("luna_relation") not in ["FRIEND","LOVE"] and not b.illusion_goal.is_finite() and not b.music_goal.is_finite()
 func _offset()->Vector3:
@@ -126,6 +127,7 @@ func _social_clear(target:Node3D)->bool:
 func _social_target_valid(target:Node3D,w:Node)->bool:
 	if not is_instance_valid(target) or target==b or target.is_queued_for_deletion() or not target.is_visible_in_tree() or absf(target.global_position.y-b.global_position.y)>SOCIAL_HEIGHT or (target.global_position.x>20.)!=(b.global_position.x>20.) or b.global_position.distance_to(target.global_position)>SOCIAL_REACH:return false
 	if target==w.player:
+		if is_instance_valid(w.gameplay.alchemy) and w.gameplay.alchemy.mist.obscures(b,w.player):return false
 		if w.player_outside or w.gameplay.health<=0. or not w.gameplay.eyes_open() or w.gameplay.portals.player_transit.active() or w.gameplay.ride.busy() or w.gameplay.hand_carry.busy():return false
 	else:
 		if not bool(target.get_parameter("alive")) or target.stored or target.held or target.hand_carried or target.mounted or target.portal_pending() or target.in_stasis() or target.earth_encased or target.freeze:return false

@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -31,6 +31,7 @@ var roots:Node3D
 var item_glow:Node
 var cold_surfaces:Node3D
 var electro:Node3D
+var mist:Node3D
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -58,6 +59,7 @@ func setup(g:Node):
 	item_glow=preload("res://mechanics/alchemy_item_glow_3d.gd").new();add_child(item_glow);item_glow.setup(g)
 	cold_surfaces=preload("res://mechanics/alchemy_cold_surface_3d.gd").new();add_child(cold_surfaces);cold_surfaces.setup(g)
 	electro=preload("res://mechanics/alchemy_electric_3d.gd").new();add_child(electro);electro.setup(g,self)
+	mist=preload("res://mechanics/alchemy_mist_3d.gd").new();add_child(mist);mist.setup(world)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -118,6 +120,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="MIST"):return Color("#bda6fa")
 	if effects.any(func(e):return e.id=="JET"):return Color("#ffc2a3")
 	if effects.any(func(e):return e.id=="GLIDE"):return Color("#bde4f5")
 	if effects.any(func(e):return e.id=="TITAN"):return Color("#f9b9a2")
@@ -150,7 +153,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","MIST"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -300,6 +303,7 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
 		if effect.id=="MORI" and not _mori_eligible(body):return {}
+		if effect.id=="MIST" and not mist.valid_at(body.global_position):return {}
 		if effect.id=="STONE" and (gameplay.ride.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
 		if effect.id=="SHIFT":
 			var dest:=_shift_destination(body)
@@ -341,6 +345,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"STONE":_start_stone(body,float(e.value))
 			"GLIDE":_start_glide(body,float(e.value))
 			"JET":_start_jet(body,float(e.value))
+			"MIST":return mist.release_at(body.global_position,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -514,6 +519,7 @@ func _step_flights(dt:float):
 		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45);cold_surfaces.melt_at(at)
 		elif f.effects.size()==1 and f.effects[0].id in ["CHILL","ICE"] and body is StaticBody3D and hit.normal.y>=.65:cold_surfaces.freeze_at(at,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="ELECTRO" and body is StaticBody3D and hit.normal.y>=.65:electro.pulse(null,at,int(f.effects[0].value))
+		elif f.effects.size()==1 and f.effects[0].id=="MIST" and body is StaticBody3D and hit.normal.y>=.65:mist.release_at(at,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
 		_end_flight(i)
 func _end_flight(i:int):
@@ -677,7 +683,7 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt))
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt))
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue

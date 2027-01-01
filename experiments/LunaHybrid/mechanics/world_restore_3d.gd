@@ -330,6 +330,8 @@ func capture(portable_profile:=false)->Dictionary:
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
 	var saved:Dictionary={"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	var mist_clouds:Array=g.alchemy.mist.snapshot()
+	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
 	var item_glows:Dictionary=g.alchemy.item_glow.snapshot()
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
@@ -544,6 +546,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
+	if not g.alchemy.mist.valid_snapshot(raw.get("mist_clouds",[])):return _fail("mist_cloud_schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
@@ -754,7 +757,7 @@ func _apply(plan:Dictionary):
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
 		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
 		if b.stored:g.capsule=b
-	_apply_statuses(raw.get("temporary_statuses",{}))
+	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]))
 	g.alchemy.configure_clock()
 	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained
 	for id:String in raw.artifacts:
@@ -841,6 +844,7 @@ func _matches(plan:Dictionary)->bool:
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
 	var actual_statuses:=_status_capture()
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
+	if _canon(g.alchemy.mist.snapshot())!=_canon(raw.get("mist_clouds",[])):return false
 	if _canon(g.alchemy.item_glow.snapshot())!=_canon(raw.get("item_glows",ItemGlow.empty_state())):return false
 	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna:return false
 	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false
