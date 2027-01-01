@@ -48,11 +48,16 @@ static func _known_catalog(value:Variant)->bool:
 func _portable_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
  if not _integer(raw.get("serial")) or float(raw.serial)<float(fresh.serial) or float(raw.serial)>2147483647.:return {}
  if raw.fauna.size()>Catalog.LIMIT or not raw.get("module_phases") is Dictionary or not _integer(raw.get("lake_fauna_count")) or float(raw.lake_fauna_count)<0. or int(raw.lake_fauna_count)>game.world.lake.MAX_FAUNA:return {}
+ var core:RefCounted=game.world_history.restore_core
+ if not core._valid_profile_deletions(raw):return {}
+ var removals:Array[String]=[]
  for id:String in fresh.fauna:
-  if not raw.fauna.has(id) or raw.fauna[id].get("species")!=fresh.fauna[id].species:return {}
+  if not raw.fauna.has(id):
+   if not raw.get("deleted_authored",{}).has(id) or not game.profile_authored_ordinary.has(id) or not fresh.fauna[id].components.is_empty() or fresh.fauna[id].stored:return {}
+   removals.append(id)
+  elif raw.fauna[id].get("species")!=fresh.fauna[id].species:return {}
  var known:Variant=raw.extensions.get("catalog",{})
  if not _known_catalog(known):return {}
- var core:RefCounted=game.world_history.restore_core
  var additions:Array[String]=[];var serials:Dictionary={};var lake_ordinals:Dictionary={}
  for id:String in raw.fauna:
   if fresh.fauna.has(id):continue
@@ -79,7 +84,7 @@ func _portable_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
   for species:String in Catalog.FORMS:
    if known.has(species):last_serial=maxi(last_serial,_catalog_serial(last,species))
   if last_serial<=int(fresh.serial) or last_serial>int(raw.serial) or (serials.has(last_serial) and (serials[last_serial]!=last or not raw.fauna[last].catalog_printed)):return {}
- return {"additions":additions,"known":known}
+ return {"additions":additions,"removals":removals,"known":known}
 
 static func _technical_plan(raw:Dictionary)->Dictionary:
  # Values pass the original reserve/history validator after JSON's numeric
@@ -145,6 +150,9 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  for id:String in catalog_plan.additions:
   if not ext.tama.pets.get(id) is Dictionary or not core._default_care(ext.tama.pets[id]):return _fail("portable_extension")
   ext.tama.pets.erase(id)
+ for id:String in catalog_plan.removals:
+  if not live.tama.pets.get(id) is Dictionary or not core._default_care(live.tama.pets[id]):return _fail("portable_extension")
+  live.tama.pets.erase(id)
  if not _same(ext,live) or not want_cursor is Dictionary or not want_frame is bool:return _fail("portable_extension")
  if not want_cursor.is_empty() and (not _keys(want_cursor,game.direct_hack.flags) or not want_cursor.values().all(func(v):return v is bool)):return _fail("cursor_schema")
  if not want_frame and not is_instance_valid(w.shell_host):return _fail("frame_context")

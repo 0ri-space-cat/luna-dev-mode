@@ -39,6 +39,10 @@ var _clock_hack_lease:Dictionary={}
 var hud:CanvasLayer
 var portals:Node3D
 var foxes:Dictionary={}
+# Fixed authored startup witness, not inferred from the current roster.
+var profile_authored_fauna:Dictionary={}
+var profile_authored_ordinary:Dictionary={}
+var profile_deleted_authored:Dictionary={}
 var serial:=0
 var fox_face_variant:=2
 var fox_body_variant:=3
@@ -203,6 +207,10 @@ func setup(owner:Node3D):
 		var p:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.65
 		var donor:=spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,"axolotl")
 		if is_instance_valid(donor):module_bank.seed_authored_axolotl(donor);break
+	for id:String in foxes:
+		var actual:RigidBody3D=foxes[id]
+		profile_authored_fauna[id]=actual.species
+		if actual.record.get_components().is_empty():profile_authored_ordinary[id]=true
 func _exit_tree():
 	world_clock.dispose()
 
@@ -568,6 +576,9 @@ func delete_entity(id:String):
 	if not ordinary_hack_reachable(b) or b.hand_carried or b.mounted:return
 	if capsule==b:return
 	if pull_target==b:release_pull()
+	# A successful actual editor deletion of an authored identity creates
+	# the only portable deletion witness for that fixed startup actor.
+	if profile_authored_fauna.has(id):profile_deleted_authored[id]=b.species
 	foxes.erase(id);b.queue_free();hud.close_hack()
 func handle_hud_action(action:String):
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:

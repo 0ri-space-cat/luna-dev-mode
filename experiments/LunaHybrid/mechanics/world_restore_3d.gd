@@ -279,6 +279,7 @@ func capture(portable_profile:=false)->Dictionary:
 		var clones:=CloneProfile.capture(w)
 		if clones.is_empty():return {}
 		saved.profile_clones=clones
+		saved.deleted_authored=g.profile_deleted_authored.duplicate(true)
 	return saved
 
 func _numbers(row:Dictionary,keys:Array)->bool:
@@ -354,6 +355,16 @@ func _ordinary_copy(id:String,state:Dictionary,address:String)->bool:
 	return _canon(state.get("roles",[]))==_canon(record.get_stored_roles()) and _canon(state.get("tags",[]))==_canon(record.get_tags())
 func _same_spawn_origin(b:RigidBody3D,state:Dictionary)->bool:
 	return state.get("catalog_printed",false)==bool(b.get_meta(&"catalog_printed",false)) and state.get("spawn_origin","")==str(b.get_meta(&"profile_spawn_origin","")) and state.get("spawn_parent","")==str(b.get_meta(&"profile_spawn_parent","")) and state.get("lake_copy_index",0)==int(b.get_meta(&"profile_lake_copy_index",0))
+func _valid_profile_deletions(raw:Dictionary)->bool:
+	var deleted:Variant=raw.get("deleted_authored",{})
+	if not deleted is Dictionary:return false
+	for id in deleted:
+		if not id is String or not g.profile_authored_fauna.has(id) or not g.profile_authored_ordinary.has(id) or deleted[id]!=g.profile_authored_fauna[id] or raw.fauna.has(id):return false
+	for id:String in g.profile_authored_fauna:
+		if raw.fauna.has(id)==deleted.has(id):return false
+	return true
+func _authored_profile_removal(b:RigidBody3D,id:String,raw:Dictionary)->bool:
+	return raw.get("deleted_authored",{}).has(id) and g.profile_authored_ordinary.has(id) and b.record.get_components().is_empty() and not b.stored and b.species==g.profile_authored_fauna[id] and _same_spawn_origin(b,{})
 func _default_care(row:Dictionary)->bool:
 	if row.is_empty() or row.get("has_care",true) or row.get("has_cared",true) or row.get("cared",true):return false
 	var care:Variant=row.get("care")
@@ -455,10 +466,11 @@ func _pockets_match(plan:Dictionary)->bool:
 func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and raw.has("profile_clones")):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
+	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
@@ -497,7 +509,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	for id:String in g.foxes:
 		if bodies.has(id):continue
 		var b:RigidBody3D=g.foxes[id]
-		if not _ordinary_catalog(id,_fauna_snapshot(b),raw.region) or g.module_bank.phases.has(id) or b==g.capsule:return _fail("roster")
+		if not (_ordinary_catalog(id,_fauna_snapshot(b),raw.region) or portable_profile and _authored_profile_removal(b,id,raw)) or g.module_bank.phases.has(id) or b==g.capsule:return _fail("roster")
 		removing.append(id)
 	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
 	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
@@ -676,6 +688,7 @@ func _apply(plan:Dictionary):
 	if is_instance_valid(g.catalog):g.catalog.last_id=str(raw.get("catalog_last_id",""))
 	g.cooldowns.clear()
 	for k in raw.cooldowns:g.cooldowns[int(k)]=float(raw.cooldowns[k])
+	if raw.has("deleted_authored"):g.profile_deleted_authored=raw.deleted_authored.duplicate(true)
 	g.serial=int(raw.serial);w.lake.serial=int(raw.lake_serial);w.lake.fauna_count=int(raw.lake_fauna_count);w.lake.cooldowns=raw.lake_cooldowns.duplicate(true);w.lake.global_cooldown=float(raw.lake_global_cooldown);w.lake.rng.state=str(raw.lake_rng).to_int()
 	g.module_bank.phases=raw.module_phases.duplicate(true)
 	g.hud.select_tool(g.active_tool);g.hud.set_gravity_index(g.gravity_index);g.hud.set_ball_occupied(is_instance_valid(g.capsule));g.hud.projection.carried=g.inventory.carried("wand");g.hud.hud.queue_redraw()
@@ -738,6 +751,7 @@ func _finish_structure(tx:Dictionary):
 
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
+	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
 	var actual_statuses:=_status_capture()
