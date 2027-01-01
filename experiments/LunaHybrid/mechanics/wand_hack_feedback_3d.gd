@@ -3,8 +3,8 @@ extends Node
 ## registered subject. The 2D parent design consists of a moving rainbow
 ## outline plus an independent .36-.40s, eight-cel pale-cyan silhouette
 ## glitch with magenta/cyan registration ghosts. Re-render the *same*
-## mesh by its material pass; collision, transform, skin and paint data
-## are never replaced. No effect is applied to the separate system report.
+## mesh by its material pass; the whole model shifts as a visual-only
+## camera registration. Physical transform, skin and paint are unchanged. No effect is applied to the separate system report.
 const GHOST=preload("res://rendering/wand_glitch_ghost_3d.gdshader")
 const PAINTS:=["res://fox/paint.gdshader","res://luna/cel.gdshader","res://tools3d/tool_paint.gdshader"]
 const BURST:=.38
@@ -50,6 +50,18 @@ var bursts:=0
 var paint_mats:Array[ShaderMaterial]=[]
 var ghost_rows:Array[Dictionary]=[]
 var rng:=RandomNumberGenerator.new()
+# Artistic QA choices. Keep separate from player state/permissions.
+var style_variant:=2
+var shifted_model:Node3D
+var shifted_parent:Node3D
+var visual_registration:Node3D
+# Same 8 cels and duration, three deliberately different registration rhythms.
+# A: tight sharp twitch; B: bolder analogue misregistration; C: two-way held snap.
+const SHIFTS:=[[-3.,0.,4.5,-3.5,1.5,-2.0,2.7,0.],[-7.,3.,9.,-7.5,4.,-4.,5.5,0.],[-6.,-6.,7.,7.,-3.,3.,1.,0.]]
+# Approved rhythm/amplitude is unchanged. Thin RGB edges are distinct
+# from the separate animated selection spectrum. Author chose rhythm 03;
+# balanced RGB width peaks around 3.9 px, versus the previous 7.3 and 2.0.
+const GHOST_WIDTHS:=[.42,.51,.90]
 
 func setup(g:Node):
  game=g;name="WandHackFeedback"
@@ -78,6 +90,25 @@ func model_for(body:Node3D)->Node3D:
  if game.registered_hack_tree(body):return body.rig
  return body.model if "model" in body else body.girl if "girl" in body else body
 
+# Conservative projection of the real visible meshes for editor placement.
+# It keeps the whole chromatic silhouette clear of panel chrome, including
+# the strongest registration's 9px shift and the original selection stroke.
+func projected_body_bounds(body:Node3D)->Rect2:
+ if not is_instance_valid(body):return Rect2()
+ if body==game.world.player:return game.self_hack.bounds()
+ if not ("entity_id" in body and game.foxes.get(body.entity_id)==body) and not game.registered_hack_clone(body):return Rect2()
+ var model:Node3D=model_for(body);var cam:Camera3D=game.world.camera
+ var result:=Rect2();var first:=true
+ for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
+  if not mesh.is_visible_in_tree() or not allowed_mesh(body,mesh):continue
+  var box:AABB=mesh.get_aabb()
+  for i in 8:
+   var p:Vector3=mesh.global_transform*box.get_endpoint(i)
+   if cam.is_position_behind(p):continue
+   var xy:=cam.unproject_position(p)
+   if first:result=Rect2(xy,Vector2.ZERO);first=false
+   else:result=result.expand(xy)
+ return result
 func _subject_present(body:Node3D)->bool:
  if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree():return false
  if body==game.world.player:return not game.portals.player_transit.active()
@@ -142,12 +173,20 @@ func _begin_burst():
    tails[tail.get_instance_id()]=true
    var mag:=ShaderMaterial.new();mag.shader=GHOST;mag.render_priority=1
    var cyan:=ShaderMaterial.new();cyan.shader=GHOST;cyan.render_priority=1
-   mag.set_shader_parameter("register_color",Vector3(.78,.20,.92))
-   cyan.set_shader_parameter("register_color",Vector3(.36,.85,1.0))
+   mag.set_shader_parameter("register_color",Vector3(.95,.12,.68))
+   cyan.set_shader_parameter("register_color",Vector3(.07,.82,1.0))
    mag.next_pass=cyan
    ghost_rows.append({"tail":tail,"mag":mag,"cyan":cyan})
    tail.next_pass=mag
  if paint_mats.is_empty():repeat_wait=REPEAT_MAX;return
+ # Identity wrapper is presentation only. Animators keep writing the
+ # model's original local transforms while the entire silhouette moves.
+ var creature:bool=target==game.world.player or ("entity_id" in target and game.foxes.get(target.entity_id)==target) or game.registered_hack_clone(target)
+ if creature and model!=target and model.get_parent()==target and model.find_children("*","CollisionObject3D",true,false).is_empty() and model.find_children("*","CollisionShape3D",true,false).is_empty():
+  shifted_model=model;shifted_parent=model.get_parent()
+  visual_registration=Node3D.new();visual_registration.name="VisualRGBRegistration"
+  shifted_parent.add_child(visual_registration)
+  shifted_model.reparent(visual_registration,false)
  burst_age=0.;active_cel=0;bursts+=1
  _present_burst()
 
@@ -156,8 +195,17 @@ func _present_burst():
  active_cel=mini(CEL_COUNT-1,floori(u*CEL_COUNT))
  # Stepped registration, same fixed chromatic visual language as 2D;
  # most of the flash preserves the original exact silhouette.
- var reg:Array[Vector2]=[Vector2(-3.2,1.2),Vector2.ZERO,Vector2(-4.3,1.0),Vector2(-2.8,-1.0),Vector2.ZERO,Vector2(-2.4,.4),Vector2(-3.8,1.5),Vector2.ZERO]
- var ghost:=0. if active_cel in [1,4,7] else .55 if active_cel==5 else 1.
+ var reg:Array[Vector2]=[Vector2(-3.2,1.2),Vector2(-2.2,0.),Vector2(4.3,-1.0),Vector2(-2.8,-1.0),Vector2(2.2,0.),Vector2(-2.4,.4),Vector2(3.8,1.5),Vector2.ZERO]
+ var variant:=clampi(style_variant,0,SHIFTS.size()-1)
+ if is_instance_valid(visual_registration) and is_instance_valid(shifted_parent):
+  var cam:Camera3D=game.world.camera
+  var unit:float=cam.size/maxf(1.,game.get_viewport().get_visible_rect().size.y)
+  var horizontal:float=SHIFTS[variant][active_cel]
+  var vertical:float=sin(float(active_cel)*4.1)*minf(1.3,absf(horizontal)*.22) if active_cel!=7 else 0.
+  var offset:Vector3=(cam.global_basis.x*horizontal-cam.global_basis.y*vertical)*unit
+  visual_registration.position=shifted_parent.global_basis.inverse()*offset
+ reg[active_cel]*=GHOST_WIDTHS[variant]
+ var ghost:=0. if active_cel==7 else .55 if active_cel in [1,4,5] else 1.
  var fade:=1.-smoothstep(.74,1.,u)
  var strength:float=(.79 if active_cel in [0,6] else .93)*fade
  for m in paint_mats:
@@ -165,12 +213,17 @@ func _present_burst():
  for row:Dictionary in ghost_rows:
   if is_instance_valid(row.mag):
    row.mag.set_shader_parameter("registration_px",reg[active_cel])
-   row.mag.set_shader_parameter("register_opacity",.83*ghost*fade)
+   row.mag.set_shader_parameter("register_opacity",.96*ghost*fade)
   if is_instance_valid(row.cyan):
-   row.cyan.set_shader_parameter("registration_px",-reg[active_cel]*.65)
-   row.cyan.set_shader_parameter("register_opacity",.58*ghost*fade)
+   row.cyan.set_shader_parameter("registration_px",-reg[active_cel]*.85)
+   row.cyan.set_shader_parameter("register_opacity",.92*ghost*fade)
 
 func _end_burst():
+ if is_instance_valid(visual_registration):
+  if is_instance_valid(shifted_model) and shifted_model.get_parent()==visual_registration and is_instance_valid(shifted_parent):
+   shifted_model.reparent(shifted_parent,false)
+  visual_registration.queue_free()
+ visual_registration=null;shifted_model=null;shifted_parent=null
  for m in paint_mats:
   if is_instance_valid(m):m.set_shader_parameter("wand_glitch_wash",0.)
  paint_mats.clear()

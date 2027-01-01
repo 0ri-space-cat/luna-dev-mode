@@ -275,9 +275,14 @@ func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 	editor.open_target(entity_id,spec,near,get_viewport().get_visible_rect().size)
 	if editor.visible:
 		var contact:Rect2=hud.hack_contact_rect(entity_id)
-		if contact.has_area() and entity_id!="GAME_FRAME":editor.place_around(contact,get_viewport().get_visible_rect().size,_hud_editor_avoid())
-		else:editor.place_near(near,get_viewport().get_visible_rect().size)
 		var game:Node=get_parent().gameplay
+		var art:Rect2=Rect2()
+		if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):
+			var body:Node3D=game.direct_hack.feedback._resolve(entity_id)
+			art=game.direct_hack.feedback.projected_body_bounds(body)
+		if contact.has_area() and entity_id!="GAME_FRAME":editor.place_around(contact,get_viewport().get_visible_rect().size,_hud_editor_avoid())
+		elif art.has_area():editor.place_around(art.grow(13.),get_viewport().get_visible_rect().size,_hud_editor_avoid())
+		else:editor.place_near(near,get_viewport().get_visible_rect().size)
 		if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):game.direct_hack.begin_editor_feedback(entity_id)
 		if (entity_id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or entity_id.begins_with("ITEM_")) and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
 # The clock owns only its own pause; normal editors and menu are unchanged.

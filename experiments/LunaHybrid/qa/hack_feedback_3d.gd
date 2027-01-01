@@ -29,6 +29,7 @@ func grab_reel(n:int):
   await process_frame
 func check_clean(fx:Node,body:Node3D):
  assert(fx.ghost_rows.is_empty() and fx.paint_mats.is_empty() and fx.active_cel==-1 and not paint_on(body))
+ assert(not is_instance_valid(fx.visual_registration) and fx.shifted_model==null and fx.shifted_parent==null)
  for mat:ShaderMaterial in shown_materials(body):
   var row:Material=mat
   var guard:=0
@@ -43,6 +44,7 @@ func test():
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
  var d:Node=g.direct_hack;var fx:Node=d.feedback
+ fx.style_variant=clampi(int(OS.get_environment("LUNA_GLITCH_VARIANT")),0,2)
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
  var fox:RigidBody3D=g.foxes["MEADOWS_FOX"];var turtle:RigidBody3D
  for b in g.foxes.values():
@@ -76,11 +78,12 @@ func test():
   await grab_reel(1)
  assert(ui.editor.visible and ui.editor.id==fox.entity_id and fx.active() and fx.target==fox and fx.bursts==1,str([fx.editor_id,fx.bursts,d.pending]))
  assert(fx.active_cel>=0 and not fx.ghost_rows.is_empty() and paint_on(fox) and not paint_on(turtle) and not paint_on(other) and outline_on(fox) and not outline_on(other))
+ assert(fox.model.get_parent()==fx.visual_registration and fx.visual_registration.get_parent()==fox)
  var identity:RID=fox.get_rid();var pos:Vector3=fox.global_position;var shade:Color=fox.paint_color;var health:int=fox.hp
  await screenshot("04-real-glitch")
  await grab_reel(ceili(hz*.5))
  assert(fox.get_rid()==identity and fox.global_position.distance_to(pos)<.04 and fox.paint_color==shade and fox.hp==health)
- check_clean(fx,fox)
+ check_clean(fx,fox);assert(fox.model.get_parent()==fox)
  assert(fx.active() and outline_on(fox) and not outline_on(turtle))
  await screenshot("05-editor-rainbow")
  await grab_reel(ceili(hz*2.7))
@@ -93,7 +96,7 @@ func test():
  assert(fx.bursts>prev_bursts and fx.target==fox and not paint_on(turtle))
  # Closing during the actual burst restores the Material.next_pass chain.
  assert(not fx.ghost_rows.is_empty());ui.close_hack();await frames(3)
- assert(not ui.editor.visible and not fx.active() and not outline_on(fox));check_clean(fx,fox)
+ assert(not ui.editor.visible and not fx.active() and not outline_on(fox));check_clean(fx,fox);assert(fox.model.get_parent()==fox)
  await screenshot("06-after-close")
  fox.capture();turtle.capture();other.capture();await frames(3)
  # Unlock via real close cursor position and E, not a bypass fixture.
@@ -113,12 +116,12 @@ func test():
  assert(ui.editor.visible and fx.active() and fx.target==fox and paint_on(fox) and d.body_lease_valid(fox))
  await screenshot("08-remote-glitch")
  ui.close_hack();await frames(3)
- check_clean(fx,fox)
+ check_clean(fx,fox);assert(fox.model.get_parent()==fox)
  # Close and authority loss while active; no stale shader pass survives.
  motion(point);click(point);await frames(2);assert(paint_on(fox))
  var token:String=g.wands.hack_wand_token()
  g.wands.modes[token]="PLAYFUL";await frames(3)
- assert(not fx.active() and not paint_on(fox) and not outline_on(fox));check_clean(fx,fox)
+ assert(not fx.active() and not paint_on(fox) and not outline_on(fox));check_clean(fx,fox);assert(fox.model.get_parent()==fox)
  ui.close_hack();g.wands.modes[token]="DEVELOPER";fox.capture();await frames(3)
  # Deliberate self-hack: first three totally secret, second movement only,
  # then actual Luna and not her held wand gets the live visual lease.
@@ -126,13 +129,14 @@ func test():
  assert(not fx.active() and not outline_on(w.player) and not paint_on(w.player))
  await frames(ceili(hz*2.9));assert(not fx.active() and not paint_on(w.player))
  await frames(ceili(hz*.4));assert(ui.editor.visible and ui.editor.id=="LUNA" and fx.target==w.player and paint_on(w.player))
+ assert(w.girl.get_parent()==fx.visual_registration and fx.visual_registration.get_parent()==w.player)
  var held:Node3D=g.held_mesh
  if is_instance_valid(held):
   for m:MeshInstance3D in held.find_children("*","MeshInstance3D",true,false):
    if m.material_override is ShaderMaterial and m.material_override.shader.resource_path in fx.PAINTS:assert(param_f(m.material_override,"wand_glitch_wash")==0.)
  await screenshot("09-self-real-glitch")
  key(KEY_E,false);ui.close_hack();await frames(3)
- check_clean(fx,w.player)
+ check_clean(fx,w.player);assert(w.girl.get_parent()==w.player)
  # Existing color rain is an actual effect on the same living body, from
  # the actual remote UI; the hack shader lease must not affect its palette.
  await move_fox(fox,w.player.global_position+Vector3.RIGHT*.85)
