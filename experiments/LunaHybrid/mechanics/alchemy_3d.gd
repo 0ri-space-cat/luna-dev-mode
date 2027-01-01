@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -118,6 +118,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="STONE"):return Color("#e8cdb5")
 	if effects.any(func(e):return e.id=="MORI"):return Color("#a49ab8")
 	if effects.any(func(e):return e.id=="ELECTRO"):return Color("#ffe783")
 	if effects.any(func(e):return e.id=="ICE"):return Color("#83c8f3")
@@ -191,8 +192,28 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s)
 	if s.has("baseline"):s.remaining=0.
+func _start_stone(body:Node3D,seconds:float):
+	var s:=_binding(body);s.stone_remaining=maxf(float(s.get("stone_remaining",0.)),seconds)
+	body.set_meta("alchemy_stone_active",true)
+	if body!=world.player:body.sync_effective_mass()
+	if not is_instance_valid(s.get("stone_art")):
+		var art:=preload("res://mechanics/alchemy_stone_art_3d.gd").new();body.add_child(art);s.stone_art=art
+	_present_stone(body,s)
+func _present_stone(body:Node3D,s:Dictionary):
+	if not is_instance_valid(s.get("stone_art")):return
+	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	s.stone_art.present(shape.radius,shape.height)
+func _finish_stone(body:Node3D,s:Dictionary):
+	if is_instance_valid(s.get("stone_art")):s.stone_art.hide();s.stone_art.queue_free()
+	s.erase("stone_art");s.erase("stone_remaining")
+	if is_instance_valid(body) and body.has_meta("alchemy_stone_active"):
+		body.remove_meta("alchemy_stone_active")
+		if body!=world.player:body.sync_effective_mass()
+static func stone_mass_factor(body:Node3D)->float:return 4. if is_instance_valid(body) and body.has_meta("alchemy_stone_active") else 1.
+static func impact_damage(body:Node3D,amount:int)->int:
+	return maxi(1,roundi(float(amount)*.45)) if amount>0 and stone_mass_factor(body)>1. else amount
 func _mori_eligible(body:Node3D)->bool:
 	# F6 targets living non-player forms; this slice has no temporary-life
 	# objects, NPCs or resurrection fake. Preserve the existing editor law.
@@ -217,6 +238,7 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
 		if effect.id=="MORI" and not _mori_eligible(body):return {}
+		if effect.id=="STONE" and (gameplay.ride.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
 		if effect.id=="SHIFT":
 			var dest:=_shift_destination(body)
 			if not dest.is_finite():return {}
@@ -253,6 +275,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"ICE":_ice(body,float(e.value),thrown)
 			"ELECTRO":electro.pulse(body,at,int(e.value))
 			"MORI":return _mori(body)
+			"STONE":_start_stone(body,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -596,11 +619,15 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
 		electro.advance_body(body,s,pace)
+		if s.has("stone_remaining"):
+			s.stone_remaining=maxf(0.,float(s.stone_remaining)-pace)
+			if s.stone_remaining<=.00001:_finish_stone(body,s)
+			else:_present_stone(body,s)
 		if s.has("ice_remaining") and body.has_meta("alchemy_ice_thaw"):_finish_ice(body,s)
 		if s.has("ice_remaining"):
 			if body.has_meta("alchemy_ice_extend"):
@@ -659,7 +686,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 

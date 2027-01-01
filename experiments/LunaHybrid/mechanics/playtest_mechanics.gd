@@ -696,10 +696,10 @@ func _pull_body_allowed(body:RigidBody3D)->bool:
 	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position,1|4|8)
 	q.exclude=[world.player.get_rid(),body.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+func luna_effective_mass()->float:return 4. if world.player.has_meta("alchemy_stone_active") else 1.
 func _reverse_for(body:RigidBody3D)->bool:
-	# Luna uses the canonical unit mass in this CharacterBody prototype;
-	# size is a separate parameter, not a hidden mass multiplier.
-	return body.mass>reverse_pull_threshold
+	# F6 compares the total masses. Size is not a hidden mass multiplier.
+	return body.mass/luna_effective_mass()>reverse_pull_threshold
 func _anchor_support(body:RigidBody3D)->Dictionary:
 	# A stable anchor must be resting on a real upward static surface.
 	if world.stage.in_water(body.global_position) or _pull_velocity(body).length()>=.65:return {}
@@ -782,7 +782,7 @@ func start_pull(body:RigidBody3D,latched:=false):
 		# A quick tap gives Luna an actual planar impulse; native collision and
 		# ordinary friction determine the resulting displacement after release.
 		var impulse:Vector3=delta.normalized()*minf(2.4,maxf(0.,delta.length()-_pull_gap(body))*4.)
-		world.player.velocity+=impulse if _upper_pull.is_empty() else Vector3.ZERO
+		world.player.velocity+=impulse/luna_effective_mass() if _upper_pull.is_empty() else Vector3.ZERO
 	elif body is FoxBody:body.held=true
 	else:
 		# Original F6 tap plus the delayed bounded spring for real items.
@@ -807,15 +807,15 @@ func reverse_pull_motion(velocity:Vector3,dt:float)->Vector3:
 		# and the collision solver to settle the player on the supported top.
 		if horizontal.length()>.065:
 			var wish:=horizontal.normalized()*minf(2.8,horizontal.length()*5.) if dy<.04 else Vector3.ZERO
-			planar=planar.move_toward(wish,dt*38.)
-			var lift:=move_toward(velocity.y,clampf(dy*9.,-1.6,3.8),dt*48.)
+			planar=planar.move_toward(wish,dt*38./luna_effective_mass())
+			var lift:=move_toward(velocity.y,clampf(dy*9.,-1.6,3.8),dt*48./luna_effective_mass())
 			return Vector3(planar.x,lift,planar.z)
-		planar=planar.move_toward(Vector3.ZERO,dt*42.)
+		planar=planar.move_toward(Vector3.ZERO,dt*42./luna_effective_mass())
 		return Vector3(planar.x,minf(velocity.y,-.35),planar.z)
 	var delta:Vector3=pull_target.global_position-world.player.global_position;delta.y=0.
 	var gap:=maxf(0.,delta.length()-_pull_gap(pull_target))
 	var goal:Vector3=delta.normalized()*minf(3.,gap*5.)
-	var planar:=Vector3(velocity.x,0.,velocity.z).move_toward(goal,maxf(0.,dt)*42.)
+	var planar:=Vector3(velocity.x,0.,velocity.z).move_toward(goal,maxf(0.,dt)*42./luna_effective_mass())
 	# Prevent a continuous pull from driving beyond the actual stand-off distance.
 	if gap<.06:planar=Vector3.ZERO
 	return Vector3(planar.x,velocity.y,planar.z)

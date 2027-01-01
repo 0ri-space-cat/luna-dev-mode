@@ -141,7 +141,7 @@ func _contact(pose:Dictionary):
   if not _clear_line(at+Vector3.UP*world.collider.shape.height*.55,center,target) or not _clear_line(from,center,target) or not _clear_line(wrist,center,target):continue
   if planar.length()<best_distance:best_distance=planar.length();best=target
  if not is_instance_valid(best):return
- var v:=push_velocity(world.physical_size,best.size_current,1.,best.mass)
+ var v:=push_velocity(world.physical_size,best.size_current,gameplay.luna_effective_mass(),best.mass)
  var dir:=best.global_position-at;dir.y=0.;dir=dir.normalized()
  var impulse:Vector3=(dir*v.x+Vector3.UP*v.y)*best.mass
  if not best.take_comic_nudge(impulse):return

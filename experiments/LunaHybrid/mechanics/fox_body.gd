@@ -190,8 +190,11 @@ func apply_portal_size(value:float):
 	if not is_finite(value) or value<float(spec.min) or value>float(spec.max):return
 	record.parameters["size"]=value
 	size_goal=value;size_velocity=0.;_write_size(value)
+var rider_load:=0.
+func own_mass()->float:return float(record.get_parameter("mass"))*(4. if has_meta("alchemy_stone_active") else 1.)
+func sync_effective_mass():mass=own_mass()+rider_load
 func _sync_physics():
-	mass=float(record.get_parameter("mass"))
+	sync_effective_mass()
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
 	physics_material_override.bounce=float(record.get_parameter("bounciness"))
 func set_time_pace(rate:float):

@@ -49,7 +49,7 @@ func _height()->float:return w.collider.shape.height
 func _gap(b:RigidBody3D)->float:return Vector2(w.player.global_position.x-b.global_position.x,w.player.global_position.z-b.global_position.z).length()
 func _candidate(b:RigidBody3D)->bool:
  if not is_instance_valid(b) or b.species!="fox" or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or b.earth_encased or b.window_knockdown.active() or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("water_bubble") or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or bool(b.get_parameter("asleep")) or not bool(b.get_parameter("rideable")):return false
- if absf(b.size_goal-b.size_current)>.01 or RIDER_MASS>CAPACITY or _radius()>b.collider.shape.radius*RATIO:return false
+ if absf(b.size_goal-b.size_current)>.01 or game.luna_effective_mass()>CAPACITY or _radius()>b.collider.shape.radius*RATIO:return false
  var s:=_saddle(b)
  if s.is_empty() or float(s.width)<Model.HALF_WIDTH*w.girl.scale.x*.88:return false
  return absf(_seat(b,s.seat).y-w.player.global_position.y)<=_height()*HEIGHT_RATIO and game._near(b) and not w.stage.in_water(b.global_position) and not w.stage.in_water(w.player.global_position)
@@ -91,7 +91,7 @@ func _board(b:RigidBody3D)->bool:
  if not _clear(b,target,seated,radius) or not _sweep(b,w.player.global_position+Vector3.UP*.025,target,seated,radius):return false
  mount=b;pending=null;age=0.;entry=w.player.global_position;standing_height=full;standing_radius=radius
  saddle_local=s.seat;saddle_width=s.width;heading=b.model.rotation.y;last_seat=target
- b.held=true;b.mounted=true;b.local_history_epoch+=1;b.mass=float(b.get_parameter("mass"))+RIDER_MASS
+ b.held=true;b.mounted=true;b.local_history_epoch+=1;b.rider_load=game.luna_effective_mass();b.sync_effective_mass()
  b.add_collision_exception_with(w.player);w.player.add_collision_exception_with(b)
  w.collider.shape.height=seated;w.collider.position.y=seated*.5
  game.cancel_pointer();game.click_goal=Vector3.INF;game.click_run=false;game.magic_held=false;game.tool_show=0.;game.tool_blend=0.;w.jump_queued=false;w.magic_jump_kind=-1
@@ -108,7 +108,7 @@ func tick_pending(dt:float):
 func _restore():
  if not busy():return
  var b:=mount;mount=null;b.held=false;b.mounted=false;b.local_history_epoch+=1
- b.mass=float(b.get_parameter("mass"));b.remove_collision_exception_with(w.player);w.player.remove_collision_exception_with(b)
+ b.rider_load=0.;b.sync_effective_mass();b.remove_collision_exception_with(w.player);w.player.remove_collision_exception_with(b)
  w.collider.shape.height=standing_height;w.collider.position.y=standing_height*.5
  w.girl.reset_motion();game.click_goal=Vector3.INF;game.click_run=false
 func force_detach():
@@ -142,7 +142,7 @@ func advance(dt:float,real_dt:float):
  var input:Vector2=game.input_direction(raw,dt)
  if game.modal() or not game.eyes_open():input=Vector2.ZERO
  var dir:=Vector3(input.x,0.,input.y)
- var load_factor:=float(b.get_parameter("mass"))/b.mass
+ var load_factor:float=b.own_mass()/b.mass
  var run:bool=Input.is_action_pressed("sprint") or game.click_run
  var speed:float=b.drive_speed()*load_factor*(1.55 if run else 1.)
  var desired:=dir*speed

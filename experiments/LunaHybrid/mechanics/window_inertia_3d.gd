@@ -58,7 +58,7 @@ func _delta(v:Vector3,jolt:Vector3,mass_value:float,grounded:bool)->Vector3:
 func _apply(jolt:Vector3):
  var w:Node=host.world;var g:Node=w.gameplay
  if not w.player_outside and g.world_clock.luna_scale()>0. and not g.ride.busy() and not g.hand_carry.busy():
-  if w.window_slide.add(_delta(w.window_slide.velocity,jolt,1.,w.player.is_on_floor()),w.player,w.girl,w.stage):
+  if w.window_slide.add(_delta(w.window_slide.velocity,jolt,g.luna_effective_mass(),w.player.is_on_floor()),w.player,w.girl,w.stage):
    g.cancel_pointer();g.click_goal=Vector3.INF;g.click_run=false;g.magic_held=false;w.jump_queued=false;w.magic_jump_kind=-1
  if g.world_clock.simulation_scale()<=0.:return
  for b:RigidBody3D in g.foxes.values():
