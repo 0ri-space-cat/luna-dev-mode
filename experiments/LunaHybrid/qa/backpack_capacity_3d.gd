@@ -61,6 +61,7 @@ func test():
  # Restore the real fixture fauna to legal custody before taking a
  # whole-world history checkpoint; three captured bodies would not be
  # an admissible capsule state in the production history contract.
+ w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  var i:=0
  for b:RigidBody3D in g.foxes.values():
   b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",false)
