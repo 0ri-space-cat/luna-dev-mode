@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
 ## Same address; only ordinary provenance-marked Catalog fauna may change roster.
+const ItemGlow=preload("res://mechanics/alchemy_item_glow_3d.gd")
 const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
@@ -212,7 +213,7 @@ func _quiet(portable_profile:=false)->bool:
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
-		if g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
+		if g.alchemy.item_glow.snapshot().is_empty() or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
 		if not is_equal_approx(g.world_clock._world_haste,1.):return false
 		var statuses:Dictionary=_status_capture().rows
 		if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(statuses,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(statuses)):return false
@@ -298,6 +299,9 @@ func capture(portable_profile:=false)->Dictionary:
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
 	var saved:Dictionary={"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	var item_glows:Dictionary=g.alchemy.item_glow.snapshot()
+	if item_glows.is_empty():return {}
+	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
 	if portable_profile:
 		var clones:=CloneProfile.capture(w)
 		if clones.is_empty():return {}
@@ -579,6 +583,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		if status.has("scale_lease") and not _valid_scale_lease(status.scale_lease,state.get("goal"),_scale_limits(g.foxes[id],false)):return _fail("status_schema")
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}))
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
+	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
@@ -730,6 +735,7 @@ func _apply(plan:Dictionary):
 		if not r.carried:b.sleeping=false
 	g.inventory.sync_field()
 	_apply_pockets(plan.pockets,float(clock.effective))
+	g.alchemy.item_glow.restore(raw.get("item_glows",ItemGlow.empty_state()))
 	for b:RigidBody3D in g.foxes.values():
 		b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 	g.active_tool=raw.active_tool;g.wands.present_profile();g._ensure_held()
@@ -804,6 +810,7 @@ func _matches(plan:Dictionary)->bool:
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
 	var actual_statuses:=_status_capture()
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
+	if _canon(g.alchemy.item_glow.snapshot())!=_canon(raw.get("item_glows",ItemGlow.empty_state())):return false
 	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna:return false
 	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false
 	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false

@@ -28,6 +28,7 @@ const WIND_REACH:=150.*Stage.UNIT
 const WIND_HEIGHT:=44.*Stage.UNIT
 var gameplay:Node
 var roots:Node3D
+var item_glow:Node
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -51,6 +52,7 @@ func setup(g:Node):
 	layer=CanvasLayer.new();layer.layer=64;add_child(layer);panel=LabPanel.new();layer.add_child(panel)
 	panel.recipe_changed.connect(_refresh);panel.brew_requested.connect(_request);panel.dismissed.connect(dismiss)
 	roots=preload("res://mechanics/alchemy_roots_3d.gd").new();add_child(roots);roots.setup(g)
+	item_glow=preload("res://mechanics/alchemy_item_glow_3d.gd").new();add_child(item_glow);item_glow.setup(g)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -380,13 +382,14 @@ func _step_flights(dt:float):
 		var at:Vector3=hit.position;var body:Node3D=hit.collider
 		if not f.bounced and body.get_meta("reflects_projectiles",false)==true and absf(hit.normal.y)<.6:
 			f.bounced=true;f.velocity=Vector3(f.velocity).bounce(hit.normal)*.66;f.pos=at+Vector3(hit.normal)*.025;f.node.global_position=f.pos;continue
-		last_launch_hit={"point":at,"target":body.get("entity_id") if "entity_id" in body else "terrain"}
+		last_launch_hit={"point":at,"target":body.get("entity_id") if "entity_id" in body else str(body.get_meta("artifact_id",body.get_meta("pocket_id","terrain")))}
 		if f.effects.size()==1 and f.effects[0].id=="ROOTS":
 			if _alive(body) or gameplay.registered_hack_clone(body) or not roots._record(body).is_empty():
 				roots.apply_at(roots.point_for(body,at),float(f.effects[0].value))
 			elif body is StaticBody3D and hit.normal.y>=.65:roots.apply_ground(at,float(f.effects[0].value))
 		elif _alive(body):_apply(body,f.effects,at,f.heading,true)
-		elif f.effects==[{"id":"CLEAR"}]:roots.release_body(body)
+		elif f.effects==[{"id":"CLEAR"}]:roots.release_body(body);item_glow.clear_body(body)
+		elif f.effects.size()==1 and f.effects[0].id=="GLOW":item_glow.start_ground(body,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45)
 		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
@@ -493,7 +496,7 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt)
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt)
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
@@ -575,4 +578,5 @@ func glow_sources()->Array[Dictionary]:
 		var power:=smoothstep(0.,.30,float(s.glow_remaining))*.9
 		s.glow_light.light_energy=power;s.glow_light.position=Vector3.UP*.40*_size(body)
 		out.append({"point":body.global_position,"radius":_glow_radius(body),"power":power})
+	out.append_array(item_glow.sources())
 	return out
