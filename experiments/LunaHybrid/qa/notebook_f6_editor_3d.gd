@@ -14,9 +14,9 @@ func drag_tool(from:String,to:String):
   var m:=InputEventMouseMotion.new();m.position=a.lerp(b,float(i)/9.);m.relative=(b-a)/9.;m.button_mask=MOUSE_BUTTON_MASK_LEFT;root.push_input(m,true);await process_frame
  press.position=b;press.pressed=false;root.push_input(press,true);await frames(4)
 func popup_value(value:String,op:=-1):
- var field:LineEdit=ed.controls["popup_value"];field.text=value;field.text_changed.emit(value);assert(field.text==value)
  if op>=0:
-  var option:OptionButton=ed.controls["popup_operator"];option.select(op)
+  var option:OptionButton=ed.controls["popup_operator"];option.select(op);option.item_selected.emit(op)
+ var field:LineEdit=ed.controls["popup_value"];field.text=value;field.text_changed.emit(value);assert(field.text==value)
 func _test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60;Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_NOTEBOOK_F6_EDITOR_PROOF")
  if OS.get_environment("LUNA_PROFILE_SHELL")=="1":
@@ -54,7 +54,7 @@ func _test():
  await ctl("tools_creatures");await ctl("tool_FOX");await ctl("scope_screen")
  await ctl("plus_target");await ctl("tool_TURTLE");await ctl("scope_one")
  assert(g.notebook.pick_species=="TURTLE");click(w.camera.unproject_position(turtle.global_position+Vector3.UP*.22));await frames(4);assert(g.notebook.pick_species.is_empty())
- await ctl("plus_when");await ctl("tool_guard_health");popup_value("95",0);await ctl("guard_ok")
+ await ctl("plus_when");await ctl("guard_hp");popup_value("95",0);await ctl("guard_ok")
  await ctl("tools_commands");await ctl("tool_heal");popup_value("5");await ctl("action_ok")
  assert(ed._complete() and ed.preview.text.contains("GROUP(") and ed.preview.text.contains("HEALTH < 95"));await shot("03-original-second-rule-group")
  await ctl("code");assert(ed.code_mode and ed.editor.text.contains("SCREEN(FOX)") and ed.editor.text.contains("FOX.SIZE + 0.2"));await shot("04-original-code-tab")

@@ -53,7 +53,7 @@ func _test():
 	await shot("01-first-program")
 	click(ed.controls.back.get_global_rect().get_center());await frames(3);click(panel.new_button.get_global_rect().get_center());await frames(3);assert(g.notebook.selected_id==0);ed=panel.editor_view
 	click(ed.controls.code.get_global_rect().get_center());await frames(3);ed.editor.text='NAME "Черепашья реакция"\nBIND SHELL = "%s"\nON NOTEBOOK\n\nWHEN LUNA.JUMP\n   SHELL.SPEED = 1.4\nEND\n\nEVERY 3 SECONDS\n   SHELL.SPEED + 0.1\nEND'%other.entity_id
-	ed.editor.text_changed.emit();await frames(3);click(ed.controls.blocks.get_global_rect().get_center());await frames(3);assert(ed.preview.text.contains("EVERY 3 SECONDS") and ed.preview.text.contains("SHELL.SPEED + 0.1"));await shot("02-block-editor")
+	ed.editor.text_changed.emit();await frames(3);click(ed.controls.blocks.get_global_rect().get_center());await frames(3);assert(ed.preview.text.contains("EVERY 3 SECONDS") and ed.preview.text.contains("SHELL.MOVE_SPEED + 0.1"));await shot("02-block-editor")
 	click(ed.install_button.get_global_rect().get_center());await process_frame;assert(g.notebook.programs.size()==2)
 	await shot("02-two-programs")
 	var prior:Dictionary=g.notebook.program.duplicate(true)
