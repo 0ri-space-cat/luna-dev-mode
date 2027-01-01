@@ -26,6 +26,22 @@ func _disc(star:bool)->ArrayMesh:
   var a:=Vector2.from_angle(PI*.5+TAU*i/n)*r;var b:=Vector2.from_angle(PI*.5+TAU*(i+1)/n)*r2
   v.append_array(PackedVector3Array([Vector3.ZERO,Vector3(a.x,a.y,0),Vector3(b.x,b.y,0)]))
  return _triangles(v)
+func _star()->ArrayMesh:
+ # Single colored mesh, so transparent material sorting can never hide
+ # the gold center underneath its darker silhouette.
+ var v:=PackedVector3Array();var colors:=PackedColorArray()
+ var fill:=Color("#ffdf77");var border:=Color("#70445a")
+ for i in 10:
+  var r:=1. if i%2==0 else .46
+  var r2:=1. if (i+1)%2==0 else .46
+  var a:=Vector2.from_angle(PI*.5+TAU*i/10.)*r;var b:=Vector2.from_angle(PI*.5+TAU*(i+1)/10.)*r2
+  var ia:=a*.74;var ib:=b*.74
+  v.append_array(PackedVector3Array([Vector3.ZERO,Vector3(ia.x,ia.y,0),Vector3(ib.x,ib.y,0)]))
+  colors.append_array(PackedColorArray([fill,fill,fill]))
+  v.append_array(PackedVector3Array([Vector3(ia.x,ia.y,0),Vector3(a.x,a.y,0),Vector3(b.x,b.y,0),Vector3(ia.x,ia.y,0),Vector3(b.x,b.y,0),Vector3(ib.x,ib.y,0)]))
+  colors.append_array(PackedColorArray([border,border,border,border,border,border]))
+ var arrays:Array=[];arrays.resize(Mesh.ARRAY_MAX);arrays[Mesh.ARRAY_VERTEX]=v;arrays[Mesh.ARRAY_COLOR]=colors
+ var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays);return mesh
 func _spiral()->ArrayMesh:
  var v:=PackedVector3Array();var last:=Vector2.ZERO;var width:=.145
  for i in range(1,73):
@@ -37,10 +53,9 @@ func _spiral()->ArrayMesh:
 func setup(owner:Node3D):
  world=owner;name="WindowDizzyPresentation"
  gold=_material(Color("#ffdc7e"));cream=_material(Color("#fff4d6"));ink=_material(Color("#59314f"))
- star_gold=_material(Color("#ffdc7e"));star_ink=_material(Color("#70445a"))
- for mat:StandardMaterial3D in [star_gold,star_ink]:
-  mat.no_depth_test=true;mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;mat.render_priority=3
- star_mesh=_disc(true);disk_mesh=_disc(false);spiral_mesh=_spiral()
+ star_gold=_material(Color.WHITE);star_gold.vertex_color_use_as_albedo=true
+ star_gold.no_depth_test=true;star_gold.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA;star_gold.render_priority=3
+ star_mesh=_star();disk_mesh=_disc(false);spiral_mesh=_spiral()
 func _mesh(parent:Node3D,mesh:Mesh,mat:Material)->MeshInstance3D:
  var n:=MeshInstance3D.new();n.mesh=mesh;n.material_override=mat;n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;parent.add_child(n);return n
 func _row(id:String)->Dictionary:
@@ -49,7 +64,7 @@ func _row(id:String)->Dictionary:
  var stars:Array[Node3D]=[];var eyes:Array[Node3D]=[]
  for i in 3:
   var star:=Node3D.new();root.add_child(star)
-  _mesh(star,star_mesh,star_ink);var fill:=_mesh(star,star_mesh,star_gold);fill.scale=Vector3.ONE*.76;fill.position.z=.006
+  _mesh(star,star_mesh,star_gold)
   stars.append(star)
  for i in 2:
   var eye:=Node3D.new();root.add_child(eye)
