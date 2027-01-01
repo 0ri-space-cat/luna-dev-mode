@@ -283,7 +283,7 @@ func _quiet(portable_profile:=false)->bool:
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
 		if g.tama_runtime.owns_pause or g.tama_runtime.busy():return false
 	if "flute" in g and is_instance_valid(g.flute) and (g.flute.playing or g.flute.attraction_remaining>0.):return false
-	if "notebook" in g and is_instance_valid(g.notebook) and (g.notebook.owns_pause or g.notebook.has_programs()):return false
+	if "notebook" in g and is_instance_valid(g.notebook) and (not g.notebook.profile_quiet() if portable_profile else (g.notebook.owns_pause or g.notebook.has_programs())):return false
 	if "prism" in g and is_instance_valid(g.prism) and g.prism.held():return false
 	if "hand_carry" in g and is_instance_valid(g.hand_carry) and g.hand_carry.busy():return false
 	if "self_hack" in g and is_instance_valid(g.self_hack) and (g.self_hack.elapsed>=0. or g.self_hack.windup>=0.):return false
@@ -361,6 +361,8 @@ func capture(portable_profile:=false)->Dictionary:
 	# Ordinary F6 disk snapshots do retain the special clock flag. History
 	# still leaves a real gap and cannot use this portable-only witness.
 	if portable_profile and g.world_clock.superposition_active():saved.clock.superposition=true
+	# The disk-only outer scripts contract must not disappear unnoticed.
+	if portable_profile and g.notebook.has_profile_state():saved.profile_scripts=true
 	var console:Dictionary=g.notebook.terminal.snapshot()
 	if not ConsoleState.valid(console,bodies,g.serial):return {}
 	if not console.is_empty():saved.console_state=console
@@ -654,7 +656,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
 	var current_address:String=history.address(w.player.global_position)
 	var target_address:Variant=raw.get("region")
-	if raw.is_empty() or raw.get("version")!=1 or target_address not in ["MEADOWS","DUPLICATION_LAKE"] or (target_address!=current_address and (portable_profile or not cross_address)) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink"))):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or target_address not in ["MEADOWS","DUPLICATION_LAKE"] or (target_address!=current_address and (portable_profile or not cross_address)) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink") or raw.has("profile_scripts"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
