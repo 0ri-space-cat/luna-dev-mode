@@ -4,6 +4,7 @@ extends Node
 const PanelUI=preload("res://ui/meadows_slice/meadow_notebook_3d.gd")
 var game:Node
 var panel:Control
+var terminal:=preload("res://mechanics/eternia_terminal_3d.gd").new()
 var owns_pause:=false
 var old_hud:=true
 var stage_id:=0
@@ -31,7 +32,7 @@ func has_programs()->bool:
 	return false
 func setup(owner:Node):
 	game=owner;process_mode=Node.PROCESS_MODE_ALWAYS
-	panel=PanelUI.new();panel.name="YukiNotebook";game.hud.add_child(panel);game.hud.notebook_panel=panel
+	terminal.setup(self);panel=PanelUI.new();panel.runtime_owner=self;panel.name="YukiNotebook";game.hud.add_child(panel);game.hud.notebook_panel=panel
 	panel.dismissed.connect(close);panel.install_requested.connect(install);panel.stop_requested.connect(stop);panel.resume_requested.connect(resume);panel.new_requested.connect(new_draft);panel.program_selected.connect(select_program);panel.program_toggled.connect(toggle_program);panel.program_deleted.connect(delete_program);panel.world_pick_requested.connect(begin_pick)
 	game.world.luna_jumped.connect(on_jump)
 func _custody()->bool:
@@ -66,7 +67,17 @@ func open()->bool:
 	if panel.opening_t<0.:game.hud.hud.hide()
 	owns_pause=true;game.get_tree().paused=true
 	return true
+func console_eligible(console:Control)->bool:
+	if not is_instance_valid(console) or console.is_queued_for_deletion() or not console.is_visible_in_tree() or not owns_pause or not get_tree().paused or not _custody() or game.world.player_outside or game.health<=0. or not game.world.player.is_on_floor():return false
+	if not panel.visible or panel.opening_t>=0. or panel.wm.active!="console" or not panel.wm.is_open("console") or panel.console!=console or not pick_species.is_empty() or stage_id!=game.world.stage.get_instance_id():return false
+	# The original console requires quiet custody. Its own desktop pause
+	# is not a transient world action; all other native leases remain real.
+	if game.hand_carry.busy() or game.ride.busy() or game.script_recovery.busy() or game.time_forward.active() or game.luna_nap.active() or game.direct_hack.busy() or game.world.window_slide.transient_active() or game.world.magnetic_slide.active():return false
+	if game.cast_button or game.cast_channel or game.pending_spell>=0 or game.magic_held or game.pull_held or not game.projectiles.is_empty() or not game.capsule_flight.is_empty() or not game.portals.other_routes.is_empty() or not game.portals.reservations.is_empty() or not game.portals.fired.is_empty():return false
+	if not game.inventory.dragging_id.is_empty() or not game.inventory.candidate_id.is_empty() or game.hud.map_drag.busy() or game.pockets.busy() or not game.catalog.pending.is_empty() or game.alchemy.mix!=null or not game.world.lake.births.is_empty():return false
+	return true
 func close():
+	terminal.end_session()
 	if not pick_species.is_empty():pick_species="";pick_slot="";panel.finish_world_pick()
 	panel.close_session()
 	if owns_pause:owns_pause=false;game.hud.hud.visible=old_hud;game.get_tree().paused=false
