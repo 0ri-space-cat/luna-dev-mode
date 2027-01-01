@@ -246,6 +246,7 @@ func _quiet(portable_profile:=false)->bool:
 	else:
 		for m:Dictionary in g.portals.mouths:
 			if not m.is_empty():return false
+	if g.wands.upgrade_pulse.active():return false
 	if g.cast_button or g.cast_channel or g.pending_spell>=0 or g.magic_held or g.eye_hold or g.modal() or g.wands.legacy_preview or g.pull_held or not g.capsule_flight.is_empty() or not g.projectiles.is_empty():return false
 	if g.script_recovery.busy() or g.supernova.age<g.supernova.FLASH_SECONDS or g.illusion_wand.remaining>0. or g.phantom_wand.active() or g.hidden_hack.windup>=0. or is_instance_valid(g.hidden_hack.shot) or not g.hidden_hack.lease.is_empty():return false
 	if not g.time_echo.request.is_empty() or not g.spatial_wand.request.is_empty() or g.slap.age>=0. or g.camera_runtime.released_luna:return false
@@ -349,6 +350,7 @@ func capture(portable_profile:=false)->Dictionary:
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
 	var saved:Dictionary={"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	if not g.wands.upgrade_witness.is_empty():saved.wand_upgrade=g.wands.upgrade_witness.duplicate(true)
 	var mist_clouds:Array=g.alchemy.mist.snapshot()
 	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
 	var garden:Dictionary=g.alchemy.garden.snapshot()
@@ -660,7 +662,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}))
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
-	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes):return _fail("unsupported_module_or_mode_change")
+	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes) or _canon(raw.get("wand_upgrade",{}))!=_canon(g.wands.upgrade_witness):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
 	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,.10,8.) or not bound(clock.effective,.10,8.) or not clock.affects_luna is bool:return _fail("clock")

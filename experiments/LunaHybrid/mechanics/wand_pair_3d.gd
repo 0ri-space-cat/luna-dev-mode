@@ -16,13 +16,16 @@ var hud:Node
 var magic:=Magic.new(true)
 var retained_body:=ORIGINAL_BODY
 var duplicate_exists:=false
-# F5 is the existing developer experiment. Lower access tiers and the
-# PLAYFUL upgrade sequence are not advertised until their actual flow lands.
+# F5 remains developer demo. A real normal-start world begins basic;
+# only actual contact with its second physical wand can unlock the secret.
 var modes:Dictionary={Pair.ORIGINAL:"DEVELOPER"}
+var upgrade_witness:Dictionary={}
+var upgrade_pulse=preload("res://mechanics/wand_contact_pulse_3d.gd").new()
 var legacy_preview:=false
 func setup(owner:Node3D,g:Node):
 	world=owner;gameplay=g;inventory=g.inventory;hud=g.hud
 	name="PhysicalWandPair"
+	modes={Pair.ORIGINAL:"DEVELOPER" if world.developer_demo else "PLAYFUL"}
 	present_profile()
 
 func identity(body:String)->String:return Pair.DUPLICATE if body==COPY_BODY else Pair.ORIGINAL
@@ -113,6 +116,18 @@ func _near_ground(body_id:String,limit:float)->bool:
 	var sim_v:Vector3=b.linear_velocity/maxf(.1,float(r.pace))
 	return b.global_position.distance_to(world.player.global_position)<=limit and Vector2(sim_v.x,sim_v.z).length()<=.6 and absf(sim_v.y)<=1. and inventory._grounded(r) and inventory._clear_line(b.global_position)
 
+func can_upgrade_other(body_id:String)->bool:
+	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and modes.get(identity(retained_body))=="PLAYFUL" and modes.get(identity(body_id))=="PLAYFUL" and upgrade_witness.is_empty() and not world.developer_demo and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
+func complete_upgrade(row:Dictionary)->bool:
+	var body_id:String=row.get("id","")
+	if row.get("kind")!="wand_upgrade" or not can_upgrade_other(body_id) or row.get("token")!=hack_wand_token() or row.get("body")!=inventory.records[body_id].body or float(row.get("elapsed",0.))+.05<float(row.get("duration",6.)):return false
+	var source:=identity(retained_body);var target:=identity(body_id)
+	if gameplay.direct_hack.last_bonk.get("id")!=body_id:return false
+	modes[target]="DEVELOPER";upgrade_witness={"source":source,"target":target}
+	upgrade_pulse.begin(inventory.records[body_id].model)
+	return true
+func _process(dt:float):upgrade_pulse.step(dt)
+func _exit_tree():upgrade_pulse.stop()
 func can_edit(body_id:String)->bool:
 	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and modes.get(identity(retained_body))=="DEVELOPER" and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
 
@@ -226,8 +241,13 @@ func can_cast_hidden_hack()->bool:return can_cast_profile_spell(Magic.HACK)
 func restore_profile_staging(raw:Dictionary)->bool:
 	if not gameplay.get_meta(&"profile_import_staging",false) or duplicate_exists or inventory.records.has(COPY_BODY):return false
 	if not raw.get("wand_duplicate") is bool or not raw.get("wand_modes") is Dictionary or not raw.get("artifacts") is Dictionary:return false
-	var pair:Dictionary={Pair.ORIGINAL:"DEVELOPER"}
-	if raw.wand_duplicate:pair[Pair.DUPLICATE]="DEVELOPER"
+	var pair:Dictionary={Pair.ORIGINAL:"DEVELOPER" if world.developer_demo else "PLAYFUL"}
+	if raw.wand_duplicate:pair[Pair.DUPLICATE]=pair[Pair.ORIGINAL]
+	var witness:Variant=raw.get("wand_upgrade",{})
+	if not witness is Dictionary:return false
+	if not witness.is_empty():
+		if world.developer_demo or not raw.wand_duplicate or witness.size()!=2 or not witness.has_all(["source","target"]) or witness.source==witness.target or witness.source not in pair or witness.target not in pair:return false
+		pair[witness.target]="DEVELOPER"
 	if raw.wand_modes!=pair:return false
 	var checked:=Magic.new(true)
 	if not checked.restore(raw.get("wand")) or not raw.wand.get("shot",{}).is_empty() or checked.loadouts.size()!=pair.size() or not checked.loadouts.keys().all(func(id):return pair.has(id)):return false
@@ -242,7 +262,7 @@ func restore_profile_staging(raw:Dictionary)->bool:
 		if not raw.artifacts[id] is Dictionary or not raw.artifacts[id].get("carried") is bool:return false
 	var other:String=COPY_BODY if retained==ORIGINAL_BODY else ORIGINAL_BODY
 	if raw.artifacts[other].carried:return false
-	duplicate_exists=true;modes=pair;magic.sync_pair(Pair.ORIGINAL,true)
+	duplicate_exists=true;modes=pair;upgrade_witness=witness.duplicate(true);magic.sync_pair(Pair.ORIGINAL,true)
 	if inventory.record(COPY_BODY).is_empty():return false
 	var anchor:=Vector3.INF
 	for radius:float in [.85,1.15,1.45,1.75,2.1]:

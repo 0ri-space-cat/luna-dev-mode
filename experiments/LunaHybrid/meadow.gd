@@ -20,6 +20,7 @@ const STOP:=29.
 var authored_maples_enabled:=true
 var maples:Dictionary={}
 var shell_host:Node
+@export var developer_demo:=true
 var profile_staging:=false
 var player_outside:=false
 var stage:Node3D

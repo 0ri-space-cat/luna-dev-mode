@@ -37,10 +37,10 @@ func _construct(source:Node)->bool:
  sandbox.gui_disable_input=true
  add_child(sandbox)
  if is_instance_valid(source.world.shell_host):
-  var session:Control=Session.instantiate();session.profile_staging=true
+  var session:Control=Session.instantiate();session.profile_staging=true;session.developer_demo=source.world.developer_demo
   sandbox.add_child(session);staging_world=session.world
  else:
-  staging_world=Meadow.instantiate();staging_world.profile_staging=true
+  staging_world=Meadow.instantiate();staging_world.profile_staging=true;staging_world.developer_demo=source.world.developer_demo
   sandbox.add_child(staging_world)
  staging_game=staging_world.gameplay
  if not is_instance_valid(staging_game) or staging_game==source:return false

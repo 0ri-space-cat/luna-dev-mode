@@ -26,7 +26,7 @@ static func _number(v:Variant)->bool:return (v is int or v is float) and is_fini
 static func valid_payload(data:Dictionary)->bool:
  if not data.keys().all(func(k):return k in ["contract","core","technical","camera","hack_discoveries"]) or not data.has_all(["contract","core","technical"]) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
  var discoveries:Variant=data.get("hack_discoveries",{})
- if not discoveries is Dictionary or not discoveries.keys().all(func(k):return k in ["cursor","interface","self","wand_slot"] and discoveries[k] is bool):return false
+ if not discoveries is Dictionary or not discoveries.keys().all(func(k):return k in ["cursor","interface","self","wand_slot","wand_upgrade"] and discoveries[k] is bool):return false
  var raw:Dictionary=data.core
  if raw.get("version")!=1 or not raw.get("player") is Dictionary or not raw.get("fauna") is Dictionary or not raw.get("artifacts") is Dictionary or not raw.get("pockets") is Dictionary or not raw.get("extensions") is Dictionary:return false
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false

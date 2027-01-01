@@ -15,7 +15,7 @@ const CURSOR_REACH:=36.*Stage.UNIT
 const Fox=preload("res://mechanics/fox_body.gd")
 const OUTLINES:=["res://fox/line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
 var game:Node
-var discoveries:Dictionary={"cursor":false,"interface":false,"self":false,"wand_slot":false}
+var discoveries:Dictionary={"cursor":false,"interface":false,"self":false,"wand_slot":false,"wand_upgrade":false}
 var focus_amount:=0.
 var focus_anchor:=Vector2.INF
 var focus_base:Dictionary={}
@@ -172,15 +172,16 @@ func _artifact_candidates(require_facing:=true)->Array[Dictionary]:
 	for id:String in game.inventory.records:
 		var r:Dictionary=game.inventory.records[id];var b:RigidBody3D=r.body
 		if r.carried or not is_instance_valid(b) or (require_facing and not _facing(b.global_position)):continue
-		var can:bool=false
+		var can:bool=false;var upgrade:bool=false
 		match id:
-			"wand","wand-copy":can=game.wands.can_edit(id)
+			"wand","wand-copy":
+				upgrade=game.wands.can_upgrade_other(id);can=upgrade or game.wands.can_edit(id)
 			"camera":can=game.camera_runtime._can_edit()
 			"gravity-gun":can=game._gravity_gun_edit_allowed()
 			"compass","hourglass":can=game._utility_hack_allowed(id)
 		if not can:continue
 		var screen:=_artifact_at(b)
-		if screen.is_finite():out.append({"kind":"tool","id":id,"body":b,"point":screen,"duration":INSTANT})
+		if screen.is_finite():out.append({"kind":"wand_upgrade" if upgrade else "tool","id":id,"body":b,"point":screen,"duration":SECRET_DISCOVERY if upgrade else INSTANT})
 	for id:String in game.pockets.records:
 		var r:Dictionary=game.pockets.records[id];var b:RigidBody3D=r.body
 		if r.kind!="food" or not is_instance_valid(b) or (require_facing and not _facing(b.global_position)) or not game.pockets._reachable(r):continue
@@ -213,6 +214,7 @@ func _choose()->Dictionary:
 func secret_category(row:Dictionary)->String:
 	match String(row.get("kind","")):
 		"cursor":return "cursor"
+		"wand_upgrade":return "wand_upgrade"
 		"hud","hud_mouse":return "interface"
 		"self_e","self_mouse":return "self"
 	return ""
@@ -287,7 +289,7 @@ func _row_basic(row:Dictionary)->bool:
 	if row.get("remote",false) or row.has("slot_tool"):return false
 	var kind:String=row.get("kind","")
 	var b:Node3D=row.get("body")
-	if kind=="food":return true
+	if kind in ["food","wand_upgrade"]:return true
 	return (kind=="body" or row.get("ordinary_body",false)) and is_instance_valid(b) and (b is Fox or game.registered_hack_tree(b))
 func _same(row:Dictionary)->bool:
 	return (game.wands.hack_wand_developer() if row.has("slot_tool") else authority() if _row_basic(row) else advanced()) and _slot_same(row) and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
@@ -297,9 +299,10 @@ func _valid_pending()->bool:
 	if kind=="body":
 		var b:Node3D=pending.body
 		return _valid_body(b) and game.ordinary_hack_reachable(b)
-	if kind in ["tool","food","door"]:
+	if kind in ["tool","food","door","wand_upgrade"]:
+		if kind=="wand_upgrade" and not e_down:return false
 		for c:Dictionary in _artifact_candidates(false):
-			if c.id==pending.id and c.body==pending.body:pending.point=c.point;return true
+			if c.id==pending.id and c.body==pending.body and c.kind==kind:pending.point=c.point;return true
 		return false
 	if kind=="cursor":return e_down and _cursor_pending_reachable(pending.point)
 	if kind=="hud":
@@ -393,6 +396,8 @@ func _finish():
 	if row.kind=="hud_mouse":hud_press["finished"]=true
 	match String(row.kind):
 		"body":_open_body(row.body,false)
+		"wand_upgrade":
+			if game.wands.complete_upgrade(row):discoveries.wand_upgrade=true
 		"cursor":_open_cursor()
 		"hud","hud_mouse":_open_hud(row.id,row.point,row.kind=="hud_mouse",row)
 		"self_e","self_mouse":
@@ -510,7 +515,7 @@ func _finish_drag(commit:bool,screen:=Vector2.INF):
 func route_world(e:InputEvent)->bool:
 	if e is InputEventKey and e.physical_keycode==KEY_E and not e.pressed:
 		e_down=false
-		if pending.get("kind","") in ["self_e","hud","cursor"]:cancel();return true
+		if pending.get("kind","") in ["self_e","hud","cursor","wand_upgrade"]:cancel();return true
 		return false
 	if e is InputEventMouse:game.mouse_pos=e.position
 	if e is InputEventMouseMotion:
@@ -699,7 +704,7 @@ func tick(dt:float):
 	if pending.kind=="cursor" and visible_reaction and is_instance_valid(feedback.cursor_feedback):
 		feedback.cursor_feedback.begin()
 	if pending.kind=="body":_set_ink(pending.body)
-	elif pending.kind in ["tool","food","door"]:_set_ink(pending.body)
+	elif pending.kind in ["tool","food","door"] or pending.kind=="wand_upgrade" and visible_reaction:_set_ink(pending.body)
 	elif pending.kind=="hud" and visible_reaction and pending.id not in ["BACKPACK","INVENTORY_PANEL"]:
 		game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod(pending.elapsed/3.2,1.)
 	if pending.kind=="hud_mouse":
@@ -718,7 +723,7 @@ func tick(dt:float):
 		_finish()
 		if game.hud.editor.visible:recovery_left=.18;recovery_target=recovering_point;recovery_self=recovering_self;recovery_cursor=recovering_cursor
 		return
-	if bonk.hit_failed or (bonk.physical(pending) and pending.elapsed>1.3) or (not bonk.physical(pending) and pending.elapsed>pending.duration+.10):
+	if bonk.hit_failed or (bonk.physical(pending) and pending.kind!="wand_upgrade" and pending.elapsed>1.3) or ((not bonk.physical(pending) or pending.kind=="wand_upgrade") and pending.elapsed>pending.duration+.10):
 		last_bonk_failure={"id":pending.id,"error":bonk.hit_distance,"contact":bonk.hit_point,"pose":bonk.pose.duplicate(true),"elapsed":pending.elapsed,"screen":pending.get("point",Vector2.INF)}
 		cancel()
 

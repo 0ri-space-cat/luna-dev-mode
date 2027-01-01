@@ -19,7 +19,7 @@ var hit_failed:=false
 func setup(g:Node):game=g
 func reset():
  pose.clear();hit_distance=INF;hit_point=Vector3.INF;active=false;age=0.;approach_age=0.;near=false;hit_ready=false;hit_failed=false
-func physical(row:Dictionary)->bool:return row.get("kind","") in ["body","tool","food","door"]
+func physical(row:Dictionary)->bool:return row.get("kind","") in ["body","tool","food","door","wand_upgrade"]
 func begin():
  reset();active=true
 func _shape_point(c:CollisionShape3D,from:Vector3)->Vector3:
@@ -75,6 +75,7 @@ func contact(row:Dictionary)->Vector3:
  return Vector3.INF
 func drive(row:Dictionary,dt:float)->Vector2:
  if not active or not physical(row):return Vector2.ZERO
+ if row.kind=="wand_upgrade" and float(row.elapsed)<float(row.duration)-.95:return Vector2.ZERO
  var p:=contact(row)
  if not p.is_finite():hit_failed=true;return Vector2.ZERO
  var origin:Vector3=game.world.player.global_position
@@ -94,7 +95,11 @@ func present(row:Dictionary,dt:float)->bool:
  var elapsed:float=row.get("elapsed",0.)+dt
  var duration:float=row.get("duration",0.)
  var raise_amount:=0.;var swing_amount:=0.
- if physical(row):
+ if kind=="wand_upgrade":
+  var lead:float=3. if row.get("first_secret",false) else .5
+  if elapsed<lead:return false
+  raise_amount=smoothstep(lead,duration-.35,elapsed);swing_amount=smoothstep(duration-SWING,duration,elapsed)
+ elif physical(row):
   if not near:age=minf(RAISE,age+dt)
   else:age=minf(HIT,age+dt)
   raise_amount=smoothstep(0.,RAISE,age);swing_amount=smoothstep(RAISE,HIT,age)
@@ -125,7 +130,7 @@ func present(row:Dictionary,dt:float)->bool:
  game.tool_blend=raise_amount;game.tool_show=0.
  if pose.has("tip"):
   hit_distance=Vector3(pose.tip).distance_to(target)
-  if physical(row) and age>=HIT-.0001:
+  if physical(row) and ((kind!="wand_upgrade" and age>=HIT-.0001) or (kind=="wand_upgrade" and elapsed>=duration-.0001)):
    hit_ready=hit_distance<=CONTACT_TOLERANCE*game.world.physical_size
    if not hit_ready:hit_failed=true
   elif not physical(row) and elapsed>=duration-.0001:

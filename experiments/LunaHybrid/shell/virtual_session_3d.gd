@@ -12,6 +12,7 @@ const Cursor=preload("res://assets/ui/cursor/prism.png")
 class PointerFrame extends SubViewportContainer:
 	func _propagate_input_event(event:InputEvent)->bool:return not event is InputEventKey
 @export var preferences_path:=Prefs.PATH
+@export var developer_demo:=true
 signal display_mode_changed(mode:String)
 var profile_staging:=false
 var world:Node3D
@@ -61,7 +62,7 @@ func _ready():
 	resized.connect(_layout)
 	display_mode=FULLSCREEN if profile_staging else Prefs.read_mode(preferences_path)
 	_layout()
-	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.process_mode=Node.PROCESS_MODE_PAUSABLE
+	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.developer_demo=developer_demo;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
 	frame_runtime.setup(self)
 	world.gameplay.hud.pause_menu.configure_virtual_display(func()->String:return display_mode,set_display_mode)
