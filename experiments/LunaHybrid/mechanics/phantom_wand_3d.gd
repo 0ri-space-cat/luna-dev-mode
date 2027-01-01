@@ -27,7 +27,7 @@ var visual_phase:=0.
 func setup(g:Node):game=g;process_mode=Node.PROCESS_MODE_ALWAYS;set_process(false)
 func active()->bool:return remaining>0.
 func authorized()->bool:
-	return game.wands.duplicate_exists and game.active_tool=="wand" and game.inventory.physical_carried(game.wands.retained_body) and game.wands.modes.get(game.wands.hack_wand_token()) in ["DEVELOPER","PLAYFUL"] and game.wands.magic.slots.has(ID) and game.wands.magic.selected==ID and not game.wands.legacy_preview
+	return game.wands.can_cast_profile_spell(ID) and game.wands.magic.selected==ID and not game.wands.legacy_preview
 func cast()->bool:
 	var w:Node=game.world
 	if active() or not authorized() or not game.eyes_open() or game.modal() or game.portals.player_transit.active() or game.get_tree().paused or not w.player.is_on_floor() or w.portal_flight>0. or game.health<=0. or game.mana<COST or game.cooldowns.get(ID,0.)>0. or not game.inventory.dragging_id.is_empty() or not game.hud.hud.dragged_item.is_empty():return false

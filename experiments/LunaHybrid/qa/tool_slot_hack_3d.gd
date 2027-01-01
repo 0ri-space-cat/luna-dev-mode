@@ -41,6 +41,15 @@ func test():
  var slot_id:int=int(g.wands.magic.loadouts[identity].slots[0])
  g.apply_hack(identity,{"SPELL_ENABLED_"+str(slot_id):false,"SPELL_ENABLED_13":true})
  assert(not ui.editor.visible and g.wands.magic.loadouts[identity].slots.has(13) and g.wands.can_cast_profile_spell(13));await frames(hz)
+ # A profile editor may enable Phantom on the retained original, no
+ # unrelated second physical wand required; actual cast and cleanup.
+ await hold_slot("wand",identity,false)
+ g.apply_hack(identity,{"SPELL_ENABLED_13":false,"SPELL_ENABLED_9":true})
+ g.select_spell(9);await frames(3)
+ assert(not g.wands.duplicate_exists and g.phantom_wand.authorized())
+ motion(ui.hud.tool_center());key(KEY_SHIFT,true);await frames(1);tap(KEY_Q);key(KEY_SHIFT,false);await frames(2)
+ assert(g.phantom_wand.active());tap(KEY_ESCAPE);await frames(3);assert(not g.phantom_wand.active())
+ await frames(hz)
  # Real carried tools retain their own existing parameters.
  await hold_slot("compass","GRAVITY_COMPASS",false)
  g.apply_hack("GRAVITY_COMPASS",{"AFFECTS_LUNA":false});assert(not g.gravity_groups.AFFECTS_LUNA and not ui.editor.visible);await frames(hz)
