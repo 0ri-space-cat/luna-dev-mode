@@ -707,6 +707,11 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not portable_profile:
 		catalog_plan=CatalogHistory.plan(g,raw,historical,history._active_catalog_witness)
 		if catalog_plan.is_empty():return _fail("catalog_history_identity")
+	var module_plan:Dictionary={}
+	if not portable_profile:
+		module_plan=ModuleHistory.plan(g,raw,historical,history._active_module_witness,catalog_plan)
+		if module_plan.is_empty():return _fail("unsupported_module_or_mode_change")
+	elif _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
 	var creating:Array[String]=[];var removing:Array[String]=[]
 	for id:String in bodies:
 		if g.foxes.has(id):continue
@@ -720,7 +725,13 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	for id:String in g.foxes:
 		if bodies.has(id):continue
 		var b:RigidBody3D=g.foxes[id]
-		if not (_ordinary_catalog(id,_fauna_snapshot(b),history.address(b.global_position)) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.removing.has(id)) or portable_profile and _authored_profile_removal(b,id,raw) or not lake_fauna_plan.is_empty() and lake_fauna_plan.removing.has(id) and _ordinary_copy(id,_fauna_snapshot(b),history.address(b.global_position))) or g.module_bank.phases.has(id) or b==g.capsule:return _fail("roster")
+		var later_module_print:bool=not module_plan.is_empty() and module_plan.retiring.has(id)
+		var ordinary_row:=_fauna_snapshot(b)
+		# Only the separately proved real later module print may have its
+		# module component ignored for this *schema* check. The actual
+		# native token remains installed until the transaction commit.
+		if later_module_print:ordinary_row.components={}
+		if not (_ordinary_catalog(id,ordinary_row,history.address(b.global_position)) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.removing.has(id)) or portable_profile and _authored_profile_removal(b,id,raw) or not lake_fauna_plan.is_empty() and lake_fauna_plan.removing.has(id) and _ordinary_copy(id,_fauna_snapshot(b),history.address(b.global_position))) or (g.module_bank.phases.has(id) and not later_module_print) or b==g.capsule:return _fail("roster")
 		removing.append(id)
 	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
 	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
@@ -750,11 +761,6 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}),raw.get("temporal_pockets"),historical,portable_profile)
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
-	var module_plan:Dictionary={}
-	if not portable_profile:
-		module_plan=ModuleHistory.plan(g,raw,historical,history._active_module_witness)
-		if module_plan.is_empty():return _fail("unsupported_module_or_mode_change")
-	elif _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
 	var same_wand:bool=_canon(raw.wand_modes)==_canon(g.wands.modes) and _canon(raw.get("wand_upgrade",{}))==_canon(g.wands.upgrade_witness)
 	if not same_wand and (portable_profile or not historical or not g.wands.can_rewind_upgrade(raw)):return _fail("unsupported_module_or_mode_change")
 	var luna_motion_plan:Dictionary={}
@@ -986,6 +992,11 @@ func _install_structure(plan:Dictionary,tx:Dictionary):
 		var b:RigidBody3D=g.foxes[id]
 		tx.parked[id]={"body":b,"process":b.process_mode}
 		b.process_mode=Node.PROCESS_MODE_DISABLED;b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.hide()
+		if not plan.modules.is_empty() and plan.modules.retiring.has(id):
+			# Release the canonical live token from this parked same body,
+			# not by forgetting its registry entry. The validated module
+			# rollback plan retains its exact original component and phase.
+			b.record.set_component("ABILITY_SET",{"ids":[],"instances":{}})
 		g.foxes.erase(id)
 	for id:String in plan.creating:
 		var b:RigidBody3D=tx.created[id]

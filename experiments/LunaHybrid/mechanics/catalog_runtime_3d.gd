@@ -3,6 +3,7 @@ extends Node
 ## are committed together; no form grants a free module.
 const PanelUI=preload("res://ui/meadows_slice/meadow_ori_catalog_panel.gd")
 const Props=preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
+const ModuleHistory=preload("res://mechanics/temporal_modules_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
 const FORMS={"fox":{"label":"Лиса","speed":1.25,"size":1.,"original":Color("#ffdba8")},"turtle":{"label":"Черепаха","speed":.62,"size":.8,"original":Color("#acc17a")},"axolotl":{"label":"Аксолотль","speed":.86,"size":1.,"original":Color("#f8b4ce"),"description":"Водяное существо с мягкими жабрами и хвостом."},"cat":{"label":"Котик","speed":.95,"size":1.,"original":Color("#f18130"),"description":"Трёхцветный луговой котик."}}
@@ -147,6 +148,7 @@ func tick(dt:float):
 	# no extra components are eligible for the scoped structural history.
 	body.set_meta(&"catalog_printed",true)
 	CatalogHistory.note_print(game,body,game.serial)
+	ModuleHistory.note_catalog_birth(game,body,data.selected)
 	last_id=body.entity_id
 	# Compact native summoning halo; actual printed body participates in physics.
 	_print_effect(body.global_position,body.size_current)

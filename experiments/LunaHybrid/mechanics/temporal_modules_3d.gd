@@ -1,7 +1,9 @@
 extends RefCounted
 ## Finite authored module custody, independent immutable process receipt.
 ## No new token, innate ability, Stamp lease, or missing body reconstruction.
+## Genuine later module-bearing Catalog births may be discarded, not synthesized.
 const Stable=preload("res://mechanics/temporal_luna_motion_3d.gd")
+const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const Components=preload("res://scripts/core/component_registry.gd")
 const TOKEN:="MEADOWS_AXOLOTL_REGENERATION"
 const CANONICAL:={TOKEN:{"ability_id":"REGENERATION","enabled":true,"protected":false}}
@@ -35,14 +37,30 @@ static func _native(g:Node,b:RigidBody3D)->Array:
  return [str(b.get_instance_id()),str(b.get_rid().get_id()),str(b.model.get_instance_id()),str(b.collider.get_instance_id())]
 static func _set_ok(set:Variant)->bool:
  return set is Dictionary and set.size()==2 and set.get("ids")==[] and set.get("instances") is Dictionary and (set.instances.is_empty() or set.instances==CANONICAL)
-static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array)->Dictionary:
+# Issued only after the actual Catalog's native body registration and
+# authorized selected-token installation both succeeded.
+static func note_catalog_birth(g:Node,b:RigidBody3D,selected:Dictionary):
+ if selected!=CANONICAL or g.module_bank.instances(b)!=CANONICAL:return
+ var receipt:=capture(g);var print_mark:=CatalogHistory.mark(g,b)
+ if receipt.size()!=3 or receipt[1]!=b.entity_id or receipt[2]!=_native(g,b) or print_mark.is_empty():return
+ b.set_meta(&"module_catalog_birth",[TOKEN,receipt.duplicate(true),print_mark.duplicate(true)])
+static func _later_module_print(g:Node,b:RigidBody3D,target:Array,current:Array)->bool:
+ var birth:Variant=b.get_meta(&"module_catalog_birth",[])
+ if not birth is Array or birth.size()!=3 or birth[0]!=TOKEN or not birth[1] is Array or birth[1].size()!=3 or not (birth[1][0] is int or birth[1][0] is float) or not is_finite(float(birth[1][0])) or float(birth[1][0])!=floorf(float(birth[1][0])) or birth[1][0]<=target[0] or birth[1][0]>current[0] or birth[1][1]!=b.entity_id or birth[1][2]!=_native(g,b) or canon(birth[2])!=canon(CatalogHistory.mark(g,b)):return false
+ var components:Dictionary=b.record.get_components()
+ if components.size()!=1 or not _set_ok(components.get("ABILITY_SET")):return false
+ # At the birth revision this was the actual new token owner. Later
+ # ordinary Scanner extraction may have moved the same token again.
+ if current[0]==birth[1][0] and canon(current)!=canon(birth[1]):return false
+ return true
+static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catalog_plan:Dictionary={})->Dictionary:
  var current:=capture(g);var target:Variant=raw.get("temporal_modules");var trusted:=historical and not witness_value.is_empty()
  if current.is_empty() or not target is Array or target.size()!=3 or not (target[0] is int or target[0] is float) or not is_finite(float(target[0])) or float(target[0])!=floorf(float(target[0])) or target[0]<0 or target[0]>current[0] or not target[1] is String or not target[2] is Array:return {}
  if trusted:
   if not verifies(raw,witness_value):return {}
  elif canon(target)!=canon(current) or canon(raw.module_stock)!=canon(g.module_bank.stock()) or canon(raw.module_phases)!=canon(g.module_bank.phases):return {}
  if not raw.module_stock.is_empty() and raw.module_stock!=CANONICAL:return {}
- var holder:="BANK" if raw.module_stock==CANONICAL else "";var assignments:Dictionary={};var changes:Dictionary={}
+ var holder:="BANK" if raw.module_stock==CANONICAL else "";var assignments:Dictionary={};var changes:Dictionary={};var retiring:Dictionary={}
  for id:String in raw.fauna:
   var row:Variant=raw.fauna[id]
   if not row is Dictionary or not row.get("components") is Dictionary:return {}
@@ -70,7 +88,13 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array)->Dic
    changes[id]=true
   assignments[id]=desired
  if holder.is_empty() or holder!=target[1]:return {}
- if current[1]!="BANK" and not raw.fauna.has(current[1]):return {}
+ for id:String in g.foxes:
+  if raw.fauna.has(id):continue
+  var b:RigidBody3D=g.foxes[id]
+  if b.record.get_components().is_empty():continue
+  if not trusted or not catalog_plan.get("removing",{}).has(id) or not _later_module_print(g,b,target,current):return {}
+  retiring[id]=true
+ if current[1]!="BANK" and not raw.fauna.has(current[1]) and not retiring.has(current[1]):return {}
  if holder=="BANK":
   if target[2]!=[str(g.module_bank.get_instance_id())]:return {}
  else:
@@ -83,6 +107,8 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array)->Dic
   if id!=holder or holder=="BANK" or not (value is int or value is float) or not is_finite(float(value)) or float(value)<=0. or float(value)>=2.:return {}
   var row:Dictionary=raw.fauna[id]
   if not row.get("parameters") is Dictionary or row.parameters.get("alive")!=true or not (row.get("hp") is float or row.get("hp") is int) or not (row.parameters.get("max_health") is float or row.parameters.get("max_health") is int) or row.hp<=0 or row.hp>=row.parameters.max_health:return {}
- return {"receipt":target.duplicate(true),"stock":raw.module_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"assignments":assignments,"changes":changes}
+ return {"receipt":target.duplicate(true),"stock":raw.module_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"assignments":assignments,"changes":changes,"retiring":retiring}
 static func matches(g:Node,plan:Dictionary)->bool:
+ for id:String in plan.retiring:
+  if g.foxes.has(id):return false
  return canon(capture(g))==canon(plan.receipt) and canon(g.module_bank.stock())==canon(plan.stock) and canon(g.module_bank.phases)==canon(plan.phases) and g.module_bank._count(TOKEN)==1
