@@ -128,7 +128,7 @@ func _begin_burst():
   else:
    for i in mesh.mesh.get_surface_count():materials.append(mesh.get_active_material(i))
   for mat in materials:
-   if not mat is ShaderMaterial or not is_instance_valid(mat.shader) or mat.shader.resource_path not in PAINTS or seen.has(mat.get_instance_id()):continue
+   if not mat is ShaderMaterial or not is_instance_valid(mat.shader) or str(mat.get_meta("alchemy_ghost_original",mat.shader.resource_path)) not in PAINTS or seen.has(mat.get_instance_id()):continue
    seen[mat.get_instance_id()]=true
    paint_mats.append(mat)
    # These paint resources are built for their own actual body. Preserve

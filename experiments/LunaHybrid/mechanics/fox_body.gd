@@ -83,7 +83,7 @@ var stasis_angular_velocity:=Vector3.ZERO
 var _stasis_release_pending:=false
 func in_stasis()->bool:return magic_stasis_remaining>0. or _stasis_release_pending
 func begin_magic_stasis(seconds:float)->bool:
-	if in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
+	if has_meta("alchemy_ghost_active") or in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
 	stasis_velocity=sim_velocity();stasis_angular_velocity=angular_velocity/time_pace
 	magic_stasis_remaining=seconds;freeze=true
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -196,7 +196,7 @@ var rider_load:=0.
 func own_mass()->float:return float(record.get_parameter("mass"))*(5. if has_meta("alchemy_titan_active") else 4. if has_meta("alchemy_stone_active") else 1.)
 func sync_effective_mass():mass=own_mass()+rider_load
 func glide_air()->bool:
-	if not has_meta("alchemy_glide_active") or held or hand_carried or mounted or stored or not is_instance_valid(brain):return false
+	if not (has_meta("alchemy_glide_active") or has_meta("alchemy_ghost_flight")) or held or hand_carried or mounted or stored or not is_instance_valid(brain):return false
 	var w:Node=brain.get_parent()
 	if not is_instance_valid(w) or not "lake" in w or not is_instance_valid(w.lake):return false
 	var stage:Node3D=w.lake.cave if global_position.x>20. else w.lake.meadow

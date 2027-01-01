@@ -26,7 +26,7 @@ var heading:=0.
 func setup(owner:Node):game=owner;w=owner.world
 func busy()->bool:return is_instance_valid(mount)
 func _allowed()->bool:
- return not w.player.has_meta("alchemy_rooted") and not game.modal() and game.eyes_open() and not game.hand_carry.busy() and not game.pockets.selected() and not game.pockets.busy() and game.pockets.drag.is_empty() and game.pockets.candidate.is_empty() and not game.portals.player_transit.active() and not game.door_runtime.busy() and not game.camera_runtime.released_luna and not game.flute.playing and not game.phantom_wand.active() and not game.prism.held() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.magic_held and game.capsule_flight.is_empty() and game.inventory.dragging_id.is_empty() and game.inventory.candidate_id.is_empty() and game.self_hack.elapsed<0. and game.self_hack.windup<0. and absf(w.size_goal-w.physical_size)<.01
+ return not w.player.has_meta("alchemy_ghost_active") and not w.player.has_meta("alchemy_rooted") and not game.modal() and game.eyes_open() and not game.hand_carry.busy() and not game.pockets.selected() and not game.pockets.busy() and game.pockets.drag.is_empty() and game.pockets.candidate.is_empty() and not game.portals.player_transit.active() and not game.door_runtime.busy() and not game.camera_runtime.released_luna and not game.flute.playing and not game.phantom_wand.active() and not game.prism.held() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.magic_held and game.capsule_flight.is_empty() and game.inventory.dragging_id.is_empty() and game.inventory.candidate_id.is_empty() and game.self_hack.elapsed<0. and game.self_hack.windup<0. and absf(w.size_goal-w.physical_size)<.01
 func _saddle(b:RigidBody3D)->Dictionary:
  # The chosen fox is a genuine sculpted torso: sample its longitudinal
  # cross-section behind the shoulders, rather than balancing on its head.
@@ -48,7 +48,7 @@ func _radius()->float:return w.collider.shape.radius
 func _height()->float:return w.collider.shape.height
 func _gap(b:RigidBody3D)->float:return Vector2(w.player.global_position.x-b.global_position.x,w.player.global_position.z-b.global_position.z).length()
 func _candidate(b:RigidBody3D)->bool:
- if not is_instance_valid(b) or b.species!="fox" or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or b.earth_encased or b.window_knockdown.active() or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_titan_active") or b.has_meta("water_bubble") or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or bool(b.get_parameter("asleep")) or not bool(b.get_parameter("rideable")):return false
+ if not is_instance_valid(b) or b.species!="fox" or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or b.earth_encased or b.window_knockdown.active() or b.has_meta("alchemy_ghost_active") or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_titan_active") or b.has_meta("water_bubble") or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or bool(b.get_parameter("asleep")) or not bool(b.get_parameter("rideable")):return false
  if absf(b.size_goal-b.size_current)>.01 or game.luna_effective_mass()>CAPACITY or _radius()>b.collider.shape.radius*RATIO:return false
  var s:=_saddle(b)
  if s.is_empty() or float(s.width)<Model.HALF_WIDTH*w.girl.scale.x*.88:return false

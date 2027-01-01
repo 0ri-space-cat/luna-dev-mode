@@ -26,7 +26,7 @@ func _valid()->bool:
 	if (b.global_position.x>20.)!=(b.brain.global_position.x>20.):return false
 	if is_instance_valid(w.gameplay.alchemy) and w.gameplay.alchemy.mist.obscures(b,w.player):return false
 	return b.global_position.distance_to(b.brain.global_position)<=float(b.record.get_parameter("sense_range"))*80.*UNIT
-func _attack_target()->bool:return _valid() and b.record.get_parameter("luna_relation") not in ["FRIEND","LOVE"] and not b.illusion_goal.is_finite() and not b.music_goal.is_finite()
+func _attack_target()->bool:return _valid() and not b.brain.has_meta("alchemy_ghost_active") and b.record.get_parameter("luna_relation") not in ["FRIEND","LOVE"] and not b.illusion_goal.is_finite() and not b.music_goal.is_finite()
 func _offset()->Vector3:
 	var d:Vector3=b.brain.global_position-b.global_position;d.y=0.;return d
 func _radius()->float:

@@ -134,7 +134,7 @@ const NAMES := {
 	"ALC-R63":"Зелье урагана",
 	"ALC-R64":"Ледяная линза",
 }
-const LIVE := ["ALC-R17","ALC-R18","ALC-R33","ALC-R36","ALC-R28","ALC-R19","ALC-R38","ALC-R23","ALC-R24","ALC-R34","ALC-R25","ALC-R35","ALC-R26","ALC-R01","ALC-R13","ALC-R07","ALC-R20","ALC-R37","ALC-R05","ALC-R02","ALC-R06","ALC-R08","ALC-R03","ALC-R04","ALC-R09","ALC-R10","ALC-R11","ALC-R12","ALC-R27","ALC-R43","ALC-R44","ALC-R30","ALC-R45","ALC-R14","ALC-R15","ALC-R22","ALC-R41"]
+const LIVE := ["ALC-R29","ALC-R39","ALC-R17","ALC-R18","ALC-R33","ALC-R36","ALC-R28","ALC-R19","ALC-R38","ALC-R23","ALC-R24","ALC-R34","ALC-R25","ALC-R35","ALC-R26","ALC-R01","ALC-R13","ALC-R07","ALC-R20","ALC-R37","ALC-R05","ALC-R02","ALC-R06","ALC-R08","ALC-R03","ALC-R04","ALC-R09","ALC-R10","ALC-R11","ALC-R12","ALC-R27","ALC-R43","ALC-R44","ALC-R30","ALC-R45","ALC-R14","ALC-R15","ALC-R22","ALC-R41"]
 static func resolve(elements:Array)->String:
 	if elements.is_empty() or elements.size()>3:return ""
 	var parts:Array[String]=[]

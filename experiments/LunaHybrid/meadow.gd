@@ -319,7 +319,7 @@ func _physics_process(real_dt:float):
 	var jet:bool=player.has_meta("alchemy_jet_active") and not profile_staging and Input.is_action_pressed("jump") and not rooted and not ice_statue and not fallen_before and not gameplay.modal() and not gameplay.camera_runtime.released_luna and not gameplay.hand_carry.busy() and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position))
 	if jet:player.set_meta("alchemy_jet_thrust",true)
 	elif player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
-	var glide:bool=not jet and player.has_meta("alchemy_glide_active") and not rooted and not ice_statue and not fallen_before and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)) and not gameplay.hand_carry.busy()
+	var glide:bool=not jet and (player.has_meta("alchemy_glide_active") or player.has_meta("alchemy_ghost_flight")) and not rooted and not ice_statue and not fallen_before and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)) and not gameplay.hand_carry.busy()
 	var glide_lift:bool=player.has_meta("alchemy_glide_lift")
 	if glide_lift:player.remove_meta("alchemy_glide_lift")
 	if was_on_floor and (portal_flight<=0. or player.velocity.y<=0.):

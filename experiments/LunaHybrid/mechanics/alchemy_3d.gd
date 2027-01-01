@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["MAGMA","TREE_SUPPORT","GARDEN","PHASE_SHIFT","DORMANT","MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["GHOST","MAGMA","TREE_SUPPORT","GARDEN","PHASE_SHIFT","DORMANT","MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -35,6 +35,7 @@ var mist:Node3D
 var magnet:Node3D
 var garden:Node3D
 var supports:Node3D
+var ghost:Node
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -66,6 +67,7 @@ func setup(g:Node):
 	magnet=preload("res://mechanics/alchemy_magnet_3d.gd").new();add_child(magnet);magnet.setup(g)
 	garden=preload("res://mechanics/alchemy_garden_3d.gd").new();add_child(garden);garden.setup(g)
 	supports=preload("res://mechanics/alchemy_supports_3d.gd").new();add_child(supports);supports.setup(g)
+	ghost=preload("res://mechanics/alchemy_ghost_3d.gd").new();add_child(ghost);ghost.setup(g)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -128,6 +130,7 @@ func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="MAGNET"):return Color("#c2aaf0")
 	if effects.any(func(e):return e.id=="ANGEL_AURA"):return Color("#fff0ac")
+	if effects.any(func(e):return e.id=="GHOST"):return Color("#b9d1ef")
 	if effects.any(func(e):return e.id=="MAGMA"):return Color("#efaa75")
 	if effects.any(func(e):return e.id=="TREE_SUPPORT"):return Color("#8eb65b")
 	if effects.any(func(e):return e.id=="GARDEN"):return Color("#c1dd8e")
@@ -164,7 +167,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","PHASE_SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","DORMANT","MIST","GARDEN","MAGMA","TREE_SUPPORT"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","PHASE_SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","DORMANT","MIST","GARDEN","MAGMA","TREE_SUPPORT","GHOST"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -203,6 +206,7 @@ func _heal_glimmer(body:Node3D):
 		var tw:=star.create_tween();tw.parallel().tween_property(star,"position",star.position+Vector3.UP*.43*scale_value,.48).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT);tw.parallel().tween_property(star,"scale",Vector3.ONE*.05,.48).set_ease(Tween.EASE_IN)
 	get_tree().create_timer(.50,false).timeout.connect(func():if is_instance_valid(group):group.queue_free())
 func _clear(body:Node3D):
+	ghost.clear_body(body)
 	if is_instance_valid(gameplay.flora_spell):gameplay.flora_spell.release_body(body)
 	roots.release_body(body)
 	if body==world.player:world_haste_remaining=0.
@@ -374,6 +378,7 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
 		if effect.id in ["MORI","DORMANT"] and not _mori_eligible(body):return {}
+		if effect.id=="GHOST" and not ghost.eligible(body):return {}
 		if effect.id=="DORMANT" and (body.freeze or body.frozen>0. or body.has_meta("water_bubble") or body.has_meta("flora_rooted") or body.has_meta("alchemy_rooted")):return {}
 		if effect.id=="MIST" and not mist.valid_at(body.global_position):return {}
 		if effect.id in ["MAGMA","TREE_SUPPORT"]:
@@ -416,6 +421,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"GLOW":_start_glow(body,float(e.value))
 			"ANGEL_AURA":_start_angel(body,float(e.value))
 			"MAGNET":_start_magnet(body,float(e.value))
+			"GHOST":return ghost.start(body,float(e.value))
 			"ROOTS":roots.apply_at(body.global_position,float(e.value))
 			"HYDRO":_hydro(body,float(e.value))
 			"CHILL":_chill(body,float(e.value))
@@ -460,7 +466,7 @@ func _shift_visible(shape:CapsuleShape3D,feet:Vector3)->bool:
 				if camera.is_position_behind(point) or not rect.has_point(camera.unproject_position(point)):return false
 	return true
 func _shift_eligible(body:Node3D)->bool:
-	if not _alive(body) or not body.is_visible_in_tree() or body.is_queued_for_deletion():return false
+	if not _alive(body) or body.has_meta("alchemy_ghost_active") or not body.is_visible_in_tree() or body.is_queued_for_deletion():return false
 	if body==world.player:
 		if gameplay.portals.player_transit.active() or gameplay.door_runtime.busy() or gameplay.camera_runtime.released_luna or gameplay.ride.busy() or gameplay.hand_carry.busy():return false
 	else:
@@ -784,7 +790,7 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt));magnet.begin_tick();garden.tick(gameplay.world_clock.sim_delta(dt));supports.tick(gameplay.world_clock.sim_delta(dt))
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt));magnet.begin_tick();garden.tick(gameplay.world_clock.sim_delta(dt));supports.tick(gameplay.world_clock.sim_delta(dt));ghost.tick(dt)
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue

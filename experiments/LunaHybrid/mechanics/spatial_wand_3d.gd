@@ -21,7 +21,7 @@ func setup(g:Node):
 	gameplay=g;world=g.world;name="LocalSpatialWand"
 
 func authorized(id:int)->bool:
-	return id in [BLINK,SWAP] and gameplay.wands.can_cast_profile_spell(id) and gameplay.spell==id and gameplay.eyes_open() and not gameplay.modal() and not gameplay.portals.player_transit.active()
+	return not world.player.has_meta("alchemy_ghost_active") and id in [BLINK,SWAP] and gameplay.wands.can_cast_profile_spell(id) and gameplay.spell==id and gameplay.eyes_open() and not gameplay.modal() and not gameplay.portals.player_transit.active()
 
 func begin(screen:Vector2):
 	var id:int=gameplay.spell
@@ -87,7 +87,7 @@ func _local(a:Vector3,b:Vector3,id:int)->bool:
 	return true
 
 func _compatible(body:Node3D)->bool:
-	if not is_instance_valid(body) or not body.is_visible_in_tree() or body.is_queued_for_deletion():return false
+	if not is_instance_valid(body) or body.has_meta("alchemy_ghost_active") or not body.is_visible_in_tree() or body.is_queued_for_deletion():return false
 	if body.has_method("in_stasis") and body.in_stasis():return false
 	if body is Fox:
 		return gameplay.foxes.get(body.entity_id)==body and bool(body.get_parameter("alive")) and not body.stored and not body.held and not body.portal_pending() and not body.freeze and absf(body.sim_velocity().y)<.7
