@@ -636,7 +636,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		if not CloneProfile.validate(clones,raw.lake_serial,w.lake.MAX_LUNA):return _fail("portable_clone_schema")
 		if not CloneProfile.geometry(self,clones,planned,excluded):return _fail("portable_clone_geometry")
 	var retained:String=raw.wand_retained
-	if raw.wand_duplicate and (not artifacts.has("wand") or not artifacts.has("wand-copy") or not artifacts[retained].carried or artifacts["wand-copy" if retained=="wand" else "wand"].carried):return _fail("wand_custody")
+	if raw.wand_duplicate and (not artifacts.has("wand") or not artifacts.has("wand-copy") or (not portable_profile and not artifacts[retained].carried) or artifacts["wand-copy" if retained=="wand" else "wand"].carried):return _fail("wand_custody")
 	# Active selected slot may be currently grounded; this is legitimate
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool

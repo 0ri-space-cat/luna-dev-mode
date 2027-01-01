@@ -159,7 +159,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  var raw:Dictionary=payload.core.duplicate(true)
  # Match authored base identities, then validate any ordinary additions
  # against the real Catalog provenance, serial and known-form contract.
- if raw.get("region")!=fresh.region or raw.get("wand_duplicate")!=fresh.wand_duplicate or not _same(raw.get("wand_modes"),fresh.wand_modes):return _fail("portable_roster_or_progression")
+ if raw.get("region")!=fresh.region:return _fail("portable_roster_or_progression")
  var catalog_plan:=_portable_additions(game,raw,fresh)
  if catalog_plan.is_empty():return _fail("portable_roster_or_progression")
  # Compare everything except the independently validated interface flags,
@@ -186,6 +186,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not _same(ext,live) or not want_cursor is Dictionary or not want_frame is bool:return _fail("portable_extension")
  if not want_cursor.is_empty() and (not _keys(want_cursor,game.direct_hack.flags) or not want_cursor.values().all(func(v):return v is bool)):return _fail("cursor_schema")
  if not want_frame and not is_instance_valid(w.shell_host):return _fail("frame_context")
+ if not game.wands.restore_profile_staging(raw):return _fail("portable_wand_custody")
  for id:String in raw.artifacts:
   if id not in Tools.IDS and (id!="wand-copy" or not game.wands.duplicate_exists):return _fail("artifact_id")
   if not raw.artifacts[id] is Dictionary:return _fail("artifact_row")

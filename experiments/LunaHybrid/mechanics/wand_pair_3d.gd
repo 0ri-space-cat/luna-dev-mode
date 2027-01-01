@@ -211,3 +211,41 @@ func hack_wand_developer()->bool:
 func can_cast_profile_spell(id:int)->bool:
 	return duplicate_exists and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(id)
 func can_cast_hidden_hack()->bool:return can_cast_profile_spell(Magic.HACK)
+
+# Fresh disk-stage construction, not a second real Lake dip. Allocate the
+# same authored body/mesh and a legitimate temporary ground support before
+# the core checks all saved physical positions. No runtime permission or
+# existing world is changed, and no new wand modes are unlocked.
+func restore_profile_staging(raw:Dictionary)->bool:
+	if not gameplay.get_meta(&"profile_import_staging",false) or duplicate_exists or inventory.records.has(COPY_BODY):return false
+	if not raw.get("wand_duplicate") is bool or not raw.get("wand_modes") is Dictionary or not raw.get("artifacts") is Dictionary:return false
+	var pair:Dictionary={Pair.ORIGINAL:"DEVELOPER"}
+	if raw.wand_duplicate:pair[Pair.DUPLICATE]="DEVELOPER"
+	if raw.wand_modes!=pair:return false
+	var checked:=Magic.new(true)
+	if not checked.restore(raw.get("wand")) or not raw.wand.get("shot",{}).is_empty() or checked.loadouts.size()!=pair.size() or not checked.loadouts.keys().all(func(id):return pair.has(id)):return false
+	for id:String in checked.loadouts:
+		for spell:int in checked.loadouts[id].slots:
+			if spell>=0 and not supports_spell(spell):return false
+	var retained:Variant=raw.get("wand_retained")
+	if retained not in [ORIGINAL_BODY,COPY_BODY] or checked.retained!=identity(retained):return false
+	if not raw.wand_duplicate:return retained==ORIGINAL_BODY and not raw.artifacts.has(COPY_BODY)
+	if not raw.artifacts.has_all([ORIGINAL_BODY,COPY_BODY]):return false
+	for id:String in [ORIGINAL_BODY,COPY_BODY]:
+		if not raw.artifacts[id] is Dictionary or not raw.artifacts[id].get("carried") is bool:return false
+	var other:String=COPY_BODY if retained==ORIGINAL_BODY else ORIGINAL_BODY
+	if raw.artifacts[other].carried:return false
+	duplicate_exists=true;modes=pair;magic.sync_pair(Pair.ORIGINAL,true)
+	if inventory.record(COPY_BODY).is_empty():return false
+	var anchor:=Vector3.INF
+	for radius:float in [.85,1.15,1.45,1.75,2.1]:
+		if anchor.is_finite():break
+		for i in 12:
+			var a:=TAU*float(i)/12.
+			var point:Vector3=world.player.global_position+Vector3(cos(a)*radius,0.,sin(a)*radius)
+			point.y=world.stage.height_at(Vector2(point.x,point.z),-4.)
+			anchor=inventory.floor_anchor(COPY_BODY,point,inventory.REACH)
+			if anchor.is_finite():break
+	if not anchor.is_finite():return false
+	inventory.commit_ground(COPY_BODY,anchor)
+	return true
