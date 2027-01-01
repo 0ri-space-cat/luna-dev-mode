@@ -29,12 +29,12 @@ func _test():
  Engine.physics_ticks_per_second=30;root.size=Vector2i(1280,720);out=OS.get_environment("LUNA_CODE_REEL_PROOF")
  if not out.is_empty():DirAccess.make_dir_recursive_absolute(out)
  w=Meadow.instantiate();w.meadow_cat_enabled=true;root.add_child(w);current_scene=w
- await wait_frames(30);tap(KEY_F8);await wait_frames(5);check_painted()
+ await wait_frames(30);w.stage.set_code_filter(true);tap(KEY_F8);await wait_frames(5);check_painted()
  Input.action_press("walk_right");await capture(30);Input.action_release("walk_right");await capture(60)
  tap(KEY_F8);await wait_frames(3);assert(not w.stage.underlayer_visible)
  w.player.position=w.lake.gate_point()+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
  await wait_frames(15);assert(w.lake.near_gate());tap(KEY_E);await wait_frames(15);assert(w.lake.inside)
- tap(KEY_F8);await wait_frames(3);check_painted();await capture(45)
+ w.stage.set_code_filter(true);tap(KEY_F8);await wait_frames(3);check_painted();await capture(45)
  Input.action_press("walk_forward");await capture(30);Input.action_release("walk_forward");await capture(15)
  check_painted()
  # Native lake law creates the second real Luna, not a visual duplicate.

@@ -75,7 +75,7 @@ const Presentation=preload("res://world/underlayer_presentation_3d.gd")
 var underlayer_plate:MeshInstance3D
 var code_surfaces:Array[MeshInstance3D]=[]
 var projection_debug:=false
-var code_filter:=true
+var code_filter:=false
 var camera:Camera3D
 var collision_bodies:Array[StaticBody3D]=[]
 var falls:Array[ShaderMaterial]=[]

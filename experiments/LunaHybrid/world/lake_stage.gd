@@ -37,7 +37,7 @@ const ART_SHORE:=[.4516,.4878,.5717,.5919,.6259,.6472,.6472,.6153,.5972,.5951,.5
 var underlayer_plate:MeshInstance3D
 var code_surfaces:Array[MeshInstance3D]=[]
 var projection_debug:=false
-var code_filter:=true
+var code_filter:=false
 var body_ripples:Dictionary={}
 static func ground_point(p:Vector2,y:=0.)->Vector3:
 	var d:Vector2=(p-VIEW*.5)*UNIT

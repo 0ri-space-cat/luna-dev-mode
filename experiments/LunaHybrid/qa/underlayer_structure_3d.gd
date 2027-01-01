@@ -16,6 +16,7 @@ func shot(name:String):
 	DirAccess.make_dir_recursive_absolute(d);assert(root.get_texture().get_image().save_png(d.path_join(name+".png"))==OK)
 func witness(label:String)->bool:
 	var stage:Node3D=w.stage
+	stage.set_code_filter(true)
 	var colliders:Array[StaticBody3D]=stage.collision_bodies.duplicate()
 	var pos:Vector3=w.player.position
 	var mask:int=w.player.collision_mask
