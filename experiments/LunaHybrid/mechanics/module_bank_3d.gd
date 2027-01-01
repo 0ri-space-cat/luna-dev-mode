@@ -142,3 +142,54 @@ func tick(elapsed:float,luna_elapsed:=0.):
 	if healed>0:game.health=minf(game.max_health,game.health+healed);progress=maxf(0.,progress-healed*INTERVAL)
 	if game.health>=game.max_health or progress<=0.:phases.erase("LUNA")
 	else:phases["LUNA"]=progress
+
+# Disk-only restoration of the single authored permanent token in an
+# independent staging world. The native Scanner/Catalog is still the sole
+# runtime transfer authority. This never creates a second token or grants
+# any arbitrary innate ability, and does not widen temporal restoration.
+func restore_profile_staging(raw:Dictionary,fresh:Dictionary)->bool:
+	if not game.get_meta(&"profile_import_staging",false) or not _seeded or _count(REGEN_TOKEN)!=1 or not _stamp_slot.is_empty():return false
+	if not raw.get("module_stock") is Dictionary or not raw.get("module_phases") is Dictionary:return false
+	var canonical:Dictionary={REGEN_TOKEN:{"ability_id":REGENERATION,"enabled":true,"protected":false}}
+	var source_stock:Dictionary=raw.module_stock
+	if not source_stock.is_empty() and source_stock!=canonical:return false
+	var n:=source_stock.size();var holder:="";var proposed:Dictionary={}
+	for id:String in raw.fauna:
+		var state:Dictionary=raw.fauna[id]
+		if not state.get("components") is Dictionary:return false
+		if not fresh.fauna.has(id):
+			# Generated bodies currently use their independent strict ordinary
+			# creation contract, not a component-bearing hidden substitute.
+			if not state.components.is_empty():return false
+			continue
+		var b:RigidBody3D=game.foxes.get(id)
+		if not _body_valid(b):return false
+		var original:Dictionary=b.record.get_components()
+		var desired:Dictionary=state.components.duplicate(true)
+		var baseline:Dictionary=original.duplicate(true)
+		var wanted:Variant=desired.get("ABILITY_SET",null)
+		var had_set:=baseline.has("ABILITY_SET")
+		desired.erase("ABILITY_SET");baseline.erase("ABILITY_SET")
+		if desired!=baseline:return false
+		if wanted==null:
+			if had_set or state.components.has("ABILITY_SET"):return false
+		else:
+			if not wanted is Dictionary or wanted.size()!=2 or wanted.get("ids")!=[] or not wanted.get("instances") is Dictionary:return false
+			var modules:Dictionary=wanted.instances
+			if not modules.is_empty():
+				if modules!=canonical or not holder.is_empty():return false
+				n+=1;holder=id
+			if not Components.validate("ABILITY_SET",wanted).ok:return false
+		if not Components.validate_collection(state.components):return false
+		proposed[id]=state.components.duplicate(true)
+	if n!=1:return false
+	for id in raw.module_phases:
+		var phase:Variant=raw.module_phases[id]
+		if id!=holder or not (phase is int or phase is float) or not is_finite(float(phase)) or float(phase)<=0. or float(phase)>=INTERVAL:return false
+		var state:Dictionary=raw.fauna[id]
+		if not state.get("parameters") is Dictionary or state.parameters.get("alive")!=true or not (state.get("hp") is int or state.get("hp") is float) or not (state.parameters.get("max_health") is float or state.parameters.get("max_health") is int) or float(state.hp)<=0. or float(state.hp)>=float(state.parameters.max_health):return false
+	# Prevalidated entire set; mutations are confined to disposable staging.
+	for id:String in proposed:
+		if not game.foxes[id].record.set_components(proposed[id]):return false
+	_stock=source_stock.duplicate(true)
+	return _count(REGEN_TOKEN)==1

@@ -159,7 +159,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  var raw:Dictionary=payload.core.duplicate(true)
  # Match authored base identities, then validate any ordinary additions
  # against the real Catalog provenance, serial and known-form contract.
- if raw.get("region")!=fresh.region or raw.get("wand_duplicate")!=fresh.wand_duplicate or not _same(raw.get("wand_modes"),fresh.wand_modes) or not _same(raw.get("module_stock"),fresh.module_stock):return _fail("portable_roster_or_progression")
+ if raw.get("region")!=fresh.region or raw.get("wand_duplicate")!=fresh.wand_duplicate or not _same(raw.get("wand_modes"),fresh.wand_modes):return _fail("portable_roster_or_progression")
  var catalog_plan:=_portable_additions(game,raw,fresh)
  if catalog_plan.is_empty():return _fail("portable_roster_or_progression")
  # Compare everything except the independently validated interface flags,
@@ -204,6 +204,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
   raw.artifacts[id].instance=str(live_record.body.get_instance_id())
  if not PocketProfile.rebuild_staging(game,pocket_plan):return _fail("pocket_materialization")
  if not _install_care_staging(game,care_plan):return _fail("care_materialization")
+ if not game.module_bank.restore_profile_staging(raw,fresh):return _fail("portable_module_custody")
  game.catalog.known=catalog_plan.known.duplicate(true)
  for id:String in game.direct_hack.flags:game.direct_hack.flags[id]=want_cursor.get(id,false)
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
