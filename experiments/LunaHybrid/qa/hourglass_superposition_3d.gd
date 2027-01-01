@@ -75,7 +75,7 @@ func _test():
   if temporal.realm.active:break
   await physics_frame
  assert(temporal.realm.active and temporal.escape_age>=.50 and temporal.escape_age<.53 and w.stage==temporal.realm and g.hud.actor.location_id=="META_WHITE_VOID" and g.camera_runtime.region()=="META_WHITE_VOID" and w.player.get_rid()==hero_id and not clock.superposition_active() and clock.scale()==1. and not g.hud.hud.visible)
- assert(clock.world_seconds==frozen_calendar and fox.freeze and fox.get_rid()==fox_id)
+ assert(clock.world_seconds==frozen_calendar and fox.freeze and fox.get_rid()==fox_id and h.restore_core.capture(true).is_empty())
  var stopped_fox:Vector3=fox.global_position;var void_time:float=clock.world_seconds
  for i in 120:
   if not temporal.escaping():break
