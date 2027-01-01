@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "ori/knockdown/0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32761311
+    },
+    {
+      "file": "ori/knockdown/1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32761311
+    },
+    {
+      "file": "ori/knockdown/2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32761311
+    },
+    {
+      "file": "ori/knockdown/3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32761311
+    }
+  ]
+}

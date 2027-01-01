@@ -211,6 +211,7 @@ func take_record(id:String):
 func cancel_drag():
 	candidate_id="";candidate_start=Vector2.INF;candidate_menu=""
 	dragging_id=""
+	if is_instance_valid(ui) and is_instance_valid(ui.physical_drag):ui.physical_drag.finish("tool")
 	if not is_instance_valid(ui) or not is_instance_valid(ui.hud):return
 	ui.hud.cancel_wheel_press();ui.hud.cancel_catalog_press()
 	ui.hud.dragged_item="";ui.hud.drag_world_blend=0.
@@ -218,6 +219,7 @@ func cancel_drag():
 
 func _drag_begin(point:Vector2):
 	dragging_id=candidate_id
+	var from:=candidate_start
 	candidate_id="";candidate_start=Vector2.INF;candidate_menu=""
 	ui.hud.wheel_open=false;ui.hud.catalog_open=false
 	ui.hud.cancel_wheel_press();ui.hud.cancel_catalog_press()
@@ -225,6 +227,8 @@ func _drag_begin(point:Vector2):
 	gameplay.click_goal=Vector3.INF;gameplay.click_run=false;gameplay.cancel_pointer();gameplay.tool_show=0.
 	ui.hud.dragged_item="TOOL_PREVIEW/"+dragging_id;ui.hud.drag_screen=point
 	ui.hud.drag_world_blend=0.;ui.hud.queue_redraw()
+	var r:=record(physical_id(dragging_id))
+	if not r.is_empty():ui.physical_drag.begin("tool",r.model,point,from,world.camera,Basis.from_scale(r.floor_transform.basis.get_scale().abs()))
 
 func _drag_allowed()->bool:
 	return gameplay.eyes_open() and not ui.editor.visible and not ui.remote.visible and not ui.bestiary.visible and not ui.pause_menu.visible and not ui.hud.map_large and not ui.hud.surveying and not gameplay.portals.player_transit.active()
@@ -240,7 +244,9 @@ func route(event:InputEvent)->bool:
 			cancel_drag();return event.keycode==KEY_ESCAPE
 		if event is InputEventMouseMotion:
 			if not (event.button_mask&MOUSE_BUTTON_MASK_LEFT):cancel_drag()
-			else:ui.hud.drag_screen=event.position
+			else:
+				ui.hud.drag_screen=event.position
+				ui.physical_drag.retarget("tool",event.position)
 			return true
 		if event is InputEventMouseButton:
 			if event.button_index!=MOUSE_BUTTON_LEFT:return true

@@ -1,0 +1,26 @@
+{
+  "locations": [
+    {
+      "id": "ET_MEADOWS_ART_TEST",
+      "scene": "res://alpha2d/scenes/meadows/stroll_entry.tscn",
+      "entries": {
+        "entry": [
+          240,
+          440
+        ]
+      },
+      "display_name": "Большие луга",
+      "reveal_address": false,
+      "title": {
+        "mode": "NAMED"
+      },
+      "spatial": {
+        "kind": "MEADOW",
+        "rift_destination": false,
+        "gates": [],
+        "rifts": []
+      }
+    }
+  ],
+  "doors": []
+}

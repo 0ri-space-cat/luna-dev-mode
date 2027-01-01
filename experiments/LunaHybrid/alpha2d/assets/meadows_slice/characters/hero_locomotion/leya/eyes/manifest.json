@@ -1,0 +1,2228 @@
+{
+  "schema": 1,
+  "frames": {
+    "leya/idle-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        261,
+        136,
+        91,
+        43
+      ],
+      "atlas_rect": [
+        3,
+        3,
+        91,
+        43
+      ]
+    },
+    "leya/idle-0.webp:560:0": {
+      "source_rect": [
+        560,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        262,
+        137,
+        89,
+        40
+      ],
+      "atlas_rect": [
+        100,
+        3,
+        89,
+        40
+      ]
+    },
+    "leya/idle-0.webp:1120:0": {
+      "source_rect": [
+        1120,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        262,
+        137,
+        91,
+        42
+      ],
+      "atlas_rect": [
+        195,
+        3,
+        91,
+        42
+      ]
+    },
+    "leya/idle-0.webp:1680:0": {
+      "source_rect": [
+        1680,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        263,
+        137,
+        89,
+        41
+      ],
+      "atlas_rect": [
+        292,
+        3,
+        89,
+        41
+      ]
+    },
+    "leya/idle-0.webp:2240:0": {
+      "source_rect": [
+        2240,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        263,
+        137,
+        89,
+        42
+      ],
+      "atlas_rect": [
+        387,
+        3,
+        89,
+        42
+      ]
+    },
+    "leya/idle-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        287,
+        147,
+        98,
+        45
+      ],
+      "atlas_rect": [
+        482,
+        3,
+        98,
+        45
+      ]
+    },
+    "leya/idle-1.webp:560:0": {
+      "source_rect": [
+        560,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        287,
+        144,
+        99,
+        53
+      ],
+      "atlas_rect": [
+        586,
+        3,
+        99,
+        53
+      ]
+    },
+    "leya/idle-1.webp:1120:0": {
+      "source_rect": [
+        1120,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        292,
+        144,
+        94,
+        48
+      ],
+      "atlas_rect": [
+        691,
+        3,
+        94,
+        48
+      ]
+    },
+    "leya/idle-1.webp:1680:0": {
+      "source_rect": [
+        1680,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        289,
+        144,
+        96,
+        49
+      ],
+      "atlas_rect": [
+        791,
+        3,
+        96,
+        49
+      ]
+    },
+    "leya/idle-1.webp:2240:0": {
+      "source_rect": [
+        2240,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        287,
+        147,
+        99,
+        45
+      ],
+      "atlas_rect": [
+        893,
+        3,
+        99,
+        45
+      ]
+    },
+    "leya/idle-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        343,
+        146,
+        52,
+        48
+      ],
+      "atlas_rect": [
+        998,
+        3,
+        52,
+        48
+      ]
+    },
+    "leya/idle-2.webp:560:0": {
+      "source_rect": [
+        560,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        342,
+        146,
+        53,
+        49
+      ],
+      "atlas_rect": [
+        1056,
+        3,
+        53,
+        49
+      ]
+    },
+    "leya/idle-2.webp:1120:0": {
+      "source_rect": [
+        1120,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        345,
+        146,
+        38,
+        48
+      ],
+      "atlas_rect": [
+        1115,
+        3,
+        38,
+        48
+      ]
+    },
+    "leya/idle-2.webp:1680:0": {
+      "source_rect": [
+        1680,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        344,
+        147,
+        47,
+        48
+      ],
+      "atlas_rect": [
+        1159,
+        3,
+        47,
+        48
+      ]
+    },
+    "leya/idle-2.webp:2240:0": {
+      "source_rect": [
+        2240,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        345,
+        146,
+        38,
+        49
+      ],
+      "atlas_rect": [
+        1212,
+        3,
+        38,
+        49
+      ]
+    },
+    "leya/jump/south-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        348,
+        227,
+        99,
+        45
+      ],
+      "atlas_rect": [
+        1256,
+        3,
+        99,
+        45
+      ]
+    },
+    "leya/jump/south_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        393,
+        230,
+        90,
+        47
+      ],
+      "atlas_rect": [
+        1361,
+        3,
+        90,
+        47
+      ]
+    },
+    "leya/jump/east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        457,
+        240,
+        36,
+        47
+      ],
+      "atlas_rect": [
+        1457,
+        3,
+        36,
+        47
+      ]
+    },
+    "leya/jump/south-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        349,
+        333,
+        104,
+        45
+      ],
+      "atlas_rect": [
+        1499,
+        3,
+        104,
+        45
+      ]
+    },
+    "leya/jump/south_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        401,
+        329,
+        90,
+        47
+      ],
+      "atlas_rect": [
+        1609,
+        3,
+        90,
+        47
+      ]
+    },
+    "leya/jump/east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        462,
+        336,
+        36,
+        46
+      ],
+      "atlas_rect": [
+        1705,
+        3,
+        36,
+        46
+      ]
+    },
+    "leya/run/south-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        369,
+        269,
+        83,
+        40
+      ],
+      "atlas_rect": [
+        1747,
+        3,
+        83,
+        40
+      ]
+    },
+    "leya/run/south_east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        399,
+        256,
+        88,
+        44
+      ],
+      "atlas_rect": [
+        1836,
+        3,
+        88,
+        44
+      ]
+    },
+    "leya/run/east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        471,
+        245,
+        47,
+        53
+      ],
+      "atlas_rect": [
+        1930,
+        3,
+        47,
+        53
+      ]
+    },
+    "leya/run/south-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        367,
+        265,
+        86,
+        41
+      ],
+      "atlas_rect": [
+        3,
+        62,
+        86,
+        41
+      ]
+    },
+    "leya/run/south_east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        395,
+        253,
+        88,
+        45
+      ],
+      "atlas_rect": [
+        95,
+        62,
+        88,
+        45
+      ]
+    },
+    "leya/run/east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        478,
+        230,
+        44,
+        58
+      ],
+      "atlas_rect": [
+        189,
+        62,
+        44,
+        58
+      ]
+    },
+    "leya/run/south-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        343,
+        269,
+        83,
+        40
+      ],
+      "atlas_rect": [
+        239,
+        62,
+        83,
+        40
+      ]
+    },
+    "leya/run/south_east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        399,
+        246,
+        93,
+        48
+      ],
+      "atlas_rect": [
+        328,
+        62,
+        93,
+        48
+      ]
+    },
+    "leya/run/east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        469,
+        248,
+        36,
+        44
+      ],
+      "atlas_rect": [
+        427,
+        62,
+        36,
+        44
+      ]
+    },
+    "leya/run/south-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        343,
+        265,
+        86,
+        41
+      ],
+      "atlas_rect": [
+        469,
+        62,
+        86,
+        41
+      ]
+    },
+    "leya/run/south_east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        402,
+        268,
+        85,
+        46
+      ],
+      "atlas_rect": [
+        561,
+        62,
+        85,
+        46
+      ]
+    },
+    "leya/run/east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        471,
+        267,
+        36,
+        43
+      ],
+      "atlas_rect": [
+        652,
+        62,
+        36,
+        43
+      ]
+    },
+    "leya/swim/south-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        349,
+        296,
+        97,
+        41
+      ],
+      "atlas_rect": [
+        694,
+        62,
+        97,
+        41
+      ]
+    },
+    "leya/swim/south_east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        400,
+        262,
+        87,
+        46
+      ],
+      "atlas_rect": [
+        797,
+        62,
+        87,
+        46
+      ]
+    },
+    "leya/swim/east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        469,
+        252,
+        44,
+        47
+      ],
+      "atlas_rect": [
+        890,
+        62,
+        44,
+        47
+      ]
+    },
+    "leya/swim/south-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        356,
+        294,
+        97,
+        43
+      ],
+      "atlas_rect": [
+        940,
+        62,
+        97,
+        43
+      ]
+    },
+    "leya/swim/south_east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        403,
+        259,
+        87,
+        46
+      ],
+      "atlas_rect": [
+        1043,
+        62,
+        87,
+        46
+      ]
+    },
+    "leya/swim/east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        470,
+        253,
+        45,
+        48
+      ],
+      "atlas_rect": [
+        1136,
+        62,
+        45,
+        48
+      ]
+    },
+    "leya/swim/south-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        363,
+        282,
+        100,
+        44
+      ],
+      "atlas_rect": [
+        1187,
+        62,
+        100,
+        44
+      ]
+    },
+    "leya/swim/south_east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        407,
+        268,
+        89,
+        47
+      ],
+      "atlas_rect": [
+        1293,
+        62,
+        89,
+        47
+      ]
+    },
+    "leya/swim/east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        461,
+        243,
+        47,
+        50
+      ],
+      "atlas_rect": [
+        1388,
+        62,
+        47,
+        50
+      ]
+    },
+    "leya/swim/south-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        374,
+        291,
+        97,
+        42
+      ],
+      "atlas_rect": [
+        1441,
+        62,
+        97,
+        42
+      ]
+    },
+    "leya/swim/south_east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        457,
+        241,
+        88,
+        45
+      ],
+      "atlas_rect": [
+        1544,
+        62,
+        88,
+        45
+      ]
+    },
+    "leya/swim/east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        505,
+        232,
+        44,
+        44
+      ],
+      "atlas_rect": [
+        1638,
+        62,
+        44,
+        44
+      ]
+    },
+    "leya/hold/south-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        350,
+        149,
+        101,
+        45
+      ],
+      "atlas_rect": [
+        1688,
+        62,
+        101,
+        45
+      ]
+    },
+    "leya/hold/south_east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        390,
+        151,
+        87,
+        45
+      ],
+      "atlas_rect": [
+        1795,
+        62,
+        87,
+        45
+      ]
+    },
+    "leya/hold/east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        460,
+        143,
+        44,
+        52
+      ],
+      "atlas_rect": [
+        1888,
+        62,
+        44,
+        52
+      ]
+    },
+    "leya/hold/south-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        352,
+        230,
+        101,
+        45
+      ],
+      "atlas_rect": [
+        1938,
+        62,
+        101,
+        45
+      ]
+    },
+    "leya/hold/south_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        399,
+        230,
+        87,
+        46
+      ],
+      "atlas_rect": [
+        3,
+        126,
+        87,
+        46
+      ]
+    },
+    "leya/hold/east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        452,
+        232,
+        45,
+        55
+      ],
+      "atlas_rect": [
+        96,
+        126,
+        45,
+        55
+      ]
+    },
+    "leya/hold/south-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        360,
+        330,
+        91,
+        42
+      ],
+      "atlas_rect": [
+        147,
+        126,
+        91,
+        42
+      ]
+    },
+    "leya/hold/south_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        409,
+        324,
+        88,
+        45
+      ],
+      "atlas_rect": [
+        244,
+        126,
+        88,
+        45
+      ]
+    },
+    "leya/hold/east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        476,
+        323,
+        44,
+        54
+      ],
+      "atlas_rect": [
+        338,
+        126,
+        44,
+        54
+      ]
+    },
+    "leya/hold/south-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        357,
+        149,
+        89,
+        40
+      ],
+      "atlas_rect": [
+        388,
+        126,
+        89,
+        40
+      ]
+    },
+    "leya/hold/south_east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        374,
+        153,
+        91,
+        43
+      ],
+      "atlas_rect": [
+        483,
+        126,
+        91,
+        43
+      ]
+    },
+    "leya/hold/east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        445,
+        151,
+        52,
+        52
+      ],
+      "atlas_rect": [
+        580,
+        126,
+        52,
+        52
+      ]
+    },
+    "leya/hold/south-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        359,
+        147,
+        88,
+        40
+      ],
+      "atlas_rect": [
+        638,
+        126,
+        88,
+        40
+      ]
+    },
+    "leya/hold/south_east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        380,
+        147,
+        91,
+        42
+      ],
+      "atlas_rect": [
+        732,
+        126,
+        91,
+        42
+      ]
+    },
+    "leya/hold/east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        457,
+        147,
+        52,
+        49
+      ],
+      "atlas_rect": [
+        829,
+        126,
+        52,
+        49
+      ]
+    },
+    "leya/hold/south-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        354,
+        148,
+        92,
+        43
+      ],
+      "atlas_rect": [
+        887,
+        126,
+        92,
+        43
+      ]
+    },
+    "leya/hold/south_east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        382,
+        148,
+        90,
+        49
+      ],
+      "atlas_rect": [
+        985,
+        126,
+        90,
+        49
+      ]
+    },
+    "leya/hold/east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        459,
+        148,
+        55,
+        52
+      ],
+      "atlas_rect": [
+        1081,
+        126,
+        55,
+        52
+      ]
+    },
+    "leya/hold/south-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        357,
+        148,
+        96,
+        44
+      ],
+      "atlas_rect": [
+        1142,
+        126,
+        96,
+        44
+      ]
+    },
+    "leya/hold/south_east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        373,
+        150,
+        95,
+        47
+      ],
+      "atlas_rect": [
+        1244,
+        126,
+        95,
+        47
+      ]
+    },
+    "leya/hold/east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        456,
+        153,
+        52,
+        53
+      ],
+      "atlas_rect": [
+        1345,
+        126,
+        52,
+        53
+      ]
+    },
+    "leya/hold/south-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        361,
+        274,
+        96,
+        43
+      ],
+      "atlas_rect": [
+        1403,
+        126,
+        96,
+        43
+      ]
+    },
+    "leya/hold/south_east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        393,
+        257,
+        99,
+        46
+      ],
+      "atlas_rect": [
+        1505,
+        126,
+        99,
+        46
+      ]
+    },
+    "leya/hold/east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        487,
+        251,
+        35,
+        45
+      ],
+      "atlas_rect": [
+        1610,
+        126,
+        35,
+        45
+      ]
+    },
+    "leya/hold/south-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        355,
+        274,
+        101,
+        44
+      ],
+      "atlas_rect": [
+        1651,
+        126,
+        101,
+        44
+      ]
+    },
+    "leya/hold/south_east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        401,
+        257,
+        99,
+        47
+      ],
+      "atlas_rect": [
+        1758,
+        126,
+        99,
+        47
+      ]
+    },
+    "leya/hold/east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        481,
+        244,
+        35,
+        47
+      ],
+      "atlas_rect": [
+        1863,
+        126,
+        35,
+        47
+      ]
+    },
+    "leya/hold/south-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        349,
+        265,
+        97,
+        45
+      ],
+      "atlas_rect": [
+        1904,
+        126,
+        97,
+        45
+      ]
+    },
+    "leya/hold/south_east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        390,
+        249,
+        90,
+        51
+      ],
+      "atlas_rect": [
+        3,
+        187,
+        90,
+        51
+      ]
+    },
+    "leya/hold/east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        468,
+        247,
+        33,
+        45
+      ],
+      "atlas_rect": [
+        99,
+        187,
+        33,
+        45
+      ]
+    },
+    "leya/hold/south-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        354,
+        266,
+        101,
+        42
+      ],
+      "atlas_rect": [
+        138,
+        187,
+        101,
+        42
+      ]
+    },
+    "leya/hold/south_east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        386,
+        268,
+        87,
+        45
+      ],
+      "atlas_rect": [
+        245,
+        187,
+        87,
+        45
+      ]
+    },
+    "leya/hold/east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        472,
+        255,
+        44,
+        48
+      ],
+      "atlas_rect": [
+        338,
+        187,
+        44,
+        48
+      ]
+    },
+    "leya/hold/south-swim-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        356,
+        292,
+        87,
+        43
+      ],
+      "atlas_rect": [
+        388,
+        187,
+        87,
+        43
+      ]
+    },
+    "leya/hold/south_east-swim-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        405,
+        260,
+        88,
+        50
+      ],
+      "atlas_rect": [
+        481,
+        187,
+        88,
+        50
+      ]
+    },
+    "leya/hold/east-swim-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        468,
+        253,
+        45,
+        50
+      ],
+      "atlas_rect": [
+        575,
+        187,
+        45,
+        50
+      ]
+    },
+    "leya/hold/south-swim-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        369,
+        296,
+        88,
+        43
+      ],
+      "atlas_rect": [
+        626,
+        187,
+        88,
+        43
+      ]
+    },
+    "leya/hold/south_east-swim-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        405,
+        254,
+        83,
+        53
+      ],
+      "atlas_rect": [
+        720,
+        187,
+        83,
+        53
+      ]
+    },
+    "leya/hold/east-swim-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        471,
+        255,
+        44,
+        49
+      ],
+      "atlas_rect": [
+        809,
+        187,
+        44,
+        49
+      ]
+    },
+    "leya/hold/south-swim-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        364,
+        293,
+        82,
+        42
+      ],
+      "atlas_rect": [
+        859,
+        187,
+        82,
+        42
+      ]
+    },
+    "leya/hold/south_east-swim-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        415,
+        267,
+        87,
+        50
+      ],
+      "atlas_rect": [
+        947,
+        187,
+        87,
+        50
+      ]
+    },
+    "leya/hold/east-swim-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        465,
+        253,
+        45,
+        46
+      ],
+      "atlas_rect": [
+        1040,
+        187,
+        45,
+        46
+      ]
+    },
+    "leya/hold/south-swim-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        368,
+        295,
+        85,
+        41
+      ],
+      "atlas_rect": [
+        1091,
+        187,
+        85,
+        41
+      ]
+    },
+    "leya/hold/south_east-swim-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        407,
+        260,
+        85,
+        46
+      ],
+      "atlas_rect": [
+        1182,
+        187,
+        85,
+        46
+      ]
+    },
+    "leya/hold/east-swim-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        471,
+        240,
+        36,
+        47
+      ],
+      "atlas_rect": [
+        1273,
+        187,
+        36,
+        47
+      ]
+    },
+    "leya/ride/mount.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        378,
+        216,
+        93,
+        54
+      ],
+      "atlas_rect": [
+        1315,
+        187,
+        93,
+        54
+      ]
+    },
+    "leya/ride/settled.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        342,
+        248,
+        95,
+        52
+      ],
+      "atlas_rect": [
+        1414,
+        187,
+        95,
+        52
+      ]
+    },
+    "leya/knockdown/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        333,
+        230,
+        96,
+        61
+      ],
+      "atlas_rect": [
+        1515,
+        187,
+        96,
+        61
+      ]
+    },
+    "leya/knockdown/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        395,
+        311,
+        93,
+        50
+      ],
+      "atlas_rect": [
+        1617,
+        187,
+        93,
+        50
+      ]
+    },
+    "leya/knockdown/3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        404,
+        309,
+        91,
+        58
+      ],
+      "atlas_rect": [
+        1716,
+        187,
+        91,
+        58
+      ]
+    },
+    "leya/weightless/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        369,
+        265,
+        90,
+        60
+      ],
+      "atlas_rect": [
+        1813,
+        187,
+        90,
+        60
+      ]
+    },
+    "leya/weightless/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        342,
+        244,
+        97,
+        61
+      ],
+      "atlas_rect": [
+        1909,
+        187,
+        97,
+        61
+      ]
+    },
+    "leya/carry/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        390,
+        158,
+        90,
+        47
+      ],
+      "atlas_rect": [
+        3,
+        254,
+        90,
+        47
+      ]
+    },
+    "leya/carry/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        408,
+        162,
+        91,
+        46
+      ],
+      "atlas_rect": [
+        99,
+        254,
+        91,
+        46
+      ]
+    },
+    "leya/carry/2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        388,
+        163,
+        87,
+        44
+      ],
+      "atlas_rect": [
+        196,
+        254,
+        87,
+        44
+      ]
+    },
+    "leya/carry/3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        391,
+        164,
+        91,
+        44
+      ],
+      "atlas_rect": [
+        289,
+        254,
+        91,
+        44
+      ]
+    },
+    "leya/carry/4.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        394,
+        159,
+        87,
+        45
+      ],
+      "atlas_rect": [
+        386,
+        254,
+        87,
+        45
+      ]
+    },
+    "leya/flute/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        361,
+        208,
+        92,
+        42
+      ],
+      "atlas_rect": [
+        479,
+        254,
+        92,
+        42
+      ]
+    },
+    "leya/flute/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        361,
+        206,
+        97,
+        43
+      ],
+      "atlas_rect": [
+        577,
+        254,
+        97,
+        43
+      ]
+    },
+    "leya/peek/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        560,
+        740
+      ],
+      "patch_rect": [
+        343,
+        146,
+        52,
+        48
+      ],
+      "atlas_rect": [
+        680,
+        254,
+        52,
+        48
+      ]
+    },
+    "leya/peek/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        478,
+        159,
+        33,
+        46
+      ],
+      "atlas_rect": [
+        738,
+        254,
+        33,
+        46
+      ]
+    },
+    "leya/peek/2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        557,
+        155,
+        45,
+        48
+      ],
+      "atlas_rect": [
+        777,
+        254,
+        45,
+        48
+      ]
+    },
+    "leya/peek/3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        699,
+        161,
+        34,
+        46
+      ],
+      "atlas_rect": [
+        828,
+        254,
+        34,
+        46
+      ]
+    }
+  },
+  "eye_free": [
+    "leya/idle-3.webp:0:0",
+    "leya/idle-3.webp:560:0",
+    "leya/idle-3.webp:1120:0",
+    "leya/idle-3.webp:1680:0",
+    "leya/idle-3.webp:2240:0",
+    "leya/idle-4.webp:0:0",
+    "leya/idle-4.webp:560:0",
+    "leya/idle-4.webp:1120:0",
+    "leya/idle-4.webp:1680:0",
+    "leya/idle-4.webp:2240:0",
+    "leya/jump/north_east-air.webp:0:0",
+    "leya/jump/north-air.webp:0:0",
+    "leya/jump/north_east-crouch.webp:0:0",
+    "leya/jump/north-crouch.webp:0:0",
+    "leya/run/north_east-0.webp:0:0",
+    "leya/run/north-0.webp:0:0",
+    "leya/run/north_east-1.webp:0:0",
+    "leya/run/north-1.webp:0:0",
+    "leya/run/north_east-2.webp:0:0",
+    "leya/run/north-2.webp:0:0",
+    "leya/run/north_east-3.webp:0:0",
+    "leya/run/north-3.webp:0:0",
+    "leya/swim/north_east-0.webp:0:0",
+    "leya/swim/north-0.webp:0:0",
+    "leya/swim/north_east-1.webp:0:0",
+    "leya/swim/north-1.webp:0:0",
+    "leya/swim/north_east-2.webp:0:0",
+    "leya/swim/north-2.webp:0:0",
+    "leya/swim/north_east-3.webp:0:0",
+    "leya/swim/north-3.webp:0:0",
+    "leya/hold/north_east-idle.webp:0:0",
+    "leya/hold/north-idle.webp:0:0",
+    "leya/hold/north_east-air.webp:0:0",
+    "leya/hold/north-air.webp:0:0",
+    "leya/hold/north_east-crouch.webp:0:0",
+    "leya/hold/north-crouch.webp:0:0",
+    "leya/hold/north_east-walk-0.webp:0:0",
+    "leya/hold/north-walk-0.webp:0:0",
+    "leya/hold/north_east-walk-1.webp:0:0",
+    "leya/hold/north-walk-1.webp:0:0",
+    "leya/hold/north_east-walk-2.webp:0:0",
+    "leya/hold/north-walk-2.webp:0:0",
+    "leya/hold/north_east-walk-3.webp:0:0",
+    "leya/hold/north-walk-3.webp:0:0",
+    "leya/hold/north_east-run-0.webp:0:0",
+    "leya/hold/north-run-0.webp:0:0",
+    "leya/hold/north_east-run-1.webp:0:0",
+    "leya/hold/north-run-1.webp:0:0",
+    "leya/hold/north_east-run-2.webp:0:0",
+    "leya/hold/north-run-2.webp:0:0",
+    "leya/hold/north_east-run-3.webp:0:0",
+    "leya/hold/north-run-3.webp:0:0",
+    "leya/hold/north_east-swim-0.webp:0:0",
+    "leya/hold/north-swim-0.webp:0:0",
+    "leya/hold/north_east-swim-1.webp:0:0",
+    "leya/hold/north-swim-1.webp:0:0",
+    "leya/hold/north_east-swim-2.webp:0:0",
+    "leya/hold/north-swim-2.webp:0:0",
+    "leya/hold/north_east-swim-3.webp:0:0",
+    "leya/hold/north-swim-3.webp:0:0",
+    "leya/knockdown/2.webp:0:0"
+  ]
+}
