@@ -1,0 +1,152 @@
+name: Final exact render instant overlay QA
+on:
+  push:
+    branches: [proof/luna-alpha-render-instant-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [bush-shell]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_ALPHA_VARIANT: "1"
+      SUITE: "${{ matrix.suite }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Official Godot 4.8 and native X11
+        run: |
+          command -v xvfb-run && command -v Xvfb && command -v ffmpeg && command -v xauth || { sudo apt-get update -qq -o Acquire::Retries=1; sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg; }
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Exact combined game behavior
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -o pipefail
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          export LUNA_MODULE_FPS=30
+          native() {
+            local script="$1" log="$2"
+            xvfb-run -a -s '-screen 0 1280x720x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$script.gd" > "$out/$log.log" 2>&1
+            grep -q PASS "$out/$log.log"
+          }
+          quiet() {
+            local script="$1" log="$2"
+            timeout 220 godot --headless --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$script.gd" > "$out/$log.log" 2>&1
+            grep -q PASS "$out/$log.log"
+          }
+          case "$SUITE" in
+            alpha30|alpha60)
+              if [ "$SUITE" = alpha30 ]; then
+                export LUNA_ALPHA_VARIANT_PROOF="$out/alpha-visual"
+                export LUNA_ALPHA_PROOF="$out/alpha-full"
+                mkdir -p "$LUNA_ALPHA_VARIANT_PROOF" "$LUNA_ALPHA_PROOF"
+              else export LUNA_MODULE_FPS=60; fi
+              native alpha_transition_variants_3d alpha-visual
+              native alpha_desktop_3d alpha-full
+              ;;
+            hook-direct|hook-shell)
+              export LUNA_HOOK_SHELL=0
+              if [ "$SUITE" = hook-shell ]; then export LUNA_HOOK_SHELL=1; fi
+              export LUNA_HOOK_PROOF="$out/hook"
+              mkdir -p "$LUNA_HOOK_PROOF"
+              native physical_hook_drag_3d hook-30
+              unset LUNA_HOOK_PROOF
+              export LUNA_MODULE_FPS=60
+              native physical_hook_drag_3d hook-60
+              ;;
+            bush-direct|bush-shell)
+              export LUNA_HOOK_SHELL=0
+              if [ "$SUITE" = bush-shell ]; then export LUNA_HOOK_SHELL=1; fi
+              export LUNA_DROP_CLEARANCE_PROOF="$out/bush"
+              mkdir -p "$LUNA_DROP_CLEARANCE_PROOF"
+              native physical_ui_drop_clearance_3d bush-30
+              unset LUNA_DROP_CLEARANCE_PROOF
+              export LUNA_MODULE_FPS=60
+              native physical_ui_drop_clearance_3d bush-60
+              ;;
+            creature-direct|creature-shell)
+              export LUNA_PROFILE_SHELL=0
+              if [ "$SUITE" = creature-shell ]; then export LUNA_PROFILE_SHELL=1; fi
+              export LUNA_ALPHA_CREATURE_PROOF="$out/creature"
+              mkdir -p "$LUNA_ALPHA_CREATURE_PROOF"
+              native alpha_creature_return_3d creature-30
+              unset LUNA_ALPHA_CREATURE_PROOF
+              export LUNA_MODULE_FPS=60
+              native alpha_creature_return_3d creature-60
+              ;;
+            shake30|shake60)
+              if [ "$SUITE" = shake30 ]; then export LUNA_SHAKE_BOTH_PROOF="$out/shake"; mkdir -p "$LUNA_SHAKE_BOTH_PROOF"; else export LUNA_MODULE_FPS=60; fi
+              native window_shake_both_3d shake
+              ;;
+            legacy30|legacy60)
+              if [ "$SUITE" = legacy60 ]; then export LUNA_MODULE_FPS=60; fi
+              for script in artifact_custody pocket_consumables direct_hack_3d notebook_runtime_3d notebook_multi_3d; do
+                export LUNA_PROFILE_SHELL=0
+                quiet "$script" "$script-direct"
+              done
+              export LUNA_PROFILE_SHELL=1
+              quiet notebook_multi_3d notebook-shell
+              quiet notebook_f6_shell_3d notebook-f6-shell
+              quiet desktop_tear_3d desktop-tear
+              for mode in 0 1; do
+                export LUNA_PROFILE_SHELL="$mode"
+                native contact_shadows_approved_3d "shadow-$mode"
+              done
+              ;;
+          esac
+          for log in "$out"/*.log; do
+            [ "$(basename "$log")" = import.log ] && continue
+            if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|custom_samplers' "$log"; then cat "$log"; exit 1; fi
+          done
+      - name: Compact native evidence
+        if: always()
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          deliver="$GITHUB_WORKSPACE/deliverables"
+          mkdir -p "$deliver"
+          cp "$out"/*.log "$deliver/" || true
+          for group in "$out"/*/; do
+            [ -d "$group" ] || continue
+            groupname=$(basename "$group")
+            dest="$deliver/$groupname"
+            mkdir -p "$dest"
+            cp "$group"/*.png "$dest/" 2>/dev/null || true
+            for reel in "$group"/*/; do
+              [ -f "$reel/0000.png" ] || continue
+              name=$(basename "$reel")
+              ffmpeg -y -loglevel error -framerate 30 -i "$reel/%04d.png" -c:v libx264 -crf 18 -pix_fmt yuv420p "$dest/$name.mp4"
+              cp "$reel/0000.png" "$dest/$name-first.png"
+              if [ -f "$reel/0004.png" ]; then cp "$reel/0004.png" "$dest/$name-fourth.png"; fi
+            done
+          done
+          concat() {
+            local folder="$1" name="$2"; shift 2
+            [ -d "$folder" ] || return 0
+            cd "$folder"
+            for clip in "$@"; do [ -f "$clip.mp4" ] || return 0; done
+            for clip in "$@"; do printf "file '%s.mp4'\n" "$clip"; done > sequence.txt
+            ffmpeg -y -loglevel error -f concat -safe 0 -i sequence.txt -c copy "$name.mp4"
+            rm sequence.txt
+          }
+          concat "$deliver/alpha-visual" LUNA-Alpha-release-pick living-fox approach enter inside release-enter reverse-approach return-drag
+          concat "$deliver/hook" LUNA-round-puff-and-return tool-start tool-flat tool-return tool-drop food-start food-flat food-return food-drop fox
+          concat "$deliver/shake" LUNA-window-shake reel-3d reel-alpha
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-render-instant-${{ matrix.suite }}
+          path: deliverables/
+          retention-days: 7
