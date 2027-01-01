@@ -1,0 +1,96 @@
+name: Native clean F6 Superposition, portable and White Void
+on:
+  push:
+    branches: [proof/luna-superposition-clean-elio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30, 60]
+        shell: [0, 1]
+        qa: [hourglass_superposition_3d, hourglass_superposition_profile_3d, hourglass_stop_restore_3d, hourglass_stop_ordinary_guards_3d]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.hz }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install verified official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Actual native gameplay and STOP regressions
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/proof"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          export LUNA_SUPERPOSITION_PROOF="$out"
+          export LUNA_STOP_PROOF="$out"
+          script="${{ matrix.qa }}"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$script.gd" > "$out/$script.log" 2>&1
+          cat "$out/$script.log"
+          grep -q PASS "$out/$script.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/$script.log"; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: temporal-${{ matrix.qa }}-${{ matrix.hz }}-${{ matrix.shell }}
+          path: proof/
+          retention-days: 7
+  reel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Record actual native silent motion
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/proof"
+          mkdir -p "$out" /tmp/reel
+          export LUNA_SUPERPOSITION_REEL=/tmp/reel
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps 30 --script res://qa/hourglass_superposition_reel_3d.gd > "$out/reel.log" 2>&1
+          cat "$out/reel.log"
+          grep -q 'PASS native silent superposition' "$out/reel.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/reel.log"; then exit 1; fi
+          ffmpeg -y -framerate 30 -i /tmp/reel/frame-%05d.png -c:v libx264 -preset medium -crf 18 -pix_fmt yuv420p -movflags +faststart -an "$out/Superposition-White-Void-native.mp4"
+          ffprobe -v error -show_entries stream=codec_name,width,height,nb_frames -of default=nw=1 "$out/Superposition-White-Void-native.mp4"
+          cp /tmp/reel/frame-00038.png "$out/01-native-temporal-echo.png"
+          cp /tmp/reel/frame-00114.png "$out/02-native-escape.png"
+          cp /tmp/reel/frame-00164.png "$out/03-native-white-void.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: superposition-native-silent-reel
+          path: proof/
+          retention-days: 7
