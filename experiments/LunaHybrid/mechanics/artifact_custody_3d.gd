@@ -1,4 +1,5 @@
 extends Node3D
+const RestBody=preload("res://mechanics/item_rest_body_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Physical artifact custody. A lazy, persistent body AND approved model
 ## belong to each unique artifact; only their attachment/ownership changes.
@@ -33,7 +34,7 @@ func carried(id:String)->bool:
 func record(id:String)->Dictionary:
 	if records.has(id):return records[id]
 	if not id in Tools.IDS and not (id=="wand-copy" and is_instance_valid(gameplay.wands) and gameplay.wands.duplicate_exists):return {}
-	var body:=RigidBody3D.new();body.name="Artifact_"+id.replace("-","_")
+	var body:=RestBody.new();body.name="Artifact_"+id.replace("-","_")
 	body.set_meta("artifact_id",id)
 	body.freeze=true;body.collision_layer=0;body.collision_mask=0
 	body.contact_monitor=true;body.max_contacts_reported=8;body.continuous_cd=true
@@ -49,7 +50,9 @@ func record(id:String)->Dictionary:
 	var factor:float=Grip.HELD_SCALE.get(id,.72)
 	# Lay volumes against the real floor rather than stand them on an
 	# arbitrary origin. Box is an invisible physics envelope, not art.
-	var orientation:Basis=(Basis(Vector3.UP,.76)*Basis(Vector3.RIGHT,-PI*.5)).scaled(Vector3.ONE*factor)
+	var legacy_orientation:Basis=(Basis(Vector3.UP,.76)*Basis(Vector3.RIGHT,-PI*.5)).scaled(Vector3.ONE*factor)
+	var orientation:Basis=RestBody.artifact_basis(id,factor)
+	body.rest_enabled=id!="tamagotchi"
 	var placed:=Transform3D(orientation,Vector3.ZERO)*local_bounds
 	var shape:=BoxShape3D.new();shape.size=placed.size.max(Vector3.ONE*.045)
 	# Very flat wands can cross the one-sided triangulated lake support
@@ -58,7 +61,9 @@ func record(id:String)->Dictionary:
 	# that the solver never swaps to the triangle's back side.
 	if id in ["wand","wand-copy"]:shape.size.y=maxf(.20,shape.size.y)
 	var collider:=CollisionShape3D.new();collider.shape=shape;body.add_child(collider)
-	body.mass=clampf(shape.size.length()*.7,.10,1.3)
+	var legacy_size:Vector3=(Transform3D(legacy_orientation,Vector3.ZERO)*local_bounds).size.max(Vector3.ONE*.045)
+	if id in ["wand","wand-copy"]:legacy_size.y=maxf(.20,legacy_size.y)
+	body.mass=clampf(legacy_size.length()*.7,.10,1.3)
 	var local_transform:=Transform3D(orientation,-placed.get_center()+Vector3.DOWN*(shape.size.y-placed.size.y)*.5)
 	records[id]={"body":body,"model":model,"collider":collider,"floor_transform":local_transform,"carried":true,"pace":1.}
 	return records[id]
@@ -87,7 +92,10 @@ func sync_field():
 		if r.carried:continue
 		var b:RigidBody3D=r.body
 		var pace:float=gameplay.world_clock.simulation_scale()
+		b.rest_pace=pace
+		b.rest_suspended=gameplay.pull_target==b or gameplay.direct_hack.dragging_subject(b)
 		if pace<=0.:
+			b.reset_rest()
 			StopMotion.hold(b,float(r.pace));r.pace=0.;b.gravity_scale=0.;continue
 		if float(r.pace)<=0.:
 			StopMotion.resume(b,pace);r.pace=pace
@@ -167,6 +175,7 @@ func commit_ground(id:String,at:Vector3,from_ui:=false):
 	var r:=record(id);var body:RigidBody3D=r.body
 	# Ownership is committed only after all physical placement tests.
 	r.carried=false
+	body.reset_rest()
 	StopMotion.discard(body)
 	if id==physical_id("wand"):gameplay.detach_held_artifact("wand")
 	elif id!="wand" and id!="wand-copy":gameplay.detach_held_artifact(id)
@@ -237,6 +246,7 @@ func pick_pointed(screen:Vector2)->bool:
 func take_record(id:String):
 	var r:Dictionary=records[id];var body:RigidBody3D=r.body
 	r.carried=true
+	body.reset_rest()
 	StopMotion.discard(body)
 	body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.hide()
 	body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO

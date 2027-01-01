@@ -1,4 +1,5 @@
 extends Node3D
+const RestBody=preload("res://mechanics/item_rest_body_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Six initially visible F6 pockets; each contains one persistent rigid body or is
 ## empty. The approved HUD projects IDs, never creates inventory objects.
@@ -91,12 +92,12 @@ func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:
  if not id.is_valid_identifier() or owns(id) or retired.has(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
  if slot>=capacity or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
  var model:=Models.food(id) if kind=="food" else make_dose_model(effects)
- var body:=RigidBody3D.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
+ var body:=RestBody.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
  body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.continuous_cd=true
  body.contact_monitor=true;body.max_contacts_reported=6;body.linear_damp=.6;body.angular_damp=1.5
  var mat:=PhysicsMaterial.new();mat.friction=.82;mat.bounce=.55 if kind=="food" else .24;body.physics_material_override=mat
  add_child(body);body.add_child(model);body.global_position=world.player.global_position;body.hide()
- var orientation:=Basis.IDENTITY if kind=="food" else Basis(Vector3.RIGHT,PI*.5)
+ var orientation:=Basis.IDENTITY
  var placed:=Transform3D(orientation,Vector3.ZERO)*Tools.bounds(model)
  var shape:=BoxShape3D.new();shape.size=placed.size.max(Vector3(.10,.18,.10))
  var c:=CollisionShape3D.new();c.shape=shape;body.add_child(c)
@@ -291,6 +292,7 @@ func _place(r:Dictionary,p:Vector3):
  var b:RigidBody3D=r.body
  if r.slot>=0:slots[r.slot]=""
  r.slot=-1;r.last_support=p
+ b.reset_rest()
  StopMotion.discard(b)
  _park(r)
  b.freeze=true;b.global_transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*(13. if r.kind=="food" else 10.)*Stage.UNIT)
@@ -304,6 +306,7 @@ func _store(r:Dictionary,slot:int)->bool:
  _finish_pickup()
  var b:RigidBody3D=r.body;var m:Node3D=r.model
  var origin:Transform3D=m.global_transform
+ b.reset_rest()
  StopMotion.discard(b)
  b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO
  m.reparent(self,true);m.global_transform=origin;m.show();b.hide()
@@ -444,7 +447,10 @@ func sync_field(dt:float):
   if r.slot>=0 or (busy() and r.id==eating.id):continue
   var b:RigidBody3D=r.body
   var pace:float=gameplay.world_clock.simulation_scale()
+  b.rest_pace=pace
+  b.rest_suspended=gameplay.pull_target==b or gameplay.direct_hack.dragging_subject(b)
   if pace<=0.:
+   b.reset_rest()
    StopMotion.hold(b,float(r.pace));r.pace=0.;b.gravity_scale=0.;continue
   if float(r.pace)<=0.:
    StopMotion.resume(b,pace);r.pace=pace

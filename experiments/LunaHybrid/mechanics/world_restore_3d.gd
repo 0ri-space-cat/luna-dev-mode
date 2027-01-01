@@ -906,6 +906,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"lake_fauna":lake_fauna_plan,"catalog":catalog_plan,"modules":module_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
+	if b.has_method("reset_rest"):b.reset_rest()
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
 	b.global_transform=tr;b.linear_velocity=v;b.angular_velocity=angular
 	PhysicsServer3D.body_set_state(b.get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,tr)
