@@ -320,9 +320,10 @@ func _fauna_snapshot(b:RigidBody3D)->Dictionary:
 func _artifact_snapshot(r:Dictionary)->Dictionary:
 	var b:RigidBody3D=r.body
 	return {"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(b.linear_velocity/maxf(.1,float(r.pace))),"angular":vec(b.angular_velocity/maxf(.1,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
-func _lazy_carried_record(id:String,r:Dictionary)->bool:
-	# Wand pair, deployed door and capsule have independent custody laws.
-	if id not in Tools.IDS or id in ["wand","wand-copy","luna-door","tamagotchi","tamagotchi-care"] or not r.get("carried",false) or not g.inventory.physical_carried(id):return false
+func _lazy_carried_record(id:String,r:Dictionary,door_cache:=false)->bool:
+	# Wand pair and capsule have independent custody laws. Only a separate
+	# authorized door topology plan may preserve an unmaterialized root.
+	if id not in Tools.IDS or id in ["wand","wand-copy","tamagotchi","tamagotchi-care"] or (id=="luna-door" and (not door_cache or not g.door_runtime.root_row.is_empty() or not g.door_runtime.ends.is_empty())) or not r.get("carried",false) or not g.inventory.physical_carried(id):return false
 	var b:RigidBody3D=r.get("body");var m:Node3D=r.get("model")
 	if not is_instance_valid(b) or not is_instance_valid(m) or b.is_queued_for_deletion() or m.is_queued_for_deletion():return false
 	if b.get_parent()!=g.inventory or b.get_meta("artifact_id","")!=id or m.get_meta("artifact_id","")!=id or b.visible or not b.freeze or b.collision_layer!=0 or b.collision_mask!=0:return false
@@ -614,8 +615,20 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	for id:String in g.inventory.records:
 		if artifacts.has(id):continue
 		var r:Dictionary=g.inventory.records[id]
-		if not _lazy_carried_record(id,r):return _fail("roster")
-		materialized[id]={"state":_artifact_snapshot(r),"model":r.model.get_instance_id(),"rid":r.body.get_rid()}
+		var keep_door:bool=id=="luna-door" and not portable_profile and historical and door_plan.get("lazy_root",false)
+		if keep_door:
+			# Earlier absent native door was still logically in inventory.
+			# The real current root has already passed DoorHistory capture;
+			# its current transform is only an invisible cache, not claimed
+			# as a past world pose. No spawned or grounded substitute.
+			if r.carried:
+				if not _lazy_carried_record(id,r,true):return _fail("door_cache_ownership")
+			elif g.door_runtime.root_row.get("body")!=r.body:return _fail("door_cache_ownership")
+		elif not _lazy_carried_record(id,r):return _fail("roster")
+		var cached:=_artifact_snapshot(r)
+		if keep_door:
+			cached.carried=true;cached.velocity=vec(Vector3.ZERO);cached.angular=vec(Vector3.ZERO)
+		materialized[id]={"state":cached,"model":r.model.get_instance_id(),"rid":r.body.get_rid(),"door_cache":keep_door}
 	if not materialized.is_empty():
 		# Only the separately validated apply plan retains the live hidden cache.
 		# The immutable historical row remains untouched, including its roster.
@@ -956,7 +969,7 @@ func _matches(plan:Dictionary)->bool:
 	if not _same_keys(raw.artifacts,g.inventory.records):return false
 	for id:String in plan.materialized:
 		var r:Dictionary=g.inventory.records[id];var cache:Dictionary=plan.materialized[id]
-		if not _lazy_carried_record(id,r) or r.body.get_rid()!=cache.rid or r.model.get_instance_id()!=cache.model or r.model.get_parent()!=r.body or r.model.visible:return false
+		if not _lazy_carried_record(id,r,bool(cache.get("door_cache",false))) or r.body.get_rid()!=cache.rid or r.model.get_instance_id()!=cache.model or r.model.get_parent()!=r.body or r.model.visible:return false
 	for id:String in raw.artifacts:
 		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
 		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (r.body.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false

@@ -51,7 +51,12 @@ static func plan(door:Node,data:Variant,raw:Dictionary,historical:bool)->Diction
  if not state.root.is_empty():
   var r:Dictionary=door.inventory.records.get(Door.ID,{})
   if r.is_empty() or ids[Door.ROOT]!=str(r.body.get_instance_id()) or raw.artifacts.get(Door.ID,{}).get("instance")!=ids[Door.ROOT]:return {}
- if not live.state.root.is_empty() and not raw.artifacts.has(Door.ID):return {}
+ # Earlier inventory could already possess the logical tool before it
+ # had a native body. If the real door now exists, a historical restore
+ # may park that exact body as a hidden carried cache (never a ground prop).
+ var lazy_root:bool=not raw.artifacts.has(Door.ID) and door.inventory.records.has(Door.ID)
+ if lazy_root and (not historical or not state.root.is_empty() or raw.active_tool==Door.ID):return {}
+ if not live.state.root.is_empty() and not raw.artifacts.has(Door.ID) and not lazy_root:return {}
  var creating:Array[String]=[];var removing:Array[String]=[]
  for row:Dictionary in state.ends:
   var id:String=row.id
@@ -69,7 +74,7 @@ static func plan(door:Node,data:Variant,raw:Dictionary,historical:bool)->Diction
   if not rows.has(row.id) or ids[row.id]!=live.instances[row.id]:
    if not historical:return {}
    removing.append(row.id)
- return {"state":state.duplicate(true),"instances":ids.duplicate(true),"creating":creating,"removing":removing}
+ return {"state":state.duplicate(true),"instances":ids.duplicate(true),"creating":creating,"removing":removing,"lazy_root":lazy_root}
 static func prepare(door:Node,plan:Dictionary)->Dictionary:
  var made:Dictionary={}
  for row:Dictionary in plan.state.ends:
