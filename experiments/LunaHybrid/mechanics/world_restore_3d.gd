@@ -246,7 +246,7 @@ func _quiet(portable_profile:=false)->bool:
 	if g.camera_runtime.mode!=g.camera_runtime.FOLLOW and (not portable_profile or g.camera_runtime.mode!=g.camera_runtime.LOCKED or not g.camera_runtime.target_id.is_empty()):return false
 	# CharacterBody floor-contact itself is not serializable yet. Only
 	# grounded Luna is accepted here; airborne rigid fauna retain momentum.
-	if not w.player.is_on_floor():return false
+	if not w.player.is_on_floor() and not (portable_profile and w.player.has_meta("alchemy_sink_active")):return false
 	if not g.ice_ground.groups.is_empty() or not g.ice_prisons.is_empty() or not w.lake.births.is_empty() or w.stage.underlayer_visible or w.magic_jump_kind>=0 or w.portal_flight>0.:return false
 	if "pockets" in g and is_instance_valid(g.pockets):
 		if g.pockets.busy() or g.pockets.snapshot().get("busy",false) or not g.pockets.active_id().is_empty():return false
@@ -255,7 +255,7 @@ func _quiet(portable_profile:=false)->bool:
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
-		if not g.alchemy.electro.flashes.is_empty() or w.player.has_meta("alchemy_ice_active") or g.alchemy.cold_surfaces.active() or not g.alchemy.supports.quiet() or (not g.alchemy.ghost.profile_quiet() if portable_profile else g.alchemy.ghost.active()) or g.alchemy.item_glow.snapshot().is_empty() or g.alchemy.sink.active() or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
+		if not g.alchemy.electro.flashes.is_empty() or w.player.has_meta("alchemy_ice_active") or g.alchemy.cold_surfaces.active() or not g.alchemy.supports.quiet() or (not g.alchemy.ghost.profile_quiet() if portable_profile else g.alchemy.ghost.active()) or g.alchemy.item_glow.snapshot().is_empty() or (not g.alchemy.sink.profile_quiet() if portable_profile else g.alchemy.sink.active()) or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
 		if not is_equal_approx(g.world_clock._world_haste,1.):return false
 		var statuses:Dictionary=_status_capture().rows
 		if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(statuses,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(statuses)):return false
@@ -353,6 +353,7 @@ func capture(portable_profile:=false)->Dictionary:
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
 	if portable_profile:
+		g.alchemy.sink.normalized_profile(saved)
 		var ghost_profile:Dictionary=g.alchemy.ghost.profile_snapshot()
 		if not ghost_profile.is_empty():saved.profile_ghost=ghost_profile
 		var clones:=CloneProfile.capture(w)
@@ -557,7 +558,7 @@ func _pockets_match(plan:Dictionary)->bool:
 func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost"))):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
@@ -571,6 +572,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	if portable_profile and not g.alchemy.ghost.valid_profile(raw.get("profile_ghost",{}),raw):return _fail("portable_ghost_schema")
+	if portable_profile and not g.alchemy.sink.valid_profile(raw.get("profile_sink",{}),raw,self):return _fail("portable_sink_schema")
 	var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
 	if portable_profile and (not StampProfile.validate(stamp,raw) or _canon(stamp.slot)!=_canon(g.module_bank.stamp_slot())):return _fail("portable_stamp_schema")
 	var maples:Variant=raw.get("profile_maples",MapleProfile.default_state(w))

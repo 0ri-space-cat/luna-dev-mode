@@ -11,7 +11,7 @@ func run():
  var sunk:Vector3=w.player.global_position;var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
  assert("sink_surface" in mat.shader.code and mat.get_shader_parameter("sink_surface")<floor_y+.03)
  Input.action_press("walk_right");Input.action_press("jump");await frames(hz);Input.action_release("walk_right");Input.action_release("jump");assert(w.player.global_position.distance_to(sunk)<.01)
- assert(g.world_history.restore_core.capture(true).is_empty() and not w.lake.travel())
+ assert(g.world_history.restore_core.capture().is_empty() and not w.lake.travel())
  await shot("01-real-luna-stuck")
  assert(p.select_slot(clear_slot));await drink(clear_id);await frames(5)
  assert(not w.player.has_meta("alchemy_sink_active") and w.player.get_rid()==hero_rid and w.player.is_on_floor() and w.player.collision_layer==2,str([w.player.global_position,w.player.collision_layer]))

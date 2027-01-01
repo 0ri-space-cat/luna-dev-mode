@@ -73,17 +73,19 @@ func start(b:Node3D,seconds:float)->bool:
  if rows.has(key):rows[key].remaining=maxf(float(rows[key].remaining),seconds);return true
  var hit:=_support(b,b.global_position)
  if hit.is_empty():return false
- var point:Vector3=hit.position;var materials:=_paint(b,point.y+.008)
+ return _install(b,seconds,hit.position,false)
+func _install(b:Node3D,seconds:float,point:Vector3,restored:bool)->bool:
+ var key:=b.get_instance_id();var materials:=_paint(b,point.y+.008)
  if materials.is_empty():return false
  var ring:=Node3D.new();w.add_child(ring);ring.global_position=point+Vector3.UP*.014
  Tools._ring(ring,Vector3.ZERO,_shape(b).radius*1.22,.012,Basis.IDENTITY,"a1ae7f",0.)
- rows[key]={"body":b,"remaining":seconds,"point":point,"layer":b.collision_layer,"mask":b.collision_mask,"materials":materials,"ring":ring,"age":0.}
+ rows[key]={"body":b,"remaining":seconds,"point":point,"layer":b.collision_layer,"mask":b.collision_mask,"materials":materials,"ring":ring,"age":.16 if restored else 0.}
  b.set_meta("alchemy_sink_active",true);b.collision_layer=QUERY_LAYER;b.collision_mask=0
  if b==w.player:
   g.cancel_pointer();g.magic_held=false;g.click_goal=Vector3.INF;g.click_run=false;w.jump_queued=false;w.magic_jump_kind=-1;w.last_input=Vector2.ZERO;w.amount=0.;w.sprint=0.;w.girl.reset_motion()
  else:
-  b.freeze=true;b.grounded=false;b.pursuit.clear();b.music_goal=Vector3.INF;b.illusion_goal=Vector3.INF;b.model.reset_motion()
- _pose(b,point)
+  b.freeze=true;b.grounded=false;b._world_restore_pending.clear();b._local_pending=Vector3.INF;b.pursuit.clear();b.music_goal=Vector3.INF;b.illusion_goal=Vector3.INF;b.model.reset_motion()
+ _pose(b,point-Vector3.UP*DEPTH if restored else point)
  return true
 func _finish(key:int,force:=false)->bool:
  var row:Dictionary=rows[key];var b:Variant=row.body
@@ -110,3 +112,55 @@ func tick(real_dt:float):
   row.age=minf(.16,float(row.age)+dt)
   var progress:float=smoothstep(0.,.16,row.age)
   _pose(b,row.point-Vector3.UP*DEPTH*progress)
+
+# In the disk passport the base capsule must first fit its safe ordinary
+# landing. The separate lease then restores exactly the submerged body,
+# with no new sinking animation and no process-local identifiers.
+func profile_snapshot()->Dictionary:
+ var saved:Dictionary={}
+ for row:Dictionary in rows.values():
+  var b:Variant=row.body
+  if not is_instance_valid(b) or not g.alchemy._alive(b) or not b.has_meta("alchemy_sink_active") or b.collision_layer!=QUERY_LAYER or b.collision_mask!=0 or row.age<.16 or row.remaining<=0. or row.remaining>Profile.SINK_LIMIT or not is_finite(float(row.remaining)) or row.materials.is_empty():return {}
+  if b.global_position.distance_to(row.point-Vector3.UP*DEPTH)>.002 or b!=w.player and not b.freeze:return {}
+  if not _space(b,row.point) or _support(b,row.point).is_empty():return {}
+  for r:Dictionary in row.materials:
+   if not is_instance_valid(r.mat) or not is_instance_valid(r.shader) or r.mat.shader!=_variant(r.shader):return {}
+  var id:String="@LUNA" if b==w.player else b.entity_id
+  saved[id]={"point":[row.point.x,row.point.y,row.point.z],"remaining":float(row.remaining)}
+ return saved
+func profile_quiet()->bool:return profile_snapshot().size()==rows.size()
+func normalized_profile(raw:Dictionary):
+ var saved:=profile_snapshot()
+ if saved.is_empty():return
+ raw.profile_sink=saved
+ for id:String in saved:
+  var row:Dictionary=raw.player if id=="@LUNA" else raw.fauna[id]
+  var point:Array=saved[id].point
+  row.position=[point[0],point[1]+.035,point[2]]
+func valid_profile(saved:Variant,raw:Dictionary,core:RefCounted)->bool:
+ if not saved is Dictionary or not raw.get("temporary_statuses",{}) is Dictionary:return false
+ for id in saved:
+  var row:Variant=saved[id];var state:Variant=raw.player if id=="@LUNA" else raw.fauna.get(id)
+  if not id is String or not row is Dictionary or row.size()!=2 or not core.bound(row.get("remaining"),.000000001,Profile.SINK_LIMIT) or not state is Dictionary or raw.get("profile_ghost",{}).has(id):return false
+  var point:Vector3=core.read_vec(row.get("point"));var at:Vector3=core.read_vec(state.get("position"))
+  if not point.is_finite() or not at.is_finite() or at.distance_to(point+Vector3.UP*.035)>.001 or not core.read_vec(state.get("velocity")).is_zero_approx():return false
+  if id=="@LUNA":
+   if not core.bound(state.get("health"),.00001,200.) or not core.number(state.get("size_goal")) or not core.number(state.get("size")) or absf(float(state.get("size",0.))-float(state.size_goal))>.001:return false
+  elif state.get("stored",true) or not state.get("parameters") is Dictionary or state.parameters.get("alive")!=true or not core.bound(state.get("hp"),.00001,10000.) or not core.read_vec(state.get("angular")).is_zero_approx() or not core.number(state.get("goal")) or not core.number(state.get("size")) or absf(float(state.get("size",0.))-float(state.goal))>.001:return false
+  var effects:Variant=raw.get("temporary_statuses",{}).get(id,{})
+  if not effects is Dictionary or ["scale_lease","glide","jet"].any(func(k):return effects.has(k)):return false
+  if (point.x>20.)!=w.lake.inside:return false
+ return true
+func restore_profile(saved:Dictionary,core:RefCounted)->bool:
+ if not g.get_meta(&"profile_import_staging",false) or not rows.is_empty():return false
+ for id:String in saved:
+  var b:Node3D=w.player if id=="@LUNA" else g.foxes.get(id)
+  if not is_instance_valid(b) or not g.alchemy._alive(b) or b.has_meta("alchemy_ghost_active"):return false
+  var point:Vector3=core.read_vec(saved[id].point);var hit:=_support(b,point)
+  if hit.is_empty() or (hit.position as Vector3).distance_to(point)>.002 or not _space(b,point):return false
+  if not _install(b,float(saved[id].remaining),point,true):return false
+ var live:=profile_snapshot()
+ if live.size()!=saved.size():return false
+ for id:String in saved:
+  if not live.has(id) or absf(float(live[id].remaining)-float(saved[id].remaining))>1.e-8 or core.read_vec(live[id].point).distance_to(core.read_vec(saved[id].point))>.00001:return false
+ return true

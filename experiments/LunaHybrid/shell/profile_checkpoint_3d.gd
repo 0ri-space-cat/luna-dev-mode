@@ -239,6 +239,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not DoorProfile.restore_staging(game.door_runtime,raw.get("profile_door",DoorProfile.empty_state(raw.region))):return _fail("door_restore")
  if not PortalProfile.restore_staging(game,raw.get("profile_portals",PortalProfile.empty_state())):return _fail("portal_restore")
  if not game.alchemy.ghost.restore_profile(raw.get("profile_ghost",{})):return _fail("ghost_restore")
+ if not game.alchemy.sink.restore_profile(raw.get("profile_sink",{}),core):return _fail("sink_restore")
  game.remove_meta(&"profile_import_staging")
  return true
 
