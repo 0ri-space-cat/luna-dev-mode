@@ -22,6 +22,13 @@ func test():
  g.direct_hack.flags.DRAG_PLAYER=true
  await frames(3)
  assert(a.trash.visible)
+ # WINDOW_LIMIT unlocked the cursor, DRAG_PLAYER is also on, but solid
+ # GAME_FRAME still vetoes physically extracting the same original Luna.
+ var solid_start:=outer(g.self_hack.bounds().get_center())
+ var solid_target:=Vector2(80,400)
+ motion(solid_start);button(solid_start,true);motion(solid_start-Vector2(60,0),true);await frames(3)
+ motion(solid_target,true);await frames(3);button(solid_target,false);await frames(3)
+ assert(not f.outside and f.solid and w.player.get_rid()==rid and not host.cursor_clipped)
  click(a.trash.get_global_rect().get_center());await frames(3);assert(a.bin.visible)
  await screenshot("01-trash")
  click(a.app.get_global_rect().get_center());await frames(6)
