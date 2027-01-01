@@ -1,0 +1,131 @@
+name: Final Crystal control flow with STOP native proof
+on:
+  push:
+    branches: [proof/luna-3d-crystal-control-stop-integrated-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Run actual Crystal branch, delay and bounded repeat
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_NOTEBOOK_CONTROL_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_control_flow_3d.gd > "$out/control.log" 2>&1
+          cat "$out/control.log"
+          grep -q 'PASS F6 actual control flow AND ELSE REPEAT WAIT' "$out/control.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/control.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 7
+          export LUNA_NOTEBOOK_STOP_PROOF="$out/stop"
+          mkdir -p "$out/stop"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_control_stop_3d.gd > "$out/stop.log" 2>&1
+          cat "$out/stop.log"
+          grep -q 'PASS actual STOP preserves pending WAIT and timer world phase' "$out/stop.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/stop.log"
+          test "$(find "$out/stop" -name '*.png' | wc -l)" = 3
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/hourglass_stop_notebook_contacts_3d.gd > "$out/contacts.log" 2>&1
+          cat "$out/contacts.log"
+          grep -q '^PASS' "$out/contacts.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/contacts.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-3d-${{ matrix.fps }}-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
+  reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ecd0804dca77ab19a62f20956402f5c14111374c
+          sparse-checkout: game
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Capture actual unmodified reference F6 scene
+        working-directory: game
+        run: |
+          out="$GITHUB_WORKSPACE/reference-frames"
+          mkdir -p "$out"
+          export NOTEBOOK_CAPTURE="$out"
+          cat > tests/capture_f6_yuki_compare.gd <<'GDSCRIPT'
+          extends "res://tests/test_meadows_notebook.gd"
+          var shell:Node
+          func click(at:Vector2):
+           var m:=InputEventMouseMotion.new();m.position=at;root.push_input(m,true)
+           for down in [true,false]:
+            var e:=InputEventMouseButton.new();e.position=at;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=down;root.push_input(e,true)
+          func frames(n:int):
+           for i in n:await physics_frame
+           await process_frame
+          func _test():
+           var hz:=int(OS.get_environment("LUNA_MODULE_FPS"));Engine.physics_ticks_per_second=hz;root.content_scale_size=Vector2i(1280,720);root.size=Vector2i(1280,720)
+           var world:=Entry.instantiate();root.add_child(world);await frames(hz/2)
+           shell=world.notebook;assert(world.hud.activate_tool("laptop"));_key(world,KEY_ENTER);await frames(hz*3)
+           shell._open_example({"source":"EVERY 5 MIN THEN SET ACTOR.MASS = 2","target":"fox","title":"Ветвление"})
+           await _button(shell,"code")
+           shell._code.text='NAME "Ветвление"\nBIND FOX = "%s"\nON NOTEBOOK\n\nWHEN LUNA.JUMP\n   IF FOX.HEALTH < 95 AND FOX.SIZE >= 0.5\n      REPEAT 2\n         FOX.SIZE + 0.1\n         WAIT 2 SECONDS\n         FOX.MASS + 0.1\n      END\n   ELSE\n      FOX.SPEED + 0.2\n      WAIT 1 SECONDS\n      FOX.MASS + 0.2\n   END\nEND'%world.FOX_ID
+           await _button(shell,"done");await frames(4);assert(shell.mode=="edit")
+           await _button(shell,"tools_commands");await frames(3)
+           await _capture("02-original-repeat-wait-two-guards.png")
+           await _button(shell,"repeat_count");await frames(3);await _capture("02a-original-repeat-grid.png");_key(world,KEY_ESCAPE);await frames(3)
+           await _button(shell,"toggle_branch");await frames(3);await _capture("01-original-else-branch.png")
+           await _button(shell,"toggle_branch");await _button(shell,"code");await frames(3);await _capture("03-original-control-flow-code.png")
+           print("PASS exact F6 original native control-flow reference ",hz);quit()
+          GDSCRIPT
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://tests/capture_f6_yuki_compare.gd > "$out/reference.log" 2>&1
+          cat "$out/reference.log"
+          grep -q 'PASS exact F6 original native control-flow reference' "$out/reference.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/reference.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-f6-${{ matrix.fps }}
+          path: reference-frames/
+          retention-days: 7
