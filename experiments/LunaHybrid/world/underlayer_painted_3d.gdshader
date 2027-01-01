@@ -5,16 +5,15 @@ uniform vec4 screen_rect=vec4(0.0,0.0,1280.0,720.0);
 uniform vec2 canvas=vec2(1280.0,720.0);
 uniform bool is_lake=false;
 uniform bool meadow_water=false;
+uniform sampler2D shore_registration:filter_nearest,repeat_disable;
+#include "res://world/underlayer_art_code.gdshaderinc"
 // x, true physical shoreline Y in the projection, generated source Y.
 uniform vec3 shore_map[14];
+float decode_shore(vec2 packed){vec2 q=round(packed*255.0);return (q.x*256.0+q.y)/65535.0;}
 vec2 shore_at(float x){
- vec2 a=shore_map[0].yz;
- for(int i=1;i<14;i++){
-  vec3 p=shore_map[i-1];vec3 q=shore_map[i];
-  if(x<=q.x)return mix(p.yz,q.yz,clamp((x-p.x)/max(.001,q.x-p.x),0.0,1.0));
- }
- return shore_map[13].yz;
+ return vec2(decode_shore(texture(shore_registration,vec2(clamp(x,0.0,1.0),.25)).rg),decode_shore(texture(shore_registration,vec2(clamp(x,0.0,1.0),.75)).rg));
 }
+
 void fragment(){
  vec2 p=screen_rect.xy+UV*screen_rect.zw;
  vec2 bounded=clamp(p,vec2(0.0),canvas);
@@ -37,6 +36,7 @@ void fragment(){
   float glow=smoothstep(.15,.55,c.g-c.r)*max(far,near);
   c=mix(c,c*(1.0+.11*sin(bounded.y*.12-TIME*5.0)),glow*.52);
  }
+ c=apply_art_code(c,uv,canvas);
  float margin=smoothstep(0.0,66.0,length(p-bounded));
  ALBEDO=mix(c,vec3(.014,.047,.077),margin);
 }

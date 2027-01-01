@@ -41,7 +41,7 @@ func set_underlayer_style(enabled:bool):
   if underlayer_material==null:
    underlayer_material=ShaderMaterial.new();underlayer_material.shader=preload("res://world/underlayer_surface_3d.gdshader")
    underlayer_material.set_shader_parameter("base_color",Color("#061d30"));underlayer_material.set_shader_parameter("grid_strength",.18)
-   underlayer_ink=ShaderMaterial.new();underlayer_ink.shader=Ink;underlayer_ink.set_shader_parameter("ink",Color("#43dbe9"))
+   underlayer_ink=ShaderMaterial.new();underlayer_ink.shader=Ink;underlayer_ink.set_shader_parameter("outline_scale",.75);underlayer_ink.set_shader_parameter("ink",Color("#43dbe9"))
   model.material_override=underlayer_material;outline.material_override=underlayer_ink
  else:
   model.material_override=null;outline.material_override=null
@@ -77,7 +77,7 @@ func _ready():
   if i!=0:
    leaf_materials.append(mat)
    mat.set_shader_parameter("crown_center",centers[i-1]);mat.set_shader_parameter("crown_radii",radii[i-1]);mat.set_shader_parameter("crown_phase",float(i)*1.3)
-  var ink:=ShaderMaterial.new();ink.shader=Ink;ink.set_shader_parameter("ink",Color("512c55") if i==0 else Color("154653"))
+  var ink:=ShaderMaterial.new();ink.shader=Ink;ink.set_shader_parameter("outline_scale",.75);ink.set_shader_parameter("ink",Color("512c55") if i==0 else Color("154653"))
   outline.set_surface_override_material(i,ink)
  model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;rig.add_child(model)
  outline.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;rig.add_child(outline)

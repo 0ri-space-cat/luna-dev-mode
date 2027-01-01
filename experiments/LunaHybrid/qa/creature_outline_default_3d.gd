@@ -20,6 +20,9 @@ func _test():
   var actual:float=Width.get_scale(b.model);assert(absf(actual-.75)<.00001,str([b.species,actual]))
   set_species[b.species]=b.get_rid()
  assert(set_species.size()==4 and w.player.is_on_floor())
+ for tree in w.maples.values():
+  for i in tree.outline.mesh.get_surface_count():
+   var m:ShaderMaterial=tree.outline.get_surface_override_material(i);assert(absf(float(m.get_shader_parameter("outline_scale"))-.75)<.00001)
  await shot("approved-75-all-creatures")
- print("PASS selected .75 dark outline default on Luna, fox, turtle, axolotl, cat, actual native fauna: ",set_species)
+ print("PASS selected .75 dark outline default on Luna, fox, turtle, axolotl, cat and living maples, actual native fauna: ",set_species)
  quit()

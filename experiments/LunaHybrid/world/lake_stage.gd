@@ -109,7 +109,8 @@ func setup(_camera:Camera3D):
 	var registration:=PackedVector3Array()
 	for i in PROFILE.size():registration.append(Vector3(PROFILE[i].x,PROFILE[i].y,ART_SHORE[i]))
 	underlayer_plate.material_override.set_shader_parameter("is_lake",true);underlayer_plate.material_override.set_shader_parameter("shore_map",registration)
-	code_surfaces=Presentation.make_code_views(self,collision_bodies)
+	underlayer_plate.material_override.set_shader_parameter("shore_registration",preload("res://art/lake-shore-registration.png"))
+	underlayer_plate.material_override.set_shader_parameter("region_mask",preload("res://art/lake-underlayer-regions.png"))
 	wet_material=ShaderMaterial.new();wet_material.shader=preload("res://world/lake_ripple.gdshader")
 	ripple.material_override=wet_material;ripple.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(ripple);ripple.hide()
 const LevelStructure=preload("res://world/level_structure_3d.gd")
@@ -148,7 +149,8 @@ func _refresh_underlayer_presentation():
 	if is_instance_valid(underlayer_water_mesh):underlayer_water_mesh.visible=guide
 	if is_instance_valid(cave_scenery):cave_scenery.visible=guide
 	if is_instance_valid(underlayer_plate):underlayer_plate.visible=underlayer_visible and not guide
-	Presentation.set_visible(code_surfaces,underlayer_visible and not guide and code_filter)
+	if is_instance_valid(underlayer_plate):underlayer_plate.material_override.set_shader_parameter("code_enabled",code_filter and not guide)
+	Presentation.set_visible(code_surfaces,false)
 	RenderingServer.set_default_clear_color(LevelStructure.BACKGROUND if underlayer_visible else LevelStructure.NORMAL_BACKGROUND)
 
 func water_bodies(actors:Array):

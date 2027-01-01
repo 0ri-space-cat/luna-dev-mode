@@ -70,7 +70,7 @@ const Scenery=preload("res://world/level_scenery_3d.gd")
 var schematic:Node3D
 var physical_slice:=false
 var curtain:MeshInstance3D
-const UnderlayerArt=preload("res://art/meadow-underlayer-painted.webp")
+const UnderlayerArt=preload("res://art/meadow-underlayer-painted-v2.webp")
 const Presentation=preload("res://world/underlayer_presentation_3d.gd")
 var underlayer_plate:MeshInstance3D
 var code_surfaces:Array[MeshInstance3D]=[]
@@ -149,7 +149,7 @@ func setup(cam:Camera3D):
 	_make_wet_contact()
 	underlayer_plate=Presentation.make_plate(self,UnderlayerArt,ART_BOUNDS,-18.95)
 	underlayer_plate.material_override.set_shader_parameter("meadow_water",true)
-	code_surfaces=Presentation.make_code_views(self,collision_bodies)
+	underlayer_plate.material_override.set_shader_parameter("region_mask",preload("res://art/meadow-underlayer-regions.png"))
 
 func _plate(label:String,rect:Rect2,depth:float,material:Material):
 	var pts:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
@@ -289,7 +289,8 @@ func _refresh_underlayer_presentation():
 	LevelStructure.show_geometry(self,collision_bodies,underlayer_meshes,guide)
 	if is_instance_valid(schematic):schematic.visible=guide
 	if is_instance_valid(underlayer_plate):underlayer_plate.visible=underlayer_visible and not guide
-	Presentation.set_visible(code_surfaces,underlayer_visible and not guide and code_filter)
+	if is_instance_valid(underlayer_plate):underlayer_plate.material_override.set_shader_parameter("code_enabled",code_filter and not guide)
+	Presentation.set_visible(code_surfaces,false)
 	RenderingServer.set_default_clear_color(LevelStructure.BACKGROUND if underlayer_visible else LevelStructure.NORMAL_BACKGROUND)
 
 func set_adapted_art(enabled:bool):
