@@ -382,6 +382,9 @@ func _luna_spec()->Dictionary:
 		var f:Dictionary=params.get_spec("player",k)
 		f["value"]={"size":world.physical_size,"speed":luna_speed,"gravity_scale":luna_gravity}[k]
 		if k=="size":f["min"]=.55;f["max"]=1.55
+		# The actual 3D defaults include 1.25 speed and .55/1.55 size
+		# bounds. A .02 rail would visually misreport them as 1.26/1.01.
+		f["step"]=.01;f["decimal"]="%.2f"%float(f["value"])
 		fields.append(f)
 	return {"title":"Луна","tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func _compass_spec()->Dictionary:
@@ -408,6 +411,7 @@ func _open_clock_hack():
 	var fields:Array[Dictionary]=[{"id":"TIME","kind":"time","value":hud.hud.clock_string()}]
 	hud.show_clock_hack({"title":"Время суток","tabs":{"Время":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false})
 func hud_hack_spec(id:String)->Dictionary:
+	if id.begins_with("ITEM_"):return pockets.hud_hack_spec(id)
 	var field:Dictionary={}
 	var title:String=""
 	var portrait:Texture2D
@@ -462,7 +466,7 @@ func _commit_luna_physics(values:Dictionary)->bool:
 			hud.editor.reject_value(key,"Значение вне допустимого диапазона.");return false
 		var c:Dictionary=p.normalize("player",k,value)
 		if not c.get("ok",false):return false
-		validated[k]=c.value
+		validated[k]=snappedf(float(value),.01)
 	if validated.has("size"):
 		if not world.set_body_size(float(validated.size)):
 			hud.editor.reject_value("size","Недостаточно места для этого размера.");return false
@@ -470,6 +474,7 @@ func _commit_luna_physics(values:Dictionary)->bool:
 	if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
 	hud.close_hack();return true
 func apply_hack(id:String,values:Dictionary):
+	if id.begins_with("ITEM_"):pockets.commit_hud_item(id,values);return
 	if id=="BACKPACK":
 		if not direct_hack.system_lease_valid(id):return
 		if values.is_empty():hud.close_hack();return

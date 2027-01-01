@@ -11,6 +11,8 @@ func hold_portrait():
  await frames(ceili(hz*.4))
  assert(ui.editor.visible and ui.editor.id=="PORTRAIT" and g.direct_hack.system_lease_valid("PORTRAIT") and g.script_recovery.report.access_id=="PORTRAIT")
  assert(ui.editor.get_node("TargetPortrait").texture==ui.hud._portrait)
+ assert(not ui.editor.get_global_rect().intersects(ui.hud.hack_contact_rect("PORTRAIT")))
+ assert(not ui.editor.get_global_rect().intersects(ui.hud.hack_contact_rect("HEALTH")))
  assert(ui.editor.controls.has_all(["size","speed","gravity_scale"]) and not ui.editor.controls.has("PROFILE") and not ui.editor.controls.has("SEE_INVISIBLE"))
  assert(g.direct_hack.feedback.target==null)
  button(at,false);await frames(2)
@@ -58,6 +60,8 @@ func test():
  motion(Vector2(930,640));tap(KEY_E);await frames(ceili(hz*.3))
  assert(d.pending.get("id","")=="PORTRAIT" and ui._hud_contact_previews==["PORTRAIT"])
  await frames(ceili(hz*2.4));assert(ui.editor.visible and ui.editor.id=="PORTRAIT" and not d.flags.HACK_VIA_CURSOR)
+ assert(is_equal_approx(float(ui.editor.controls["size"].value),1.) and is_equal_approx(float(ui.editor.controls["speed"].value),initial_speed))
+ assert(not ui.editor.get_global_rect().intersects(ui.hud.hack_contact_rect("PORTRAIT")))
  await screenshot("01-portrait-local-E")
  # Invalid fields never partially mutate the player.
  g.apply_hack("PORTRAIT",{"size":1.56,"speed":1.8});assert(ui.editor.visible and g.luna_speed==initial_speed and w.size_goal==1.)

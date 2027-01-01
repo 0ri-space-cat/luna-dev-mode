@@ -76,10 +76,22 @@ func _hud_contact(id:String)->Vector2:
 		var d:=point.distance_to(origin)
 		if d<distance and _screen_facing(point) and hud.hit(point)==id:best=point;distance=d
 	return best
+func _is_hud_hack_id(id:String)->bool:
+	return id in HUD_IDS or (id.begins_with("ITEM_") and not game.pockets.hud_edit_record(id).is_empty())
+func _same_hud_item(row:Dictionary)->bool:
+	if not String(row.get("id","")).begins_with("ITEM_"):return true
+	var r:Dictionary=game.pockets.hud_edit_record(row.id)
+	return not r.is_empty() and int(r.slot)==int(row.get("item_slot",-1)) and r.body.get_instance_id()==int(row.get("item_instance",0))
+func _bind_hud_item(row:Dictionary):
+	if String(row.get("id","")).begins_with("ITEM_"):
+		var r:Dictionary=game.pockets.hud_edit_record(row.id)
+		if not r.is_empty():
+			row.item_slot=r.slot;row.item_instance=r.body.get_instance_id()
 func _near_hud()->Dictionary:
 	var origin:Vector2=game.world.camera.unproject_position(game.world.player.global_position+Vector3.UP*.12)
 	var best:Dictionary={};var d:=INF
-	for id:String in HUD_IDS:
+	var ids:Array=HUD_IDS.duplicate();ids.append_array(game.pockets.hud_hack_ids())
+	for id:String in ids:
 		var p:=_hud_contact(id)
 		if p.is_finite() and p.distance_to(origin)<d:
 			d=p.distance_to(origin);best={"kind":"hud","id":id,"duration":COMPLEX,"point":p}
@@ -137,6 +149,7 @@ func _choose()->Dictionary:
 func _stamp(row:Dictionary):
 	game.cancel_pointer()
 	pending=row.duplicate();pending.elapsed=0.;pending.token=game.wands.hack_wand_token();pending.stage=game.world.stage.get_instance_id();pending.reset=game.world.reset_count;pending.anchor=game.world.player.global_position
+	_bind_hud_item(pending)
 	game.click_goal=Vector3.INF;game.click_run=false
 func begin_e()->bool:
 	if not controls():return false
@@ -159,7 +172,7 @@ func cancel():
 func _same(row:Dictionary)->bool:
 	return authority() and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
 func _valid_pending()->bool:
-	if not controls() or not _same(pending):return false
+	if not controls() or not _same(pending) or not _same_hud_item(pending):return false
 	var kind:String=pending.kind
 	if kind=="body":
 		var b:Node3D=pending.body
@@ -208,6 +221,7 @@ func _open_hud(id:String,point:Vector2):
 	var spec:Dictionary=game.hud_hack_spec(id)
 	if spec.is_empty():return
 	lease={"id":id,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	_bind_hud_item(lease)
 	game.hud.show_hack(id,spec,point)
 	if game.hud.editor.visible and game.hud.editor.id==id:_flash_hud(id)
 func _open_utility(row:Dictionary):
@@ -224,7 +238,7 @@ func utility_lease_valid(id:String)->bool:
 	var tool:String=lease.tool
 	return is_instance_valid(body) and body.get_instance_id()==lease.instance and game.inventory.records.get(tool,{}).get("body")==body and game._utility_hack_allowed(tool)
 func system_lease_valid(id:String)->bool:
-	return owns_editor(id) and _same(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==id
+	return owns_editor(id) and _same(lease) and _same_hud_item(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==id
 func _finish():
 	var row:=pending.duplicate();pending.clear();_clear_ink();_clear_hud_ink()
 	if row.kind=="hud_mouse":hud_press["finished"]=true
@@ -378,6 +392,12 @@ func route_world(e:InputEvent)->bool:
 func route_hud(e:InputEvent)->bool:
 	if e is InputEventMouseMotion and hud_down:
 		game.mouse_pos=e.position
+		if String(hud_press.get("id","")).begins_with("ITEM_") and not hud_press.get("finished",false) and (e.button_mask&MOUSE_BUTTON_MASK_LEFT) and e.position.distance_to(hud_press.point)>=game.pockets.DRAG_SLOP:
+			var press:=hud_press.duplicate()
+			var transfer:bool=controls() and _same_hud_item(press)
+			cancel()
+			if transfer:game.pockets.deferred_slot_pointer(press.id,press.item_instance,press.point,e.position,true,false)
+			return true
 		if pending.get("kind","")=="hud_mouse" and (not (e.button_mask&MOUSE_BUTTON_MASK_LEFT) or e.position.distance_to(hud_press.point)>=16. or game.hud.hud.hit(e.position)!=hud_press.id):
 			pending.clear();hud_press["cancelled"]=true;_clear_hud_ink()
 		return true
@@ -388,15 +408,22 @@ func route_hud(e:InputEvent)->bool:
 		var press:=hud_press.duplicate()
 		hud_down=false;hud_press.clear()
 		if pending.get("kind","")=="hud_mouse":pending.clear();_clear_hud_ink()
+		if String(press.get("id","")).begins_with("ITEM_"):
+			if not e.canceled and not press.get("finished",false) and controls() and _same_hud_item(press):
+				var dragging:bool=e.position.distance_to(press.point)>=game.pockets.DRAG_SLOP
+				if dragging or (not press.get("cancelled",false) and game.hud.hud.hit(e.position)==press.id):
+					game.pockets.deferred_slot_pointer(press.id,press.item_instance,press.point,e.position,dragging,true)
+			return true
 		# The real minimap keeps its familiar ordinary click. Do not execute
 		# that click on press while its deliberate secret hold is undecided.
 		if not e.canceled and not press.get("finished",false) and not press.get("cancelled",false) and press.get("id","") in ["MINIMAP","BACKPACK"] and controls() and game.hud.hud.hit(e.position)==press.id and e.position.distance_to(press.point)<16.:
 			game.hud.hud.mouse_down(e.position);game.hud.hud.mouse_up(e.position)
 		return true
 	var id:String=game.hud.hud.hit(e.position)
-	if not cursor_enabled() or not controls() or e.shift_pressed or id not in HUD_IDS:return false
+	if not cursor_enabled() or not controls() or e.shift_pressed or not _is_hud_hack_id(id):return false
 	_stamp({"kind":"hud_mouse","id":id,"point":e.position,"duration":SYSTEM_HOLD});hud_down=true
 	hud_press={"id":id,"point":e.position,"finished":false,"cancelled":false}
+	_bind_hud_item(hud_press)
 	return true
 func _flash_hud(id:String):
 	hud_flash=.32;game.hud._hud_contact_previews.assign([id]);game.hud._hud_contact_phase=.50
@@ -438,7 +465,7 @@ func _process(dt:float):
 		if hud_flash<=0.:_clear_hud_ink()
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
 	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not authority()):cancel()
-	if not lease.is_empty() and lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID] and not system_lease_valid(lease.id):
+	if not lease.is_empty() and (lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID] or String(lease.id).begins_with("ITEM_")) and not system_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()
 	if not lease.is_empty() and lease.id in ["GRAVITY_COMPASS","HOURGLASS"] and not utility_lease_valid(lease.id):
@@ -449,7 +476,7 @@ func _process(dt:float):
 	if had_feedback and not feedback.active():_clear_hud_ink()
 	if feedback.active():
 		_set_ink(feedback.target)
-		if feedback.editor_id in HUD_IDS:
+		if _is_hud_hack_id(feedback.editor_id):
 			game.hud._hud_contact_previews.assign([feedback.editor_id]);game.hud._hud_contact_phase=fposmod(game.hud._hud_contact_phase+dt*.70,1.);game.hud.hud.queue_redraw()
 		return
 	if not drag.is_empty():

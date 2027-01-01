@@ -82,10 +82,10 @@ func show_overload(row:Dictionary,limit:int,date:String):
 # Actual, successfully opened authorized editors, never hover or an
 # imaginary failed event. Non-overload access does not pause the world.
 func show_access(id:String):
-	if id not in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT"]:return
+	if id not in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT"] and not id.begins_with("ITEM_"):return
 	access_id=id;access_remaining=-1.
 	var subject:Dictionary={"LUNA":"LUNA: SELF EDITOR ACCESSED","CLOCK":"CLOCK: EDITOR ACCESSED","PLAYER_CURSOR":"CURSOR: EDITOR ACCESSED","HEALTH":"HEALTH: EDITOR ACCESSED","MANA":"MANA: EDITOR ACCESSED","STAMINA":"STAMINA: EDITOR ACCESSED","MINIMAP":"MAP: EDITOR ACCESSED","BACKPACK":"INVENTORY: EDITOR ACCESSED","PORTRAIT":"PORTRAIT: EDITOR ACCESSED"}
-	_begin(PackedStringArray(["ETERNIA OS REPORT "+local_date(),"PLAYER INTEGRITY COMPROMISED" if id=="LUNA" else "INTERFACE INTEGRITY COMPROMISED",subject[id],"DEVELOPER ACCESS GRANTED","LOCAL EDITOR OPEN"]))
+	_begin(PackedStringArray(["ETERNIA OS REPORT "+local_date(),"PLAYER INTEGRITY COMPROMISED" if id=="LUNA" else "INTERFACE INTEGRITY COMPROMISED",subject.get(id,"INVENTORY ITEM: EDITOR ACCESSED"),"DEVELOPER ACCESS GRANTED","LOCAL EDITOR OPEN"]))
 func access_closed():
 	if not access_id.is_empty() and visible:access_remaining=2.2
 func _begin(value:PackedStringArray):

@@ -395,6 +395,49 @@ func route(event:InputEvent)->bool:
    candidate={"id":id,"slot":-1,"start":pointer};return true
  return false
 
+# Real HUD item identity, not a second consumable or an inventory icon
+# that can be hacked while its physical record is hidden or on the floor.
+func hud_edit_record(target:String)->Dictionary:
+ if not target.begins_with("ITEM_") or not ui.hud.bag_open:return {}
+ var id:=target.trim_prefix("ITEM_")
+ var r:Dictionary=records.get(id,{})
+ if r.is_empty() or int(r.slot)<0 or int(r.slot)>=capacity or slots[r.slot]!=id or not is_instance_valid(r.body) or not r.body.freeze or r.body.visible:return {}
+ return r
+func hud_hack_ids()->Array[String]:
+ var out:Array[String]=[]
+ if ui.hud.bag_open:
+  for i:int in capacity:
+   var id:="ITEM_"+slots[i]
+   if not slots[i].is_empty() and not hud_edit_record(id).is_empty():out.append(id)
+ return out
+func hud_hack_spec(target:String)->Dictionary:
+ var r:=hud_edit_record(target)
+ if r.is_empty():return {}
+ var title:String="Пончик" if r.kind=="food" else "Зелье лечения" if r.id=="HEALTH_POTION" else "Зелье"
+ var field:Dictionary={"id":"portions","label":"PORTIONS","kind":"int","min":0,"max":16,"step":1,"value":r.portions,"strict_integer":true}
+ return {"title":title,"portrait":ui.hud.pocket_art(r.id),"tabs":{"Расходник":[field]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+func commit_hud_item(target:String,values:Dictionary)->bool:
+ if not gameplay.direct_hack.system_lease_valid(target):return false
+ var r:=hud_edit_record(target)
+ if r.is_empty():return false
+ if values.is_empty():ui.close_hack();return true
+ if values.size()!=1 or not Profile.whole_in_range(values.get("portions"),0,16):
+  ui.editor.reject_value("portions","Введите целое число от 0 до 16.");return false
+ r.portions=int(values.portions);ui.close_hack();_sync();return true
+# Transfer an undecided cursor-held HUD action into the existing physical
+# slot gesture. No synthetic second mouse event and no duplicate item.
+func deferred_slot_pointer(target:String,instance:int,origin:Vector2,at:Vector2,dragging:bool,release:bool)->bool:
+ var r:=hud_edit_record(target)
+ if r.is_empty() or r.body.get_instance_id()!=instance or not _available() or busy() or selected():return false
+ var slot:int=r.slot
+ _select(slot)
+ if not dragging:return true
+ pointer=at;candidate={"id":r.id,"slot":slot,"start":origin}
+ _start_drag()
+ if release:
+  _finish_drag(at);_cancel_gestures()
+ return true
+
 func open_editor(screen:Vector2)->bool:
  var id:=pointed(screen)
  if not owns(id):return false
