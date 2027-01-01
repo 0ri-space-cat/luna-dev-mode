@@ -1,0 +1,128 @@
+name: F6 Original Crystal editor native proof
+on:
+  push:
+    branches: [proof/luna-3d-notebook-crystal-group-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Run actual Crystal workbench and prior independent programs
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_NOTEBOOK_F6_EDITOR_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_f6_editor_3d.gd > "$out/editor.log" 2>&1
+          cat "$out/editor.log"
+          grep -q 'PASS original Crystal workbench actual tools' "$out/editor.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/editor.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 6
+          export LUNA_NOTEBOOK_MULTI_PROOF="$out/multi"
+          mkdir -p "$out/multi"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_multi_3d.gd > "$out/multi.log" 2>&1
+          cat "$out/multi.log"
+          grep -q 'PASS notebook multi actual native named independent documents' "$out/multi.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/multi.log"
+          test "$(find "$out/multi" -name '*.png' | wc -l)" = 8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-3d-${{ matrix.fps }}-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
+  reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ecd0804dca77ab19a62f20956402f5c14111374c
+          sparse-checkout: game
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Capture actual unmodified reference F6 scene
+        working-directory: game
+        run: |
+          out="$GITHUB_WORKSPACE/reference-frames"
+          mkdir -p "$out"
+          export NOTEBOOK_CAPTURE="$out"
+          cat > tests/capture_f6_yuki_compare.gd <<'GDSCRIPT'
+          extends "res://tests/test_meadows_notebook.gd"
+          var shell:Node
+          func click(at:Vector2):
+           var m:=InputEventMouseMotion.new();m.position=at;root.push_input(m,true)
+           for down in [true,false]:
+            var event:=InputEventMouseButton.new();event.position=at;event.button_index=MOUSE_BUTTON_LEFT;event.pressed=down;root.push_input(event,true)
+          func frames(n:int):
+           for i in n:await physics_frame
+           await process_frame
+          func _test():
+           var hz:=int(OS.get_environment("LUNA_MODULE_FPS"));Engine.physics_ticks_per_second=hz;root.content_scale_size=Vector2i(1280,720);root.size=Vector2i(1280,720)
+           var world:=Entry.instantiate();root.add_child(world);await frames(hz/2)
+           shell=world.notebook;assert(world.hud.activate_tool("laptop"));_key(world,KEY_ENTER);await frames(hz*3)
+           assert(shell._opening_t<0. and shell._desktop.visible and shell._wm.is_open("scripts"))
+           click(shell._controls["new"].get_global_rect().get_center());await frames(4)
+           assert(shell.mode=="edit")
+           await _capture("01-original-empty-crystal-workbench.png")
+           click(shell._controls["when"].get_global_rect().get_center());await frames(3)
+           assert(shell.mode=="event_choice")
+           await _capture("02-original-event-picker.png")
+           click(shell._controls["jump_event"].get_global_rect().get_center());await frames(3)
+           assert(shell.mode=="edit")
+           await _capture("03-original-jump-card.png")
+           print("PASS exact F6 original native Crystal editor reference ",hz);quit()
+          GDSCRIPT
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://tests/capture_f6_yuki_compare.gd > "$out/reference.log" 2>&1
+          cat "$out/reference.log"
+          grep -q 'PASS exact F6 original native Crystal editor' "$out/reference.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/reference.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-f6-${{ matrix.fps }}
+          path: reference-frames/
+          retention-days: 7
