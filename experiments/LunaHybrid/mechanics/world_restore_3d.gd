@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
 ## Same address; only ordinary provenance-marked Catalog fauna may change roster.
+const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -207,7 +208,10 @@ func _quiet(portable_profile:=false)->bool:
 	if not g.inventory.dragging_id.is_empty() or g.inventory.candidate_id!="":return false
 	# This first restore core supports real fauna and player, not yet
 	# reconstruction/AI state of the independently acting lake Luna copies.
-	if not w.lake.clones.is_empty():return false
+	if not w.lake.clones.is_empty():
+		if not portable_profile:return false
+		for c:Node3D in w.lake.clones.values():
+			if not CloneProfile.calm(c):return false
 	for b:Node3D in g.foxes.values():
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
 		if not b.stored and (not b.window_brace.is_zero_approx() or b.window_knockdown.active() or b.window_knockdown.balance>.01):return false
@@ -270,7 +274,12 @@ func capture(portable_profile:=false)->Dictionary:
 		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
-	return {"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	var saved:Dictionary={"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	if portable_profile:
+		var clones:=CloneProfile.capture(w)
+		if clones.is_empty():return {}
+		saved.profile_clones=clones
+	return saved
 
 func _numbers(row:Dictionary,keys:Array)->bool:
 	for k in keys:
@@ -425,7 +434,7 @@ func _pockets_match(plan:Dictionary)->bool:
 func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and raw.has("profile_clones")):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
@@ -507,6 +516,8 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if raw.active_tool not in Tools.IDS or not bound(raw.gravity_index,0.,g.GRAVITY_STRENGTHS.size()-1):return _fail("selection")
 	var excluded:Array[RID]=[w.player.get_rid()]
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
+	if portable_profile:
+		for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
 	for r:Dictionary in g.pockets.records.values():excluded.append(r.body.get_rid())
 	var planned:Array[Dictionary]=[]
@@ -579,6 +590,10 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		if not _add_geometry(planned,box,tr,bounds,local_excluded):return _fail("artifact_geometry_"+id)
 
 	if not _pocket_geometry(pocket_plan,planned,excluded):return _fail("pocket_geometry")
+	if portable_profile:
+		var clones:Variant=raw.get("profile_clones",CloneProfile.empty_state())
+		if not CloneProfile.validate(clones,raw.lake_serial,w.lake.MAX_LUNA):return _fail("portable_clone_schema")
+		if not CloneProfile.geometry(self,clones,planned,excluded):return _fail("portable_clone_geometry")
 	var retained:String=raw.wand_retained
 	if raw.wand_duplicate and (not artifacts.has("wand") or not artifacts.has("wand-copy") or not artifacts[retained].carried or artifacts["wand-copy" if retained=="wand" else "wand"].carried):return _fail("wand_custody")
 	# Active selected slot may be currently grounded; this is legitimate

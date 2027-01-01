@@ -5,6 +5,7 @@ extends RefCounted
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
+const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const PocketProfile=preload("res://shell/profile_pockets_3d.gd")
 const Catalog=preload("res://mechanics/catalog_runtime_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -162,6 +163,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  # identity, and module preflight. It is not weakened for a disk import.
  if not core.restore(raw,true):return _fail("core_"+core.last_rejection)
  if not PocketProfile.finish_staging(game,pocket_plan):return _fail("pocket_progress")
+ if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
  if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
  game.remove_meta(&"profile_import_staging")
