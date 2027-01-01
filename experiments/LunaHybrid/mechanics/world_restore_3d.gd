@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
 ## Same address; only ordinary provenance-marked Catalog fauna may change roster.
+const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
@@ -169,7 +170,10 @@ func _quiet(portable_profile:=false)->bool:
 		if is_instance_valid(service) and service.active():return false
 	# Active mechanics without a complete restore contract are not silently
 	# cleared or carried through a rewind; both endpoints must be quiet.
-	if not is_instance_valid(g.door_runtime) or g.door_runtime.busy() or not g.door_runtime.root_row.is_empty() or not g.door_runtime.ends.is_empty():return false
+	if not is_instance_valid(g.door_runtime) or g.door_runtime.busy():return false
+	if portable_profile:
+		if not DoorProfile.calm(g.door_runtime):return false
+	elif not g.door_runtime.root_row.is_empty() or not g.door_runtime.ends.is_empty():return false
 	if g.portals.player_transit.active() or not g.portals.other_routes.is_empty() or not g.portals.reservations.is_empty() or not g.portals.fired.is_empty():return false
 	if portable_profile:
 		if not PortalProfile.calm(g.portals):return false
@@ -287,6 +291,9 @@ func capture(portable_profile:=false)->Dictionary:
 		var portals:=PortalProfile.capture(g.portals)
 		if portals.is_empty():return {}
 		saved.profile_portals=portals
+		var doors:=DoorProfile.capture(g.door_runtime)
+		if doors.is_empty():return {}
+		saved.profile_door=doors
 	return saved
 
 func _numbers(row:Dictionary,keys:Array)->bool:
@@ -473,7 +480,7 @@ func _pockets_match(plan:Dictionary)->bool:
 func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals"))):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
@@ -483,6 +490,8 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
+	var doors:Variant=raw.get("profile_door",DoorProfile.empty_state(raw.region))
+	if portable_profile and not DoorProfile.validate(doors,raw):return _fail("portable_door_schema")
 	if not player.has_all(["instance","position","velocity","yaw","size","size_goal","size_velocity","health","mana","stamina","speed","gravity","phase","amount","sprint","air","color","color_strength"]) or not _numbers(player,["yaw","speed","gravity","phase","amount","sprint","air","color_strength"]) or not player.color is String or not Color.html_is_valid(player.color):return _fail("player_schema")
 	# Absent version-1 records mean a known tool had not yet been rendered/equipped.
 	# Never bypass missing historical records, grounded extras, or special custody.
@@ -559,6 +568,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
 	if portable_profile:
 		for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
+		for row:Dictionary in g.door_runtime.ends:excluded.append(row.body.get_rid())
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
 	for r:Dictionary in g.pockets.records.values():excluded.append(r.body.get_rid())
 	var planned:Array[Dictionary]=[]
@@ -611,6 +621,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		if state.instance!=str(r.body.get_instance_id()) or not state.carried is bool:return _fail("artifact_identity")
 		if not read_vec(state.position).is_finite() or not read_vec(state.rotation).is_finite() or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("artifact_state")
 		if state.carried:continue
+		if portable_profile and id=="luna-door" and not doors.root.is_empty():continue
 		var at:=read_vec(state.position)
 		if not _position(at):return _fail("artifact_position_"+id)
 		var box:=BoxShape3D.new();box.size=(r.collider.shape.size-Vector3.ONE*.016).max(Vector3.ONE*.02)
@@ -635,6 +646,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		var clones:Variant=raw.get("profile_clones",CloneProfile.empty_state())
 		if not CloneProfile.validate(clones,raw.lake_serial,w.lake.MAX_LUNA):return _fail("portable_clone_schema")
 		if not CloneProfile.geometry(self,clones,planned,excluded):return _fail("portable_clone_geometry")
+		if not DoorProfile.geometry(self,doors,planned,excluded):return _fail("portable_door_geometry")
 	var retained:String=raw.wand_retained
 	if raw.wand_duplicate and (not artifacts.has("wand") or not artifacts.has("wand-copy") or (not portable_profile and not artifacts[retained].carried) or artifacts["wand-copy" if retained=="wand" else "wand"].carried):return _fail("wand_custody")
 	# Active selected slot may be currently grounded; this is legitimate
