@@ -780,6 +780,45 @@ func hack_contact_rect(id:String)->Rect2:
 		if slot>=0 and slot<items.size():return slot_visual_rect(slot)
 	return Rect2()
 
+var _hack_art_suppressed:=""
+var _hack_child_tints:Dictionary={}
+func supports_hack_art(id:String)->bool:
+	return id in ["PORTRAIT","HEALTH","MANA","STAMINA","CLOCK","MINIMAP","BACKPACK"] or (id.begins_with("ITEM_") and bag_open and items.has(id.trim_prefix("ITEM_")))
+func hack_art_children(id:String)->Array[TextureRect]:
+	if id=="BACKPACK":return [_bag_matte,_bag_art]
+	if id=="MINIMAP":return [_map_player_icon] if _map_player_icon.visible else []
+	return []
+func set_hack_art_suppressed(id:String):
+	if _hack_art_suppressed==id:return
+	for child:TextureRect in _hack_child_tints:
+		if is_instance_valid(child):child.self_modulate=_hack_child_tints[child]
+	_hack_child_tints.clear()
+	_hack_art_suppressed=id
+	for child:TextureRect in hack_art_children(id):
+		_hack_child_tints[child]=child.self_modulate
+		child.self_modulate.a=0.
+	queue_redraw()
+func paint_hack_target(canvas:CanvasItem,id:String):
+	match id:
+		"PORTRAIT":
+			canvas.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*vital_block_scale());draw_portrait(canvas)
+		"HEALTH","MANA","STAMINA":paint_vital_row(canvas,["HEALTH","MANA","STAMINA"].find(id))
+		"CLOCK":draw_clock(canvas)
+		"MINIMAP":draw_map(canvas)
+		"BACKPACK":pass # Exact texture children are captured with their own material.
+		_:
+			if id.begins_with("ITEM_"):
+				var i:=items.find(id.trim_prefix("ITEM_"))
+				if i>=0:
+					var k:=vitals_scale(get_viewport_rect().size)*inventory_layout_scale()
+					canvas.draw_set_transform(slot_visual_rect(i).get_center(),0.,Vector2.ONE*k)
+					_paint_slot_plate(canvas,i)
+					var item:=pocket_art(items[i])
+					if item!=null:canvas.draw_texture_rect(item,_pocket_art_rect(item,Vector2.ZERO,38.),false)
+					var count:int=owner_view.pocket_portions(items[i])
+					if count>1:_draw_portion_count(count,canvas)
+					if slot_selected==i:canvas.draw_style_box(_slot_focus,SLOT_CARD.grow(-5.7))
+	canvas.draw_set_transform(Vector2.ZERO)
 func hack_contact_round(id:String)->bool:return id=="PORTRAIT" or id=="WAND_SLOT"
 
 func draw_hud_contact_outline(id:String,rect:Rect2,phase:float)->void:
@@ -1099,7 +1138,7 @@ func draw_inventory_cards() -> void:
 		shade.position.y += 3.5 * scale_px
 		draw_texture_rect(_soft_shadow, shade, false, Color(1.0, 1.0, 1.0, .82))
 	for i in items.size():
-		if i in locked_slots:continue
+		if i in locked_slots or (not items[i].is_empty() and _hack_art_suppressed=="ITEM_"+items[i]):continue
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
@@ -1261,9 +1300,9 @@ func _draw() -> void:
 		draw_string(PIXEL,Vector2(36,153),"Нестабильность",HORIZONTAL_ALIGNMENT_LEFT,-1,12,Color("#fff0f2"))
 	if is_instance_valid(owner_view.utility_artifacts):owner_view.utility_artifacts.reality_stamp.draw_self_status(self)
 	draw_set_transform(Vector2.ZERO)
-	draw_clock()
+	if _hack_art_suppressed!="CLOCK":draw_clock()
 	draw_set_transform(Vector2.ZERO)
-	if map_visible and not blind_map_hidden:
+	if map_visible and not blind_map_hidden and _hack_art_suppressed!="MINIMAP":
 		draw_map()
 	if bag_open:
 		draw_inventory_cards()
@@ -1423,21 +1462,22 @@ func refresh_player_profile(key:String)->void:
 	refresh_map_player()
 	queue_redraw()
 
-func draw_portrait() -> void:
+func draw_portrait(canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var c := PORTRAIT_CENTER
 	var r := PORTRAIT_RADIUS
-	draw_texture_rect(PORTRAIT_HALO, Rect2(c - Vector2.ONE * 60.0, Vector2.ONE * 120.0),
+	canvas.draw_texture_rect(PORTRAIT_HALO, Rect2(c - Vector2.ONE * 60.0, Vector2.ONE * 120.0),
 		false, Color("#bb7bff"))
-	draw_circle(c, r + 2.4, Color("#2f194d"), true, -1.0, true)
+	canvas.draw_circle(c, r + 2.4, Color("#2f194d"), true, -1.0, true)
 	var points := PackedVector2Array()
 	var uvs := PackedVector2Array()
 	for i in 96:
 		var direction := Vector2.from_angle(TAU*float(i)/96.0)
 		points.append(c+direction*r)
 		uvs.append(Vector2.ONE*.5+direction*.5)
-	draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,_portrait)
-	draw_arc(c, r + 0.6, 0.0, TAU, 96, Color("#bd83fa"), 2.7, true)
-	draw_arc(c, r + 0.9, 0.0, TAU, 96, Color("#f9eaff"), 1.5, true)
+	canvas.draw_polygon(points,PackedColorArray([Color.WHITE]),uvs,_portrait)
+	canvas.draw_arc(c, r + 0.6, 0.0, TAU, 96, Color("#bd83fa"), 2.7, true)
+	canvas.draw_arc(c, r + 0.9, 0.0, TAU, 96, Color("#f9eaff"), 1.5, true)
 
 func gauge_points(r: Rect2) -> PackedVector2Array:
 	var cut := minf(4.0,minf(r.size.x*.25,r.size.y*.5))
@@ -1447,38 +1487,41 @@ func gauge_points(r: Rect2) -> PackedVector2Array:
 	return PackedVector2Array([Vector2(p.x,m),Vector2(p.x+cut,p.y),Vector2(e.x-cut,p.y),
 		Vector2(e.x,m),Vector2(e.x-cut,e.y),Vector2(p.x+cut,e.y)])
 
-func gauge_edge(p: PackedVector2Array,c: Color,width: float) -> void:
+func gauge_edge(p: PackedVector2Array,c: Color,width: float,canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var outline := p.duplicate()
 	outline.append(p[0])
-	draw_polyline(outline,c,width,true)
+	canvas.draw_polyline(outline,c,width,true)
 
 # Retain a symmetric falloff on both pointed ends at every fill level.
-func draw_bar_halo(bar: Rect2, tone: Color, strength: float) -> void:
+func draw_bar_halo(bar: Rect2, tone: Color, strength: float,canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var r := bar.grow_individual(10.0, 11.0, 10.0, 11.0)
 	var cap := minf(14.0, r.size.x * 0.45)
 	var modulate_halo := Color(tone, strength)
-	draw_texture_rect_region(BAR_HALO, Rect2(r.position, Vector2(cap, r.size.y)),
+	canvas.draw_texture_rect_region(BAR_HALO, Rect2(r.position, Vector2(cap, r.size.y)),
 		Rect2(0, 0, 28, 64), modulate_halo)
-	draw_texture_rect_region(BAR_HALO, Rect2(r.position + Vector2(cap, 0), Vector2(r.size.x - cap * 2.0, r.size.y)),
+	canvas.draw_texture_rect_region(BAR_HALO, Rect2(r.position + Vector2(cap, 0), Vector2(r.size.x - cap * 2.0, r.size.y)),
 		Rect2(28, 0, 108, 64), modulate_halo)
-	draw_texture_rect_region(BAR_HALO, Rect2(Vector2(r.end.x - cap, r.position.y), Vector2(cap, r.size.y)),
+	canvas.draw_texture_rect_region(BAR_HALO, Rect2(Vector2(r.end.x - cap, r.position.y), Vector2(cap, r.size.y)),
 		Rect2(136, 0, 28, 64), modulate_halo)
 
-func draw_vital_bar(bar: Rect2, c: Color, fraction: float) -> void:
-	draw_bar_halo(bar, c, .30)
+func draw_vital_bar(bar: Rect2, c: Color, fraction: float,canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
+	draw_bar_halo(bar, c, .30,canvas)
 	var rail := gauge_points(bar)
-	draw_colored_polygon(rail, Color("#2b173d"))
-	gauge_edge(rail, Color("#28183c"), 2.1)
-	gauge_edge(rail, c.darkened(.15), .8)
+	canvas.draw_colored_polygon(rail, Color("#2b173d"))
+	gauge_edge(rail, Color("#28183c"), 2.1,canvas)
+	gauge_edge(rail, c.darkened(.15), .8,canvas)
 	if fraction <= 0.0:
 		return
 	var fill := Rect2(bar.position, Vector2(bar.size.x * fraction, bar.size.y))
 	var face := gauge_points(fill)
-	draw_bar_halo(fill, c, .90)
+	draw_bar_halo(fill, c, .90,canvas)
 	var core := c.lerp(Color.WHITE, .40)
 	var bevel := c.darkened(.12)
-	draw_polygon(face, PackedColorArray([c, core, core, c, bevel, bevel]))
-	gauge_edge(face, c.lerp(Color.WHITE, .75), 1.20)
+	canvas.draw_polygon(face, PackedColorArray([c, core, core, c, bevel, bevel]))
+	gauge_edge(face, c.lerp(Color.WHITE, .75), 1.20,canvas)
 
 # Rasterize the existing pixel typeface at the final physical font size,
 # rather than scaling a tiny 10 px glyph bitmap with the gauge transform.
@@ -1498,41 +1541,46 @@ func vital_text_layout(index:int,amount:String)->Dictionary:
 	return {"label":Vector2(left,baseline),"amount":Vector2(roundf(right-measure.y),baseline),"widths":measure,"size":font_size}
 
 func draw_vitals() -> void:
-	var vals: Array = owner_view.vitals()
-	var maxs: Array = owner_view.max_vitals()
 	draw_texture_rect(_vital_soft_matte,VITAL_SHADOW_RECT,false,VITAL_SHADOW_TINT)
-	draw_portrait()
-	var scale_px:=vital_block_scale()
+	if _hack_art_suppressed!="PORTRAIT":draw_portrait()
 	for i in 3:
-		var row := vital_row_rect(i)
-		var bar := Rect2(row.position + Vector2(30, 18), Vector2(VITAL_WIDTH - 36, 10))
-		var fraction := clampf(float(vals[i]) / maxf(float(maxs[i]), 1.0), 0.0, 1.0)
-		draw_vital_bar(bar, RESOURCE_COLORS[i], fraction)
-		var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
-		draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
-		# Recovery is fractional. Show spendable whole points, not a rounded
-		# number that can advertise a cast before its cost is available.
-		var amount := "%d / %d" % [floori(vals[i]), roundi(maxs[i])]
-		var layout:=vital_text_layout(i,amount)
-		draw_set_transform(Vector2.ZERO)
-		var ink:=Color("#fff7ff")
-		for entry in [[layout.label,RESOURCE_WORDS[i]],[layout.amount,amount]]:
-			draw_string(PIXEL,entry[0]+Vector2(0,1),entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,layout.size,Color("#291638ba"))
-			draw_string(PIXEL,entry[0],entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,layout.size,ink)
-		draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*scale_px)
+		if _hack_art_suppressed!=["HEALTH","MANA","STAMINA"][i]:paint_vital_row(self,i)
 
-func draw_clock() -> void:
+func paint_vital_row(canvas:CanvasItem,i:int):
+	var vals:Array=owner_view.vitals()
+	var maxs:Array=owner_view.max_vitals()
+	var scale_px:=vital_block_scale()
+	canvas.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*scale_px)
+	var row := vital_row_rect(i)
+	var bar := Rect2(row.position + Vector2(30, 18), Vector2(VITAL_WIDTH - 36, 10))
+	var fraction := clampf(float(vals[i]) / maxf(float(maxs[i]), 1.0), 0.0, 1.0)
+	draw_vital_bar(bar, RESOURCE_COLORS[i], fraction,canvas)
+	var icon_area := Rect2(row.position + Vector2(-7, -6.0), Vector2.ONE * 42.0)
+	canvas.draw_texture_rect(RESOURCE_ICONS[i], icon_area, false)
+	# Recovery is fractional. Show spendable whole points, not a rounded
+	# number that can advertise a cast before its cost is available.
+	var amount := "%d / %d" % [floori(vals[i]), roundi(maxs[i])]
+	var layout:=vital_text_layout(i,amount)
+	canvas.draw_set_transform(Vector2.ZERO)
+	var ink:=Color("#fff7ff")
+	for entry in [[layout.label,RESOURCE_WORDS[i]],[layout.amount,amount]]:
+		canvas.draw_string(PIXEL,entry[0]+Vector2(0,1),entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,layout.size,Color("#291638ba"))
+		canvas.draw_string(PIXEL,entry[0],entry[1],HORIZONTAL_ALIGNMENT_LEFT,-1,layout.size,ink)
+	canvas.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*scale_px)
+
+func draw_clock(canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var face := clock_rect()
 	var k := vitals_scale(get_viewport_rect().size)
 
 	# Center the actual label beneath the minimap without a plate or phase icon.
 	var label := clock_string()
 	var label_width := PIXEL.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, CLOCK_TEXT_SIZE).x
-	draw_set_transform(Vector2(face.get_center().x - label_width * CLOCK_TEXT_X_SCALE * k * .5,
+	canvas.draw_set_transform(Vector2(face.get_center().x - label_width * CLOCK_TEXT_X_SCALE * k * .5,
 		face.position.y + CLOCK_TEXT_BASELINE * k), 0, Vector2(CLOCK_TEXT_X_SCALE, 1.0) * k)
-	draw_string_outline(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+	canvas.draw_string_outline(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		CLOCK_TEXT_SIZE, 6, Color("#281632"))
-	draw_string(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
+	canvas.draw_string(PIXEL, Vector2.ZERO, label, HORIZONTAL_ALIGNMENT_LEFT, -1.0,
 		CLOCK_TEXT_SIZE, Color("#fff9ed"))
 
 
@@ -1764,18 +1812,20 @@ func draw_tools() -> void:
 
 
 
-func draw_map() -> void:
+func draw_map(canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var marks: Dictionary = owner_view.map_points()
 	var k := vitals_scale(get_viewport_rect().size)
 	var map := map_rect()
 	var shade := map.grow(k * 23.0)
 	shade.position.y += k * 5.0
-	draw_texture_rect(_soft_shadow, shade, false)
-	draw_texture_rect(map_art(), map, false)
+	canvas.draw_texture_rect(_soft_shadow, shade, false)
+	canvas.draw_texture_rect(map_art(), map, false)
 	for identity in marks:
 		var marker := map_marker(String(identity), marks[identity])
 		if not marker.is_empty():
-			draw_sticker(marker["texture"], map_screen_point(marker["position"]), float(marker.get("width",MAP_ENTITY_WIDTH)) * k)
+			draw_sticker(marker["texture"], map_screen_point(marker["position"]), float(marker.get("width",MAP_ENTITY_WIDTH)) * k,canvas)
+
 
 
 static func map_player_texture(profile: String) -> Texture2D:
@@ -1829,10 +1879,11 @@ func map_marker(identity: String, record: Variant) -> Dictionary:
 	return {"texture": texture, "position": position,"width":17.0 if kind=="player" else MAP_ENTITY_WIDTH}
 
 
-func draw_sticker(tex: Texture2D, foot: Vector2, width: float) -> void:
+func draw_sticker(tex: Texture2D, foot: Vector2, width: float,canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var dimensions := Vector2(width,width*tex.get_height()/tex.get_width())
 	var origin := (foot-dimensions*Vector2(.5,.91)).round()
-	draw_texture_rect(SmallArt.sampling_texture(tex),Rect2(origin,dimensions.round()),false)
+	canvas.draw_texture_rect(SmallArt.sampling_texture(tex),Rect2(origin,dimensions.round()),false)
 
 func word(p:Vector2,text:String,font_size:int,c:Color)->void:
 	draw_string_outline(PIXEL,p,text,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size,2,Color("#29193c"))

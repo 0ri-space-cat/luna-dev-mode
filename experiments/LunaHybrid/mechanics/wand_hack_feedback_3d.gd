@@ -35,6 +35,7 @@ class PanePulse extends Control:
   draw_line(Vector2(w*.52-shift,h-10.),Vector2(w*.73-shift,h-10.),magenta,1.5,true)
 
 var game:Node
+var hud_glitch:Node
 var target:Node3D
 var target_instance:=0
 var editor_id:=""
@@ -65,6 +66,7 @@ const GHOST_WIDTHS:=[.42,.51,.90]
 
 func setup(g:Node):
  game=g;name="WandHackFeedback"
+ hud_glitch=preload("res://mechanics/hud_target_glitch_3d.gd").new();add_child(hud_glitch);hud_glitch.setup(game.hud.hud,self)
  rng.seed=9143
 
 func _resolve(id:String)->Node3D:
@@ -144,7 +146,9 @@ func start(id:String)->bool:
  pane=PanePulse.new();pane.name="HackPanePulse";pane.mouse_filter=Control.MOUSE_FILTER_IGNORE
  pane.z_index=4;game.hud.editor.add_child(pane);pane.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);pane_age=0.
  if target!=null:_begin_burst()
- else:repeat_wait=REPEAT_MAX
+ else:
+  repeat_wait=REPEAT_MAX
+  if is_instance_valid(hud_glitch):hud_glitch.begin(id)
  return true
 
 func _begin_burst():
@@ -242,7 +246,9 @@ func step(dt:float):
    if is_instance_valid(pane):pane.queue_free()
    pane=null;pane_age=-1.
   else:pane.time=pane_age;pane.queue_redraw()
- if target==null:return
+ if target==null:
+  if is_instance_valid(hud_glitch):hud_glitch.step(dt)
+  return
  if burst_age>=0.:
   burst_age+=dt
   if burst_age>=BURST:_end_burst();repeat_wait=rng.randf_range(REPEAT_MIN,REPEAT_MAX)
@@ -252,6 +258,7 @@ func step(dt:float):
   if repeat_wait<=0.:_begin_burst()
 
 func stop():
+ if is_instance_valid(hud_glitch):hud_glitch.stop()
  _end_burst()
  if is_instance_valid(pane):pane.queue_free()
  pane=null;pane_age=-1.;editor_id="";target=null;target_instance=0;wand_token="";repeat_wait=0.

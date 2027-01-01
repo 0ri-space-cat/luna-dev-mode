@@ -1,0 +1,32 @@
+shader_type canvas_item;
+render_mode unshaded;
+// Actual target-local painted HUD capture, never the scene or neighbouring UI.
+uniform sampler2D source_tex : filter_linear,repeat_disable;
+uniform vec2 registration_px=vec2(0.);
+uniform vec2 whole_shift_px=vec2(0.);
+uniform float ghost=0.;
+uniform float wash=0.;
+uniform float fade=1.;
+varying vec4 tint;
+void vertex(){tint=COLOR;}
+vec4 source_at(vec2 p){
+ if(min(p.x,p.y)<0.0||max(p.x,p.y)>1.0)return vec4(0.);
+ vec4 s=texture(source_tex,p);
+ s.rgb=clamp(s.rgb/max(s.a,.00001),vec3(0.),vec3(1.));
+ return s;
+}
+void fragment(){
+ vec2 shifted=UV-whole_shift_px*TEXTURE_PIXEL_SIZE;
+ vec4 main=source_at(shifted);
+ float lum=dot(main.rgb,vec3(.299,.587,.114));
+ vec3 pale=mix(vec3(.36,.85,1.),vec3(.91,1.,1.),.50+.38*lum);
+ // The original letterforms stay crisp, just as on the actual 3D model.
+ vec3 core=mix(main.rgb,pale,wash);
+ float ma=source_at(shifted-registration_px*TEXTURE_PIXEL_SIZE).a*.96*ghost*fade;
+ float cy=source_at(shifted+registration_px*.85*TEXTURE_PIXEL_SIZE).a*.92*ghost*fade;
+ float back_a=max(ma,cy);
+ vec3 back=mix(vec3(.95,.12,.68),vec3(.07,.82,1.),step(ma,cy));
+ float a=main.a+back_a*(1.-main.a);
+ vec3 rgb=(core*main.a+back*back_a*(1.-main.a))/max(.001,a);
+ COLOR=vec4(rgb,a)*tint;
+}
