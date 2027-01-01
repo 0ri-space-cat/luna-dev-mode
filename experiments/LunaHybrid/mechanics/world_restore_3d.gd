@@ -326,7 +326,9 @@ func _fauna_snapshot(b:RigidBody3D)->Dictionary:
 # agrees with the absent historical record. Never synthesize a past pose.
 func _artifact_snapshot(r:Dictionary)->Dictionary:
 	var b:RigidBody3D=r.body
-	return {"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(StopMotion.linear(b,float(r.pace))),"angular":vec(StopMotion.angular(b,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
+	var saved:Dictionary={"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(StopMotion.linear(b,float(r.pace))),"angular":vec(StopMotion.angular(b,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
+	if r.has("legacy_wand_height"):saved.wand_envelope=float(r.collider.shape.size.y)
+	return saved
 func _lazy_carried_record(id:String,r:Dictionary,door_cache:=false)->bool:
 	# Wand pair and capsule have independent custody laws. Only a separate
 	# authorized door topology plan may preserve an unmaterialized root.
@@ -871,6 +873,9 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if not state.has_all(["instance","carried","position","rotation","velocity","angular","last_support"]):return _fail("artifact_schema")
 		if state.instance!=str(r.body.get_instance_id()) or not state.carried is bool:return _fail("artifact_identity")
 		if not read_vec(state.position).is_finite() or not read_vec(state.rotation).is_finite() or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("artifact_state")
+		if r.has("legacy_wand_height"):
+			if not number(state.get("wand_envelope")) or not is_equal_approx(float(state.wand_envelope),float(r.collider.shape.size.y)):return _fail("wand_envelope")
+		elif state.has("wand_envelope"):return _fail("artifact_envelope")
 		if state.carried:continue
 		if id=="luna-door" and not doors.root.is_empty():continue
 		var at:=read_vec(state.position)
@@ -884,6 +889,12 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		# remains blocking, and pair bounds use the real, unlifted pose.
 		var tr:=Transform3D(Basis.from_euler(read_vec(state.rotation)),at)
 		var bounds:=tr*AABB(-box.size*.5,box.size)
+		# A lake wand below the authoritative solid bathymetry is not a
+		# legitimate airborne state. In particular never certify a portable
+		# tunnel/fallback transient as an actual rest or replay witness.
+		if r.has("legacy_wand_height") and at.x>20.:
+			var ground:float=w.lake.cave.height_at(Vector2(at.x,at.z),-99.)
+			if ground> -98. and at.y<ground-.045:return _fail("artifact_below_floor_"+id)
 		var local_excluded:Array[RID]=excluded.duplicate()
 		var ray:=PhysicsRayQueryParameters3D.create(Vector3(at.x,bounds.end.y+.16,at.z),Vector3(at.x,bounds.position.y-.12,at.z),1|2|8)
 		ray.exclude=excluded
