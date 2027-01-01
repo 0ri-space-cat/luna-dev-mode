@@ -1,4 +1,5 @@
 extends RefCounted
+const WandAuthority=preload("res://mechanics/wand_authority_profile_3d.gd")
 const ConsoleState=preload("res://mechanics/eternia_console_state_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Scoped, transactional physical checkpoint restore. No public Time Button
@@ -251,7 +252,7 @@ func _quiet(portable_profile:=false)->bool:
 	if not DoorProfile.calm(g.door_runtime):return false
 	if g.portals.player_transit.active() or not g.portals.other_routes.is_empty() or not g.portals.reservations.is_empty() or not g.portals.fired.is_empty():return false
 	if not PortalProfile.calm(g.portals):return false
-	if g.wands.upgrade_pulse.active():return false
+	if g.wands.upgrade_pulse.active() or not g.wands.authority_quiet():return false
 	if g.cast_button or g.cast_channel or g.pending_spell>=0 or g.magic_held or g.eye_hold or g.modal() or g.wands.legacy_preview or g.pull_held or not g.capsule_flight.is_empty() or not g.projectiles.is_empty():return false
 	if g.script_recovery.busy() or g.supernova.age<g.supernova.FLASH_SECONDS or g.illusion_wand.remaining>0. or g.phantom_wand.active() or g.hidden_hack.windup>=0. or is_instance_valid(g.hidden_hack.shot) or not g.hidden_hack.lease.is_empty():return false
 	if not g.time_echo.request.is_empty() or not g.spatial_wand.request.is_empty() or g.slap.age>=0. or g.camera_runtime.released_luna:return false
@@ -367,6 +368,8 @@ func capture(portable_profile:=false)->Dictionary:
 	if not ConsoleState.valid(console,bodies,g.serial):return {}
 	if not console.is_empty():saved.console_state=console
 	if not g.wands.upgrade_witness.is_empty():saved.wand_upgrade=g.wands.upgrade_witness.duplicate(true)
+	var wand_authority:Dictionary=g.wands.authority_snapshot()
+	if not wand_authority.is_empty():saved.wand_authority=wand_authority
 	var mist_clouds:Array=g.alchemy.mist.snapshot()
 	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
 	var garden:Dictionary=g.alchemy.garden.snapshot()
@@ -796,6 +799,8 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}),raw.get("temporal_pockets"),historical,portable_profile)
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
+	if not WandAuthority.valid(raw.get("wand_authority",{}),raw):return _fail("wand_authority_schema")
+	if _canon(raw.get("wand_authority",{}))!=_canon(g.wands.authority_snapshot()):return _fail("unsupported_wand_authority_change")
 	var same_wand:bool=_canon(raw.wand_modes)==_canon(g.wands.modes) and _canon(raw.get("wand_upgrade",{}))==_canon(g.wands.upgrade_witness)
 	if not same_wand and (portable_profile or not historical or not g.wands.can_rewind_upgrade(raw)):return _fail("unsupported_module_or_mode_change")
 	var luna_motion_plan:Dictionary={}
@@ -1120,7 +1125,7 @@ func _matches(plan:Dictionary)->bool:
 	var player_shape:CapsuleShape3D=w.collider.shape
 	if absf(w.size_goal-float(raw.player.size_goal))>.001 or absf(w.size_velocity-float(raw.player.size_velocity))>.001 or absf(player_shape.radius-.21*player_factor)>.001 or absf(player_shape.height-1.42*player_factor)>.001:return false
 	if g.max_health!=float(raw.player.get("max_health",100.)) or g.hud.hud.zoom_steps!=int(raw.player.get("map_zoom",0)) or absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
-	if _canon(g.wands.modes)!=_canon(raw.wand_modes) or _canon(g.wands.upgrade_witness)!=_canon(raw.get("wand_upgrade",{})):return false
+	if _canon(g.wands.modes)!=_canon(raw.wand_modes) or _canon(g.wands.upgrade_witness)!=_canon(raw.get("wand_upgrade",{})) or _canon(g.wands.authority_snapshot())!=_canon(raw.get("wand_authority",{})):return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
 	if absf(g.reverse_pull_threshold-float(raw.get("reverse_pull_threshold",3.)))>.001:return false
 	if (g.capsule.entity_id if is_instance_valid(g.capsule) else "")!=raw.capsule:return false

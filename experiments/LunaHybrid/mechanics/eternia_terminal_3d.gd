@@ -1,6 +1,7 @@
 extends RefCounted
 ## Original F6 single-line game terminal; there is no interpreter or access
 ## to host files, processes, network, OS settings or arbitrary game nodes.
+const WandAuthority=preload("res://mechanics/wand_authority_profile_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 const State=preload("res://mechanics/eternia_console_state_3d.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
@@ -47,7 +48,7 @@ func parse(line:String)->Dictionary:
   var field:=field_name(tokens[1]);if not TYPES.has(tokens[2]) or not FIELDS.has(field):return {}
   return {"kind":"GET","field":field,"species":TYPES[tokens[2]]}
  if tokens.size()==4 and tokens[0]=="SET":
-  if tokens[1]=="ACCESS_LEVEL" and tokens[2]=="WAND":return {"kind":"wand","value":tokens[3]}
+  if tokens[1]=="ACCESS_LEVEL" and tokens[2]=="WAND":return {"kind":"wand","value":tokens[3]} if tokens[3] in WandAuthority.LEVELS else {}
   var field:=field_name(tokens[1]);if not TYPES.has(tokens[2]) or not FIELDS.has(field):return {}
   if field=="LUNA_RELATION":
    if not params.normalize(TYPES[tokens[2]],FIELDS[field],tokens[3]).get("ok",false):return {}
@@ -68,6 +69,8 @@ func parse(line:String)->Dictionary:
    elif _number.search(value):value=float(value)
    else:return {}
    if value<=0. or value>Clock.MAX_PACE_SCALE:return {}
+  "wand":
+   if value not in WandAuthority.LEVELS:return {}
   "display":
    if value not in ["WINDOWED","FULLSCREEN"]:return {}
  return {"kind":SYSTEM[field],"value":value}
@@ -81,6 +84,8 @@ func execute(line:String,console:Control)->String:
    if game.world_clock.set_time_of_day(minute):game.hud.set_time(minute);world.daylight.present(0.);return "WORLD_TIME = "+op.value
   "pace":
    if not game.world_clock.superposition_active() and game.world_clock.set_pace_scale(op.value):return "TIME_SPEED = "+String.num(game.world_clock.scale(),4)
+  "wand":
+   if game.wands.set_terminal_mode(op.value,self,console):return "WAND_LEVEL = "+game.wands.effective_mode(game.wands.hack_wand_token())
   "display":
    if is_instance_valid(world.shell_host) and world.shell_host.set_display_mode(op.value):return "DISPLAY_MODE = "+world.shell_host.display_mode
   "GET":return _read(op)
