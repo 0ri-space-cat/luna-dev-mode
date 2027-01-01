@@ -323,7 +323,7 @@ func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Te
 func show_remote_spawner(entries: Array[Dictionary]) -> void:
 	close_hack()
 	_remote_entity=""
-	remote.open_spawner(entries,false)
+	remote.open_spawner(entries)
 
 func close_remote() -> void:
 	if is_instance_valid(remote): remote.hide()
@@ -473,6 +473,7 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(forward_game) and is_instance_valid(forward_game.luna_nap) and forward_game.luna_nap.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(forward_game) and is_instance_valid(forward_game.time_forward) and forward_game.time_forward.active():get_viewport().set_input_as_handled();return
 	if not is_instance_valid(hud): return
+	if is_instance_valid(forward_game) and is_instance_valid(forward_game.remote_printer) and forward_game.remote_printer.route(event):get_viewport().set_input_as_handled();return
 	if _clock_pause:
 		if event is InputEventMouseButton and not event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
 			get_parent().gameplay.direct_hack.route_hud(event)

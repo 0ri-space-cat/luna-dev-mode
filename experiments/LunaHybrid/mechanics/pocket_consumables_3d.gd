@@ -261,13 +261,23 @@ func pointed(screen:Vector2)->String:
  var id:String=h.collider.get_meta("pocket_id")
  return id if owns(id) and records[id].body==h.collider else ""
 func _floor_anchor(r:Dictionary,p:Vector3)->Vector3:
- if not p.is_finite() or not _same_region(p) or p.distance_to(world.player.global_position)>REACH or not world.stage.is_walkable(p) or world.stage.in_water(p) or not _clear_line(p+Vector3.UP*.14,r.body):return Vector3.INF
- var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.20,p-Vector3.UP*.15,1);q.exclude=[r.body.get_rid()]
- var h:=world.get_world_3d().direct_space_state.intersect_ray(q)
+ return print_floor_anchor(r.collider.shape,p,r.body.get_rid())
+# Identical real placement transaction for a printer preview and existing
+# native body; a preview has no RID, cannot create a physics placeholder.
+func print_floor_anchor(shape:BoxShape3D,p:Vector3,ignored:=RID())->Vector3:
+ if not p.is_finite() or not _same_region(p) or p.distance_to(world.player.global_position)>REACH or not world.stage.is_walkable(p) or world.stage.in_water(p):return Vector3.INF
+ var excluded:Array[RID]=[]
+ if ignored.is_valid():excluded.append(ignored)
+ var ray_excluded:Array[RID]=excluded.duplicate();ray_excluded.append(world.player.get_rid())
+ var sight:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,p+Vector3.UP*.14,1|4|8);sight.exclude=ray_excluded
+ var space:=world.get_world_3d().direct_space_state
+ if not space.intersect_ray(sight).is_empty():return Vector3.INF
+ var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.20,p-Vector3.UP*.15,1);q.exclude=excluded
+ var h:=space.intersect_ray(q)
  if h.is_empty() or not h.collider is StaticBody3D or h.collider.has_meta("temporary_alchemy_support") or h.normal.y<.65 or absf(h.position.y-p.y)>.12:return Vector3.INF
- var at:Vector3=h.position+Vector3.UP*(r.collider.shape.size.y*.5+.075)
- var check:=PhysicsShapeQueryParameters3D.new();check.shape=r.collider.shape;check.transform=Transform3D(Basis.IDENTITY,at);check.collision_mask=1|2|4|8;check.exclude=[r.body.get_rid()]
- if not world.get_world_3d().direct_space_state.intersect_shape(check,1).is_empty():return Vector3.INF
+ var at:Vector3=h.position+Vector3.UP*(shape.size.y*.5+.075)
+ var check:=PhysicsShapeQueryParameters3D.new();check.shape=shape;check.transform=Transform3D(Basis.IDENTITY,at);check.collision_mask=1|2|4|8;check.exclude=excluded
+ if not space.intersect_shape(check,1).is_empty():return Vector3.INF
  return at
 func _surface(r:Dictionary,screen:Vector2)->Vector3:
  if not get_viewport().get_visible_rect().has_point(screen) or not ui.hud.hit(screen).is_empty():return Vector3.INF
