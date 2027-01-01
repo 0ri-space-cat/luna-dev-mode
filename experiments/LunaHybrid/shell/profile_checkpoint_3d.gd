@@ -67,16 +67,16 @@ func _portable_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
  for id:String in raw.fauna:
   if fresh.fauna.has(id):continue
   var row:Dictionary=raw.fauna[id];var species:Variant=row.get("species")
-  if not species is String or not row.get("components") is Dictionary or not row.get("roles") is Array or not row.get("tags") is Array or row.get("stored")!=false or not row.get("catalog_printed") is bool:return {}
+  if not species is String or not row.get("components") is Dictionary or not row.get("roles") is Array or not row.get("tags") is Array or not row.get("stored") is bool or not row.get("catalog_printed") is bool:return {}
   var index:=_catalog_serial(id,species)
   if index<=int(fresh.serial) or index>int(raw.serial) or serials.has(index) or raw.module_phases.has(id):return {}
   var at:Vector3=core.read_vec(row.get("position"))
   if not at.is_finite():return {}
   var address:String=game.world_history.address(at)
   if row.catalog_printed:
-   if not known.has(species) or not core._ordinary_catalog(id,row,address):return {}
+   if not known.has(species) or not core._ordinary_catalog(id,row,address,true):return {}
   else:
-   if not core._ordinary_copy(id,row,address):return {}
+   if not core._ordinary_copy(id,row,address,true):return {}
    if row.spawn_origin=="lake_copy":
     var ordinal:=int(row.lake_copy_index)
     if ordinal>int(raw.lake_fauna_count) or lake_ordinals.has(ordinal):return {}
@@ -174,8 +174,16 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if pocket_plan.is_empty():return _fail("portable_pockets_or_recipes")
  ext.erase("alchemy");live.erase("alchemy")
  if not ext.get("tama") is Dictionary or not ext.tama.get("pets") is Dictionary or not live.get("tama") is Dictionary or not live.tama.get("pets") is Dictionary or not _keys(ext.tama.pets,raw.fauna):return _fail("portable_extension")
+ var new_care_plan:Dictionary={}
  for id:String in catalog_plan.additions:
-  if not ext.tama.pets.get(id) is Dictionary or not core._default_care(ext.tama.pets[id]):return _fail("portable_extension")
+  var row:Variant=ext.tama.pets.get(id)
+  if not _valid_care(row):return _fail("portable_care")
+  # The strict native creation core sees only the default authored care
+  # register. The separately validated historical care is installed on the
+  # genuinely allocated body after structural restore, not on a surrogate.
+  new_care_plan[id]=row.duplicate(true)
+  var default_meters:=Vector2(.55,.66)
+  raw.extensions.tama.pets[id]={"care":[default_meters.x,default_meters.y],"has_care":false,"cared":false,"has_cared":false}
   ext.tama.pets.erase(id)
  for id:String in catalog_plan.removals:
   if not live.tama.pets.get(id) is Dictionary or not core._default_care(live.tama.pets[id]):return _fail("portable_extension")
@@ -214,6 +222,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  # Existing core still performs full schema, geometry, custody, status,
  # identity, and module preflight. It is not weakened for a disk import.
  if not core.restore(raw,true):return _fail("core_"+core.last_rejection)
+ if not _install_care_staging(game,new_care_plan):return _fail("created_care_materialization")
  if not PocketProfile.finish_staging(game,pocket_plan):return _fail("pocket_progress")
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
