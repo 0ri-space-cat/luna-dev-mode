@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "chibi/flute/0.webp",
+      "rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "pivot": [
+        250,
+        530
+      ],
+      "unit": 0.30982906
+    },
+    {
+      "file": "chibi/flute/1.webp",
+      "rect": [
+        0,
+        0,
+        500,
+        560
+      ],
+      "pivot": [
+        250,
+        530
+      ],
+      "unit": 0.30982906
+    }
+  ]
+}

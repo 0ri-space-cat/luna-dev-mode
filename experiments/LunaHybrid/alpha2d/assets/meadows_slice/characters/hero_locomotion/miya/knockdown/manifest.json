@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "miya/knockdown/0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "miya/knockdown/1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "miya/knockdown/2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "miya/knockdown/3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    }
+  ]
+}

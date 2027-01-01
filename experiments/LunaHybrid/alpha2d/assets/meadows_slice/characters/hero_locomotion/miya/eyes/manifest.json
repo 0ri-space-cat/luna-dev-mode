@@ -1,0 +1,2472 @@
+{
+  "schema": 1,
+  "frames": {
+    "miya/idle-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        125,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        3,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        125,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        72,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/walk-0.webp:384:0": {
+      "source_rect": [
+        384,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        126,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        141,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/walk-0.webp:768:0": {
+      "source_rect": [
+        768,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        125,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        210,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/walk-0.webp:1152:0": {
+      "source_rect": [
+        1152,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        126,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        279,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/walk-0.webp:1536:0": {
+      "source_rect": [
+        1536,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        125,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        348,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/walk-0.webp:1920:0": {
+      "source_rect": [
+        1920,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        161,
+        125,
+        63,
+        19
+      ],
+      "atlas_rect": [
+        417,
+        3,
+        63,
+        19
+      ]
+    },
+    "miya/idle-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        192,
+        117,
+        50,
+        24
+      ],
+      "atlas_rect": [
+        486,
+        3,
+        50,
+        24
+      ]
+    },
+    "miya/walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        189,
+        124,
+        53,
+        24
+      ],
+      "atlas_rect": [
+        542,
+        3,
+        53,
+        24
+      ]
+    },
+    "miya/walk-1.webp:384:0": {
+      "source_rect": [
+        384,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        190,
+        125,
+        52,
+        23
+      ],
+      "atlas_rect": [
+        601,
+        3,
+        52,
+        23
+      ]
+    },
+    "miya/walk-1.webp:768:0": {
+      "source_rect": [
+        768,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        189,
+        124,
+        52,
+        23
+      ],
+      "atlas_rect": [
+        659,
+        3,
+        52,
+        23
+      ]
+    },
+    "miya/walk-1.webp:1152:0": {
+      "source_rect": [
+        1152,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        190,
+        124,
+        51,
+        24
+      ],
+      "atlas_rect": [
+        717,
+        3,
+        51,
+        24
+      ]
+    },
+    "miya/walk-1.webp:1536:0": {
+      "source_rect": [
+        1536,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        192,
+        118,
+        51,
+        22
+      ],
+      "atlas_rect": [
+        774,
+        3,
+        51,
+        22
+      ]
+    },
+    "miya/walk-1.webp:1920:0": {
+      "source_rect": [
+        1920,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        192,
+        119,
+        51,
+        22
+      ],
+      "atlas_rect": [
+        831,
+        3,
+        51,
+        22
+      ]
+    },
+    "miya/walk-1.webp:2304:0": {
+      "source_rect": [
+        2304,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        193,
+        119,
+        51,
+        21
+      ],
+      "atlas_rect": [
+        888,
+        3,
+        51,
+        21
+      ]
+    },
+    "miya/walk-1.webp:2688:0": {
+      "source_rect": [
+        2688,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        192,
+        117,
+        49,
+        23
+      ],
+      "atlas_rect": [
+        945,
+        3,
+        49,
+        23
+      ]
+    },
+    "miya/idle-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        218,
+        125,
+        17,
+        21
+      ],
+      "atlas_rect": [
+        1000,
+        3,
+        17,
+        21
+      ]
+    },
+    "miya/walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        218,
+        125,
+        17,
+        21
+      ],
+      "atlas_rect": [
+        1023,
+        3,
+        17,
+        21
+      ]
+    },
+    "miya/walk-2.webp:384:0": {
+      "source_rect": [
+        384,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        218,
+        126,
+        17,
+        21
+      ],
+      "atlas_rect": [
+        1046,
+        3,
+        17,
+        21
+      ]
+    },
+    "miya/walk-2.webp:768:0": {
+      "source_rect": [
+        768,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        218,
+        125,
+        17,
+        21
+      ],
+      "atlas_rect": [
+        1069,
+        3,
+        17,
+        21
+      ]
+    },
+    "miya/walk-2.webp:1152:0": {
+      "source_rect": [
+        1152,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        218,
+        126,
+        17,
+        21
+      ],
+      "atlas_rect": [
+        1092,
+        3,
+        17,
+        21
+      ]
+    },
+    "miya/jump/south-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        350,
+        304,
+        108,
+        30
+      ],
+      "atlas_rect": [
+        1115,
+        3,
+        108,
+        30
+      ]
+    },
+    "miya/jump/south_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        425,
+        301,
+        78,
+        31
+      ],
+      "atlas_rect": [
+        1229,
+        3,
+        78,
+        31
+      ]
+    },
+    "miya/jump/east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        464,
+        293,
+        27,
+        30
+      ],
+      "atlas_rect": [
+        1313,
+        3,
+        27,
+        30
+      ]
+    },
+    "miya/jump/south-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        364,
+        427,
+        108,
+        30
+      ],
+      "atlas_rect": [
+        1346,
+        3,
+        108,
+        30
+      ]
+    },
+    "miya/jump/south_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        430,
+        420,
+        77,
+        29
+      ],
+      "atlas_rect": [
+        1460,
+        3,
+        77,
+        29
+      ]
+    },
+    "miya/jump/east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        474,
+        421,
+        27,
+        33
+      ],
+      "atlas_rect": [
+        1543,
+        3,
+        27,
+        33
+      ]
+    },
+    "miya/run/south-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        358,
+        297,
+        102,
+        30
+      ],
+      "atlas_rect": [
+        1576,
+        3,
+        102,
+        30
+      ]
+    },
+    "miya/run/south_east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        429,
+        297,
+        81,
+        35
+      ],
+      "atlas_rect": [
+        1684,
+        3,
+        81,
+        35
+      ]
+    },
+    "miya/run/east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        429,
+        296,
+        30,
+        33
+      ],
+      "atlas_rect": [
+        1771,
+        3,
+        30,
+        33
+      ]
+    },
+    "miya/run/south-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        350,
+        277,
+        103,
+        31
+      ],
+      "atlas_rect": [
+        1807,
+        3,
+        103,
+        31
+      ]
+    },
+    "miya/run/south_east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        424,
+        281,
+        77,
+        30
+      ],
+      "atlas_rect": [
+        1916,
+        3,
+        77,
+        30
+      ]
+    },
+    "miya/run/east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        446,
+        260,
+        30,
+        30
+      ],
+      "atlas_rect": [
+        1999,
+        3,
+        30,
+        30
+      ]
+    },
+    "miya/run/south-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        361,
+        294,
+        101,
+        30
+      ],
+      "atlas_rect": [
+        3,
+        44,
+        101,
+        30
+      ]
+    },
+    "miya/run/south_east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        409,
+        291,
+        85,
+        40
+      ],
+      "atlas_rect": [
+        110,
+        44,
+        85,
+        40
+      ]
+    },
+    "miya/run/east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        417,
+        286,
+        33,
+        37
+      ],
+      "atlas_rect": [
+        201,
+        44,
+        33,
+        37
+      ]
+    },
+    "miya/run/south-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        352,
+        226,
+        98,
+        37
+      ],
+      "atlas_rect": [
+        240,
+        44,
+        98,
+        37
+      ]
+    },
+    "miya/run/south_east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        413,
+        275,
+        82,
+        30
+      ],
+      "atlas_rect": [
+        344,
+        44,
+        82,
+        30
+      ]
+    },
+    "miya/run/east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        444,
+        258,
+        30,
+        30
+      ],
+      "atlas_rect": [
+        432,
+        44,
+        30,
+        30
+      ]
+    },
+    "miya/swim/south-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        347,
+        300,
+        99,
+        30
+      ],
+      "atlas_rect": [
+        468,
+        44,
+        99,
+        30
+      ]
+    },
+    "miya/swim/south_east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        416,
+        300,
+        75,
+        30
+      ],
+      "atlas_rect": [
+        573,
+        44,
+        75,
+        30
+      ]
+    },
+    "miya/swim/east-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        440,
+        286,
+        27,
+        37
+      ],
+      "atlas_rect": [
+        654,
+        44,
+        27,
+        37
+      ]
+    },
+    "miya/swim/south-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        344,
+        305,
+        99,
+        30
+      ],
+      "atlas_rect": [
+        687,
+        44,
+        99,
+        30
+      ]
+    },
+    "miya/swim/south_east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        426,
+        278,
+        78,
+        36
+      ],
+      "atlas_rect": [
+        792,
+        44,
+        78,
+        36
+      ]
+    },
+    "miya/swim/east-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        519,
+        278,
+        27,
+        36
+      ],
+      "atlas_rect": [
+        876,
+        44,
+        27,
+        36
+      ]
+    },
+    "miya/swim/south-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        352,
+        297,
+        102,
+        30
+      ],
+      "atlas_rect": [
+        909,
+        44,
+        102,
+        30
+      ]
+    },
+    "miya/swim/south_east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        423,
+        278,
+        75,
+        33
+      ],
+      "atlas_rect": [
+        1017,
+        44,
+        75,
+        33
+      ]
+    },
+    "miya/swim/east-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        451,
+        260,
+        27,
+        26
+      ],
+      "atlas_rect": [
+        1098,
+        44,
+        27,
+        26
+      ]
+    },
+    "miya/swim/south-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        351,
+        293,
+        102,
+        30
+      ],
+      "atlas_rect": [
+        1131,
+        44,
+        102,
+        30
+      ]
+    },
+    "miya/swim/south_east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        416,
+        285,
+        64,
+        31
+      ],
+      "atlas_rect": [
+        1239,
+        44,
+        64,
+        31
+      ]
+    },
+    "miya/swim/east-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        497,
+        277,
+        24,
+        30
+      ],
+      "atlas_rect": [
+        1309,
+        44,
+        24,
+        30
+      ]
+    },
+    "miya/hold/south-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        341,
+        181,
+        105,
+        31
+      ],
+      "atlas_rect": [
+        1339,
+        44,
+        105,
+        31
+      ]
+    },
+    "miya/hold/south_east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        399,
+        176,
+        75,
+        31
+      ],
+      "atlas_rect": [
+        1450,
+        44,
+        75,
+        31
+      ]
+    },
+    "miya/hold/east-idle.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        453,
+        176,
+        25,
+        35
+      ],
+      "atlas_rect": [
+        1531,
+        44,
+        25,
+        35
+      ]
+    },
+    "miya/hold/south-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        350,
+        286,
+        99,
+        36
+      ],
+      "atlas_rect": [
+        1562,
+        44,
+        99,
+        36
+      ]
+    },
+    "miya/hold/south_east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        418,
+        287,
+        76,
+        30
+      ],
+      "atlas_rect": [
+        1667,
+        44,
+        76,
+        30
+      ]
+    },
+    "miya/hold/east-air.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        460,
+        280,
+        23,
+        34
+      ],
+      "atlas_rect": [
+        1749,
+        44,
+        23,
+        34
+      ]
+    },
+    "miya/hold/south-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        346,
+        406,
+        97,
+        30
+      ],
+      "atlas_rect": [
+        1778,
+        44,
+        97,
+        30
+      ]
+    },
+    "miya/hold/south_east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        422,
+        397,
+        77,
+        33
+      ],
+      "atlas_rect": [
+        1881,
+        44,
+        77,
+        33
+      ]
+    },
+    "miya/hold/east-crouch.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        473,
+        404,
+        27,
+        27
+      ],
+      "atlas_rect": [
+        1964,
+        44,
+        27,
+        27
+      ]
+    },
+    "miya/hold/south-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        359,
+        270,
+        89,
+        30
+      ],
+      "atlas_rect": [
+        3,
+        90,
+        89,
+        30
+      ]
+    },
+    "miya/hold/south_east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        424,
+        271,
+        76,
+        37
+      ],
+      "atlas_rect": [
+        98,
+        90,
+        76,
+        37
+      ]
+    },
+    "miya/hold/east-run-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        485,
+        283,
+        27,
+        33
+      ],
+      "atlas_rect": [
+        180,
+        90,
+        27,
+        33
+      ]
+    },
+    "miya/hold/south-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        364,
+        289,
+        106,
+        35
+      ],
+      "atlas_rect": [
+        213,
+        90,
+        106,
+        35
+      ]
+    },
+    "miya/hold/south_east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        432,
+        284,
+        83,
+        42
+      ],
+      "atlas_rect": [
+        325,
+        90,
+        83,
+        42
+      ]
+    },
+    "miya/hold/east-run-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        463,
+        274,
+        33,
+        33
+      ],
+      "atlas_rect": [
+        414,
+        90,
+        33,
+        33
+      ]
+    },
+    "miya/hold/south-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        343,
+        300,
+        110,
+        30
+      ],
+      "atlas_rect": [
+        453,
+        90,
+        110,
+        30
+      ]
+    },
+    "miya/hold/south_east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        408,
+        301,
+        94,
+        33
+      ],
+      "atlas_rect": [
+        569,
+        90,
+        94,
+        33
+      ]
+    },
+    "miya/hold/east-run-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        424,
+        289,
+        36,
+        37
+      ],
+      "atlas_rect": [
+        669,
+        90,
+        36,
+        37
+      ]
+    },
+    "miya/hold/south-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        361,
+        228,
+        97,
+        33
+      ],
+      "atlas_rect": [
+        711,
+        90,
+        97,
+        33
+      ]
+    },
+    "miya/hold/south_east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        418,
+        278,
+        77,
+        30
+      ],
+      "atlas_rect": [
+        814,
+        90,
+        77,
+        30
+      ]
+    },
+    "miya/hold/east-run-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        458,
+        252,
+        33,
+        33
+      ],
+      "atlas_rect": [
+        897,
+        90,
+        33,
+        33
+      ]
+    },
+    "miya/hold/south-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        350,
+        179,
+        103,
+        30
+      ],
+      "atlas_rect": [
+        936,
+        90,
+        103,
+        30
+      ]
+    },
+    "miya/hold/south-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        742
+      ],
+      "patch_rect": [
+        344,
+        179,
+        106,
+        30
+      ],
+      "atlas_rect": [
+        1045,
+        90,
+        106,
+        30
+      ]
+    },
+    "miya/hold/south-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        348,
+        176,
+        105,
+        31
+      ],
+      "atlas_rect": [
+        1157,
+        90,
+        105,
+        31
+      ]
+    },
+    "miya/hold/south-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        742
+      ],
+      "patch_rect": [
+        350,
+        173,
+        100,
+        30
+      ],
+      "atlas_rect": [
+        1268,
+        90,
+        100,
+        30
+      ]
+    },
+    "miya/hold/south-walk-4.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        350,
+        173,
+        103,
+        31
+      ],
+      "atlas_rect": [
+        1374,
+        90,
+        103,
+        31
+      ]
+    },
+    "miya/hold/south-walk-5.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        351,
+        173,
+        106,
+        30
+      ],
+      "atlas_rect": [
+        1483,
+        90,
+        106,
+        30
+      ]
+    },
+    "miya/hold/south_east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        383,
+        181,
+        81,
+        30
+      ],
+      "atlas_rect": [
+        1595,
+        90,
+        81,
+        30
+      ]
+    },
+    "miya/hold/south_east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        742
+      ],
+      "patch_rect": [
+        373,
+        174,
+        83,
+        37
+      ],
+      "atlas_rect": [
+        1682,
+        90,
+        83,
+        37
+      ]
+    },
+    "miya/hold/south_east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        392,
+        181,
+        81,
+        28
+      ],
+      "atlas_rect": [
+        1771,
+        90,
+        81,
+        28
+      ]
+    },
+    "miya/hold/south_east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        398,
+        182,
+        81,
+        30
+      ],
+      "atlas_rect": [
+        1858,
+        90,
+        81,
+        30
+      ]
+    },
+    "miya/hold/south_east-walk-4.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        403,
+        181,
+        82,
+        28
+      ],
+      "atlas_rect": [
+        1945,
+        90,
+        82,
+        28
+      ]
+    },
+    "miya/hold/south_east-walk-5.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        742
+      ],
+      "patch_rect": [
+        397,
+        178,
+        81,
+        33
+      ],
+      "atlas_rect": [
+        3,
+        138,
+        81,
+        33
+      ]
+    },
+    "miya/hold/south_east-walk-6.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        391,
+        179,
+        82,
+        30
+      ],
+      "atlas_rect": [
+        90,
+        138,
+        82,
+        30
+      ]
+    },
+    "miya/hold/south_east-walk-7.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        404,
+        178,
+        82,
+        33
+      ],
+      "atlas_rect": [
+        178,
+        138,
+        82,
+        33
+      ]
+    },
+    "miya/hold/east-walk-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        434,
+        179,
+        27,
+        33
+      ],
+      "atlas_rect": [
+        266,
+        138,
+        27,
+        33
+      ]
+    },
+    "miya/hold/east-walk-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        742
+      ],
+      "patch_rect": [
+        427,
+        177,
+        30,
+        30
+      ],
+      "atlas_rect": [
+        299,
+        138,
+        30,
+        30
+      ]
+    },
+    "miya/hold/east-walk-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        431,
+        177,
+        27,
+        34
+      ],
+      "atlas_rect": [
+        335,
+        138,
+        27,
+        34
+      ]
+    },
+    "miya/hold/east-walk-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        742
+      ],
+      "patch_rect": [
+        432,
+        177,
+        26,
+        30
+      ],
+      "atlas_rect": [
+        368,
+        138,
+        26,
+        30
+      ]
+    },
+    "miya/hold/south-swim-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        358,
+        268,
+        99,
+        36
+      ],
+      "atlas_rect": [
+        400,
+        138,
+        99,
+        36
+      ]
+    },
+    "miya/hold/south_east-swim-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        425,
+        284,
+        80,
+        28
+      ],
+      "atlas_rect": [
+        505,
+        138,
+        80,
+        28
+      ]
+    },
+    "miya/hold/east-swim-0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        450,
+        270,
+        27,
+        30
+      ],
+      "atlas_rect": [
+        591,
+        138,
+        27,
+        30
+      ]
+    },
+    "miya/hold/south-swim-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        356,
+        270,
+        97,
+        34
+      ],
+      "atlas_rect": [
+        624,
+        138,
+        97,
+        34
+      ]
+    },
+    "miya/hold/south_east-swim-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        407,
+        275,
+        80,
+        30
+      ],
+      "atlas_rect": [
+        727,
+        138,
+        80,
+        30
+      ]
+    },
+    "miya/hold/east-swim-1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        477,
+        272,
+        30,
+        30
+      ],
+      "atlas_rect": [
+        813,
+        138,
+        30,
+        30
+      ]
+    },
+    "miya/hold/south-swim-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        360,
+        274,
+        95,
+        30
+      ],
+      "atlas_rect": [
+        849,
+        138,
+        95,
+        30
+      ]
+    },
+    "miya/hold/south_east-swim-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        414,
+        274,
+        78,
+        30
+      ],
+      "atlas_rect": [
+        950,
+        138,
+        78,
+        30
+      ]
+    },
+    "miya/hold/east-swim-2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        432,
+        260,
+        25,
+        35
+      ],
+      "atlas_rect": [
+        1034,
+        138,
+        25,
+        35
+      ]
+    },
+    "miya/hold/south-swim-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        360,
+        273,
+        99,
+        30
+      ],
+      "atlas_rect": [
+        1065,
+        138,
+        99,
+        30
+      ]
+    },
+    "miya/hold/south_east-swim-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        410,
+        276,
+        85,
+        30
+      ],
+      "atlas_rect": [
+        1170,
+        138,
+        85,
+        30
+      ]
+    },
+    "miya/hold/east-swim-3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        467,
+        279,
+        29,
+        30
+      ],
+      "atlas_rect": [
+        1261,
+        138,
+        29,
+        30
+      ]
+    },
+    "miya/ride/mount.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        382,
+        278,
+        84,
+        33
+      ],
+      "atlas_rect": [
+        1296,
+        138,
+        84,
+        33
+      ]
+    },
+    "miya/ride/settled.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        355,
+        270,
+        86,
+        43
+      ],
+      "atlas_rect": [
+        1386,
+        138,
+        86,
+        43
+      ]
+    },
+    "miya/knockdown/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        289,
+        269,
+        97,
+        51
+      ],
+      "atlas_rect": [
+        1478,
+        138,
+        97,
+        51
+      ]
+    },
+    "miya/knockdown/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        407,
+        311,
+        86,
+        41
+      ],
+      "atlas_rect": [
+        1581,
+        138,
+        86,
+        41
+      ]
+    },
+    "miya/knockdown/3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        376,
+        311,
+        82,
+        41
+      ],
+      "atlas_rect": [
+        1673,
+        138,
+        82,
+        41
+      ]
+    },
+    "miya/weightless/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        341,
+        258,
+        96,
+        52
+      ],
+      "atlas_rect": [
+        1761,
+        138,
+        96,
+        52
+      ]
+    },
+    "miya/weightless/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        326,
+        236,
+        94,
+        53
+      ],
+      "atlas_rect": [
+        1863,
+        138,
+        94,
+        53
+      ]
+    },
+    "miya/carry/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        380,
+        176,
+        83,
+        31
+      ],
+      "atlas_rect": [
+        3,
+        197,
+        83,
+        31
+      ]
+    },
+    "miya/carry/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        370,
+        174,
+        76,
+        37
+      ],
+      "atlas_rect": [
+        92,
+        197,
+        76,
+        37
+      ]
+    },
+    "miya/carry/2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        743
+      ],
+      "patch_rect": [
+        384,
+        171,
+        72,
+        36
+      ],
+      "atlas_rect": [
+        174,
+        197,
+        72,
+        36
+      ]
+    },
+    "miya/carry/3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        380,
+        170,
+        72,
+        28
+      ],
+      "atlas_rect": [
+        252,
+        197,
+        72,
+        28
+      ]
+    },
+    "miya/carry/4.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        744
+      ],
+      "patch_rect": [
+        391,
+        168,
+        67,
+        27
+      ],
+      "atlas_rect": [
+        330,
+        197,
+        67,
+        27
+      ]
+    },
+    "miya/flute/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        344,
+        197,
+        97,
+        30
+      ],
+      "atlas_rect": [
+        403,
+        197,
+        97,
+        30
+      ]
+    },
+    "miya/flute/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        339,
+        195,
+        97,
+        30
+      ],
+      "atlas_rect": [
+        506,
+        197,
+        97,
+        30
+      ]
+    },
+    "miya/peek/0.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        384,
+        480
+      ],
+      "patch_rect": [
+        218,
+        125,
+        17,
+        21
+      ],
+      "atlas_rect": [
+        609,
+        197,
+        17,
+        21
+      ]
+    },
+    "miya/peek/1.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "patch_rect": [
+        427,
+        163,
+        30,
+        30
+      ],
+      "atlas_rect": [
+        632,
+        197,
+        30,
+        30
+      ]
+    },
+    "miya/peek/2.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        754
+      ],
+      "patch_rect": [
+        490,
+        163,
+        30,
+        34
+      ],
+      "atlas_rect": [
+        668,
+        197,
+        30,
+        34
+      ]
+    },
+    "miya/peek/3.webp:0:0": {
+      "source_rect": [
+        0,
+        0,
+        800,
+        748
+      ],
+      "patch_rect": [
+        690,
+        160,
+        30,
+        33
+      ],
+      "atlas_rect": [
+        704,
+        197,
+        30,
+        33
+      ]
+    }
+  },
+  "eye_free": [
+    "miya/idle-3.webp:0:0",
+    "miya/walk-3.webp:0:0",
+    "miya/walk-3.webp:384:0",
+    "miya/walk-3.webp:768:0",
+    "miya/walk-3.webp:1152:0",
+    "miya/idle-4.webp:0:0",
+    "miya/walk-4.webp:0:0",
+    "miya/walk-4.webp:384:0",
+    "miya/walk-4.webp:768:0",
+    "miya/walk-4.webp:1152:0",
+    "miya/walk-4.webp:1536:0",
+    "miya/walk-4.webp:1920:0",
+    "miya/jump/north_east-air.webp:0:0",
+    "miya/jump/north-air.webp:0:0",
+    "miya/jump/north_east-crouch.webp:0:0",
+    "miya/jump/north-crouch.webp:0:0",
+    "miya/run/north_east-0.webp:0:0",
+    "miya/run/north-0.webp:0:0",
+    "miya/run/north_east-1.webp:0:0",
+    "miya/run/north-1.webp:0:0",
+    "miya/run/north_east-2.webp:0:0",
+    "miya/run/north-2.webp:0:0",
+    "miya/run/north_east-3.webp:0:0",
+    "miya/run/north-3.webp:0:0",
+    "miya/swim/north_east-0.webp:0:0",
+    "miya/swim/north-0.webp:0:0",
+    "miya/swim/north_east-1.webp:0:0",
+    "miya/swim/north-1.webp:0:0",
+    "miya/swim/north_east-2.webp:0:0",
+    "miya/swim/north-2.webp:0:0",
+    "miya/swim/north_east-3.webp:0:0",
+    "miya/swim/north-3.webp:0:0",
+    "miya/hold/north_east-idle.webp:0:0",
+    "miya/hold/north-idle.webp:0:0",
+    "miya/hold/north_east-air.webp:0:0",
+    "miya/hold/north-air.webp:0:0",
+    "miya/hold/north_east-crouch.webp:0:0",
+    "miya/hold/north-crouch.webp:0:0",
+    "miya/hold/north_east-run-0.webp:0:0",
+    "miya/hold/north-run-0.webp:0:0",
+    "miya/hold/north_east-run-1.webp:0:0",
+    "miya/hold/north-run-1.webp:0:0",
+    "miya/hold/north_east-run-2.webp:0:0",
+    "miya/hold/north-run-2.webp:0:0",
+    "miya/hold/north_east-run-3.webp:0:0",
+    "miya/hold/north-run-3.webp:0:0",
+    "miya/hold/north_east-walk-0.webp:0:0",
+    "miya/hold/north_east-walk-1.webp:0:0",
+    "miya/hold/north_east-walk-2.webp:0:0",
+    "miya/hold/north_east-walk-3.webp:0:0",
+    "miya/hold/north-walk-0.webp:0:0",
+    "miya/hold/north-walk-1.webp:0:0",
+    "miya/hold/north-walk-2.webp:0:0",
+    "miya/hold/north-walk-3.webp:0:0",
+    "miya/hold/north-walk-4.webp:0:0",
+    "miya/hold/north-walk-5.webp:0:0",
+    "miya/hold/north_east-swim-0.webp:0:0",
+    "miya/hold/north-swim-0.webp:0:0",
+    "miya/hold/north_east-swim-1.webp:0:0",
+    "miya/hold/north-swim-1.webp:0:0",
+    "miya/hold/north_east-swim-2.webp:0:0",
+    "miya/hold/north-swim-2.webp:0:0",
+    "miya/hold/north_east-swim-3.webp:0:0",
+    "miya/hold/north-swim-3.webp:0:0",
+    "miya/knockdown/2.webp:0:0"
+  ]
+}

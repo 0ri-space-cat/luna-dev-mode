@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "oni/knockdown/0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "oni/knockdown/1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "oni/knockdown/2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "oni/knockdown/3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    }
+  ]
+}
