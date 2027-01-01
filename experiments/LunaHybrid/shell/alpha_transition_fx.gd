@@ -15,6 +15,9 @@ var saved3:Material
 var saved2:Material
 var saved_inherit:=false
 var sprite_bound:=false
+var boundary_cel:Sprite2D
+var boundary_source:Sprite2D
+var saved_cel_visible:=true
 var kind:=0
 var active:=false
 var t:=0.
@@ -51,6 +54,33 @@ func _bind_sprite():
  driver.scene.moon.material=material2
  driver.scene.moon._sprite.use_parent_material=true
  sprite_bound=true
+# When the actual native cel crosses the window edge, the SubViewport
+# would clip it before the inverse transformation has a chance to play.
+# Present the same atlas cel/flip, transform and material in the containing
+# shell, hiding the original cel. There is still exactly one visible Luna.
+func _boundary_cel_at(foot:Vector2):
+ if kind!=1:return
+ var r:Rect2=driver.content_rect()
+ var near_edge:=not r.grow(-36.).has_point(foot)
+ if not near_edge:
+  _clear_boundary_cel();return
+ var source:Sprite2D=driver.scene.moon._sprite
+ if not is_instance_valid(boundary_cel):
+  boundary_source=source;saved_cel_visible=source.visible
+  boundary_cel=source.duplicate(0) as Sprite2D
+  driver.host.add_child(boundary_cel);boundary_cel.z_index=10
+  boundary_cel.use_parent_material=false;boundary_cel.material=material2
+ source.hide();boundary_cel.show()
+ boundary_cel.texture=source.texture;boundary_cel.flip_h=source.flip_h;boundary_cel.flip_v=source.flip_v
+ boundary_cel.region_enabled=source.region_enabled;boundary_cel.region_rect=source.region_rect
+ boundary_cel.hframes=source.hframes;boundary_cel.vframes=source.vframes;boundary_cel.frame=source.frame
+ var stretch:Vector2=r.size/Vector2(driver.viewport.size)
+ var project:=Transform2D(Vector2(stretch.x,0.),Vector2(0.,stretch.y),r.position)
+ boundary_cel.global_transform=project*source.get_global_transform_with_canvas()
+func _clear_boundary_cel():
+ if is_instance_valid(boundary_source):boundary_source.visible=saved_cel_visible
+ if is_instance_valid(boundary_cel):boundary_cel.hide();boundary_cel.queue_free()
+ boundary_cel=null;boundary_source=null
 func _use_shader(mat:ShaderMaterial,q:float,view_size:Vector2,box:Rect2):
  mat.set_shader_parameter("distortion",q)
  mat.set_shader_parameter("motion_time",t*DUR)
@@ -101,7 +131,9 @@ func visual(dt:float,progress:float):
   if not native_box.has_area():native_box=Rect2(Vector2(200.,120.),Vector2(160.,300.))
   _use_shader(material2,q,Vector2(driver.viewport.size),native_box)
   point=driver._screen_foot()
+  _boundary_cel_at(point)
  else:
+  _clear_boundary_cel()
   var ratio:float=lerpf(1.,driver.apparent_ratio,q)
   var jitter:=_rhythm(q)
   f.outer_point+=jitter;f._position_model()
@@ -114,7 +146,7 @@ func visual(dt:float,progress:float):
  if kind==6:_voxels(progress)
 func finish():
  if not active:return
- _clear_voxels()
+ _clear_voxels();_clear_boundary_cel()
  var moon:Node2D=driver.scene.moon
  if sprite_bound:
   moon.material=saved2;moon._sprite.use_parent_material=saved_inherit

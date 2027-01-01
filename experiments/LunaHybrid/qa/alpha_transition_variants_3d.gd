@@ -41,9 +41,24 @@ func test():
  if variant==6 and DisplayServer.get_name()!="headless":
   assert(a.visual_transfer.voxel_palette.size()>=12,"actual rendered avatar cells must be acquired")
  await screenshot("native")
- # Same real Escape route and reverse on all variants.
- tap(KEY_ESCAPE);await reel(ceili(hz*.9),"return")
- assert(not a.scene.active and model.visible and f.outside and w.player.get_rid()==rid and not a.visual_transfer.active)
+ # Actual reverse mouse carry across the boundary while held. The old
+ # cel stays visible beyond clipping during the first half of the fairy.
+ var native_pick:=alpha_outer(a,a.scene._self_click_bounds().get_center())
+ var outside:=Vector2(100.,a.content_rect().end.y+18.)
+ motion(native_pick);button(native_pick,true);motion(outside,true)
+ assert(a.transition>=0. and not a.entering and a.held_transfer)
+ await frames(2)
+ if variant==1:
+  var cel:Sprite2D=a.visual_transfer.boundary_cel
+  var orig:Sprite2D=a.scene.moon._sprite
+  assert(is_instance_valid(cel) and cel.visible and not orig.visible and not model.visible and cel.texture==orig.texture)
+  var scale_factor:Vector2=a.content_rect().size/Vector2(a.viewport.size)
+  var expected:Vector2=a.content_rect().position+orig.get_global_transform_with_canvas().origin*scale_factor
+  assert(cel.global_position.distance_to(expected)<.1,"exact shell projection of the native cel")
+ await reel(ceili(hz*.9),"return")
+ assert(not a.scene.active and model.visible and f.outside and f.drag_held and w.player.get_rid()==rid and not a.visual_transfer.active)
+ button(outside,false);await frames(2)
+ assert(not f.drag_held and not is_instance_valid(a.visual_transfer.boundary_cel))
  await screenshot("reverse")
  assert(f.return_to_game(true,"VARIANT_PROOF") and w.player.get_rid()==rid and model==w.girl and not f.outside)
  print("PASS actual Alpha expressive visual ",variant," ",hz," same native actor")
