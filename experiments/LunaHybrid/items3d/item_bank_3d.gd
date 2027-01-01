@@ -28,7 +28,11 @@ static func _style(root:Node3D):
   var line:=mat.next_pass as ShaderMaterial
   if line!=null:
    var stroke:float=line.get_shader_parameter("stroke")
+   var weight:float=line.get_shader_parameter("ink_weight")
+   var extent:Vector3=line.get_shader_parameter("ink_extent")
+   var welded:bool=line.get_shader_parameter("ink_welded_normal")
    line.shader=Line;line.set_shader_parameter("stroke",stroke)
+   line.set_shader_parameter("ink_weight",weight);line.set_shader_parameter("ink_extent",extent);line.set_shader_parameter("ink_welded_normal",welded)
 
 const CORK="d49b58"
 const INK="432b53"
