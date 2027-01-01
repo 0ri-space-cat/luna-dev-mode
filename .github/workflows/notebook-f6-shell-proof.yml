@@ -1,0 +1,133 @@
+name: F6 Original vs 3D Yuki Shell Proof
+on:
+  push:
+    branches: [proof/luna-3d-notebook-f6-shell-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Run actual 3D original notebook shell
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_NOTEBOOK_F6_SHELL_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_f6_shell_3d.gd > "$out/notebook.log" 2>&1
+          cat "$out/notebook.log"
+          grep -q 'PASS real F6 notebook shell original boot' "$out/notebook.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/notebook.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 12
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-3d-${{ matrix.fps }}-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
+  reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ecd0804dca77ab19a62f20956402f5c14111374c
+          sparse-checkout: game
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Capture actual unmodified reference F6 scene
+        working-directory: game
+        run: |
+          out="$GITHUB_WORKSPACE/reference-frames"
+          mkdir -p "$out"
+          export NOTEBOOK_CAPTURE="$out"
+          cat > tests/capture_f6_yuki_compare.gd <<'GDSCRIPT'
+          extends "res://tests/test_meadows_notebook.gd"
+          var shell:Node
+          func at_time(t:float,name:String):
+           while shell._opening_t>=0. and shell._opening_t+0.00001<t:await process_frame
+           await _capture(name+".png")
+           print("F6 BOOT sample ",name," actual=",shell._opening_t)
+          func click(at:Vector2):
+           var m:=InputEventMouseMotion.new();m.position=at;root.push_input(m,true)
+           for down in [true,false]:
+            var e:=InputEventMouseButton.new();e.position=at;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=down;root.push_input(e,true)
+          func button(node:Node,caption:String)->Button:
+           for b:Button in node.find_children("*","Button",true,false):
+            if b.tooltip_text==caption or b.text==caption:return b
+           return null
+          func frames(n:int):
+           for i in n:await physics_frame
+           await process_frame
+          func app(id:String):
+           click(shell._controls["desktop_"+id].get_global_rect().get_center());await frames(5);assert(shell._wm.active==id)
+          func _test():
+           var hz:=int(OS.get_environment("LUNA_MODULE_FPS"));Engine.physics_ticks_per_second=hz;root.content_scale_size=Vector2i(1280,720);root.size=Vector2i(1280,720)
+           var world:=Entry.instantiate();root.add_child(world);await frames(hz/2)
+           shell=world.notebook;assert(world.hud.activate_tool("laptop"));_key(world,KEY_ENTER)
+           assert(shell._opening_t>=0.)
+           await at_time(0.,"00-boot-0");await at_time(.5,"01-boot-05");await at_time(1.5,"02-boot-15");await at_time(2.65,"03-boot-265")
+           await frames(4);assert(shell._opening_t<0. and shell._desktop.visible and shell._wm.is_open("scripts"))
+           await _capture("04-library-dock.png")
+           await app("notes");var notes:Control=shell._wm.window_for("notes").find_child("YukiJournalApp",true,false);var detail:=button(notes,"Двойной всплеск");assert(detail!=null);click(detail.get_global_rect().get_center());await frames(3);await _capture("05-notes-real.png")
+           await app("messages");var messages:Control=shell._wm.window_for("messages").find_child("YukiJournalApp",true,false);var oni:=button(messages,"Они");assert(oni!=null);click(oni.get_global_rect().get_center());await frames(3);await _capture("06-messages-real.png")
+           await app("gallery");var gallery:Control=shell._wm.window_for("gallery").find_child("YukiJournalApp",true,false);var thumb:=button(gallery,"Озеро Дубликатов");assert(thumb!=null);click(thumb.get_global_rect().get_center());await frames(3);await _capture("07-gallery-real.png")
+           await app("trash");await _capture("08-trash-real.png")
+           await app("wallpaper");var previous:int=shell._wallpaper_index;var change:Button=shell._controls["wallpaper_"+str((previous+1)%5)];click(change.get_global_rect().get_center());await frames(4);assert(shell._wallpaper_index==(previous+1)%5);await _capture("09-wallpaper-real.png")
+           var restore:Button=shell._controls["wallpaper_"+str(previous)];click(restore.get_global_rect().get_center());await frames(4)
+           await app("scripts");click(shell._controls["desktop_scripts"].get_global_rect().get_center());await frames(4);assert(not shell._wm.is_open("scripts"));await _capture("10-minimize-original-dock.png")
+           click(shell._controls["desktop_scripts"].get_global_rect().get_center());await frames(4);_key(world,KEY_ESCAPE);_key(world,KEY_ENTER);await frames(hz*3);assert(shell._wm.active=="scripts" and shell._wm.is_open("notes"));await _capture("11-reopen-persistent-windows.png")
+           print("PASS exact F6 original native notebook boot and apps ",hz);quit()
+          GDSCRIPT
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://tests/capture_f6_yuki_compare.gd > "$out/reference.log" 2>&1
+          cat "$out/reference.log"
+          grep -q 'PASS exact F6 original native notebook' "$out/reference.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/reference.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 12
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-f6-${{ matrix.fps }}
+          path: reference-frames/
+          retention-days: 7
