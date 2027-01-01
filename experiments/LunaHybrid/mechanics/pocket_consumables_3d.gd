@@ -1,5 +1,5 @@
 extends Node3D
-## Six ordinary F6 pockets; each contains one persistent rigid body or is
+## Six initially visible F6 pockets; each contains one persistent rigid body or is
 ## empty. The approved HUD projects IDs, never creates inventory objects.
 const Models=preload("res://mechanics/consumable_models_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -13,6 +13,7 @@ var world:Node3D
 var gameplay:Node
 var ui:Node
 var slots:Array[String]=["","","","","",""]
+var capacity:=6
 var records:Dictionary={}
 var pointer:=Vector2.INF
 var candidate:Dictionary={}
@@ -33,10 +34,23 @@ func setup(owner:Node3D,g:Node):
  _sync()
 
 func owns(id:String)->bool:return records.has(id)
-func first_free_slot()->int:return slots.find("")
+func first_free_slot()->int:
+ for i:int in capacity:
+  if slots[i].is_empty():return i
+ return -1
+# A bag is a visible prefix of its persistent storage. Hiding a slot
+# neither deletes a body nor frees it for a new pickup. Expansion restores
+# the same slot and identity, just as in the original F6 inventory.
+func set_capacity(value:int)->bool:
+ if value<0 or value>ui.hud.BAG_MAX or busy() or not drag.is_empty() or not candidate.is_empty() or not pickup_flight.is_empty():return false
+ if value>slots.size():
+  while slots.size()<value:slots.append("")
+ capacity=value
+ _sync()
+ return true
 func active_id()->String:
  var i:int=ui.hud.slot_selected
- return slots[i] if i>=0 and i<slots.size() and owns(slots[i]) and records[slots[i]].slot==i else ""
+ return slots[i] if i>=0 and i<capacity and owns(slots[i]) and records[slots[i]].slot==i else ""
 func selected()->bool:return not active_id().is_empty()
 func active_record()->Dictionary:return records.get(active_id(),{})
 func busy()->bool:return not eating.is_empty()
@@ -54,14 +68,14 @@ func make_dose_model(effects:Array)->Node3D:
  if is_instance_valid(a) and a.has_method("dose_color"):color=a.dose_color(effects)
  return Models.vial(color)
 func _sync():
- ui.hud.items.assign(slots)
+ ui.hud.items.assign(slots.slice(0,capacity))
  for id:String in records:ui.hud.instance_item_art[id]="donut" if records[id].kind=="food" else "potion"
  if not selected():ui.hud.slot_selected=-1
  ui.hud.queue_redraw()
 
 func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:Vector3=Vector3.INF,portions_value:int=1)->bool:
  if not id.is_valid_identifier() or owns(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
- if slot>=slots.size() or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
+ if slot>=capacity or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
  var model:=Models.donut() if kind=="food" else make_dose_model(effects)
  var body:=RigidBody3D.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
  body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.continuous_cd=true
@@ -129,7 +143,7 @@ func _place(r:Dictionary,p:Vector3):
  b.linear_velocity=Vector3.DOWN*8.*Stage.UNIT;b.angular_velocity=Vector3.ZERO
  if ui.hud.slot_selected>=0 and not selected():ui.hud.slot_selected=-1
 func _store(r:Dictionary,slot:int)->bool:
- if slot<0 or slot>=slots.size() or not slots[slot].is_empty() or not _reachable(r):return false
+ if slot<0 or slot>=capacity or not slots[slot].is_empty() or not _reachable(r):return false
  _finish_pickup()
  var b:RigidBody3D=r.body;var m:Node3D=r.model
  var origin:Transform3D=m.global_transform
@@ -153,7 +167,7 @@ func _select(slot:int):
  gameplay.grip.restore(world.girl,true)
  ui.hud.slot_selected=slot;ui._cancel_compass_drag();ui._cancel_hourglass_drag(true);ui.hud.queue_redraw()
 func select_slot(slot:int)->bool:
- if slot<0 or slot>=slots.size() or not owns(slots[slot]):return false
+ if slot<0 or slot>=capacity or not owns(slots[slot]):return false
  _select(slot);return true
 func deselect():
  ui.hud.slot_selected=-1;ui.hud.queue_redraw()
@@ -262,7 +276,7 @@ func sync_field(dt:float):
 
 func _slot_at(point:Vector2)->int:
  if not ui.hud.bag_open:return -1
- for i in slots.size():
+ for i in capacity:
   if ui.hud.slot_visual_rect(i).has_point(point):return i
  return -1
 func update_offer():
@@ -274,7 +288,7 @@ func update_offer():
   if not ui.hud.bag_open:ui._consume_offer={};return
   if _valid_dose(r):
    bounds=ui.hud.slot_visual_rect(r.slot)
-   for i in range(r.slot%ui.hud.BAG_COLUMNS,slots.size(),ui.hud.BAG_COLUMNS):bounds=bounds.merge(ui.hud.slot_visual_rect(i))
+   for i in range(r.slot%ui.hud.BAG_COLUMNS,capacity,ui.hud.BAG_COLUMNS):bounds=bounds.merge(ui.hud.slot_visual_rect(i))
  else:
   var former:Dictionary=records.get(str(ui._consume_offer.get("id","")),{})
   if not former.is_empty() and former.slot<0 and _valid_dose(former) and (ui._consume_offer.get("hover",Rect2()) as Rect2).has_point(pointer):r=former
@@ -426,7 +440,7 @@ func snapshot()->Dictionary:
   var b:RigidBody3D=r.body
   var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=b.linear_velocity/maxf(.1,float(r.pace));var av:Vector3=b.angular_velocity/maxf(.1,float(r.pace))
   items.append({"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z],"model":str(r.model.get_instance_id()),"last_support":[r.last_support.x,r.last_support.y,r.last_support.z] if r.last_support.is_finite() else null})
- return {"slots":slots.duplicate(),"items":items,"busy":busy() or not candidate.is_empty() or not drag.is_empty() or not pickup_flight.is_empty() or not throw_press.is_empty() or not offer_press.is_empty() or switch_press}
+ return {"slots":slots.duplicate(),"capacity":capacity,"items":items,"busy":busy() or not candidate.is_empty() or not drag.is_empty() or not pickup_flight.is_empty() or not throw_press.is_empty() or not offer_press.is_empty() or switch_press}
 
 func _notification(what:int):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(ui):

@@ -338,10 +338,12 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 # Same-roster physical pocket history. Consumption, recipe edits and
 # new/missing identities are still deliberately not rewindable here.
 func _pocket_plan(snapshot:Variant)->Dictionary:
-	if not snapshot is Dictionary or not snapshot.has_all(["slots","items","busy"]) or not snapshot.busy is bool or snapshot.busy or not snapshot.slots is Array or snapshot.slots.size()!=6 or not snapshot.items is Array:return {}
+	if not snapshot is Dictionary or not snapshot.has_all(["slots","items","busy"]) or not snapshot.busy is bool or snapshot.busy or not snapshot.slots is Array or snapshot.slots.size()<6 or snapshot.slots.size()>60 or not snapshot.items is Array:return {}
 	var pockets:Node=g.pockets
 	if not is_instance_valid(pockets) or snapshot.items.size()!=pockets.records.size():return {}
 	var rows:Dictionary={};var slots:Array=snapshot.slots
+	var capacity:Variant=snapshot.get("capacity",6)
+	if not DoseProfile.whole_in_range(capacity,0,slots.size()) or (not snapshot.has("capacity") and slots.size()!=6):return {}
 	for state in snapshot.items:
 		if not state is Dictionary or not state.has_all(["id","instance","kind","effects","edible","portions","slot","position","rotation","velocity","angular_velocity"]):return {}
 		var id:Variant=state.id
@@ -349,7 +351,7 @@ func _pocket_plan(snapshot:Variant)->Dictionary:
 		var r:Dictionary=pockets.records[id];var b:RigidBody3D=r.body;var m:Node3D=r.model
 		if not is_instance_valid(b) or not is_instance_valid(m) or b.is_queued_for_deletion() or m.is_queued_for_deletion() or b.get_parent()!=pockets or m.get_parent()!=b or b.get_meta("pocket_id","")!=id:return {}
 		if state.instance!=str(b.get_instance_id()) or state.kind!=r.kind or not state.edible is bool or state.edible!=r.edible or not DoseProfile.whole_in_range(state.portions,0,16) or int(state.portions)!=r.portions or _canon(state.effects)!=_canon(r.effects):return {}
-		if not DoseProfile.whole_in_range(state.slot,-1,5):return {}
+		if not DoseProfile.whole_in_range(state.slot,-1,slots.size()-1):return {}
 		if r.slot>=0:
 			if pockets.slots[r.slot]!=id or not b.freeze or b.visible or b.collision_layer!=0 or b.collision_mask!=0:return {}
 		elif b.freeze or not b.visible or b.collision_layer!=4 or b.collision_mask!=MASK:return {}
@@ -375,7 +377,7 @@ func _pocket_plan(snapshot:Variant)->Dictionary:
 		rows[id]=row
 	for i in slots.size():
 		if not slots[i] is String or (slots[i]!="" and (not rows.has(slots[i]) or int(rows[slots[i]].slot)!=i)):return {}
-	return {"slots":slots.duplicate(),"rows":rows}
+	return {"slots":slots.duplicate(),"capacity":int(capacity),"rows":rows}
 func _pocket_geometry(plan:Dictionary,planned:Array[Dictionary],excluded:Array[RID])->bool:
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id]
@@ -393,7 +395,7 @@ func _pocket_geometry(plan:Dictionary,planned:Array[Dictionary],excluded:Array[R
 	return true
 func _apply_pockets(plan:Dictionary,pace:float):
 	var p:Node=g.pockets
-	p.deselect();p.slots.assign(plan.slots)
+	p.deselect();p.slots.assign(plan.slots);p.capacity=plan.capacity
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
 		r.slot=int(state.slot);r.pace=pace;r.last_support=read_vec(state.last_support)
@@ -404,7 +406,7 @@ func _apply_pockets(plan:Dictionary,pace:float):
 	p.sync_field(0.);p._sync()
 func _pockets_match(plan:Dictionary)->bool:
 	var p:Node=g.pockets
-	if p.slots!=plan.slots or p.selected() or p.busy() or not _same_keys(p.records,plan.rows):return false
+	if p.slots!=plan.slots or p.capacity!=plan.capacity or p.selected() or p.busy() or not _same_keys(p.records,plan.rows):return false
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
 		if str(b.get_instance_id())!=state.instance or str(r.model.get_instance_id())!=state.model or r.model.get_parent()!=b or r.slot!=int(state.slot) or r.portions!=int(state.portions) or r.kind!=state.kind or r.edible!=state.edible or _canon(r.effects)!=_canon(state.effects):return false

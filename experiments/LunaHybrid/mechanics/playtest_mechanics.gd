@@ -411,6 +411,9 @@ func hud_hack_spec(id:String)->Dictionary:
 	var field:Dictionary={}
 	var title:String=""
 	var portrait:Texture2D
+	if id=="BACKPACK":
+		var capacity:Dictionary={"id":"SLOT_CAPACITY","label":"SLOT_CAPACITY","kind":"int","min":0,"max":hud.hud.BAG_MAX,"step":1,"value":pockets.capacity,"decimal":str(pockets.capacity)}
+		return {"title":"Рюкзак","tabs":{"Ячейки":[capacity]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 	match id:
 		"HEALTH":title="Здоровье";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/health.webp");field={"id":"max_health","label":"MAX_HEALTH","kind":"int","min":1,"max":200,"step":1,"value":int(max_health)}
 		"MANA":title="Мана";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/mana.webp");field={"id":"MANA","kind":"int","min":0,"max":100,"step":1,"value":int(mana)}
@@ -437,6 +440,20 @@ func _commit_hud_hack(id:String,values:Dictionary)->bool:
 	hud.set_status([health,mana,stamina],[max_health,100.,100.])
 	hud.close_hack();return true
 func apply_hack(id:String,values:Dictionary):
+	if id=="BACKPACK":
+		if not direct_hack.system_lease_valid(id):return
+		if values.is_empty():hud.close_hack();return
+		var n:Variant=values.get("SLOT_CAPACITY")
+		if n is String:
+			# The negative-capacity vortex is a different physical mechanic;
+			# this port implements real nonnegative capacity only.
+			var digits:String=n.trim_prefix("+")
+			if not digits.is_valid_int() or digits.begins_with("-") or digits.length()>2:
+				hud.editor.reject_value("SLOT_CAPACITY","Введите целое число от 0 до 60.");return
+			n=digits.to_int()
+		if values.size()!=1 or not (n is int or n is float) or not is_finite(float(n)) or float(n)!=floorf(float(n)) or float(n)<0. or float(n)>hud.hud.BAG_MAX or not pockets.set_capacity(int(n)):
+			hud.editor.reject_value("SLOT_CAPACITY","Введите целое число от 0 до 60.");return
+		hud.close_hack();return
 	if id in ["HEALTH","MANA","STAMINA","MINIMAP"]:_commit_hud_hack(id,values);return
 	if id=="PLAYER_CURSOR":direct_hack.commit_cursor(values);return
 	if id=="CLOCK":
