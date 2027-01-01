@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -32,6 +32,7 @@ var item_glow:Node
 var cold_surfaces:Node3D
 var electro:Node3D
 var mist:Node3D
+var magnet:Node3D
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -60,6 +61,7 @@ func setup(g:Node):
 	cold_surfaces=preload("res://mechanics/alchemy_cold_surface_3d.gd").new();add_child(cold_surfaces);cold_surfaces.setup(g)
 	electro=preload("res://mechanics/alchemy_electric_3d.gd").new();add_child(electro);electro.setup(g,self)
 	mist=preload("res://mechanics/alchemy_mist_3d.gd").new();add_child(mist);mist.setup(world)
+	magnet=preload("res://mechanics/alchemy_magnet_3d.gd").new();add_child(magnet);magnet.setup(g)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -120,6 +122,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="MAGNET"):return Color("#c2aaf0")
 	if effects.any(func(e):return e.id=="ANGEL_AURA"):return Color("#fff0ac")
 	if effects.any(func(e):return e.id=="MIST"):return Color("#bda6fa")
 	if effects.any(func(e):return e.id=="JET"):return Color("#ffc2a3")
@@ -199,8 +202,21 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s);_finish_magnet(body,s)
 	if s.has("baseline"):s.remaining=0.;_set_titan(body,false)
+func _start_magnet(body:Node3D,seconds:float):
+	var s:=_binding(body);s.magnet_remaining=maxf(float(s.get("magnet_remaining",0.)),seconds);body.set_meta("alchemy_magnet_active",true)
+	if not is_instance_valid(s.get("magnet_art")):
+		var art:=preload("res://mechanics/alchemy_magnet_art_3d.gd").new();body.add_child(art);s.magnet_art=art
+	_present_magnet(body,s)
+func _present_magnet(body:Node3D,s:Dictionary):
+	if not is_instance_valid(s.get("magnet_art")):return
+	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	s.magnet_art.present(shape.radius,shape.height,gameplay.world_clock.world_seconds)
+func _finish_magnet(body:Node3D,s:Dictionary):
+	if is_instance_valid(s.get("magnet_art")):s.magnet_art.hide();s.magnet_art.queue_free()
+	s.erase("magnet_art");s.erase("magnet_remaining")
+	if is_instance_valid(body) and body.has_meta("alchemy_magnet_active"):body.remove_meta("alchemy_magnet_active")
 func _start_angel(body:Node3D,seconds:float):
 	var s:=_binding(body);s.angel_remaining=maxf(float(s.get("angel_remaining",0.)),seconds);body.set_meta("alchemy_angel_active",true)
 	if not is_instance_valid(s.get("angel_art")):
@@ -385,6 +401,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"ENERGY":_start_energy(body,float(e.value))
 			"GLOW":_start_glow(body,float(e.value))
 			"ANGEL_AURA":_start_angel(body,float(e.value))
+			"MAGNET":_start_magnet(body,float(e.value))
 			"ROOTS":roots.apply_at(body.global_position,float(e.value))
 			"HYDRO":_hydro(body,float(e.value))
 			"CHILL":_chill(body,float(e.value))
@@ -732,18 +749,22 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt))
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt));magnet.begin_tick()
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s);_set_titan(body,false)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s);_finish_magnet(body,s);_set_titan(body,false)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
 		electro.advance_body(body,s,pace)
+		if s.has("magnet_remaining"):
+			s.magnet_remaining=maxf(0.,float(s.magnet_remaining)-pace)
+			if s.magnet_remaining<=.00001:_finish_magnet(body,s)
+			else:_present_magnet(body,s);magnet.pull(body,gameplay.world_clock.sim_delta(dt))
 		if s.has("angel_remaining"):
 			s.angel_remaining=maxf(0.,float(s.angel_remaining)-pace)
 			if s.angel_remaining<=.00001:_finish_angel(body,s)
@@ -819,7 +840,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining") and not s.has("glide_remaining") and not s.has("jet_remaining") and not s.has("angel_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining") and not s.has("glide_remaining") and not s.has("jet_remaining") and not s.has("angel_remaining") and not s.has("magnet_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 

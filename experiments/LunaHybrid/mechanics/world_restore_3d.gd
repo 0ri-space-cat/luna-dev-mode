@@ -66,18 +66,20 @@ func _status_capture()->Dictionary:
 		var glide_active:bool=b.has_meta("alchemy_glide_active")
 		var jet_active:bool=b.has_meta("alchemy_jet_active")
 		var angel_active:bool=b.has_meta("alchemy_angel_active")
+		var magnet_active:bool=b.has_meta("alchemy_magnet_active")
 		if b.has_meta("alchemy_jet_thrust"):return {}
 		if b.has_meta("alchemy_glide_lift"):return {}
 		if b.has_meta("alchemy_burn_extend"):return {}
 		if not a.is_empty():
-			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining","baseline","remaining","mode","expected","energy_remaining","tempo","tempo_factor","tempo_art","glow_remaining","glow_light","wet_remaining","wet_art","chill_remaining","charge","charge_art","stone_remaining","stone_art","glide_remaining","glide_art","jet_remaining","jet_art","angel_remaining","angel_art"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
-			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining") and not a.has("baseline") and not a.has("energy_remaining") and not a.has("tempo") and not a.has("glow_remaining") and not a.has("wet_remaining") and not a.has("chill_remaining") and not a.has("charge") and not a.has("stone_remaining") and not a.has("glide_remaining") and not a.has("jet_remaining") and not a.has("angel_remaining"):return {}
+			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining","baseline","remaining","mode","expected","energy_remaining","tempo","tempo_factor","tempo_art","glow_remaining","glow_light","wet_remaining","wet_art","chill_remaining","charge","charge_art","stone_remaining","stone_art","glide_remaining","glide_art","jet_remaining","jet_art","angel_remaining","angel_art","magnet_remaining","magnet_art"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
+			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining") and not a.has("baseline") and not a.has("energy_remaining") and not a.has("tempo") and not a.has("glow_remaining") and not a.has("wet_remaining") and not a.has("chill_remaining") and not a.has("charge") and not a.has("stone_remaining") and not a.has("glide_remaining") and not a.has("jet_remaining") and not a.has("angel_remaining") and not a.has("magnet_remaining"):return {}
 		if sleep_active!=a.has("sleep_remaining") or (sleep_active and b.get_meta("alchemy_sleep_active")!=true) or (social!="")!=a.has("social_remaining"):return {}
 		if burn_active!=a.has("burn_remaining") or (burn_active and b.get_meta("alchemy_burn_active")!=true):return {}
 		if energy_active!=a.has("energy_remaining") or (energy_active and b.get_meta("alchemy_energy_active")!=true):return {}
 		if glow_active!=a.has("glow_remaining") or a.has("glow_light")!=glow_active or (glow_active and (b.get_meta("alchemy_glow_active")!=true or not is_instance_valid(a.glow_light) or a.glow_light.get_parent()!=b)):return {}
 		if wet_active!=a.has("wet_remaining") or a.has("wet_art")!=wet_active or (wet_active and (b.get_meta("alchemy_wet_active")!=true or not is_instance_valid(a.wet_art) or a.wet_art.get_parent()!=b or burn_active or (not player and (b.burned>0. or b.frozen>0.)))):return {}
 		if chill_active!=a.has("chill_remaining") or (chill_active and (b.get_meta("alchemy_chill_active")!=true or wet_active or burn_active or (not player and (b.burned>0. or b.frozen>0.)))):return {}
+		if magnet_active!=a.has("magnet_remaining") or a.has("magnet_art")!=magnet_active or (magnet_active and (b.get_meta("alchemy_magnet_active")!=true or not is_instance_valid(a.magnet_art) or a.magnet_art.get_parent()!=b)):return {}
 		if angel_active!=a.has("angel_remaining") or a.has("angel_art")!=angel_active or (angel_active and (b.get_meta("alchemy_angel_active")!=true or not is_instance_valid(a.angel_art) or a.angel_art.get_parent()!=b)):return {}
 		if jet_active!=a.has("jet_remaining") or a.has("jet_art")!=jet_active or (jet_active and (b.get_meta("alchemy_jet_active")!=true or not is_instance_valid(a.jet_art) or a.jet_art.get_parent()!=b)):return {}
 		if glide_active!=a.has("glide_remaining") or a.has("glide_art")!=glide_active or (glide_active and (b.get_meta("alchemy_glide_active")!=true or not is_instance_valid(a.glide_art) or a.glide_art.get_parent()!=b)):return {}
@@ -99,6 +101,7 @@ func _status_capture()->Dictionary:
 		if glide_active:row.glide=a.glide_remaining
 		if jet_active:row.jet=a.jet_remaining
 		if angel_active:row.angel=a.angel_remaining
+		if magnet_active:row.magnet=a.magnet_remaining
 		if ["tempo_factor","tempo_art"].any(func(k):return a.has(k)!=a.has("tempo")):return {}
 		if a.has("tempo"):
 			if not is_instance_valid(a.tempo_art) or a.tempo_art.is_queued_for_deletion() or a.tempo_art.get_parent()!=b or not is_equal_approx(a.tempo_art.rate,float(a.tempo_factor)):return {}
@@ -117,9 +120,9 @@ func _status_capture()->Dictionary:
 		if sources.get(id)!=b or not rows.has(id):return {}
 	return {"rows":rows}
 func _has_lease(row:Dictionary)->bool:
-	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease") or row.has("energy") or row.has("tempo") or row.has("glow") or row.has("wet") or row.has("chill") or row.has("electric") or row.has("stone") or row.has("glide") or row.has("jet") or row.has("angel")
+	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease") or row.has("energy") or row.has("tempo") or row.has("glow") or row.has("wet") or row.has("chill") or row.has("electric") or row.has("stone") or row.has("glide") or row.has("jet") or row.has("angel") or row.has("magnet")
 func _valid_status(row:Variant,player:=false)->bool:
-	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet","chill","electric","stone","glide","jet","angel"]):return false
+	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet","chill","electric","stone","glide","jet","angel","magnet"]):return false
 	if row.has("regen") and not bound(row.regen,.000000001,DoseProfile.REGEN_LIMIT):return false
 	if row.has("burn") and not bound(row.burn,.000000001,DoseProfile.PYRO_LIMIT):return false
 	if row.has("energy") and not bound(row.energy,.000000001,DoseProfile.ENERGY_LIMIT):return false
@@ -129,6 +132,7 @@ func _valid_status(row:Variant,player:=false)->bool:
 	if row.has("glide") and not bound(row.glide,.000000001,DoseProfile.GLIDE_LIMIT):return false
 	if row.has("jet") and not bound(row.jet,.000000001,DoseProfile.JET_LIMIT):return false
 	if row.has("angel") and not bound(row.angel,.000000001,DoseProfile.ANGEL_LIMIT):return false
+	if row.has("magnet") and not bound(row.magnet,.000000001,DoseProfile.MAGNET_LIMIT):return false
 	if row.has("chill") and (row.has("wet") or row.has("burn") or not bound(row.chill,.000000001,DoseProfile.CHILL_LIMIT)):return false
 	if row.has("wet") and (row.has("burn") or not bound(row.wet,.000000001,DoseProfile.HYDRO_LIMIT)):return false
 	if row.has("tempo"):
@@ -154,12 +158,12 @@ func _apply_statuses(rows:Dictionary):
 	# A validated plan contains no unsupported alchemy state. Restore
 	# exactly once after physical identity and persistent fields are set.
 	for s:Dictionary in g.alchemy.state.values():
-		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s);g.alchemy._finish_chill(s.get("body"),s);g.alchemy.electro._clear(s.get("body"),s);g.alchemy._finish_stone(s.get("body"),s);g.alchemy._set_titan(s.get("body"),false);g.alchemy._finish_glide(s.get("body"),s);g.alchemy._finish_jet(s.get("body"),s);g.alchemy._finish_angel(s.get("body"),s)
+		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s);g.alchemy._finish_chill(s.get("body"),s);g.alchemy.electro._clear(s.get("body"),s);g.alchemy._finish_stone(s.get("body"),s);g.alchemy._set_titan(s.get("body"),false);g.alchemy._finish_glide(s.get("body"),s);g.alchemy._finish_jet(s.get("body"),s);g.alchemy._finish_angel(s.get("body"),s);g.alchemy._finish_magnet(s.get("body"),s)
 	g.alchemy.state.clear()
 	var sources:Dictionary=g.foxes.duplicate();sources[PLAYER_STATUS_KEY]=w.player
 	for id:String in sources:
 		var b:Node3D=sources[id];var player:bool=b==w.player
-		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active","alchemy_chill_active","alchemy_charge_active","alchemy_stone_active","alchemy_titan_active","alchemy_glide_active","alchemy_glide_lift","alchemy_jet_active","alchemy_jet_thrust","alchemy_angel_active"]:
+		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active","alchemy_chill_active","alchemy_charge_active","alchemy_stone_active","alchemy_titan_active","alchemy_glide_active","alchemy_glide_lift","alchemy_jet_active","alchemy_jet_thrust","alchemy_angel_active","alchemy_magnet_active"]:
 			if b.has_meta(meta):b.remove_meta(meta)
 		# Discard only stale cosmetic puffs; existing visual follows the
 		# restored physical effect on the next frame, without applying damage.
@@ -178,6 +182,7 @@ func _apply_statuses(rows:Dictionary):
 			if row.has("glide"):g.alchemy._start_glide(b,float(row.glide),true)
 			if row.has("jet"):g.alchemy._start_jet(b,float(row.jet))
 			if row.has("angel"):g.alchemy._start_angel(b,float(row.angel))
+			if row.has("magnet"):g.alchemy._start_magnet(b,float(row.magnet))
 			if row.has("tempo"):
 				g.alchemy._restore_tempo(b,g.alchemy._binding(b),float(row.tempo.remaining),float(row.tempo.factor))
 			if row.has("energy"):
@@ -214,7 +219,7 @@ func _quiet(portable_profile:=false)->bool:
 	if w.player_outside:return false
 	for tree:Node3D in w.maples.values():
 		if (not (tree.quiet_root() or tree.portable_motion()) if portable_profile else not tree.unchanged_root()):return false
-	if w.window_slide.transient_active() or is_instance_valid(w.shell_host) and w.shell_host.window_inertia.active():return false
+	if w.magnetic_slide.active() or w.window_slide.transient_active() or is_instance_valid(w.shell_host) and w.shell_host.window_inertia.active():return false
 	if is_instance_valid(g.hud) and g.hud.map_drag.busy():return false
 	if is_instance_valid(g.direct_hack) and g.direct_hack.busy():return false
 	if is_instance_valid(g.ride) and g.ride.busy():return false
