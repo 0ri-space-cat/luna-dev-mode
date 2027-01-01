@@ -34,6 +34,8 @@ var girl:Node3D
 var shadow:MeshInstance3D
 var shadow_mat:ShaderMaterial
 var contact_shadows_enabled:=false
+var contact_shadow_style:=3
+var contact_shadow_renderer:Node3D
 var fox_shadows:Dictionary={}
 var clock:=0.
 var phase:=0.
@@ -150,6 +152,7 @@ func _ready():
 			var tree:=Maple.new();tree.variant=i;tree.entity_id=["MEADOWS_MAPLE_ROUND","MEADOWS_MAPLE_TIERED"][i]
 			add_child(tree);tree.name=tree.entity_id;tree.global_position=Stage.ground_point([Vector2(350,525),Vector2(1060,380)][i]);tree.authored_position=tree.global_position;tree.set_clock_source(gameplay);maples[tree.entity_id]=tree
 	daylight=preload("res://world/daylight_3d.gd").new();add_child(daylight);daylight.setup(self)
+	contact_shadow_renderer=preload("res://rendering/contact_shadows_3d.gd").new();add_child(contact_shadow_renderer);contact_shadow_renderer.setup(self)
 
 func _element_magic_landed(kind:int,at:Vector3,size_value:float):
 	if kind in [13,14,15]:
@@ -483,15 +486,7 @@ func _finish_frame(dt:float):
 	var ray:=PhysicsRayQueryParameters3D.create(player.position+Vector3.UP*.21,player.position-Vector3.UP*6.,1)
 	ray.exclude=[player.get_rid()]
 	var contact:=get_world_3d().direct_space_state.intersect_ray(ray)
-	if not contact.is_empty():
-		shadow.visible=girl.visible and contact_shadows_enabled and not stage.underlayer_visible
-		var point:Vector3=contact.position
-		last_floor=point.y
-		var altitude:=maxf(0.,player.position.y-point.y)
-		shadow.position=point+Vector3.UP*.008
-		shadow.scale=Vector3.ONE*physical_size*(1.+.26*altitude)
-		shadow_mat.set_shader_parameter("height",altitude)
-	else:shadow.visible=false
+	if not contact.is_empty():last_floor=contact.position.y
 	_update_fox_shadows()
 	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
 	stage.animate(gameplay.world_clock.world_seconds if is_instance_valid(gameplay) else clock)
@@ -504,41 +499,7 @@ func _finish_frame(dt:float):
 	_update_camera(dt)
 
 func _update_fox_shadows():
-	# Optional comparison only: each shadow is projected to the real
-	# support surface; capture, falling, resizing and deletion cannot
-	# leave a shadow behind. Default is clean art without shadows.
-	for id in fox_shadows.keys():
-		if not gameplay.foxes.has(id) or not is_instance_valid(gameplay.foxes[id]):
-			fox_shadows[id].queue_free()
-			fox_shadows.erase(id)
-	for id in gameplay.foxes:
-		var b:RigidBody3D=gameplay.foxes[id]
-		if not is_instance_valid(b):continue
-		if not contact_shadows_enabled or stage.underlayer_visible or b.stored or b.portal_pending():
-			if fox_shadows.has(id):fox_shadows[id].hide()
-			continue
-		if not fox_shadows.has(id):
-			var p:=MeshInstance3D.new()
-			p.name="PhysicalFoxContactShadow"
-			var mesh:=PlaneMesh.new();mesh.size=Vector2(.74,.49)
-			p.mesh=mesh
-			var mat:=ShaderMaterial.new();mat.shader=SHADOW
-			p.material_override=mat
-			p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			add_child(p)
-			fox_shadows[id]=p
-		var shade:MeshInstance3D=fox_shadows[id]
-		var ray:=PhysicsRayQueryParameters3D.create(b.global_position+Vector3.UP*.15,b.global_position-Vector3.UP*6.,1)
-		ray.exclude=[b.get_rid()]
-		var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
-		shade.visible=not hit.is_empty()
-		if not shade.visible:continue
-		var pos:Vector3=hit.position
-		var altitude:=maxf(0.,b.global_position.y-pos.y)
-		shade.global_position=pos+Vector3.UP*.009
-		shade.scale=Vector3.ONE*b.size_current*(1.+.26*altitude)
-		var mat:ShaderMaterial=shade.material_override
-		mat.set_shader_parameter("height",altitude)
+	if is_instance_valid(contact_shadow_renderer):contact_shadow_renderer.update()
 
 func _update_camera(dt:float):
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack):gameplay.direct_hack.restore_secret_camera(camera)
