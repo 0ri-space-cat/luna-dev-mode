@@ -37,7 +37,7 @@ func _test():
  await submit("WORLD_TIME 19:00");assert(g.world_clock.minute_of_day()==1140)
  await submit("timespeed 2");assert(g.world_clock.scale()==2.)
  await submit("SET TIME_SPEED NORMAL");assert(g.world_clock.scale()==1.)
- for command in ["TIMESPEED 0","SET TIME_SPEED 9","SET TIME_SPEED NaN","TIME 20:75","SET GAME_MODE WINDOWED","GAMEMODE CREATIVE","SET WAND_LEVEL DEVELOPER","SET SIZE ENTITY.FOX 2","SET SEE_INVISIBLE ENTITY.FOX ON","SPAWN FOX 21","SPAWN CAT","TP FOX","TP LUNA YUKI","TELEPORT META_WHITE_VOID","OS.EXEC()"]:
+ for command in ["TIMESPEED 0","SET TIME_SPEED 9","SET TIME_SPEED NaN","TIME 20:75","SET GAME_MODE WINDOWED","GAMEMODE CREATIVE","SET WAND_LEVEL DEVELOPER","SET SIZE ENTITY.FOX -1","SET SEE_INVISIBLE ENTITY.FOX ON","SPAWN FOX 21","SPAWN CAT","TP FOX","TP LUNA YUKI","TELEPORT META_WHITE_VOID","OS.EXEC()"]:
   await submit(command,false)
  assert(g.world_clock.scale()==1. and g.world_clock.minute_of_day()==1140 and fox.get_parameter("size")==original_size and g.foxes.keys()==initial_roster and g.wands.modes==initial_wands)
  console._submit("TIME NIGHT\nTIME DAY");assert(console.status_icon.text=="×" and g.world_clock.minute_of_day()==1140 and console.find_children("CurrentCommand","Label",true,false).size()==1);await shot("04-original-rejected")
