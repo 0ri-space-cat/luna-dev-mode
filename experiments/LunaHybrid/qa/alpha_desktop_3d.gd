@@ -61,24 +61,27 @@ func test():
  var native:Node=a.scene
  var fox:Node=native._fox
  # Position the existing fox on actual dry ground in reach for the proof.
- fox.set_parameter("ai_enabled",false)
+ fox.set_parameter("behavior_mode","IDLE");fox.set_parameter("ai_enabled",true)
  fox.position=native.actor.position+Vector2(76,0)
  fox.motion.start_on_safe_support(fox.position,0.,native._surfaces)
  await frames(4)
  var hit:=alpha_outer(a,native._hack_pick_rect(fox).get_center())
  click(hit);await frames(4)
  assert(native.editor.visible and native._target==fox.entity_id,str([native._target,native._ordinary_item_spec(fox)]))
- await screenshot("04-native-wand")
+ await frames(ceili(hz*.65))
+ assert(native.editor.modulate.a>.99 and native._fox_cel.coat_palette==&"original" and float(native._fox_cel.get_meta("dormant_strength",0.))<.01)
+ await screenshot("04-native-wand-live-coat")
  assert(native.commit_target(fox.entity_id,{"size":1.1}))
  await frames(hz/2)
  assert(float(fox.get_parameter("size"))>1.)
+ await screenshot("05-native-fox-resized")
  assert(not native.request_cast_at(native._hack_pick_rect(fox).get_center()))
  for code:int in [KEY_TAB,KEY_I,KEY_M,KEY_Q,KEY_SHIFT,KEY_1]:
   var key:=InputEventKey.new();key.physical_keycode=code;key.pressed=true;a.route(key)
   key.pressed=false;a.route(key)
  await frames(3)
  assert(not native.hud.visible and not native.hud.wheel_open and not native.hud.bag_open and not native.hud.map_large and native.magic.selected<0 and not native.utility_artifacts.capsule.occupied())
- fox.set_parameter("ai_enabled",true)
+ fox.set_parameter("behavior_mode","WANDER")
  # Focus loss/cancel after deliberate pickup returns the original native
  # actor at its prior legal point, without committing an accidental drop.
  var cancel_pick:=alpha_outer(a,native._self_click_bounds().get_center())
