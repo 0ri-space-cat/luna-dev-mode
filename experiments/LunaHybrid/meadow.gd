@@ -12,6 +12,8 @@ const START_PIXEL:=Vector2(638,515)
 const WALK:=1.25
 const RUN:=2.45
 const GRAVITY:=19.0
+const JET_THRUST:=GRAVITY*(1080./620.) # preserve F6 thrust relative to baseline gravity
+const HYBRID_ASCENT_LIMIT:=1.16
 const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
@@ -251,24 +253,29 @@ func _physics_process(real_dt:float):
 	steps+=1
 	clock+=dt
 	if player_outside:
+		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		_finish_outside_world(real_dt);return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():
 		window_slide.clear(player,true)
+		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		gameplay.door_runtime.advance(real_dt)
 		_finish_frame(real_dt)
 		return
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
 		window_slide.clear(player,true)
+		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		gameplay.portals.player_transit.advance(real_dt)
 		jump_queued=false;magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.ride) and gameplay.ride.busy():
 		window_slide.clear(player,true)
+		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		gameplay.ride.advance(dt,real_dt)
 		_finish_frame(real_dt)
 		return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack) and gameplay.direct_hack.dragging_player():
+		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		window_slide.clear(player,true)
 		player.velocity=Vector3.ZERO;jump_queued=false
 		_finish_frame(real_dt)
@@ -308,12 +315,18 @@ func _physics_process(real_dt:float):
 	var was_on_floor:=player.is_on_floor()
 	if magic_jump_kind>=0 and (not is_instance_valid(gameplay) or not gameplay.magic_held or gameplay.active_tool!="wand" or gameplay.spell!=magic_jump_kind):
 		magic_jump_kind=-1
-	var glide:bool=player.has_meta("alchemy_glide_active") and not rooted and not ice_statue and not fallen_before and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)) and not gameplay.hand_carry.busy()
+	var jet:bool=player.has_meta("alchemy_jet_active") and not profile_staging and Input.is_action_pressed("jump") and not rooted and not ice_statue and not fallen_before and not gameplay.modal() and not gameplay.camera_runtime.released_luna and not gameplay.hand_carry.busy() and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position))
+	if jet:player.set_meta("alchemy_jet_thrust",true)
+	elif player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
+	var glide:bool=not jet and player.has_meta("alchemy_glide_active") and not rooted and not ice_statue and not fallen_before and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)) and not gameplay.hand_carry.busy()
 	var glide_lift:bool=player.has_meta("alchemy_glide_lift")
 	if glide_lift:player.remove_meta("alchemy_glide_lift")
 	if was_on_floor and (portal_flight<=0. or player.velocity.y<=0.):
 		player.velocity.y=0.
 		if glide and glide_lift and not jump_queued:player.velocity.y=JUMP*(90./295.)
+		if jet and not jump_queued:
+			var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity
+			player.velocity.y=maxf(0.,(JET_THRUST-GRAVITY*g)*dt)
 		if jump_queued:
 			player.velocity.y=JUMP
 			luna_jumped.emit()
@@ -322,10 +335,12 @@ func _physics_process(real_dt:float):
 	else:
 		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.
 		var vertical_accel:float=-GRAVITY*g
-		if glide:vertical_accel=vertical_accel*.24-player.velocity.y*4.
+		if jet:vertical_accel+=JET_THRUST
+		elif glide:vertical_accel=vertical_accel*.24-player.velocity.y*4.
 		player.velocity.y+=vertical_accel*dt
 		# Hybrid presentation does not support a character leaving the image's physical layer.
-		if player.position.y>1.16 and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=0.
+		if player.position.y>HYBRID_ASCENT_LIMIT and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=0.
+	if jet and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=minf(player.velocity.y,maxf(0.,(HYBRID_ASCENT_LIMIT-player.position.y)/maxf(dt,.00001)))
 	jump_queued=false
 	if is_instance_valid(gameplay):player.velocity=gameplay.reverse_pull_motion(player.velocity,dt)
 	window_slide.add_to_body(player)

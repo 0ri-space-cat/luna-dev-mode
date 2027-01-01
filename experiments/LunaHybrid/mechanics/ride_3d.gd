@@ -108,6 +108,7 @@ func tick_pending(dt:float):
 func _restore():
  if not busy():return
  var b:=mount;mount=null;b.held=false;b.mounted=false;b.local_history_epoch+=1
+ if b.has_meta("alchemy_jet_thrust"):b.remove_meta("alchemy_jet_thrust")
  b.rider_load=0.;b.sync_effective_mass();b.remove_collision_exception_with(w.player);w.player.remove_collision_exception_with(b)
  w.collider.shape.height=standing_height;w.collider.position.y=standing_height*.5
  w.girl.reset_motion();game.click_goal=Vector3.INF;game.click_run=false
@@ -161,6 +162,17 @@ func advance(dt:float,real_dt:float):
   if w.jump_queued:
    var higher:=target+Vector3.UP*.40
    if _clear(b,higher,_height(),standing_radius):b.sim_impulse(Vector3.UP*b.mass*w.JUMP*load_factor)
+ var jet:bool=b.has_meta("alchemy_jet_active") and Input.is_action_pressed("jump") and not w.profile_staging and not game.modal() and game.eyes_open() and not w.stage.liquid_contact(b.global_position) and age>=START_SECONDS
+ if jet:
+  var upward:Vector3=target+Vector3.UP*.12
+  if _clear(b,upward,_height(),standing_radius):
+   var base_gravity:float=w.GRAVITY*float(b.get_parameter("gravity_scale"))*b.gravity_multiplier
+   var body_dt:=maxf(.00001,real_dt*b.time_pace)
+   var cap_speed:=maxf(0.,(w.HYBRID_ASCENT_LIMIT-target.y)/body_dt)
+   var thrust:=clampf(base_gravity+(cap_speed-v.y)/body_dt,0.,w.JET_THRUST*load_factor)
+   b.sim_force(Vector3.UP*b.mass*thrust);b.set_meta("alchemy_jet_thrust",true)
+  else:jet=false
+ if not jet and b.has_meta("alchemy_jet_thrust"):b.remove_meta("alchemy_jet_thrust")
  w.jump_queued=false;w.magic_jump_kind=-1
  var t:=smoothstep(0.,START_SECONDS,age)
  if age<START_SECONDS:target=entry.lerp(target,t)
