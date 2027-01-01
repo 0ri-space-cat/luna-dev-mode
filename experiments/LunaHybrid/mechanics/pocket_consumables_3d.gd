@@ -1,4 +1,5 @@
 extends Node3D
+const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Six initially visible F6 pockets; each contains one persistent rigid body or is
 ## empty. The approved HUD projects IDs, never creates inventory objects.
 const Models=preload("res://mechanics/consumable_models_3d.gd")
@@ -247,7 +248,7 @@ func _clear_line(to:Vector3,body:RigidBody3D)->bool:
  return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func _reachable(r:Dictionary)->bool:
  var b:RigidBody3D=r.body
- return r.slot<0 and is_instance_valid(b) and not b.has_meta("alchemy_rooted") and not b.freeze and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(b.linear_velocity.y)<.8 and Vector2(b.linear_velocity.x,b.linear_velocity.z).length()<.7 and _clear_line(b.global_position,b)
+ return r.slot<0 and is_instance_valid(b) and not b.has_meta("alchemy_rooted") and (not b.freeze or StopMotion.owns(b)) and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(StopMotion.linear(b,float(r.pace)).y)<.8 and Vector2(StopMotion.linear(b,float(r.pace)).x,StopMotion.linear(b,float(r.pace)).z).length()<.7 and _clear_line(b.global_position,b)
 func pointed(screen:Vector2)->String:
  if not screen.is_finite():return ""
  var h:Dictionary=gameplay.cursor_ray(screen)
@@ -286,16 +287,20 @@ func _place(r:Dictionary,p:Vector3):
  var b:RigidBody3D=r.body
  if r.slot>=0:slots[r.slot]=""
  r.slot=-1;r.last_support=p
+ StopMotion.discard(b)
  _park(r)
  b.freeze=true;b.global_transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*(13. if r.kind=="food" else 10.)*Stage.UNIT)
  b.collision_layer=4;b.collision_mask=1|2|4|8;b.show();b.freeze=false;b.sleeping=false
  b.linear_velocity=Vector3.DOWN*8.*Stage.UNIT;b.angular_velocity=Vector3.ZERO
+ if gameplay.world_clock.simulation_scale()<=0.:
+  StopMotion.hold(b,1.);r.pace=0.
  if ui.hud.slot_selected>=0 and not selected():ui.hud.slot_selected=-1
 func _store(r:Dictionary,slot:int)->bool:
  if slot<0 or slot>=capacity or not slots[slot].is_empty() or not _reachable(r) or size_busy(r):return false
  _finish_pickup()
  var b:RigidBody3D=r.body;var m:Node3D=r.model
  var origin:Transform3D=m.global_transform
+ StopMotion.discard(b)
  b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO
  m.reparent(self,true);m.global_transform=origin;m.show();b.hide()
  r.slot=slot;slots[slot]=r.id;pickup_flight={"id":r.id,"origin":origin,"age":0.}
@@ -431,11 +436,15 @@ func sync_field(dt:float):
    m.global_transform=Transform3D(origin.basis.scaled(Vector3.ONE*maxf(.05,1.-u*.85)),origin.origin.lerp(target,u)+Vector3.UP*.20*sin(PI*u))
    if u>=1.:_finish_pickup()
  for r:Dictionary in records.values():
-  if r.kind=="food" and not (busy() and r.id==eating.id):_tick_food_size(r,minf(.035,dt*gameplay.world_clock.simulation_scale()))
+  if gameplay.world_clock.simulation_scale()>0. and r.kind=="food" and not (busy() and r.id==eating.id):_tick_food_size(r,minf(.035,dt*gameplay.world_clock.simulation_scale()))
   if r.slot>=0 or (busy() and r.id==eating.id):continue
   var b:RigidBody3D=r.body
   var pace:float=gameplay.world_clock.simulation_scale()
-  if not is_equal_approx(pace,float(r.pace)):
+  if pace<=0.:
+   StopMotion.hold(b,float(r.pace));r.pace=0.;b.gravity_scale=0.;continue
+  if float(r.pace)<=0.:
+   StopMotion.resume(b,pace);r.pace=pace
+  elif not is_equal_approx(pace,float(r.pace)):
    b.linear_velocity*=pace/float(r.pace);b.angular_velocity*=pace/float(r.pace);r.pace=pace
   b.gravity_scale=gameplay.gravity_for("AFFECTS_OBJECTS")*pace*pace
   b.linear_damp=.6*pace
@@ -681,7 +690,7 @@ func commit(id:String,values:Dictionary)->bool:
 
 func snapshot_row(r:Dictionary)->Dictionary:
  var b:RigidBody3D=r.body
- var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=b.linear_velocity/maxf(.1,float(r.pace));var av:Vector3=b.angular_velocity/maxf(.1,float(r.pace))
+ var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=StopMotion.linear(b,float(r.pace));var av:Vector3=StopMotion.angular(b,float(r.pace))
  return {"size":r.size,"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z],"model":str(r.model.get_instance_id()),"last_support":[r.last_support.x,r.last_support.y,r.last_support.z] if r.last_support.is_finite() else null}
 func snapshot()->Dictionary:
  var items:Array=[];var resizing:=false

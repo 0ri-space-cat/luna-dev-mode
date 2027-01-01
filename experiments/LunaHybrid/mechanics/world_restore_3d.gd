@@ -1,4 +1,5 @@
 extends RefCounted
+const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
 ## Same address; only ordinary provenance-marked Catalog fauna may change roster.
@@ -315,7 +316,7 @@ func _extension_fingerprint()->Dictionary:
 	return out
 
 func _fauna_snapshot(b:RigidBody3D)->Dictionary:
-	var row:Dictionary={"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"spawn_origin":str(b.get_meta(&"profile_spawn_origin","")),"spawn_parent":str(b.get_meta(&"profile_spawn_parent","")),"lake_copy_index":int(b.get_meta(&"profile_lake_copy_index",0)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+	var row:Dictionary={"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"spawn_origin":str(b.get_meta(&"profile_spawn_origin","")),"spawn_parent":str(b.get_meta(&"profile_spawn_parent","")),"lake_copy_index":int(b.get_meta(&"profile_lake_copy_index",0)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.sim_angular_velocity()),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
 	if b.life_suspended_remaining>0.:row.life_suspended=b.life_suspended_remaining
 	return row
 
@@ -324,7 +325,7 @@ func _fauna_snapshot(b:RigidBody3D)->Dictionary:
 # agrees with the absent historical record. Never synthesize a past pose.
 func _artifact_snapshot(r:Dictionary)->Dictionary:
 	var b:RigidBody3D=r.body
-	return {"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(b.linear_velocity/maxf(.1,float(r.pace))),"angular":vec(b.angular_velocity/maxf(.1,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
+	return {"instance":str(b.get_instance_id()),"carried":r.carried,"position":vec(b.global_position),"rotation":vec(b.rotation),"velocity":vec(StopMotion.linear(b,float(r.pace))),"angular":vec(StopMotion.angular(b,float(r.pace))),"last_support":vec(r.get("last_support",Vector3.INF))}
 func _lazy_carried_record(id:String,r:Dictionary,door_cache:=false)->bool:
 	# Wand pair and capsule have independent custody laws. Only a separate
 	# authorized door topology plan may preserve an unmaterialized root.
@@ -560,7 +561,7 @@ func _pocket_plan(snapshot:Variant,lifetime_data:Variant=null,historical:=false,
 			if not PocketHistory._retired_ok(r):return {}
 		elif r.slot>=0:
 			if pockets.slots[r.slot]!=id or not b.freeze or b.visible or b.collision_layer!=0 or b.collision_mask!=0:return {}
-		elif b.freeze or not b.visible or b.collision_layer!=4 or b.collision_mask!=MASK:return {}
+		elif (b.freeze and not StopMotion.owns(b)) or not b.visible or b.collision_layer!=4 or b.collision_mask!=MASK:return {}
 		for k:String in ["position","rotation","velocity","angular_velocity"]:
 			if not read_vec(state[k]).is_finite():return {}
 		var slot:=int(state.slot)
@@ -614,10 +615,12 @@ func _apply_pockets(plan:Dictionary,pace:float):
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
 		r.slot=int(state.slot);r.pace=pace;r.last_support=read_vec(state.last_support);r.portions=int(state.portions)
 		if r.kind=="food" and not is_equal_approx(float(r.size),float(state.size)):p.install_food_size(r,float(state.size))
+		StopMotion.discard(b)
 		p._park(r);b.freeze=true;b.collision_layer=0 if r.slot>=0 else 4;b.collision_mask=0 if r.slot>=0 else MASK
 		b.visible=r.slot<0;b.freeze=r.slot>=0
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*pace,read_vec(state.angular_velocity)*pace)
-		if r.slot<0:b.sleeping=false
+		if pace<=0. and r.slot<0:StopMotion.restore_stopped(b,read_vec(state.velocity),read_vec(state.angular_velocity),true)
+		elif r.slot<0:b.sleeping=false
 	p.sync_field(0.);p._sync()
 func _pockets_match(plan:Dictionary)->bool:
 	var p:Node=g.pockets
@@ -626,8 +629,8 @@ func _pockets_match(plan:Dictionary)->bool:
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
 		if str(b.get_instance_id())!=state.instance or str(r.model.get_instance_id())!=state.model or r.model.get_parent()!=b or r.slot!=int(state.slot) or r.portions!=int(state.portions) or r.kind!=state.kind or r.edible!=state.edible or _canon(r.effects)!=_canon(state.effects) or not is_equal_approx(float(r.size),float(state.size)) or p.size_busy(r):return false
-		if b.freeze!=(r.slot>=0) or b.visible!=(r.slot<0) or b.collision_layer!=(0 if r.slot>=0 else 4) or b.collision_mask!=(0 if r.slot>=0 else MASK):return false
-		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (b.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (b.angular_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
+		if b.freeze!=(r.slot>=0 or float(r.pace)<=0.) or b.visible!=(r.slot<0) or b.collision_layer!=(0 if r.slot>=0 else 4) or b.collision_mask!=(0 if r.slot>=0 else MASK):return false
+		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (StopMotion.linear(b,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (StopMotion.angular(b,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
 		if _canon(vec(r.last_support))!=_canon(state.last_support):return false
 	return true
 func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,historical:=false)->Dictionary:
@@ -780,9 +783,12 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if luna_motion_plan.is_empty():return _fail("temporal_luna_motion")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
-	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,.10,8.) or not bound(clock.effective,.10,8.) or not clock.affects_luna is bool:return _fail("clock")
+	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,0.,8.) or not bound(clock.effective,0.,8.) or not clock.affects_luna is bool:return _fail("clock")
+	var stopped:bool=float(clock.rate)==0.
+	if stopped and float(clock.effective)!=0. or not stopped and (float(clock.rate)<.10 or float(clock.effective)<.10):return _fail("clock")
 	var luna_base:Variant=clock.get("luna_base",clock.effective if clock.affects_luna else 1.)
-	if not bound(luna_base,.000001,8.) or float(luna_base)>float(clock.rate if clock.affects_luna else 1.)+.00001:return _fail("clock")
+	if not bound(luna_base,0. if stopped else .000001,8.) or float(luna_base)>float(clock.rate if clock.affects_luna else 1.)+.00001:return _fail("clock")
+	if stopped and not is_equal_approx(float(luna_base),0. if clock.affects_luna else 1.):return _fail("clock")
 	if _has_tempo(statuses) and (not clock.has("luna_base") or not is_equal_approx(float(clock.effective),float(clock.rate)) or not is_equal_approx(float(luna_base),float(clock.rate if clock.affects_luna else 1.))):return _fail("clock")
 	if not bound(player.size,.55,1.55) or not bound(player.size_goal,.55,1.55) or not number(player.size_velocity) or not bound(player.get("max_health",100.),1.,200.) or float(player.get("max_health",100.))!=floorf(float(player.get("max_health",100.))) or not bound(player.get("map_zoom",0),0.,3.) or float(player.get("map_zoom",0))!=floorf(float(player.get("map_zoom",0))) or not bound(player.health,0.,float(player.get("max_health",100.))) or not bound(player.mana,0.,100.) or not bound(player.stamina,0.,100.) or not read_vec(player.velocity).is_finite():return _fail("player")
 	var magic:=Magic.new(true)
@@ -934,11 +940,12 @@ func _apply(plan:Dictionary):
 	for id:String in raw.fauna:
 		var state:Dictionary=raw.fauna[id];var b:RigidBody3D=g.foxes[id]
 		b.record.parameters=plan.normalized[id].duplicate(true);b.hp=int(state.hp);b.life_suspended_remaining=float(state.get("life_suspended",0.));b.size_goal=float(state.goal);b.size_velocity=float(state.spring);b._write_size(float(state.size))
-		b._world_restore_pending.clear();b.stored=state.stored;b.held=false;b.freeze=b.stored;b.collision_layer=0 if b.stored else 4;b.collision_mask=0 if b.stored else MASK;b.visible=not b.stored
+		StopMotion.discard(b);b._world_restore_pending.clear();b.stored=state.stored;b.held=false;b.freeze=b.stored;b.collision_layer=0 if b.stored else 4;b.collision_mask=0 if b.stored else MASK;b.visible=not b.stored
 		b.set_time_pace(float(clock.effective)*_tempo_factor(raw.get("temporary_statuses",{}),id));b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 		var at:=read_vec(state.position);var vel:Vector3=read_vec(state.velocity)*b.time_pace;var ang:Vector3=read_vec(state.angular)*b.time_pace
 		_rigid_pose(b,at,Vector3.ZERO,vel,ang);b.previous=at
-		if not b.stored:b._world_restore_pending={"position":at,"velocity":vel,"angular":ang};b.sleeping=false
+		if b.time_pace<=0.:StopMotion.restore_stopped(b,read_vec(state.velocity),read_vec(state.angular),not b.stored)
+		elif not b.stored:b._world_restore_pending={"position":at,"velocity":vel,"angular":ang};b.sleeping=false
 		b.phase=float(state.phase);b.phase_time=float(state.phase_time);b.wander_dir=read_vec(state.wander_dir);b.wander_timer=float(state.wander_timer);b.rng.state=str(state.rng).to_int()
 		b._portal_grace=float(state.grace);b.comic_nudge_grace=float(state.comic_grace);b.model.rotation.y=float(state.yaw);b.model.reset_motion()
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
@@ -952,9 +959,11 @@ func _apply(plan:Dictionary):
 		r.carried=state.carried;r.pace=float(clock.effective);r.last_support=read_vec(state.last_support)
 		var anchored:bool=id=="luna-door" and not plan.doors.is_empty() and not plan.doors.state.root.is_empty()
 		if not anchored:g.inventory.park(id,r.model)
+		StopMotion.discard(b)
 		b.freeze=r.carried or anchored;b.collision_layer=0 if r.carried else 4;b.collision_mask=0 if r.carried else MASK;b.visible=not r.carried;r.model.visible=not r.carried
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*r.pace,read_vec(state.angular)*r.pace)
-		if not r.carried and not anchored:b.sleeping=false
+		if float(r.pace)<=0. and not r.carried and not anchored:StopMotion.restore_stopped(b,read_vec(state.velocity),read_vec(state.angular),true)
+		elif not r.carried and not anchored:b.sleeping=false
 	if not plan.doors.is_empty():DoorHistory.apply(g.door_runtime,plan.doors)
 	if not plan.portals.is_empty():PortalHistory.apply(g.portals,plan.portals)
 	if not plan.maples.is_empty():MapleHistory.apply(w,plan.maples)
@@ -1102,7 +1111,7 @@ func _matches(plan:Dictionary)->bool:
 		if _canon(b.record.get_components())!=_canon(s.components) or _canon(b.record.get_stored_roles())!=_canon(s.roles) or _canon(b.record.get_tags())!=_canon(s.tags) or _canon(b.pursuit.snapshot())!=_canon(s.get("attack_cycle",{"phase":"","remaining":0.})):return false
 		if b.species=="fox" and (b.model.body_variant!=int(s.model_style) or b.model.face_variant!=int(s.face_style)):return false
 		if not is_equal_approx(b.time_pace,float(raw.clock.effective)*_tempo_factor(actual_statuses.rows,id)):return false
-		if b.paint_color!=Color.html(s.color) or absf(b.remote_hue-float(s.hue))>.001 or absf(b.size_goal-float(s.goal))>.001 or absf(b.size_velocity-float(s.spring))>.001 or absf(wrapf(b.model.rotation.y-float(s.yaw),-PI,PI))>.01 or (b.angular_velocity/b.time_pace).distance_to(read_vec(s.angular))>.02:return false
+		if b.paint_color!=Color.html(s.color) or absf(b.remote_hue-float(s.hue))>.001 or absf(b.size_goal-float(s.goal))>.001 or absf(b.size_velocity-float(s.spring))>.001 or absf(wrapf(b.model.rotation.y-float(s.yaw),-PI,PI))>.01 or (b.sim_angular_velocity()).distance_to(read_vec(s.angular))>.02:return false
 		var shape:CapsuleShape3D=b.shape_at(float(s.size))
 		if absf(b.collider.shape.radius-shape.radius)>.001 or absf(b.collider.shape.height-shape.height)>.001:return false
 		if not is_equal_approx(b.life_suspended_remaining,float(s.get("life_suspended",0.))):return false
@@ -1114,7 +1123,7 @@ func _matches(plan:Dictionary)->bool:
 		if not _lazy_carried_record(id,r,bool(cache.get("door_cache",false))) or r.body.get_rid()!=cache.rid or r.model.get_instance_id()!=cache.model or r.model.get_parent()!=r.body or r.model.visible:return false
 	for id:String in raw.artifacts:
 		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
-		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (r.body.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false
+		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (StopMotion.linear(r.body,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false
 	return true
 func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)->bool:
 	if portable_profile and not g.get_meta(&"profile_import_staging",false):

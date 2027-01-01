@@ -21,6 +21,7 @@ var elemental_kind:=-1
 var beam_start:=Vector3.ZERO
 var beam_end:=Vector3.ZERO
 var launch:=Vector3.ZERO
+var stopped_birth_extent:=0.
 var impact_normal:=Vector3.ZERO
 var contact_target:Node3D
 var contact_local:=Vector3.ZERO
@@ -169,6 +170,10 @@ func contact_matches(at:Vector3,target:Node3D)->bool:
 	return mode=="lightning_contact" and contact_target==target and contact_world.distance_to(at)<.22
 
 func _process(dt:float):
+	# STOP freezes presentation age with the native projectile/world domain.
+	var host:=get_parent()
+	var stopped_world:bool=is_instance_valid(host) and "world_clock" in host and host.world_clock!=null and host.world_clock.simulation_scale()<=0.
+	if stopped_world and (mode!="beam" or host.world_clock.luna_scale()<=0.):dt=0.
 	age+=dt
 	if is_instance_valid(elemental_art):
 		if mode=="lightning_contact":
@@ -180,7 +185,19 @@ func _process(dt:float):
 		elif mode=="beam" and elemental_kind in [0,1,2,3]:
 			elemental_art.channel(elemental_kind,beam_start,beam_end,age,duration)
 		elif mode=="projectile" and elemental_kind in [0,1,2]:
-			elemental_art.projectile(elemental_kind,launch,global_position,global_basis.z.normalized(),age)
+			var axis:=global_basis.z.normalized()
+			var shown_origin:=launch
+			# A short cast by exempt Luna is born at the actual wand tip while
+			# the world is stopped. The approved art ignores zero-length travel;
+			# give that same mesh a short birth extent ending at the exact head.
+			# Keep this visual extent until normal travel catches up; never move
+			# the physical projectile or change its launch point/range/lifetime.
+			var travelled:=launch.distance_to(global_position)
+			if stopped_world and travelled<.005:stopped_birth_extent=.28
+			if stopped_birth_extent>0.:
+				if travelled<stopped_birth_extent:shown_origin=global_position-axis*stopped_birth_extent
+				else:stopped_birth_extent=0.
+			elemental_art.projectile(elemental_kind,shown_origin,global_position,axis,age)
 		elif mode=="fire_impact":elemental_art.fire_impact(global_position,impact_normal,age,duration)
 	if mode=="burst":
 		var cam:=get_viewport().get_camera_3d()

@@ -1,4 +1,5 @@
 extends Node
+const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## One carried physical wand, two independent configurations after the
 ## real lake contact. The copied F6 slot validator remains authoritative;
 ## only effects already implemented in this 3D runtime can be enabled.
@@ -113,7 +114,7 @@ func _near_ground(body_id:String,limit:float)->bool:
 	var r:Dictionary=inventory.records[body_id]
 	var b:RigidBody3D=r.body
 	if (b.global_position.x>20.)!=(world.player.global_position.x>20.):return false
-	var sim_v:Vector3=b.linear_velocity/maxf(.1,float(r.pace))
+	var sim_v:Vector3=StopMotion.linear(b,float(r.pace))
 	return b.global_position.distance_to(world.player.global_position)<=limit and Vector2(sim_v.x,sim_v.z).length()<=.6 and absf(sim_v.y)<=1. and inventory._grounded(r) and inventory._clear_line(b.global_position)
 
 func can_upgrade_other(body_id:String)->bool:

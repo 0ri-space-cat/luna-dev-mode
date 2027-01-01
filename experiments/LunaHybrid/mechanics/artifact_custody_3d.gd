@@ -1,4 +1,5 @@
 extends Node3D
+const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Physical artifact custody. A lazy, persistent body AND approved model
 ## belong to each unique artifact; only their attachment/ownership changes.
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -86,7 +87,11 @@ func sync_field():
 		if r.carried:continue
 		var b:RigidBody3D=r.body
 		var pace:float=gameplay.world_clock.simulation_scale()
-		if not is_equal_approx(pace,float(r.pace)):
+		if pace<=0.:
+			StopMotion.hold(b,float(r.pace));r.pace=0.;b.gravity_scale=0.;continue
+		if float(r.pace)<=0.:
+			StopMotion.resume(b,pace);r.pace=pace
+		elif not is_equal_approx(pace,float(r.pace)):
 			b.linear_velocity*=pace/float(r.pace)
 			b.angular_velocity*=pace/float(r.pace)
 			r.pace=pace
@@ -148,6 +153,13 @@ func drop_at_screen(id:String,screen:Vector2,from_ui:=false)->bool:
 		var sweep:=PhysicsShapeQueryParameters3D.new();sweep.shape=r.collider.shape;sweep.transform=Transform3D(Basis.IDENTITY,at);sweep.collision_mask=1|2|4|8;sweep.exclude=[r.body.get_rid()];sweep.motion=Vector3.UP*.16
 		var clear:=world.get_world_3d().direct_space_state.cast_motion(sweep)
 		if clear.size()!=2 or clear[0]<.997:last_rejection="clearance";return false
+	# The original showcase pickup law uses actual reach/elevation, not
+	# landing. Never let a self-stopped Luna strand her only clock control
+	# at a release lift outside that same physical reach or line.
+	if id=="hourglass" and gameplay.world_clock.simulation_scale()<=0. and gameplay.world_clock.luna_scale()<=0.:
+		var suspended:=at+Vector3.UP*.16 if from_ui else at
+		if suspended.distance_to(world.player.global_position)>REACH or not _clear_line(suspended):
+			last_rejection="stopped_reach";return false
 	commit_ground(physical_id(id),at,from_ui)
 	return true
 
@@ -155,6 +167,7 @@ func commit_ground(id:String,at:Vector3,from_ui:=false):
 	var r:=record(id);var body:RigidBody3D=r.body
 	# Ownership is committed only after all physical placement tests.
 	r.carried=false
+	StopMotion.discard(body)
 	if id==physical_id("wand"):gameplay.detach_held_artifact("wand")
 	elif id!="wand" and id!="wand-copy":gameplay.detach_held_artifact(id)
 	park(id,r.model)
@@ -171,6 +184,7 @@ func commit_ground(id:String,at:Vector3,from_ui:=false):
 	body.freeze=false;body.show();body.sleeping=false
 	r.model.show();r.pace=gameplay.world_clock.simulation_scale()
 	body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
+	if float(r.pace)<=0.:StopMotion.hold(body,1.)
 	sync_field()
 	ui.projection.carried=carried("wand")
 	ui.hud.queue_redraw()
@@ -188,7 +202,7 @@ func pointed_tool(screen:Vector2)->String:
 
 func _grounded(r:Dictionary)->bool:
 	var body:RigidBody3D=r.body
-	if body.get_contact_count()==0:return false
+	if body.get_contact_count()==0 and not StopMotion.owns(body):return false
 	var half:Vector3=r.collider.shape.size*.5
 	var basis:Basis=body.global_basis
 	var extent:=absf(basis.x.y)*half.x+absf(basis.y.y)*half.y+absf(basis.z.y)*half.z
@@ -207,8 +221,13 @@ func pick_pointed(screen:Vector2)->bool:
 	var r:Dictionary=records[id];var body:RigidBody3D=r.body
 	# An actual settled body within reach and unobstructed. A point on a
 	# far item consumes E in the existing pickup context, not another tool.
-	var sim_v:Vector3=body.linear_velocity/maxf(.1,float(r.pace))
-	if body.has_meta("alchemy_rooted") or body.global_position.distance_to(world.player.global_position)>REACH or Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r) or not _clear_line(body.global_position):return true
+	var sim_v:Vector3=StopMotion.linear(body,float(r.pace))
+	# F6 _pick_showcase_tool only uses actual physical gap and a clear
+	# line. A native clock-held release cannot meet the ordinary landing
+	# gate until STOP ends; this authority is never granted to stasis.
+	var stopped_reach:bool=gameplay.world_clock.simulation_scale()<=0. and StopMotion.owns(body)
+	if body.has_meta("alchemy_rooted") or body.global_position.distance_to(world.player.global_position)>REACH or not _clear_line(body.global_position):return true
+	if not stopped_reach and (Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r)):return true
 	take_record(id)
 	ui.projection.carried=carried("wand")
 	gameplay.select_tool(id)
@@ -218,6 +237,7 @@ func pick_pointed(screen:Vector2)->bool:
 func take_record(id:String):
 	var r:Dictionary=records[id];var body:RigidBody3D=r.body
 	r.carried=true
+	StopMotion.discard(body)
 	body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.hide()
 	body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
 	r.model.hide()

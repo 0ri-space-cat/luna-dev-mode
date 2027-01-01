@@ -885,6 +885,7 @@ func start_capsule(screen:Vector2):
 	click_goal=Vector3.INF
 	show_tool(capsule_flight.end)
 func _tick_capsule(dt:float):
+	if dt<=0.:return
 	if capsule_flight.is_empty():return
 	var b:RigidBody3D=capsule_flight.body
 	if not is_instance_valid(b):_cancel_ball();return
@@ -911,6 +912,8 @@ func show_tool(aim:Vector3):
 	tool_aim=aim
 	tool_show=.34
 func begin_spell():
+	# A stopped caster cannot start a windup; independent UI stays live.
+	if world_clock.luna_scale()<=0.:return
 	if is_instance_valid(pockets) and (pockets.selected() or pockets.busy()):return
 	if is_instance_valid(slap) and slap.busy():return
 	if not tool_is_carried("wand"):return
@@ -1013,6 +1016,7 @@ func _missile_outside_stage(stage:Node,at:Vector3)->bool:
 	return absf(at.y)>stage.VIEW.y*stage.UNIT or not Rect2(Vector2.ZERO,stage.VIEW).grow(96.).has_point(stage.source_point(ground))
 
 func _tick_projectiles(dt:float):
+	if dt<=0.:return
 	for i in range(projectiles.size()-1,-1,-1):
 		var r:Dictionary=projectiles[i]
 		var start:Vector3=r.pos
@@ -1464,9 +1468,10 @@ func tick(dt:float):
 	if is_instance_valid(prism):prism.tick()
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
-	if not cast_channel:mana=minf(100.,mana+dt*4.)
-	if pending_spell>=0:
-		pending_delay-=dt
+	var actor_dt:float=dt if world_clock.luna_scale()>0. else 0.
+	if not cast_channel:mana=minf(100.,mana+actor_dt*4.)
+	if pending_spell>=0 and actor_dt>0.:
+		pending_delay-=actor_dt
 		if pending_delay<=0.:
 			var id:=pending_spell;pending_spell=-1
 			_release_spell(id,pending_aim)
@@ -1477,14 +1482,16 @@ func tick(dt:float):
 	time_echo.tick()
 	if is_instance_valid(illusion_wand):illusion_wand.tick(world_clock.sim_delta(dt))
 	if is_instance_valid(spatial_wand):spatial_wand.tick()
-	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
+	if actor_dt>0.:_tick_magic(actor_dt)
+	_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	var elemental_dt:float=world_clock.sim_delta(dt)
-	earth_spell.tick(elemental_dt);water_spell.tick(elemental_dt);flora_spell.tick(elemental_dt)
-	ice_ground.advance(elemental_dt)
+	if elemental_dt>0.:
+		earth_spell.tick(elemental_dt);water_spell.tick(elemental_dt);flora_spell.tick(elemental_dt)
+		ice_ground.advance(elemental_dt)
 	_sync_ice_prisons(dt)
 	portals.tick(dt)
 	if pull_held:
-		if not _pull_still_valid():release_pull()
+		if world_clock.scale()<=0. or world_clock.luna_scale()<=0. or not _pull_still_valid():release_pull()
 		else:
 			var approach:Vector3=pull_target.global_position-world.player.global_position
 			approach.y=0.

@@ -94,7 +94,7 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
 	action="ROAM";roaming_goal=Vector3.INF;girl.reset_motion();show()
 func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.,player_present:=true):
-	if portal_in_transit or in_stasis():return
+	if pace<=0. or portal_in_transit or in_stasis():return
 	var dt:=real_dt*pace
 	age+=dt
 	_step_size(dt)
