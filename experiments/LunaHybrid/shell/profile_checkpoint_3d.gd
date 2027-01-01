@@ -162,6 +162,9 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  # Match authored base identities, then validate any ordinary additions
  # against the real Catalog provenance, serial and known-form contract.
  if raw.get("region")!=fresh.region:return _fail("portable_roster_or_progression")
+ var module_plan:Dictionary=game.module_bank.profile_plan(raw,fresh)
+ if module_plan.is_empty():return _fail("portable_module_custody")
+ game.module_bank.normalize_profile_creation(raw,module_plan)
  var catalog_plan:=_portable_additions(game,raw,fresh)
  if catalog_plan.is_empty():return _fail("portable_roster_or_progression")
  # Compare everything except the independently validated interface flags,
@@ -215,13 +218,14 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
   raw.artifacts[id].instance=str(live_record.body.get_instance_id())
  if not PocketProfile.rebuild_staging(game,pocket_plan):return _fail("pocket_materialization")
  if not _install_care_staging(game,care_plan):return _fail("care_materialization")
- if not game.module_bank.restore_profile_staging(raw,fresh):return _fail("portable_module_custody")
+ if not game.module_bank.prepare_profile_staging(module_plan):return _fail("portable_module_custody")
  game.catalog.known=catalog_plan.known.duplicate(true)
  for id:String in game.direct_hack.flags:game.direct_hack.flags[id]=want_cursor.get(id,false)
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
  # Existing core still performs full schema, geometry, custody, status,
  # identity, and module preflight. It is not weakened for a disk import.
  if not core.restore(raw,true):return _fail("core_"+core.last_rejection)
+ if not game.module_bank.finish_profile_staging(module_plan):return _fail("generated_module_materialization")
  if not _install_care_staging(game,new_care_plan):return _fail("created_care_materialization")
  if not PocketProfile.finish_staging(game,pocket_plan):return _fail("pocket_progress")
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
