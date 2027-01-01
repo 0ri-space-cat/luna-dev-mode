@@ -1,6 +1,7 @@
 extends Node3D
 const Lake=preload("res://world/lake_stage.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
+const Egress=preload("res://mechanics/lake_fauna_egress_3d.gd")
 const Clone=preload("res://mechanics/luna_clone.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const MEADOW_GATE:=Vector2(1160,335)
@@ -111,13 +112,20 @@ func apply_hack(id:String,values:Dictionary):
 	if valid.has("gravity_scale"):b.gravity_scale_value=valid.gravity_scale
 	if valid.has("ai_enabled"):b.ai_enabled=valid.ai_enabled
 	world.gameplay.hud.close_hack()
-func _candidate(source:Vector3,size_value:float)->Dictionary:
+func _candidate(source:Vector3,size_value:float,fauna_shape:CapsuleShape3D=null)->Dictionary:
 	var px:=Lake.source_point(source)
+	var birth_budget:Dictionary={"left":Egress.MAX_BIRTH_PROBES}
 	for i in 28:
+		if fauna_shape!=null and int(birth_budget.left)<=0:return {}
 		var x:=clampf(px.x+(-1. if i%2==0 else 1.)*rng.randf_range(110,190)*size_value,220.,1060.)
 		var birth:=Lake.ground_point(Vector2(x,Lake.shore_y(x)-rng.randf_range(76,105)))
 		var exit:=Lake.ground_point(Vector2(x,Lake.shore_y(x)+48.))
 		if absf(x-px.x)<80.*size_value or not cave.is_walkable(birth) or not cave.is_walkable(exit):continue
+		if fauna_shape!=null:
+			var exclusions:Array[RID]=[]
+			var route:=Egress.route(cave,birth,exit,fauna_shape,exclusions,birth_budget)
+			if route.is_empty() or not cave.copy_water(route.front()):continue
+			return {"birth":route.front(),"exit":route.back(),"route":route}
 		var shape:=CapsuleShape3D.new();shape.radius=.22*size_value;shape.height=.97*size_value
 		var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.collision_mask=2|4|8
 		q.transform=Transform3D(Basis.IDENTITY,birth+Vector3.UP*(shape.height*.5+.05))
@@ -181,9 +189,15 @@ func _copy_luna(source:Node3D,id:String,size_value:float)->bool:
 	births[clone_id]=true
 	return true
 func _copy_fauna(b:RigidBody3D)->bool:
-	if fauna_count>=MAX_FAUNA or _density()+pow(b.size_current,1.35)>DENSITY_BUDGET:return false
-	var p:=_candidate(b.position,b.size_current)
-	if p.is_empty():return false
+	# The factory copies the actual parameter record, not a transient
+	# rendering/resize lease of its parent. Preflight that newborn capsule.
+	var birth_size:=float(b.record.get_parameter("size"))
+	if not is_finite(birth_size) or birth_size<=0. or fauna_count>=MAX_FAUNA or _density()+pow(birth_size,1.35)>DENSITY_BUDGET:return false
+	var p:=_candidate(b.position,birth_size,b.shape_at(birth_size))
+	if p.is_empty():
+		# A blocked shore is not a birth. Retry bounded planning shortly,
+		# instead of expensive full geometry searches on every physics tick.
+		cooldowns[b.entity_id]=maxf(float(cooldowns.get(b.entity_id,0.)),.4);return false
 	var previous:Node3D=world.stage;world.stage=cave
 	var newborn:RigidBody3D
 	var species:Variant=b.get("species")
@@ -199,7 +213,7 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	newborn.set_meta(&"profile_lake_copy_index",fauna_count)
 	newborn.set_meta(&"lake_history_birth",[str(b.get_instance_id()),fauna_count,world.gameplay.serial])
 	newborn.set_meta(&"lake_birth_active",true)
-	births[newborn.entity_id]={"body":newborn,"exit":p.exit,"age":0.}
+	births[newborn.entity_id]={"body":newborn,"exit":p.exit,"age":0.,"route":p.route,"index":0,"retry":0.,"probe_due":0.,"stall":0.}
 	return true
 func tick(real_dt:float,pace:=1.):
 	var dt:=real_dt*pace
@@ -224,18 +238,15 @@ func tick(real_dt:float,pace:=1.):
 		if not state is Dictionary:continue
 		var b:RigidBody3D=state.body
 		if is_instance_valid(b) and b.portal_pending():continue
-		if not is_instance_valid(b) or not cave.in_water(b.position):
+		if not is_instance_valid(b) or b.stored or not Egress.wet_support(cave,b.position):
 			if is_instance_valid(b):b.remove_meta(&"lake_birth_active")
 			births.erase(id);continue
 		state.age+=dt
-		if state.age>.85 and not b.held and not b.stored:
-			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
-			# A high-friction fox could remain motionless forever against
-			# the old constant 14*m force. Use a bounded physical speed
-			# servo, not position writes; yield to genuine collision.
-			var desired:=d.normalized()*clampf(float(b.drive_speed())*.9,.9,1.8)
-			var velocity:Vector3=b.sim_velocity();velocity.y=0.
-			b.sim_force((desired-velocity).limit_length(2.4)*b.mass*30.)
+		if Egress.intercepted(b,world.gameplay):
+			# An intercepted body remains sterile while wet; no autonomous
+			# forces or stale route are imposed on the user's actual motion.
+			state.route=[];state.index=0;state.stall=0.;state.probe_due=0.;continue
+		if state.age>.85:Egress.drive(cave,state,b,dt)
 	if global_cooldown>0.:return
 	if inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(world.player,"LUNA",world.physical_size):
