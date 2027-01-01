@@ -469,7 +469,7 @@ func _physics_process(real_dt:float):
 	var canonical:=sim_velocity()
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
-	if _portal_grace<=0. and comic_nudge_grace<=0. and not window_knockdown.active() and not held and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and comic_nudge_grace<=0. and not window_knockdown.active() and not held and not has_meta("lake_birth_active") and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		var social:=str(get_meta("alchemy_social",""))
 		if mode=="AUTO":

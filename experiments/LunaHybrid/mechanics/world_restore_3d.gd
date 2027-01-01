@@ -238,7 +238,7 @@ func _extension_fingerprint()->Dictionary:
 	return out
 
 func _fauna_snapshot(b:RigidBody3D)->Dictionary:
-	return {"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+	return {"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"spawn_origin":str(b.get_meta(&"profile_spawn_origin","")),"spawn_parent":str(b.get_meta(&"profile_spawn_parent","")),"lake_copy_index":int(b.get_meta(&"profile_lake_copy_index",0)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
 
 # Physical records are lazily allocated for tools already logically carried.
 # Retain a materialized hidden cache only if its current logical custody
@@ -328,11 +328,32 @@ func _catalog_defaults(id:String,species:String)->RefCounted:
 	return Record.new(id,species,species,Params.new())
 func _ordinary_catalog(id:String,state:Dictionary,address:String)->bool:
 	var species:String=state.get("species","")
-	if species not in ["fox","turtle","axolotl"] or not _catalog_id(id,species) or state.get("catalog_printed",false)!=true or state.get("stored",true) or not state.get("components",{}).is_empty():return false
+	if species not in ["fox","turtle","axolotl"] or not _catalog_id(id,species) or state.get("catalog_printed",false)!=true or state.get("spawn_origin","")!="" or state.get("spawn_parent","")!="" or state.get("lake_copy_index",0)!=0 or state.get("stored",true) or not state.get("components") is Dictionary or not state.components.is_empty():return false
 	var at:=read_vec(state.get("position"))
 	if not at.is_finite() or history.address(at)!=address:return false
 	var record:=_catalog_defaults(id,species)
 	return _canon(state.get("roles",[]))==_canon(record.get_stored_roles()) and _canon(state.get("tags",[]))==_canon(record.get_tags())
+func _copy_serial(id:String,species:String)->int:
+	if species=="fox" and id=="MEADOWS_FOX":return 1
+	if not _catalog_id(id,species):return -1
+	var suffix:=id.trim_prefix("MEADOWS_"+species.to_upper()+"_")
+	var index:=suffix.to_int()
+	return index if index>1 and str(index)==suffix else -1
+# Copy and Lake birth are genuine separate origins. Only the disk profile
+# may reconstruct them; the ordinary historical roster law remains Catalog.
+func _ordinary_copy(id:String,state:Dictionary,address:String)->bool:
+	var species:Variant=state.get("species");var origin:Variant=state.get("spawn_origin");var source:Variant=state.get("spawn_parent")
+	if not species is String or species not in ["fox","turtle","axolotl"] or origin not in ["lake_copy","hack_copy"] or not source is String or state.get("catalog_printed",true)!=false or state.get("stored",true) or not state.get("components") is Dictionary or not state.components.is_empty():return false
+	var index:=_copy_serial(id,species);var source_index:=_copy_serial(source,species)
+	if index<2 or source_index<1 or source_index>=index:return false
+	var ordinal:Variant=state.get("lake_copy_index",-1)
+	if not number(ordinal) or float(ordinal)!=floorf(float(ordinal)) or (int(ordinal)<=0 if origin=="lake_copy" else int(ordinal)!=0):return false
+	var at:=read_vec(state.get("position"))
+	if not at.is_finite() or history.address(at)!=address:return false
+	var record:=_catalog_defaults(id,species)
+	return _canon(state.get("roles",[]))==_canon(record.get_stored_roles()) and _canon(state.get("tags",[]))==_canon(record.get_tags())
+func _same_spawn_origin(b:RigidBody3D,state:Dictionary)->bool:
+	return state.get("catalog_printed",false)==bool(b.get_meta(&"catalog_printed",false)) and state.get("spawn_origin","")==str(b.get_meta(&"profile_spawn_origin","")) and state.get("spawn_parent","")==str(b.get_meta(&"profile_spawn_parent","")) and state.get("lake_copy_index",0)==int(b.get_meta(&"profile_lake_copy_index",0))
 func _default_care(row:Dictionary)->bool:
 	if row.is_empty() or row.get("has_care",true) or row.get("has_cared",true) or row.get("cared",true):return false
 	var care:Variant=row.get("care")
@@ -471,7 +492,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		# explicitly validated roster may have real printed fauna in either
 		# authored region. The ordinary temporal law stays same-region.
 		var address:String=history.address(read_vec(bodies[id].get("position"))) if portable_profile else raw.region
-		if not _ordinary_catalog(id,bodies[id],address) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
+		if not (_ordinary_catalog(id,bodies[id],address) or portable_profile and _ordinary_copy(id,bodies[id],address)) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
 		creating.append(id)
 	for id:String in g.foxes:
 		if bodies.has(id):continue
@@ -534,7 +555,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		# absent catalog form is validated against the independent schema,
 		# not against an invented RID or a hidden substitute physical body.
 		if not state.instance is String or not state.instance.is_valid_int():return _fail("identity")
-		if is_instance_valid(b) and (state.instance!=str(b.get_instance_id()) or state.species!=b.species or state.get("catalog_printed",false)!=bool(b.get_meta(&"catalog_printed",false))):return _fail("identity")
+		if is_instance_valid(b) and (state.instance!=str(b.get_instance_id()) or state.species!=b.species or not _same_spawn_origin(b,state)):return _fail("identity")
 		var record:RefCounted=b.record if is_instance_valid(b) else _catalog_defaults(id,state.species)
 		var registry:RefCounted=b.parameters if is_instance_valid(b) else Params.new()
 		if _canon(state.components)!=_canon(record.get_components()) or _canon(state.roles)!=_canon(record.get_stored_roles()) or _canon(state.tags)!=_canon(record.get_tags()):return _fail("unsupported_components")
@@ -674,7 +695,12 @@ func _prepare_structure(plan:Dictionary)->Dictionary:
 			b.free()
 			for other:Node in created.values():other.free()
 			return {}
-		b.name=id;b.position=read_vec(s.position);b.set_meta(&"catalog_printed",true);b.process_mode=Node.PROCESS_MODE_DISABLED
+		b.name=id;b.position=read_vec(s.position)
+		if s.get("catalog_printed",false):b.set_meta(&"catalog_printed",true)
+		else:
+			b.set_meta(&"profile_spawn_origin",s.spawn_origin);b.set_meta(&"profile_spawn_parent",s.spawn_parent)
+			if s.spawn_origin=="lake_copy":b.set_meta(&"profile_lake_copy_index",int(s.lake_copy_index))
+		b.process_mode=Node.PROCESS_MODE_DISABLED
 		created[id]=b
 	return {"created":created,"parked":{},"order":g.foxes.keys().duplicate()}
 func _install_structure(plan:Dictionary,tx:Dictionary):
@@ -730,8 +756,9 @@ func _matches(plan:Dictionary)->bool:
 		var b:RigidBody3D=g.foxes[id];var s:Dictionary=raw.fauna[id]
 		if not is_instance_valid(b) or b.entity_id!=id or b.record.id!=id:return false
 		if id in plan.creating:
-			if str(b.get_instance_id())==s.instance or not bool(b.get_meta(&"catalog_printed",false)):return false
+			if str(b.get_instance_id())==s.instance:return false
 		elif str(b.get_instance_id())!=s.instance:return false
+		if not _same_spawn_origin(b,s):return false
 		if _canon(b.record.get_components())!=_canon(s.components) or _canon(b.record.get_stored_roles())!=_canon(s.roles) or _canon(b.record.get_tags())!=_canon(s.tags) or _canon(b.pursuit.snapshot())!=_canon(s.get("attack_cycle",{"phase":"","remaining":0.})):return false
 		if b.species=="fox" and (b.model.body_variant!=int(s.model_style) or b.model.face_variant!=int(s.face_style)):return false
 		if not is_equal_approx(b.time_pace,float(raw.clock.effective)*_tempo_factor(actual_statuses.rows,id)):return false

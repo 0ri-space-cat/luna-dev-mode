@@ -190,6 +190,12 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	world.stage=previous
 	if not is_instance_valid(newborn):return false
 	newborn.hp=b.hp;fauna_count+=1
+	# Physical birth provenance is committed only after the actual Lake
+	# duplication succeeds, never inferred from a similar-looking creature.
+	newborn.set_meta(&"profile_spawn_origin","lake_copy")
+	newborn.set_meta(&"profile_spawn_parent",b.entity_id)
+	newborn.set_meta(&"profile_lake_copy_index",fauna_count)
+	newborn.set_meta(&"lake_birth_active",true)
 	births[newborn.entity_id]={"body":newborn,"exit":p.exit,"age":0.}
 	return true
 func tick(real_dt:float,pace:=1.):
@@ -216,11 +222,17 @@ func tick(real_dt:float,pace:=1.):
 		var b:RigidBody3D=state.body
 		if is_instance_valid(b) and b.portal_pending():continue
 		if not is_instance_valid(b) or not cave.in_water(b.position):
+			if is_instance_valid(b):b.remove_meta(&"lake_birth_active")
 			births.erase(id);continue
 		state.age+=dt
-		if state.age>.85 and not b.held:
+		if state.age>.85 and not b.held and not b.stored:
 			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
-			b.sim_force(d.normalized()*maxf(6.,b.mass*14.))
+			# A high-friction fox could remain motionless forever against
+			# the old constant 14*m force. Use a bounded physical speed
+			# servo, not position writes; yield to genuine collision.
+			var desired:=d.normalized()*clampf(float(b.drive_speed())*.9,.9,1.8)
+			var velocity:Vector3=b.sim_velocity();velocity.y=0.
+			b.sim_force((desired-velocity).limit_length(2.4)*b.mass*30.)
 	if global_cooldown>0.:return
 	if inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(world.player,"LUNA",world.physical_size):

@@ -558,7 +558,11 @@ func copy_entity(id:String):
 		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
 		var new_body:=spawn_fox(target,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue,b.species)
 		if is_instance_valid(new_body):
-			new_body.hp=b.hp;hud.close_hack();return
+			new_body.hp=b.hp
+			# Ordinary successful editor Copy is a distinct physical provenance.
+			new_body.set_meta(&"profile_spawn_origin","hack_copy")
+			new_body.set_meta(&"profile_spawn_parent",b.entity_id)
+			hud.close_hack();return
 func delete_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
 	if not ordinary_hack_reachable(b) or b.hand_carried or b.mounted:return

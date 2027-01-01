@@ -58,6 +58,15 @@ func _test():
   b.capture();assert(b.stored and b.collision_layer==0 and not b.visible)
   assert(b.release_at(at) and not b.stored and b.collision_layer==4)
  await frames(hz/2)
+ # This old review predates the author-approved adjacent E law. Reach the
+ # real axolotl before invoking the same Copy action; do not relax runtime.
+ if not g.ordinary_hack_reachable(a):
+  for dir:Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.FORWARD,Vector3.BACK]:
+   var near:Vector3=g.floor_point(a.global_position+dir*1.05)
+   if not near.is_finite() or not w.stage.is_walkable(near) or w.stage.in_water(near):continue
+   w.player.position=near+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
+   if g.ordinary_hack_reachable(a):break
+ assert(g.ordinary_hack_reachable(a))
  g.copy_entity(a.entity_id)
  await frames(4)
  assert(g.foxes.values().filter(func(b):return b.species=="axolotl").size()==2)

@@ -42,26 +42,35 @@ static func _catalog_serial(id:String,species:String)->int:
 static func _known_catalog(value:Variant)->bool:
  return value is Dictionary and value.keys().all(func(k):return k is String and Catalog.FORMS.has(k) and value[k] is bool and value[k])
 
-# New logical ids are accepted only from the actual ordinary Catalog
+# New logical ids are accepted only from the actual ordinary Catalog/copy
 # contract. Base authored identities cannot vanish or be renamed here.
 # The native Core performs geometry, parameters and transactional creation.
-func _catalog_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
+func _portable_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
  if not _integer(raw.get("serial")) or float(raw.serial)<float(fresh.serial) or float(raw.serial)>2147483647.:return {}
- if raw.fauna.size()>Catalog.LIMIT or not raw.get("module_phases") is Dictionary:return {}
+ if raw.fauna.size()>Catalog.LIMIT or not raw.get("module_phases") is Dictionary or not _integer(raw.get("lake_fauna_count")) or float(raw.lake_fauna_count)<0. or int(raw.lake_fauna_count)>game.world.lake.MAX_FAUNA:return {}
  for id:String in fresh.fauna:
   if not raw.fauna.has(id) or raw.fauna[id].get("species")!=fresh.fauna[id].species:return {}
  var known:Variant=raw.extensions.get("catalog",{})
  if not _known_catalog(known):return {}
  var core:RefCounted=game.world_history.restore_core
- var additions:Array[String]=[];var serials:Dictionary={}
+ var additions:Array[String]=[];var serials:Dictionary={};var lake_ordinals:Dictionary={}
  for id:String in raw.fauna:
   if fresh.fauna.has(id):continue
   var row:Dictionary=raw.fauna[id];var species:Variant=row.get("species")
-  if not species is String or not known.has(species) or not row.get("components") is Dictionary or not row.get("roles") is Array or not row.get("tags") is Array or row.get("stored")!=false or row.get("catalog_printed")!=true:return {}
+  if not species is String or not row.get("components") is Dictionary or not row.get("roles") is Array or not row.get("tags") is Array or row.get("stored")!=false or not row.get("catalog_printed") is bool:return {}
   var index:=_catalog_serial(id,species)
   if index<=int(fresh.serial) or index>int(raw.serial) or serials.has(index) or raw.module_phases.has(id):return {}
   var at:Vector3=core.read_vec(row.get("position"))
-  if not at.is_finite() or not core._ordinary_catalog(id,row,game.world_history.address(at)):return {}
+  if not at.is_finite():return {}
+  var address:String=game.world_history.address(at)
+  if row.catalog_printed:
+   if not known.has(species) or not core._ordinary_catalog(id,row,address):return {}
+  else:
+   if not core._ordinary_copy(id,row,address):return {}
+   if row.spawn_origin=="lake_copy":
+    var ordinal:=int(row.lake_copy_index)
+    if ordinal>int(raw.lake_fauna_count) or lake_ordinals.has(ordinal):return {}
+    lake_ordinals[ordinal]=true
   serials[index]=id;additions.append(id)
  var last:Variant=raw.get("catalog_last_id","")
  if not last is String:return {}
@@ -69,7 +78,7 @@ func _catalog_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
   var last_serial:=-1
   for species:String in Catalog.FORMS:
    if known.has(species):last_serial=maxi(last_serial,_catalog_serial(last,species))
-  if last_serial<=int(fresh.serial) or last_serial>int(raw.serial) or (serials.has(last_serial) and serials[last_serial]!=last):return {}
+  if last_serial<=int(fresh.serial) or last_serial>int(raw.serial) or (serials.has(last_serial) and (serials[last_serial]!=last or not raw.fauna[last].catalog_printed)):return {}
  return {"additions":additions,"known":known}
 
 static func _technical_plan(raw:Dictionary)->Dictionary:
@@ -121,7 +130,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  # Match authored base identities, then validate any ordinary additions
  # against the real Catalog provenance, serial and known-form contract.
  if raw.get("region")!=fresh.region or raw.get("wand_duplicate")!=fresh.wand_duplicate or not _same(raw.get("wand_modes"),fresh.wand_modes) or not _same(raw.get("module_stock"),fresh.module_stock):return _fail("portable_roster_or_progression")
- var catalog_plan:=_catalog_additions(game,raw,fresh)
+ var catalog_plan:=_portable_additions(game,raw,fresh)
  if catalog_plan.is_empty():return _fail("portable_roster_or_progression")
  # Compare everything except the independently validated interface flags,
  # discovered forms and default care metadata of actual ordinary additions.
