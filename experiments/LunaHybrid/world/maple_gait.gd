@@ -135,7 +135,7 @@ func update_gait(dt:float,alive:bool,speed:float,move_direction:Vector3):
  blend=move_toward(blend,1. if alive else 0.,dt*(1.85 if alive else 2.4))
  if blend<=0.:
   skeleton.reset_bone_poses();lift=0.;walking=false;_update_eyes(dt,alive);return
- if move_direction.length_squared()>.01:direction=direction.lerp(move_direction.normalized(),1.-exp(-dt*9.)).normalized()
+ if dt>0. and move_direction.length_squared()>.01:direction=direction.lerp(move_direction.normalized(),1.-exp(-dt*9.)).normalized()
  walking=alive and speed>.025 and blend>.86
  _update_eyes(dt,alive,move_direction)
  var stride:=.34 if variant==0 else .145

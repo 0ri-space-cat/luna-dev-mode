@@ -48,15 +48,15 @@ func test():
  var identities:Dictionary=initial.instances;var a:Node3D=w.maples.MEADOWS_MAPLE_ROUND;var b:Node3D=w.maples.MEADOWS_MAPLE_TIERED
  await _native_capsules();await screenshot("01-original-rooted-maples")
  # Real ordinary E/bonk editor, actual native size spring and animated
- # grounded scurry. Neither awake nor settling tree is rewindable.
+ # grounded scurry. Wake and settling are checked by the separate grounded-motion suite.
  await edit_tree(a);g.apply_hack(a.entity_id,{"size":1.1,"color":.19,"is_alive":true})
  assert(h.restore_core.capture().is_empty())
- await frames(ceili(hz*1.7));assert(a.alive and a.rig_active and h.restore_core.capture().is_empty() and a.global_position.distance_to(TreeProfile._pt(initial.state[a.entity_id].position))>.12)
- await screenshot("02-active-maple-not-a-checkpoint")
+ await frames(ceili(hz*1.7));assert(a.alive and a.rig_active and a.portable_motion() and a.global_position.distance_to(TreeProfile._pt(initial.state[a.entity_id].position))>.12)
+ await screenshot("02-active-maple-before-root-history")
  await edit_tree(a);g.apply_hack(a.entity_id,{"is_alive":false});assert(h.restore_core.capture().is_empty())
  await frames(hz)
  await edit_tree(b);g.apply_hack(b.entity_id,{"size":.85,"color":.37,"is_alive":true})
- await frames(ceili(hz*1.8));assert(b.alive and h.restore_core.capture().is_empty() and b.global_position.distance_to(TreeProfile._pt(initial.state[b.entity_id].position))>.08)
+ await frames(ceili(hz*1.8));assert(b.alive and b.portable_motion() and b.global_position.distance_to(TreeProfile._pt(initial.state[b.entity_id].position))>.08)
  await edit_tree(b);g.apply_hack(b.entity_id,{"is_alive":false});await frames(hz)
  await _far();await _quiet()
  var changed:=await _checkpoint();var saved:Dictionary=changed.state.core.temporal_maples.duplicate(true)
@@ -104,7 +104,7 @@ func test():
  assert(TreeHistory.matches(w,initial) and a.unchanged_root() and b.unchanged_root());_same_bodies(identities);await frames(3);await _native_capsules();await screenshot("06-rewound-original-roots")
  # Same real model can still enter the normal gait after rewind.
  await edit_tree(a);g.apply_hack(a.entity_id,{"is_alive":true});await frames(ceili(hz*1.5))
- assert(a.rig_active and a.alive and str(a.get_rid().get_id())==identities[a.entity_id][1] and h.restore_core.capture().is_empty())
+ assert(a.rig_active and a.alive and str(a.get_rid().get_id())==identities[a.entity_id][1] and a.portable_motion())
  await screenshot("07-actual-reawakened-after-rewind")
  if shell_mode:DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
  print("PASS immutable rooted maple position/scale/hue, same native bodies/RIDs/models/capsules, real E wake/re-root, raw and witness refusal, rollback, renewed gait ",hz," shell=",shell_mode)
