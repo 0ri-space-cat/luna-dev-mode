@@ -1,0 +1,41 @@
+name: Compact actual native Alpha editor proof
+on:
+  push:
+    branches: [proof/luna-alpha-editor-compact-elio]
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Official Godot 4.8 and native X11
+        run: |
+          command -v xvfb-run && command -v Xvfb && command -v xauth || { sudo apt-get update -qq -o Acquire::Retries=1; sudo apt-get install -y xvfb xauth libgl1-mesa-dri; }
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Actual ordinary editor screenshot
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/proof"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          export LUNA_ALPHA_PROOF="$out"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 180 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps 30 --script res://qa/alpha_editor_live_visual_3d.gd > "$out/editor.log" 2>&1
+          grep -q 'PASS actual Alpha living original fox' "$out/editor.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/editor.log"; then cat "$out/editor.log"; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: final-alpha-ordinary-editor
+          path: proof/
+          retention-days: 7
