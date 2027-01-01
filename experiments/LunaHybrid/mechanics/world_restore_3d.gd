@@ -8,6 +8,7 @@ const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
 const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
+const ModuleHistory=preload("res://mechanics/temporal_modules_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const LakeFauna=preload("res://mechanics/temporal_lake_fauna_3d.gd")
 const PocketHistory=preload("res://mechanics/temporal_pockets_3d.gd")
@@ -365,6 +366,9 @@ func capture(portable_profile:=false)->Dictionary:
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
 	if not portable_profile:
+		var modules:=ModuleHistory.capture(g)
+		if modules.is_empty():return {}
+		saved.temporal_modules=modules
 		var catalog_history:=CatalogHistory.capture(g)
 		if catalog_history.is_empty():return {}
 		saved.temporal_catalog=catalog_history
@@ -630,7 +634,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_pockets") or raw.has("temporal_lake_fauna") or raw.has("temporal_catalog")):return _fail("temporal_history_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_pockets") or raw.has("temporal_lake_fauna") or raw.has("temporal_catalog") or raw.has("temporal_modules")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	var portal_plan:Dictionary={}
@@ -746,7 +750,11 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}),raw.get("temporal_pockets"),historical,portable_profile)
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
-	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
+	var module_plan:Dictionary={}
+	if not portable_profile:
+		module_plan=ModuleHistory.plan(g,raw,historical,history._active_module_witness)
+		if module_plan.is_empty():return _fail("unsupported_module_or_mode_change")
+	elif _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
 	var same_wand:bool=_canon(raw.wand_modes)==_canon(g.wands.modes) and _canon(raw.get("wand_upgrade",{}))==_canon(g.wands.upgrade_witness)
 	if not same_wand and (portable_profile or not historical or not g.wands.can_rewind_upgrade(raw)):return _fail("unsupported_module_or_mode_change")
 	var luna_motion_plan:Dictionary={}
@@ -802,7 +810,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if is_instance_valid(b) and (state.instance!=str(b.get_instance_id()) or state.species!=b.species or not _same_spawn_origin(b,state)):return _fail("identity")
 		var record:RefCounted=b.record if is_instance_valid(b) else _catalog_defaults(id,state.species)
 		var registry:RefCounted=b.parameters if is_instance_valid(b) else Params.new()
-		if _canon(state.components)!=_canon(record.get_components()) or _canon(state.roles)!=_canon(record.get_stored_roles()) or _canon(state.tags)!=_canon(record.get_tags()):return _fail("unsupported_components")
+		if (_canon(state.components)!=_canon(record.get_components()) and (module_plan.is_empty() or not module_plan.changes.has(id))) or _canon(state.roles)!=_canon(record.get_stored_roles()) or _canon(state.tags)!=_canon(record.get_tags()):return _fail("unsupported_components")
 		if not _same_keys(state.parameters,record.parameters):return _fail("parameters")
 		if state.species=="fox":
 			if not bound(state.get("model_style"),0.,4.) or not bound(state.get("face_style"),0.,5.):return _fail("fauna_visual")
@@ -872,7 +880,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"lake_fauna":lake_fauna_plan,"catalog":catalog_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"lake_fauna":lake_fauna_plan,"catalog":catalog_plan,"modules":module_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -945,7 +953,8 @@ func _apply(plan:Dictionary):
 	for k in raw.cooldowns:g.cooldowns[int(k)]=float(raw.cooldowns[k])
 	if raw.has("deleted_authored"):g.profile_deleted_authored=raw.deleted_authored.duplicate(true)
 	g.serial=int(raw.serial);w.lake.serial=int(raw.lake_serial);w.lake.fauna_count=int(raw.lake_fauna_count);w.lake.cooldowns=raw.lake_cooldowns.duplicate(true);w.lake.global_cooldown=float(raw.lake_global_cooldown);w.lake.rng.state=str(raw.lake_rng).to_int()
-	g.module_bank.phases=raw.module_phases.duplicate(true)
+	if not plan.modules.is_empty():g.module_bank.temporal_install(plan.modules)
+	else:g.module_bank.phases=raw.module_phases.duplicate(true)
 	g.hud.select_tool(g.active_tool);g.hud.set_gravity_index(g.gravity_index);g.hud.set_ball_occupied(is_instance_valid(g.capsule));g.hud.projection.carried=g.inventory.carried("wand");g.hud.hud.queue_redraw()
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):g.tama_runtime.refresh_appearance()
 	g.hud.set_status([g.health,g.mana,g.stamina],[g.max_health,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
@@ -1009,6 +1018,7 @@ func _finish_structure(tx:Dictionary):
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
 	if not plan.catalog.is_empty() and not CatalogHistory.matches(g,plan.catalog):return false
+	if not plan.modules.is_empty() and not ModuleHistory.matches(g,plan.modules):return false
 	if not plan.lake_fauna.is_empty() and not LakeFauna.matches(g,plan.lake_fauna):return false
 	if g.serial!=int(raw.serial) or w.lake.serial!=int(raw.lake_serial) or w.lake.fauna_count!=int(raw.lake_fauna_count) or str(w.lake.rng.state)!=raw.lake_rng or _canon(w.lake.cooldowns)!=_canon(raw.lake_cooldowns) or absf(w.lake.global_cooldown-float(raw.lake_global_cooldown))>.0001:return false
 	if not plan.clones.is_empty() and not CloneHistory.matches(w,plan.clones):return false

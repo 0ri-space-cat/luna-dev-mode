@@ -13,6 +13,9 @@ var _stock:Dictionary={}
 var _stamp_slot:Dictionary={}
 var _seeded:=false
 var phases:Dictionary={}
+# Process-local custody receipt. Only genuine seed/Scanner/Catalog/Stamp or
+# validated profile staging and immutable rollback may refresh it.
+var history_receipt:Array=[]
 func setup(owner:Node):game=owner
 static func supports(id:String)->bool:return id==REGENERATION
 func stock()->Dictionary:return _stock.duplicate(true)
@@ -32,7 +35,7 @@ func seed_authored_axolotl(body:Node)->bool:
 	var modules:Dictionary=set.get("instances",{})
 	modules[REGEN_TOKEN]={"ability_id":REGENERATION,"enabled":true,"protected":false};set["instances"]=modules
 	if not body.record.set_component("ABILITY_SET",set):return false
-	_seeded=true;return true
+	_seeded=true;_note_history(false);return true
 func _available(module:Dictionary)->bool:return not module.is_empty() and bool(module.get("enabled",false)) and not bool(module.get("protected",true)) and supports(str(module.get("ability_id","")))
 func compatible(body:Node,id:String)->bool:
 	return supports(id) and _body_valid(body) and not body.stored and not body.portal_pending() and bool(body.get_parameter("alive"))
@@ -66,7 +69,7 @@ func move_instance(body:Node,token:String,extracting:bool)->bool:
 	# Validate both halves before the single committed record mutation.
 	if not Components.validate("ABILITY_SET",set).ok or not Components.validate("ABILITY_BANK",{"instances":next_stock}).ok:return false
 	if not body.record.set_component("ABILITY_SET",set):return false
-	_stock=next_stock;phases.erase(body.entity_id);return true
+	_stock=next_stock;phases.erase(body.entity_id);_note_history();return true
 func catalog_selection(tokens:Array)->Dictionary:
 	# A selection is exclusive, finite and cannot repeat an ability type.
 	var chosen:Dictionary={};var types:Dictionary={}
@@ -92,7 +95,7 @@ func catalog_install(body:Node,selected:Dictionary)->bool:
 	set["instances"]=installed
 	if not Components.validate("ABILITY_SET",set).ok or not Components.validate("ABILITY_BANK",{"instances":next_stock}).ok:return false
 	if not body.record.set_component("ABILITY_SET",set):return false
-	_stock=next_stock;return true
+	_stock=next_stock;_note_history();return true
 func can_reserve_stamp(token:String)->bool:
 	return _stamp_slot.is_empty() and _count(token)==1 and _available(_stock.get(token,{}))
 func stamp_transfer(token:String,loading:bool)->bool:
@@ -105,7 +108,7 @@ func stamp_transfer(token:String,loading:bool)->bool:
 	var source:Dictionary=stock_next if loading else slot_next;var dest:Dictionary=slot_next if loading else stock_next
 	dest[token]=source[token];source.erase(token)
 	if not Components.validate("ABILITY_BANK",{"instances":stock_next}).ok or not Components.validate("STAMP_SLOT",{"instances":slot_next}).ok:return false
-	_stock=stock_next;_stamp_slot=slot_next;return true
+	_stock=stock_next;_stamp_slot=slot_next;_note_history();return true
 func has_permanent(body:Node,id:String)->bool:
 	return _body_valid(body) and (body.record.has_enabled_ability_instance(id) or body.record.lists_ability(id))
 func _has_regen(body:Node)->bool:
@@ -214,4 +217,43 @@ func finish_profile_staging(plan:Dictionary)->bool:
 	for id:String in plan.generated:
 		if not game.foxes[id].record.set_components(plan.generated[id]):return false
 	_stock=plan.stock.duplicate(true);phases=plan.phases.duplicate(true)
+	history_receipt=[];_note_history(false)
 	return _count(REGEN_TOKEN)==1
+
+
+# The canonical token is logical, not a second RigidBody. Its only physical
+# owner, if any, must be the same actual body, RID, model and collider.
+func history_owner()->Array:
+	if not _seeded or _count(REGEN_TOKEN)!=1:return []
+	var canonical:Dictionary={REGEN_TOKEN:{"ability_id":REGENERATION,"enabled":true,"protected":false}}
+	if not _stock.is_empty():
+		return ["BANK",[str(get_instance_id())]] if _stock==canonical and _stamp_slot.is_empty() else []
+	if not _stamp_slot.is_empty():return ["STAMP",[str(get_instance_id())]] if _stamp_slot==canonical else []
+	for id:String in game.foxes:
+		var b:RigidBody3D=game.foxes[id]
+		if not _body_valid(b) or not instances(b).has(REGEN_TOKEN):continue
+		if instances(b)!=canonical or not is_instance_valid(b.model) or not is_instance_valid(b.collider) or b.model.get_parent()!=b or b.collider.get_parent()!=b or b.get_parent()!=game or b.model.is_queued_for_deletion() or b.collider.is_queued_for_deletion():return []
+		return [id,[str(b.get_instance_id()),str(b.get_rid().get_id()),str(b.model.get_instance_id()),str(b.collider.get_instance_id())]]
+	return []
+func _note_history(advance:=true):
+	var owner:=history_owner()
+	var revision:int=int(history_receipt[0])+1 if advance and history_receipt.size()==3 else 0
+	history_receipt=[revision,owner[0],owner[1]] if not owner.is_empty() else []
+func temporal_install(plan:Dictionary):
+	# A validated plan is synchronous. Release the single real live token
+	# before assigning the sampled custody; no observer or healing tick runs
+	# between these record/stock assignments.
+	_stock.clear()
+	for id:String in plan.assignments:
+		var b:RigidBody3D=game.foxes[id]
+		var current:Dictionary=b.record.get_components()
+		if current.has("ABILITY_SET"):
+			var set:Dictionary=current.ABILITY_SET
+			var installed:Dictionary=set.get("instances",{})
+			if installed.has(REGEN_TOKEN):
+				installed.erase(REGEN_TOKEN);set.instances=installed;current.ABILITY_SET=set
+				b.record.set_components(current)
+	for id:String in plan.assignments:
+		var b:RigidBody3D=game.foxes[id]
+		b.record.set_components(plan.assignments[id])
+	_stock=plan.stock.duplicate(true);phases=plan.phases.duplicate(true);history_receipt=plan.receipt.duplicate(true)
