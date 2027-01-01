@@ -6,6 +6,7 @@ extends RefCounted
 const Recipe=preload("res://mechanics/alchemy_recipes_3d.gd")
 const Dose=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const Store=preload("res://shell/profile_store_3d.gd")
+const AUTHORED_FOOD_IDS:=["DONUT","PIZZA","SUSHI","CUPCAKE","CAKE","BURGER"]
 const MAX_PORTABLE_ITEMS:=60
 const MAX_SERIAL:=2147483647
 
@@ -19,7 +20,7 @@ static func _brew_number(id:String)->int:
  if not suffix.is_valid_int():return -1
  var n:=suffix.to_int()
  return n if n>0 and n<=MAX_SERIAL and str(n)==suffix else -1
-static func _valid_id(id:String,serial:int)->bool:return id in ["DONUT","HEALTH_POTION"] or (_brew_number(id)>0 and _brew_number(id)<=serial)
+static func _valid_id(id:String,serial:int)->bool:return id in AUTHORED_FOOD_IDS or id=="HEALTH_POTION" or (_brew_number(id)>0 and _brew_number(id)<=serial)
 
 static func plan(game:Node,raw:Dictionary)->Dictionary:
  var snapshot:Variant=raw.get("pockets");var alchemy:Variant=raw.get("extensions",{}).get("alchemy")
@@ -35,7 +36,7 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
   if not p._supports(kind,effects):return {}
   var size:Variant=row.get("size",1.)
   if not p.valid_food_size(size) or kind!="food" and float(size)!=1.:return {}
-  if id=="DONUT":
+  if id in AUTHORED_FOOD_IDS:
    if kind!="food":return {}
   else:
    if kind!="drink" or row.edible!=true:return {}
