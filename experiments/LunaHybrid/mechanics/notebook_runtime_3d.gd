@@ -24,7 +24,7 @@ func has_programs()->bool:
 func setup(owner:Node):
 	game=owner;process_mode=Node.PROCESS_MODE_ALWAYS
 	panel=PanelUI.new();panel.name="YukiNotebook";game.hud.add_child(panel);game.hud.notebook_panel=panel
-	panel.dismissed.connect(close);panel.install_requested.connect(install);panel.stop_requested.connect(stop);panel.resume_requested.connect(resume);panel.new_requested.connect(new_draft);panel.program_selected.connect(select_program)
+	panel.dismissed.connect(close);panel.install_requested.connect(install);panel.stop_requested.connect(stop);panel.resume_requested.connect(resume);panel.new_requested.connect(new_draft);panel.program_selected.connect(select_program);panel.program_toggled.connect(toggle_program);panel.program_deleted.connect(delete_program)
 	game.world.luna_jumped.connect(on_jump)
 func _custody()->bool:
 	return game.active_tool=="laptop" and game.tool_is_carried("laptop") and game.eyes_open() and not game.portals.player_transit.active() and not game.camera_runtime.released_luna and not game.phantom_wand.active() and not game.door_runtime.busy()
@@ -46,7 +46,7 @@ func open()->bool:
 	panel.present(rows(),program,executions,last_result,game.world_clock.minute_of_day());panel.refresh_programs(programs,selected_id);game.hud.hud.hide();owns_pause=true;game.get_tree().paused=true
 	return true
 func close():
-	panel.hide()
+	panel.close_session()
 	if owns_pause:owns_pause=false;game.hud.hud.visible=old_hud;game.get_tree().paused=false
 func _process(_dt:float):
 	if owns_pause and (not _custody() or stage_id!=game.world.stage.get_instance_id()):close()
@@ -69,8 +69,10 @@ func install(source:String):
 		for action in rule.actions:
 			var body:Node=available[subjects[action.target].id]
 			if action.op!="HEAL":
-				var n:Dictionary=body.parameters.normalize(body.species,action.field,action.value)
-				if not n.get("ok",false) or (action.op=="=" and n.value!=action.value and (typeof(action.value)==TYPE_BOOL or not is_equal_approx(float(n.value),float(action.value)))):panel.result("Значение вне диапазона");return
+				if action.op=="=":
+					var n:Dictionary=body.parameters.normalize(body.species,action.field,action.value)
+					if not n.get("ok",false) or (n.value!=action.value and (typeof(action.value)==TYPE_BOOL or not is_equal_approx(float(n.value),float(action.value)))):panel.result("Значение вне диапазона");return
+				elif typeof(body.get_parameter(action.field)) not in [TYPE_INT,TYPE_FLOAT]:panel.result("Недопустимая операция");return
 			if not action.condition.is_empty() and body.get_parameter(action.condition.field)==null:panel.result("Недоступное условие");return
 	if selected_id==0:selected_id=next_id;next_id+=1
 	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=0;parsed["last"]="Ожидает события";parsed["timers"]={}
@@ -86,7 +88,7 @@ func new_draft():
 	_select(0);panel.refresh_programs(programs,0);panel.load_draft()
 func select_program(id:int):
 	if not owns_pause or not programs.has(id):return
-	_select(id);panel.code.text=program.source;panel.refresh_programs(programs,id)
+	_select(id);panel.open_document(program.source);panel.refresh_programs(programs,id)
 func stop():
 	if not owns_pause or not programs.has(selected_id):return
 	program.enabled=false;program.last="Программа остановлена";_select(selected_id);panel.refresh_programs(programs,selected_id)
@@ -161,3 +163,14 @@ func advance(dt:float):
 				source=b.get_instance_id()
 			if [source,rule.event] in events:_run(p,rule)
 	if programs.has(selected_id):program=programs[selected_id];executions=program.executions;last_result=program.last
+
+func toggle_program(id:int):
+	if not owns_pause or not programs.has(id):return
+	var p:Dictionary=programs[id];p.enabled=not p.enabled;p.last="Ожидает события" if p.enabled else "Программа остановлена"
+	if selected_id==id:_select(id)
+	panel.refresh_programs(programs,selected_id)
+func delete_program(id:int):
+	if not owns_pause or not programs.has(id):return
+	programs.erase(id)
+	if selected_id==id:_select(0)
+	panel.refresh_programs(programs,selected_id)
