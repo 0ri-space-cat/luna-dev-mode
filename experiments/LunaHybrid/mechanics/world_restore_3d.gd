@@ -255,7 +255,7 @@ func _quiet(portable_profile:=false)->bool:
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
-		if not g.alchemy.electro.flashes.is_empty() or w.player.has_meta("alchemy_ice_active") or g.alchemy.cold_surfaces.active() or g.alchemy.supports.active() or g.alchemy.item_glow.snapshot().is_empty() or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
+		if not g.alchemy.electro.flashes.is_empty() or w.player.has_meta("alchemy_ice_active") or g.alchemy.cold_surfaces.active() or not g.alchemy.supports.quiet() or g.alchemy.item_glow.snapshot().is_empty() or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
 		if not is_equal_approx(g.world_clock._world_haste,1.):return false
 		var statuses:Dictionary=_status_capture().rows
 		if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(statuses,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(statuses)):return false
@@ -347,6 +347,8 @@ func capture(portable_profile:=false)->Dictionary:
 	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
 	var garden:Dictionary=g.alchemy.garden.snapshot()
 	if not garden.is_empty():saved.garden=garden
+	var supports:Array=g.alchemy.supports.snapshot()
+	if not supports.is_empty():saved.alchemy_supports=supports
 	var item_glows:Dictionary=g.alchemy.item_glow.snapshot()
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
@@ -563,6 +565,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not g.alchemy.mist.valid_snapshot(raw.get("mist_clouds",[])):return _fail("mist_cloud_schema")
 	if not g.alchemy.garden.valid_snapshot(raw.get("garden",{})):return _fail("garden_schema")
+	if not g.alchemy.supports.valid_snapshot(raw.get("alchemy_supports",[]),raw.get("profile_portals",{}).get("mouths",[])):return _fail("alchemy_support_schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
@@ -646,6 +649,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if not magic.restore(raw.wand) or raw.wand_retained not in ["wand","wand-copy"] or magic.retained!=(Pair.DUPLICATE if raw.wand_retained=="wand-copy" else Pair.ORIGINAL):return _fail("wand_profile")
 	if raw.active_tool not in Tools.IDS or not bound(raw.gravity_index,0.,g.GRAVITY_STRENGTHS.size()-1):return _fail("selection")
 	var excluded:Array[RID]=[w.player.get_rid()]
+	excluded.append_array(g.alchemy.supports.rids())
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
 	if portable_profile:
 		for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
@@ -654,6 +658,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
 	for r:Dictionary in g.pockets.records.values():excluded.append(r.body.get_rid())
 	var planned:Array[Dictionary]=[]
+	g.alchemy.supports.append_geometry(raw.get("alchemy_supports",[]),planned)
 	var p:=read_vec(player.position)
 	var factor:float=float(player.size)*w.BASE_SCALE/1.05
 	if not _capsule_geometry(planned,p,.21*factor,1.42*factor,excluded):return _fail("player_geometry")
@@ -774,7 +779,7 @@ func _apply(plan:Dictionary):
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
 		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
 		if b.stored:g.capsule=b
-	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.garden.restore(raw.get("garden",{}))
+	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.supports.restore([]);g.alchemy.garden.restore(raw.get("garden",{}));g.alchemy.supports.restore(raw.get("alchemy_supports",[]))
 	g.alchemy.configure_clock()
 	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained
 	for id:String in raw.artifacts:
@@ -863,6 +868,8 @@ func _matches(plan:Dictionary)->bool:
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
 	if _canon(g.alchemy.mist.snapshot())!=_canon(raw.get("mist_clouds",[])):return false
 	if _canon(g.alchemy.garden.snapshot())!=_canon(raw.get("garden",{})):return false
+	if _canon(g.alchemy.supports.snapshot())!=_canon(raw.get("alchemy_supports",[])):return false
+	if not g.alchemy.supports.quiet():return false
 	if _canon(g.alchemy.item_glow.snapshot())!=_canon(raw.get("item_glows",ItemGlow.empty_state())):return false
 	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna:return false
 	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false

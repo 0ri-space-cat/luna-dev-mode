@@ -7,6 +7,8 @@ const Profile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const Facets=preload("res://mechanics/element_ice_3d.gd")
 const Paint=preload("res://tools3d/tool_paint.gdshader")
 const Ink=preload("res://tools3d/tool_line.gdshader")
+const Molten=preload("res://mechanics/alchemy_magma_pool_3d.gdshader")
+const SEGMENTS:=16
 const MAX_ACTIVE:=6
 const COOL:=3.
 const RISE:=.24
@@ -20,6 +22,18 @@ var w:Node
 var entries:Array[Dictionary]=[]
 func setup(g:Node):game=g;w=g.world;name="AlchemyTemporarySupports"
 func active()->bool:return not entries.is_empty()
+func rids()->Array[RID]:
+ var result:Array[RID]=[]
+ for row:Dictionary in entries:
+  if is_instance_valid(row.body):result.append(row.body.get_rid())
+ return result
+func quiet()->bool:
+ for row:Dictionary in entries:
+  if row.remaining<=0. or not is_instance_valid(row.art):return false
+  if row.cool>0.:
+   if is_instance_valid(row.body):return false
+  elif not is_instance_valid(row.body) or row.age<RISE-.00001 or row.body.collision_layer!=1 or row.body.global_position.distance_to(row.at)>.003:return false
+ return true
 func stage_at(p:Vector3)->Node3D:return w.lake.cave if p.x>20. else w.lake.meadow
 func _floor(p:Vector3)->Vector3:
  if not p.is_finite():return Vector3.INF
@@ -28,6 +42,7 @@ func _floor(p:Vector3)->Vector3:
  var y:float=stage.height_at(Vector2(p.x,p.z),-99.)
  if y< -4. or absf(y-p.y)>.13:return Vector3.INF
  var q:=PhysicsRayQueryParameters3D.create(Vector3(p.x,y+.18,p.z),Vector3(p.x,y-.18,p.z),1)
+ q.exclude=rids()
  var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(q)
  if hit.is_empty() or not hit.collider in stage.collision_bodies or hit.normal.y<.85:return Vector3.INF
  return hit.position
@@ -35,14 +50,18 @@ func _wall_clear(p:Vector3)->bool:
  var q:=PhysicsShapeQueryParameters3D.new();var sh:=BoxShape3D.new()
  sh.size=Vector3(HALF.x*2.+.10,.54,HALF.y*2.+.10);q.shape=sh;q.transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*.28);q.collision_mask=8
  return w.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
-func plan(kind:String,p:Vector3,seconds:float)->Dictionary:
- if not HEIGHTS.has(kind) or not is_finite(seconds) or seconds<=0. or seconds>Profile.SUPPORT_LIMIT or entries.size()>=MAX_ACTIVE:return {}
+func _base(p:Vector3)->Vector3:
  var base:=_floor(p)
- if not base.is_finite() or not _wall_clear(base):return {}
+ if not base.is_finite() or not _wall_clear(base):return Vector3.INF
  for dx in [-HALF.x,HALF.x]:
   for dz in [-HALF.y,HALF.y]:
    var corner:=base+Vector3(dx,0.,dz)
-   if (corner.x>20.)!=(base.x>20.) or not _floor(corner).is_finite():return {}
+   if (corner.x>20.)!=(base.x>20.) or not _floor(corner).is_finite():return Vector3.INF
+ return base
+func plan(kind:String,p:Vector3,seconds:float)->Dictionary:
+ if not HEIGHTS.has(kind) or not is_finite(seconds) or seconds<=0. or seconds>Profile.SUPPORT_LIMIT or entries.size()>=MAX_ACTIVE:return {}
+ var base:=_base(p)
+ if not base.is_finite():return {}
  for row:Dictionary in entries:
   var offset:Vector3=row.at-base
   if absf(offset.x)<HALF.x*2.+.04 and absf(offset.z)<HALF.y*2.+.04 and absf(offset.y)<.6:return {}
@@ -69,8 +88,12 @@ func place(row:Dictionary)->bool:
 # Rounded irregular eight-cornered square. The same geometry is rendered
 # and used by PhysicsServer; no separate invisible oversized rectangle.
 func _ring(s:float,y:float)->PackedVector3Array:
- var a:=HALF.x*s;var b:=HALF.y*s;var c:=.23
- return PackedVector3Array([Vector3(-a*(1.-c),y,-b),Vector3(a*(1.-c),y,-b),Vector3(a,y,-b*(1.-c)),Vector3(a,y,b*(1.-c)),Vector3(a*(1.-c),y,b),Vector3(-a*(1.-c),y,b),Vector3(-a,y,b*(1.-c)),Vector3(-a,y,-b*(1.-c))])
+ var result:=PackedVector3Array()
+ for i in SEGMENTS:
+  var a:=TAU*float(i)/SEGMENTS+.11
+  var x:=cos(a);var z:=sin(a);var lobe:=.943+.044*sin(float(i)*2.65+.6)
+  result.append(Vector3(signf(x)*pow(absf(x),.66)*HALF.x*s*lobe,y,signf(z)*pow(absf(z),.66)*HALF.y*s*lobe))
+ return result
 func _mesh(n:Node3D,name_value:String)->MeshInstance3D:
  var art:=MeshInstance3D.new();art.name=name_value;art.mesh=ImmediateMesh.new()
  var mat:=ShaderMaterial.new();mat.shader=Paint;mat.set_shader_parameter("use_vertex_ink",true)
@@ -86,12 +109,13 @@ func _hot(row:Dictionary):
  var node:=Node3D.new();node.name="CoolingMagma";add_child(node);node.global_position=row.at
  row.art=node
  var mesh_art:=_mesh(node,"MagmaPool");var mesh:ImmediateMesh=mesh_art.mesh;mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
- var outer:=_ring(1.,.012);var inner:=_ring(.79,.019);var center:=Vector3.UP*.020
- for i in 8:
-  var j:=(i+1)%8
-  Facets._tri(mesh,[outer[i],outer[j],inner[j]],Vector3.UP,Color("#d56a48"))
-  Facets._tri(mesh,[outer[i],inner[j],inner[i]],Vector3.UP,Color("#f28a42"))
-  Facets._tri(mesh,[center,inner[i],inner[j]],Vector3.UP,[Color("#ffcc72"),Color("#fba34c"),Color("#ffd989")][i%3])
+ var mat:=ShaderMaterial.new();mat.shader=Molten;mesh_art.material_override=mat
+ var outer:=_ring(1.,.010);var inner:=_ring(.83,.017);var center:=Vector3.UP*.019
+ for i in SEGMENTS:
+  var j:=(i+1)%SEGMENTS
+  Facets._tri(mesh,[outer[i],outer[j],inner[j]],Vector3.UP,Color("#ba543e"))
+  Facets._tri(mesh,[outer[i],inner[j],inner[i]],Vector3.UP,Color("#f18a48"))
+  Facets._tri(mesh,[center,inner[i],inner[j]],Vector3.UP,Color("#ffd084"))
  mesh.surface_end()
 func _solid(row:Dictionary):
  if is_instance_valid(row.art):row.art.hide();row.art.queue_free();row.art=null
@@ -102,15 +126,15 @@ func _solid(row:Dictionary):
  var art:=_mesh(body,"LeafPlatform" if tree else "CooledBasalt");row.art=art
  var mesh:ImmediateMesh=art.mesh;mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
  var surface:=PackedVector3Array()
- var low:=_ring(1.,0. if not tree else h*.54)
- var shoulder:=_ring(.93 if not tree else 1.,h*.46 if not tree else h*.78)
- var top:=_ring(.82 if not tree else .87,h)
+ var low:=_ring(1. if not tree else .67,0. if not tree else h*.52)
+ var shoulder:=_ring(.96 if not tree else 1.,h*.43 if not tree else h*.74)
+ var top:=_ring(.84 if not tree else .90,h)
  var center:=Vector3.UP*h
- var top_colors:Array=[Color("#a6c85b"),Color("#9bc055"),Color("#add164")] if tree else [Color("#8da0af"),Color("#899aa9"),Color("#9aaabb")]
- var side_colors:Array=[Color("#5a9154"),Color("#448260"),Color("#6ca249")] if tree else [Color("#657589"),Color("#58677c"),Color("#78899a")]
+ var top_colors:Array=[Color("#b1d85b"),Color("#add15c"),Color("#b4d664")] if tree else [Color("#93a1ac"),Color("#8d9ba8"),Color("#97a6b0")]
+ var side_colors:Array=[Color("#67a64c"),Color("#418762"),Color("#78b34e")] if tree else [Color("#657589"),Color("#58677c"),Color("#78899a")]
  # All top and sloped/beveled support faces are native collision.
- for i in 8:
-  var j:=(i+1)%8;var outward:Vector3=Vector3(low[i].x+low[j].x,.1,low[i].z+low[j].z).normalized()
+ for i in SEGMENTS:
+  var j:=(i+1)%SEGMENTS;var outward:Vector3=Vector3(low[i].x+low[j].x,.1,low[i].z+low[j].z).normalized()
   _face(mesh,surface,center,top[i],top[j],Vector3.UP,top_colors[i%3],true)
   _face(mesh,surface,top[i],shoulder[i],shoulder[j],outward,side_colors[i%3],true)
   _face(mesh,surface,top[i],shoulder[j],top[j],outward,side_colors[(i+1)%3],true)
@@ -119,9 +143,17 @@ func _solid(row:Dictionary):
   if tree:
    # The leafy canopy sits on an actual short sculpted stem; F6
    # support has no separate body obstacle under the deck.
-   var a:=Vector3(low[i].x*.24,0.,low[i].z*.24);var b:=Vector3(low[j].x*.24,0.,low[j].z*.24)
-   var c:=Vector3(low[j].x*.17,h*.65,low[j].z*.17);var d:=Vector3(low[i].x*.17,h*.65,low[i].z*.17)
-   Facets._face(mesh,[a,b,c,d],outward,[Color("#a56862"),Color("#b87b6c"),Color("#92596b")][i%3])
+   var flare:=.55 if i%2==0 else .43
+   var a:=Vector3(low[i].x*flare,0.,low[i].z*flare);var b:=Vector3(low[j].x*flare,0.,low[j].z*flare)
+   var c:=Vector3(low[j].x*.25,h*.66,low[j].z*.25);var d:=Vector3(low[i].x*.25,h*.66,low[i].z*.25)
+   Facets._face(mesh,[a,b,c,d],outward,[Color("#bb7469"),Color("#ad6264"),Color("#92596b")][i%3])
+   # Foliage plates curve down over the actual edge; no extra invisible
+   # support and no foliage sticking through the walkable top.
+   if i%2==0:
+    var axis:=Vector3(low[i].x,-.15,low[i].z).normalized()
+    var width:=Vector3(-axis.z,0.,axis.x)
+    var leaf_at:=shoulder[i]*Vector3(.88,1.,.88)
+    game.flora_spell._leaf(mesh,leaf_at,axis,width,.065,Color("#86c454"))
  mesh.surface_end()
  var shape:=ConcavePolygonShape3D.new();shape.backface_collision=false;shape.set_faces(surface)
  var collider:=CollisionShape3D.new();collider.shape=shape;body.add_child(collider)
@@ -138,6 +170,9 @@ func tick(dt:float):
   var row:Dictionary=entries[i];row.remaining=maxf(0.,row.remaining-dt)
   if row.remaining<=0.:_drop(i);continue
   if row.cool>0.:
+   if is_instance_valid(row.art):
+    var mat:ShaderMaterial=row.art.get_child(0).material_override;mat.set_shader_parameter("time_value",game.world_clock.world_seconds)
+    var shade:Color=w.daylight.local_shade(row.at);mat.set_shader_parameter("daylight_ambient",Vector3(shade.r,shade.g,shade.b))
    _heat(row);row.cool=maxf(0.,row.cool-dt)
    if row.cool<=0.:_solid(row)
   elif is_instance_valid(row.body):
@@ -148,3 +183,52 @@ func _drop(i:int):
  if is_instance_valid(row.body):row.body.collision_layer=0;row.body.hide();row.body.queue_free()
  elif is_instance_valid(row.art):row.art.hide();row.art.queue_free()
  entries.remove_at(i)
+
+# Optional version-1 passport. A raising platform is not an immutable
+# checkpoint; once settled its geometry and timers can be reconstructed
+# without replaying the growth, heat dose or creature motion.
+func snapshot()->Array:
+ var rows:Array=[]
+ for row:Dictionary in entries:rows.append({"kind":row.kind,"at":[row.at.x,row.at.y,row.at.z],"remaining":row.remaining,"cool":row.cool})
+ return rows
+func _number(x:Variant)->bool:return (x is int or x is float) and is_finite(float(x))
+func _point(v:Variant)->Vector3:
+ if not v is Array or v.size()!=3 or not v.all(_number):return Vector3.INF
+ return Vector3(float(v[0]),float(v[1]),float(v[2]))
+func valid_snapshot(rows:Variant,portal_rows:Array=[])->bool:
+ if not rows is Array or rows.size()>MAX_ACTIVE:return false
+ var centers:Array[Vector3]=[]
+ for row in rows:
+  if not row is Dictionary or row.size()!=4 or not row.has_all(["kind","at","remaining","cool"]) or not HEIGHTS.has(row.kind) or not _number(row.remaining) or row.remaining<=0. or row.remaining>Profile.SUPPORT_LIMIT or not _number(row.cool) or row.cool<0. or row.cool>minf(COOL,row.remaining) or (row.kind!="MAGMA" and row.cool!=0.):return false
+  var p:=_point(row.at);var base:=_base(p)
+  if not base.is_finite() or base.distance_to(p)>.015:return false
+  for other in centers:
+   var offset:=other-base
+   if absf(offset.x)<HALF.x*2.+.04 and absf(offset.z)<HALF.y*2.+.04 and absf(offset.y)<.6:return false
+  centers.append(base)
+  for mouth in portal_rows:
+   if not mouth is Dictionary:return false
+   if mouth.is_empty():continue
+   var at:=_point(mouth.get("center"));var n:=_point(mouth.get("normal"))
+   if not at.is_finite() or not n.is_finite() or not _number(mouth.get("size")):return false
+   var offset:=at-base
+   if absf(offset.y)<.75 and Vector2(offset.x,offset.z).length()<(game.portals._radii(n,float(mouth.size)) as Vector2).length()+HALF.length():return false
+ return true
+func append_geometry(rows:Array,plans:Array[Dictionary]):
+ for row:Dictionary in rows:
+  if row.cool>0.:continue
+  # The exact chamfered hull lies within this conservative envelope.
+  # Feet above the actual top remain admissible; overlapping side/under-
+  # deck poses are refused instead of pushing restored bodies into it.
+  var p:=_point(row.at);var h:float=HEIGHTS[row.kind]
+  var shape:=BoxShape3D.new();shape.size=Vector3(HALF.x*2.,h,HALF.y*2.)
+  plans.append({"shape":shape,"pose":Transform3D(Basis.IDENTITY,p+Vector3.UP*h*.5),"bounds":AABB(p-Vector3(HALF.x,0.,HALF.y),shape.size)})
+func restore(rows:Array):
+ for i in range(entries.size()-1,-1,-1):_drop(i)
+ for row:Dictionary in rows:
+  var entry:Dictionary={"kind":row.kind,"at":_point(row.at),"remaining":float(row.remaining),"cool":float(row.cool)}
+  place(entry)
+  var actual:Dictionary=entries[-1]
+  if is_instance_valid(actual.body):
+   actual.age=RISE;actual.body.global_position=actual.at
+   PhysicsServer3D.body_set_state(actual.body.get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,actual.body.global_transform)
