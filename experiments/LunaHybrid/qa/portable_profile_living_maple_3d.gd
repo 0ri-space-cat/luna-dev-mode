@@ -42,8 +42,18 @@ func test():
  a=w.maples.MEADOWS_MAPLE_ROUND
  assert(a.get_rid()!=rid and a.alive and a.rig_active and a.model.skin!=null and a.global_position.distance_to(original_witness.position)<.001 and is_equal_approx(a.gait.phase,original_witness.phase) and is_equal_approx(a.gait.lift,original_witness.lift) and is_equal_approx(a.gait.living_face.blink,original_witness.blink))
  for i in a.gait.feet.size():assert(a.gait.feet[i].distance_to(original_witness.feet[i])<.001)
- var at:Vector3=a.global_position;var age:float=a.alive_time;await frames(4);await screenshot("02-real-fresh-living-maple")
- await frames(ceili(hz*.5));assert(a.alive and a.portable_motion() and a.alive_time>age+.5 and a.global_position.distance_to(at)>.05)
+ var age:float=a.alive_time;await frames(4);await screenshot("02-real-fresh-living-maple")
+ # A restored tree may reverse during this interval; endpoint displacement
+ # is not evidence of its movement. Measure its actual swept path and floor
+ # contacts on consecutive native physics ticks, not renderer frame time.
+ var travel:=0.;var grounded_ticks:=0;var previous:Vector3=a.global_position
+ for i in ceili(hz*1.25):
+  await physics_frame
+  travel+=previous.distance_to(a.global_position);previous=a.global_position
+  if a.portable_motion():grounded_ticks+=1
+ await process_frame
+ print("REAL_RESUMED_MAPLE ",str({"age":a.alive_time-age,"path":travel,"grounded":grounded_ticks,"ticks":ceili(hz*1.25),"alive":a.alive}))
+ if not a.alive or a.alive_time<=age+.9 or travel<=.10 or grounded_ticks<ceili(hz*.6):push_error("Living tree did not physically continue");quit(2);return
  await screenshot("03-real-resumed-tree-walk")
  await edit_tree(a);g.apply_hack(a.entity_id,{"is_alive":false});await frames(hz);assert(a.quiet_root() and not a.rig_active)
  await screenshot("04-real-resumed-tree-roots")
