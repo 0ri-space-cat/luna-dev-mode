@@ -1,0 +1,58 @@
+name: Native six Alpha transition variants
+on:
+  push:
+    branches: [proof/luna-alpha-transition-variants-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "30"
+      LUNA_ALPHA_VARIANT: "${{ matrix.variant }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Actual native entry and reverse transformation
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_ALPHA_VARIANT_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps 30 --script res://qa/alpha_transition_variants_3d.gd > "$out/variant.log" 2>&1
+          cat "$out/variant.log"
+          grep -q 'PASS actual Alpha expressive visual' "$out/variant.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|custom_samplers' "$out/variant.log"
+          for reel in enter return; do
+            ffmpeg -y -loglevel error -framerate 30 -i "$out/$reel/%04d.png" -c:v libx264 -crf 18 -pix_fmt yuv420p "$out/$reel.mp4"
+            for f in 0008 0015 0021 0029 0036; do cp "$out/$reel/$f.png" "$out/$reel-$f.png"; done
+          done
+          cd "$out"
+          printf "file 'enter.mp4'\nfile 'return.mp4'\n" > sequence.txt
+          ffmpeg -y -loglevel error -f concat -safe 0 -i sequence.txt -c copy "LUNA-Alpha-0${LUNA_ALPHA_VARIANT}.mp4"
+          rm -r enter return
+          rm sequence.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: alpha-variant-${{ matrix.variant }}
+          path: frames/
+          retention-days: 7
