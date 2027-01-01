@@ -75,8 +75,16 @@ func run():
  assert(item.get_rid()!=item_rid and food.get_rid()!=food_rid and service.snapshot()==saved.core.item_glows and service.rows["artifacts:catalog"].light.get_parent()==inv.records.catalog.model)
  await frames(5);await shot("06-fresh-profile-real-items")
  id=await brew(["Limbo"]);await _throw_item(id,item,"catalog");await frames(5);assert(not item.has_meta("alchemy_item_glow") and food.has_meta("alchemy_item_glow") and a.glow_sources().is_empty())
+ await _quiet();await frames(hz)
+ var h:Node=g.world_history;var before_consumption:Dictionary=h.checkpoint(.1);assert(not before_consumption.is_empty() and before_consumption.state.core_restore_ready)
+ var actual_food_rid:RID=food.get_rid();var actual_food_model:Node3D=p.records.DONUT.model
+ var saved_glow:float=before_consumption.state.core.item_glows.pockets.DONUT
  assert(p.select_slot(p.records.DONUT.slot));tap(KEY_E);await frames(hz)
  assert(not p.owns("DONUT") and service.rows.is_empty());await shot("07-cleared-and-consumed-no-orphan")
+ await _quiet();assert(h.restore_checkpoint(before_consumption),h.last_restore_rejection)
+ assert(p.owns("DONUT") and p.records.DONUT.body==food and food.get_rid()==actual_food_rid and p.records.DONUT.model==actual_food_model and service.rows["pockets:DONUT"].light.get_parent()==actual_food_model and absf(float(service.snapshot().pockets.DONUT)-saved_glow)<.001)
+ await frames(4);assert(p.select_slot(p.records.DONUT.slot));tap(KEY_E);await frames(hz)
+ assert(not p.owns("DONUT") and service.rows.is_empty())
  for suffix:String in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
  if shell_mode:DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
- print("PASS R08 actual tool and food item Lumo contact, independent true light and custody pause, same RID history, fresh disk, Clear/consume ",hz," shell=",shell_mode);quit()
+ print("PASS R08 actual tool and food item Lumo contact, independent true light and custody pause, same RID history, fresh disk, Clear/consume and same-body glow rewind ",hz," shell=",shell_mode);quit()

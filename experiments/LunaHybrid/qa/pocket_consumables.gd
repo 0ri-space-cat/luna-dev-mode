@@ -114,7 +114,7 @@ func test():
  assert(g.health==55. and r.portions==1 and not p.busy())
  motion(ui.hud.slot_visual_rect(r.slot).get_center());await frames(2)
  click(ui._consume_offer.rect.get_center());await frames(ceili(hz*.58))
- assert(g.health==75. and not p.owns("DONUT") and not p.slots.has("DONUT") and not p.selected() and not is_instance_valid(model),str([g.health,p.slots,p.eating]))
+ assert(g.health==75. and not p.owns("DONUT") and not p.slots.has("DONUT") and not p.selected() and is_instance_valid(model) and p.retired.has("DONUT") and model.get_parent()==r.body and not model.visible and r.body.freeze and r.body.collision_layer==0 and r.body.get_rid()==rid,str([g.health,p.slots,p.eating]))
  # Canonical plain donut never earns invented effects or food statistics.
  assert(not p.create_consumable("INVALID_FOOD","food",[{"id":"FLY","value":10}],p.first_free_slot()))
  assert(p.create_consumable("PLAIN_DONUT","food",[],p.first_free_slot()))
@@ -122,5 +122,5 @@ func test():
  click(ui.hud.slot_visual_rect(plain.slot).get_center());await frames(2);tap(KEY_E);await frames(ceili(hz*.60))
  assert(g.health==75. and not p.owns("PLAIN_DONUT"))
  await screenshot("05-consumed-stats")
- print("PASS actual F5 pocket drag/reorder/invalid cancel, real floor and E pickup same RID, original donut neutral, explicit edited HEAL and 2 portions, hand bite timing, captured consume and no tool conflict, last dose removes identity ",hz)
+ print("PASS actual F5 pocket drag/reorder/invalid cancel, real floor and E pickup same RID, original donut neutral, explicit edited HEAL and 2 portions, hand bite timing, captured consume and no tool conflict, last dose removes live identity and hides native history tombstone ",hz)
  quit()

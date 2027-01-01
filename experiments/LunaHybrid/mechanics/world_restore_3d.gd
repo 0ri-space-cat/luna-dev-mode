@@ -8,6 +8,7 @@ const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
 const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
+const PocketHistory=preload("res://mechanics/temporal_pockets_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const DoorHistory=preload("res://mechanics/temporal_doors_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
@@ -362,6 +363,9 @@ func capture(portable_profile:=false)->Dictionary:
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
 	if not portable_profile:
+		var pocket_history:=PocketHistory.capture(g.pockets)
+		if pocket_history.is_empty():return {}
+		saved.temporal_pockets=pocket_history
 		var luna_motion:=LunaMotion.capture(w)
 		if luna_motion.is_empty():return {}
 		saved.temporal_luna_motion=luna_motion
@@ -501,26 +505,34 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 			if not _default_care(current.tama.pets.get(id,{})):return false
 			current.tama.pets.erase(id)
 	return _canon(expected)==_canon(current)
-# Same-roster physical pocket history. Consumption, recipe edits and
-# new/missing identities are still deliberately not rewindable here.
-func _pocket_plan(snapshot:Variant)->Dictionary:
+# Finite native pockets: immutable lifetime authorization is distinct
+# from the existing same-roster mutable custody adapter.
+func _pocket_plan(snapshot:Variant,lifetime_data:Variant=null,historical:=false,portable_profile:=false)->Dictionary:
 	if not snapshot is Dictionary or not snapshot.has_all(["slots","items","busy"]) or not snapshot.busy is bool or snapshot.busy or not snapshot.slots is Array or snapshot.slots.size()<6 or snapshot.slots.size()>60 or not snapshot.items is Array:return {}
 	var pockets:Node=g.pockets
-	if not is_instance_valid(pockets) or snapshot.items.size()!=pockets.records.size():return {}
+	if not is_instance_valid(pockets):return {}
+	var lifetime:Dictionary={}
+	if not portable_profile:
+		lifetime=PocketHistory.plan(pockets,snapshot,lifetime_data,historical,history._active_pocket_witness)
+		if lifetime.is_empty():return {}
+	elif snapshot.items.size()!=pockets.records.size():return {}
+	var native:Dictionary=pockets.records if portable_profile else lifetime.live
 	var rows:Dictionary={};var slots:Array=snapshot.slots
 	var capacity:Variant=snapshot.get("capacity",6)
 	if not DoseProfile.whole_in_range(capacity,0,slots.size()) or (not snapshot.has("capacity") and slots.size()!=6):return {}
 	for state in snapshot.items:
 		if not state is Dictionary or not state.has_all(["id","instance","kind","effects","edible","portions","slot","position","rotation","velocity","angular_velocity"]):return {}
 		var id:Variant=state.id
-		if not id is String or rows.has(id) or not pockets.records.has(id):return {}
-		var r:Dictionary=pockets.records[id];var b:RigidBody3D=r.body;var m:Node3D=r.model
+		if not id is String or rows.has(id) or not native.has(id):return {}
+		var r:Dictionary=native[id];var b:RigidBody3D=r.body;var m:Node3D=r.model
 		if not is_instance_valid(b) or not is_instance_valid(m) or b.is_queued_for_deletion() or m.is_queued_for_deletion() or b.get_parent()!=pockets or m.get_parent()!=b or b.get_meta("pocket_id","")!=id:return {}
-		if state.instance!=str(b.get_instance_id()) or state.kind!=r.kind or not state.edible is bool or state.edible!=r.edible or not DoseProfile.whole_in_range(state.portions,0,16) or int(state.portions)!=r.portions or _canon(state.effects)!=_canon(r.effects):return {}
+		if state.instance!=str(b.get_instance_id()) or state.kind!=r.kind or not state.edible is bool or state.edible!=r.edible or not DoseProfile.whole_in_range(state.portions,0,16) or (portable_profile and int(state.portions)!=r.portions) or _canon(state.effects)!=_canon(r.effects):return {}
 		var size:Variant=state.get("size",1.)
 		if not pockets.valid_food_size(size) or r.kind!="food" and float(size)!=1. or pockets.size_busy(r):return {}
 		if not DoseProfile.whole_in_range(state.slot,-1,slots.size()-1):return {}
-		if r.slot>=0:
+		if pockets.retired.has(id):
+			if not PocketHistory._retired_ok(r):return {}
+		elif r.slot>=0:
 			if pockets.slots[r.slot]!=id or not b.freeze or b.visible or b.collision_layer!=0 or b.collision_mask!=0:return {}
 		elif b.freeze or not b.visible or b.collision_layer!=4 or b.collision_mask!=MASK:return {}
 		for k:String in ["position","rotation","velocity","angular_velocity"]:
@@ -546,12 +558,12 @@ func _pocket_plan(snapshot:Variant)->Dictionary:
 		rows[id]=row
 	for i in slots.size():
 		if not slots[i] is String or (slots[i]!="" and (not rows.has(slots[i]) or int(rows[slots[i]].slot)!=i)):return {}
-	return {"slots":slots.duplicate(),"capacity":int(capacity),"rows":rows}
+	return {"slots":slots.duplicate(),"capacity":int(capacity),"rows":rows,"native":native,"lifetime":lifetime}
 func _pocket_geometry(plan:Dictionary,planned:Array[Dictionary],excluded:Array[RID])->bool:
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id]
 		if int(state.slot)>=0:continue
-		var r:Dictionary=g.pockets.records[id];var at:=read_vec(state.position)
+		var r:Dictionary=plan.native[id];var at:=read_vec(state.position)
 		var box:=BoxShape3D.new();box.size=(g.pockets.food_box(r,float(state.size))-Vector3.ONE*.016).max(Vector3.ONE*.02)
 		var tr:=Transform3D(Basis.from_euler(read_vec(state.rotation)),at)
 		var bounds:=tr*AABB(-box.size*.5,box.size)
@@ -564,11 +576,18 @@ func _pocket_geometry(plan:Dictionary,planned:Array[Dictionary],excluded:Array[R
 	return true
 func _apply_pockets(plan:Dictionary,pace:float):
 	var p:Node=g.pockets
-	p.deselect();p.slots.assign(plan.slots);p.capacity=plan.capacity
+	p.deselect()
+	if not plan.lifetime.is_empty():PocketHistory.install(p,plan.lifetime)
+	p.slots.assign(plan.slots);p.capacity=plan.capacity
+	for id:String in plan.lifetime.get("retired",{}):
+		var dead:Dictionary=plan.lifetime.retired[id];var state:Dictionary=dead.state;var r:Dictionary=dead.row
+		r.last_support=read_vec(state.last_support);r.pace=pace
+		if r.kind=="food" and not is_equal_approx(float(r.size),float(state.size)):p.install_food_size(r,float(state.size))
+		_rigid_pose(r.body,read_vec(state.position),read_vec(state.rotation),Vector3.ZERO,Vector3.ZERO);r.model.hide()
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
-		r.slot=int(state.slot);r.pace=pace;r.last_support=read_vec(state.last_support)
-		if r.kind=="food":p.install_food_size(r,float(state.size))
+		r.slot=int(state.slot);r.pace=pace;r.last_support=read_vec(state.last_support);r.portions=int(state.portions)
+		if r.kind=="food" and not is_equal_approx(float(r.size),float(state.size)):p.install_food_size(r,float(state.size))
 		p._park(r);b.freeze=true;b.collision_layer=0 if r.slot>=0 else 4;b.collision_mask=0 if r.slot>=0 else MASK
 		b.visible=r.slot<0;b.freeze=r.slot>=0
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*pace,read_vec(state.angular_velocity)*pace)
@@ -577,6 +596,7 @@ func _apply_pockets(plan:Dictionary,pace:float):
 func _pockets_match(plan:Dictionary)->bool:
 	var p:Node=g.pockets
 	if p.slots!=plan.slots or p.capacity!=plan.capacity or p.selected() or p.busy() or not _same_keys(p.records,plan.rows):return false
+	if not plan.lifetime.is_empty() and not PocketHistory.matches(p,plan.lifetime):return false
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
 		if str(b.get_instance_id())!=state.instance or str(r.model.get_instance_id())!=state.model or r.model.get_parent()!=b or r.slot!=int(state.slot) or r.portions!=int(state.portions) or r.kind!=state.kind or r.edible!=state.edible or _canon(r.effects)!=_canon(state.effects) or not is_equal_approx(float(r.size),float(state.size)) or p.size_busy(r):return false
@@ -593,7 +613,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion")):return _fail("temporal_history_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_pockets")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	var portal_plan:Dictionary={}
@@ -698,7 +718,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if not bool(state.get("parameters",{}).get("alive",false)) or not _has_lease(status):return _fail("status_schema")
 		if (status.has("wet") or status.has("chill")) and (state.has("burned") or state.has("frozen")):return _fail("status_schema") # ordinary elemental transients are not part of this schema
 		if status.has("scale_lease") and not _valid_scale_lease(status.scale_lease,state.get("goal"),_scale_limits(g.foxes[id],false)):return _fail("status_schema")
-	var pocket_plan:=_pocket_plan(raw.get("pockets",{}))
+	var pocket_plan:=_pocket_plan(raw.get("pockets",{}),raw.get("temporal_pockets"),historical,portable_profile)
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
@@ -730,6 +750,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	for tree:Node3D in w.maples.values():excluded.append(tree.get_rid())
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
 	for r:Dictionary in g.pockets.records.values():excluded.append(r.body.get_rid())
+	for dead:Dictionary in g.pockets.retired.values():excluded.append(dead.row.body.get_rid())
 	var planned:Array[Dictionary]=[]
 	g.alchemy.supports.append_geometry(raw.get("alchemy_supports",[]),planned)
 	var p:=read_vec(player.position)

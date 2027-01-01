@@ -17,6 +17,11 @@ var ui:Node
 var slots:Array[String]=["","","","","",""]
 var capacity:=6
 var records:Dictionary={}
+# Consumed native bodies are inaccessible, but retained for the bounded
+# in-process history window. Disk profiles never serialize these nodes.
+const RETIRED_SECONDS:=75.
+const RETIRED_LIMIT:=96
+var retired:Dictionary={}
 var pointer:=Vector2.INF
 var candidate:Dictionary={}
 var drag:Dictionary={}
@@ -76,7 +81,7 @@ func _sync():
  ui.hud.queue_redraw()
 
 func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:Vector3=Vector3.INF,portions_value:int=1)->bool:
- if not id.is_valid_identifier() or owns(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
+ if not id.is_valid_identifier() or owns(id) or retired.has(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
  if slot>=capacity or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
  var model:=Models.donut() if kind=="food" else make_dose_model(effects)
  var body:=RigidBody3D.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
@@ -91,7 +96,7 @@ func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:
  body.mass=.78 if kind=="food" else 1.55
  var transform:=Transform3D(orientation,-placed.get_center()+Vector3.DOWN*(shape.size.y-placed.size.y)*.5)
  model.transform=transform
- var row:Dictionary={"id":id,"kind":kind,"effects":effects.duplicate(true),"edible":true,"portions":portions_value,"slot":slot,"body":body,"model":model,"collider":c,"ground_transform":transform,"base_ground_transform":transform,"base_box":shape.size,"size":1.,"size_current":1.,"size_velocity":0.,"pace":1.,"last_support":Vector3.INF}
+ var row:Dictionary={"id":id,"kind":kind,"effects":effects.duplicate(true),"edible":true,"portions":portions_value,"spent_count":0,"portion_revision":0,"slot":slot,"body":body,"model":model,"collider":c,"ground_transform":transform,"base_ground_transform":transform,"base_box":shape.size,"size":1.,"size_current":1.,"size_velocity":0.,"pace":1.,"last_support":Vector3.INF}
  records[id]=row
  if slot>=0:slots[slot]=id
  else:
@@ -330,12 +335,25 @@ func _apply(r:Dictionary)->bool:
  for e:Dictionary in r.effects:
   if e.id=="HEAL":gameplay.health=minf(gameplay.max_health,gameplay.health+float(e.value))
  return true
+func retire_native(r:Dictionary,stamp:float):
+ if r.slot>=0 and slots[r.slot]==r.id:slots[r.slot]=""
+ records.erase(r.id);ui.hud.instance_item_art.erase(r.id)
+ r.slot=-1;r.portions=0
+ _park(r);var b:RigidBody3D=r.body
+ b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO;b.hide();r.model.hide()
+ retired[r.id]={"row":r,"stamp":stamp}
+func _trim_retired():
+ var now:float=gameplay.world_clock.world_seconds
+ for id:String in retired.keys():
+  if now-float(retired[id].stamp)<=RETIRED_SECONDS and retired.size()<=RETIRED_LIMIT:continue
+  var r:Dictionary=retired[id].row
+  if is_instance_valid(r.body):r.body.queue_free()
+  retired.erase(id)
 func _spend(r:Dictionary):
- r.portions-=1;consumed+=1;last_consumed=r.id
+ r.portions-=1;r.spent_count+=1;consumed+=1;last_consumed=r.id
  if r.portions==0:
-  if r.slot>=0:slots[r.slot]=""
-  records.erase(r.id);ui.hud.instance_item_art.erase(r.id)
-  r.model.hide();r.model.queue_free();r.body.hide();r.body.queue_free()
+  if is_instance_valid(gameplay.alchemy) and is_instance_valid(gameplay.alchemy.item_glow):gameplay.alchemy.item_glow.clear_body(r.body)
+  retire_native(r,gameplay.world_clock.world_seconds);_trim_retired()
  _sync()
 func _end_use():
  if eating.is_empty():return
@@ -359,6 +377,7 @@ func tick_pose(dt:float)->bool:
  if before<BITE_TIME and eating.age>=BITE_TIME and not eating.bitten:
   if not _apply(r):_end_use();return false
   eating.bitten=true;_spend(r)
+  if not owns(r.id):r={} # Final native tombstone must stay parked, not follow wrist.
  if eating.age>=END_TIME:_end_use();return false
  if is_instance_valid(gameplay.held_mesh):gameplay.held_mesh.hide()
  gameplay.grip.restore(world.girl,true)
@@ -383,6 +402,7 @@ func tick_pose(dt:float)->bool:
  return true
 
 func sync_field(dt:float):
+ if dt>0.:_trim_retired()
  if not pickup_flight.is_empty():
   var r:Dictionary=records.get(pickup_flight.id,{})
   if r.is_empty():pickup_flight={}
@@ -626,16 +646,17 @@ func commit(id:String,values:Dictionary)->bool:
  var effects:Array=[{"id":"HEAL","value":value}] if enabled else []
  if not _supports("food",effects):return false
  if not is_equal_approx(next_size,float(r.size)) and not request_food_size(r,next_size):ui.editor.reject_value("size","Недостаточно места для этого размера.");return false
+ if r.edible!=edible or r.portions!=n or r.effects!=effects:r.portion_revision+=1
  r.edible=edible;r.portions=n;r.effects=effects;ui.close_hack();_sync();return true
 
+func snapshot_row(r:Dictionary)->Dictionary:
+ var b:RigidBody3D=r.body
+ var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=b.linear_velocity/maxf(.1,float(r.pace));var av:Vector3=b.angular_velocity/maxf(.1,float(r.pace))
+ return {"size":r.size,"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z],"model":str(r.model.get_instance_id()),"last_support":[r.last_support.x,r.last_support.y,r.last_support.z] if r.last_support.is_finite() else null}
 func snapshot()->Dictionary:
- var items:Array=[]
- var resizing:=false
+ var items:Array=[];var resizing:=false
  for r:Dictionary in records.values():
-  resizing=resizing or size_busy(r)
-  var b:RigidBody3D=r.body
-  var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=b.linear_velocity/maxf(.1,float(r.pace));var av:Vector3=b.angular_velocity/maxf(.1,float(r.pace))
-  items.append({"size":r.size,"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z],"model":str(r.model.get_instance_id()),"last_support":[r.last_support.x,r.last_support.y,r.last_support.z] if r.last_support.is_finite() else null})
+  resizing=resizing or size_busy(r);items.append(snapshot_row(r))
  return {"slots":slots.duplicate(),"capacity":capacity,"items":items,"busy":resizing or busy() or not candidate.is_empty() or not drag.is_empty() or not pickup_flight.is_empty() or not throw_press.is_empty() or not offer_press.is_empty() or switch_press}
 
 func _notification(what:int):

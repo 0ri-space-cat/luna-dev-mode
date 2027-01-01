@@ -5,6 +5,7 @@ extends Node
 ## These are observational checkpoints, not yet a full save/restore contract.
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
 const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
+const PocketHistory=preload("res://mechanics/temporal_pockets_3d.gd")
 const RETENTION:=75.
 const INTERVAL:=1.
 const MAX_GAP:=1.5
@@ -21,6 +22,7 @@ var restore_core:RefCounted
 var last_restore_rejection:=""
 var _active_maple_witness:Dictionary={}
 var _active_luna_witness:Array=[]
+var _active_pocket_witness:Array=[]
 func setup(g:Node):
 	gameplay=g;world=g.world;name="WorldHistory3D"
 	restore_core=preload("res://mechanics/world_restore_3d.gd").new();restore_core.setup(self)
@@ -82,6 +84,8 @@ func _capture()->Dictionary:
 	# Capture separate native witnesses, not the serialized core's copy.
 	var portal_witnesses:Dictionary=preload("res://mechanics/temporal_portals_3d.gd").witnesses(gameplay.portals)
 	for slot:String in portal_witnesses:witnesses["PORTAL:"+slot]=portal_witnesses[slot]
+	var pocket_witness:=PocketHistory.witness(gameplay.pockets)
+	if not pocket_witness.is_empty():witnesses["POCKET_LIFETIME"]=pocket_witness
 	var luna_motion_witness:=LunaMotion.witness(world)
 	if not luna_motion_witness.is_empty():witnesses["LUNA_MOTION"]=luna_motion_witness
 	var maple_witnesses:=MapleHistory.witnesses(world)
@@ -190,9 +194,12 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	var luna_witness:Array=selected.witnesses.get("LUNA_MOTION",[])
 	if decoded.core.has("temporal_luna_motion") and not LunaMotion.verifies(decoded.core.temporal_luna_motion,luna_witness):
 		last_restore_rejection="luna_motion_witness";return false
-	_active_maple_witness=maple_witness;_active_luna_witness=luna_witness
+	var pocket_witness:Array=selected.witnesses.get("POCKET_LIFETIME",[])
+	if decoded.core.has("temporal_pockets") and not PocketHistory.verifies(decoded.core.pockets,decoded.core.temporal_pockets,pocket_witness):
+		last_restore_rejection="pocket_witness";return false
+	_active_maple_witness=maple_witness;_active_luna_witness=luna_witness;_active_pocket_witness=pocket_witness
 	var restored:bool=restore_core.restore(decoded.core,false,true)
-	_active_maple_witness={};_active_luna_witness=[]
+	_active_maple_witness={};_active_luna_witness=[];_active_pocket_witness=[]
 	if not restored:
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are

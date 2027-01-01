@@ -1,0 +1,109 @@
+extends RefCounted
+## Finite use only. No object is created by a historical transaction.
+## The last portion parks its own native body/model for the history window.
+const Stable=preload("res://mechanics/temporal_luna_motion_3d.gd")
+const Dose=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
+static func _canon(v:Variant)->String:return Stable._canon(v)
+static func identity(p:Node,r:Dictionary)->Array:
+ var b:RigidBody3D=r.get("body");var m:Node3D=r.get("model");var c:CollisionShape3D=r.get("collider")
+ if not is_instance_valid(b) or not is_instance_valid(m) or not is_instance_valid(c) or b.is_queued_for_deletion() or m.is_queued_for_deletion() or b.get_parent()!=p or m.get_parent()!=b or c.get_parent()!=b or b.get_meta("pocket_id","")!=r.id:return []
+ return [str(b.get_instance_id()),str(b.get_rid().get_id()),str(m.get_instance_id()),str(c.get_instance_id()),str(r.kind)]
+static func _mark(p:Node,r:Dictionary)->Dictionary:
+ var ids:=identity(p,r)
+ if ids.is_empty():return {}
+ return {"native":ids,"spent":int(r.spent_count),"revision":int(r.portion_revision)}
+static func _retired_ok(r:Dictionary)->bool:
+ var b:RigidBody3D=r.body
+ return r.portions==0 and r.slot==-1 and b.freeze and not b.visible and not r.model.visible and r.model.transform.is_equal_approx(r.ground_transform) and b.collision_layer==0 and b.collision_mask==0 and b.linear_velocity.is_zero_approx() and b.angular_velocity.is_zero_approx()
+static func capture(p:Node)->Dictionary:
+ var live:Dictionary={};var dead:Dictionary={}
+ for id:String in p.records:
+  var r:Dictionary=p.records[id];var mark:=_mark(p,r)
+  if mark.is_empty():return {}
+  live[id]=mark
+ for id:String in p.retired:
+  var r:Dictionary=p.retired[id].row;var mark:=_mark(p,r)
+  if mark.is_empty() or not _retired_ok(r) or live.has(id):return {}
+  dead[id]={"mark":mark,"state":p.snapshot_row(r),"stamp":p.retired[id].stamp}
+ return {"live":live,"retired":dead,"progress":{"consumed":p.consumed,"last_consumed":p.last_consumed}}
+static func witness(p:Node)->Array:
+ var data:=capture(p);var snapshot:Dictionary=p.snapshot()
+ if data.is_empty() or snapshot.busy:return []
+ return [_canon({"pockets":snapshot,"lifetime":data}).sha256_text()]
+static func verifies(snapshot:Variant,data:Variant,mark:Variant)->bool:
+ return snapshot is Dictionary and data is Dictionary and mark is Array and mark.size()==1 and mark[0]==_canon({"pockets":snapshot,"lifetime":data}).sha256_text()
+static func _valid_mark(mark:Variant)->bool:
+ return mark is Dictionary and mark.size()==3 and mark.get("native") is Array and mark.native.size()==5 and Dose.whole_in_range(mark.get("spent"),0,1000000000) and Dose.whole_in_range(mark.get("revision"),0,1000000000)
+static func _progress(r:Variant)->bool:
+ return r is Dictionary and r.size()==2 and Dose.whole_in_range(r.get("consumed"),0,1000000000) and r.get("last_consumed") is String and (int(r.consumed)==0)==r.last_consumed.is_empty()
+static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness_value:Array)->Dictionary:
+ var live:=capture(p)
+ if live.is_empty():return {}
+ var trusted:bool=historical and not witness_value.is_empty()
+ if trusted:
+  if not verifies(snapshot,data,witness_value):return {}
+ else:
+  # Raw custody/size restore retains existing consumption and identities;
+  # never grant a changed portion or resurrect from a mutable dictionary.
+  data=live
+ if not data is Dictionary or data.size()!=3 or not data.get("live") is Dictionary or not data.get("retired") is Dictionary or not _progress(data.get("progress")) or not snapshot.get("items") is Array:return {}
+ if snapshot.items.size()!=data.live.size():return {}
+ var rows:Dictionary={};var dead:Dictionary={};var current:Dictionary=p.records.duplicate()
+ for id:String in p.retired:
+  if current.has(id):return {}
+  current[id]=p.retired[id].row
+ var delta:=0;var expired:Array[String]=[]
+ for item:Variant in snapshot.items:
+  if not item is Dictionary or not item.get("id") is String:return {}
+  var id:String=item.id
+  if rows.has(id) or not current.has(id) or not data.live.has(id) or data.retired.has(id):return {}
+  var r:Dictionary=current[id];var mark:Variant=data.live[id]
+  if not _valid_mark(mark) or _canon(mark.native)!=_canon(identity(p,r)) or int(mark.revision)!=int(r.portion_revision) or not Dose.whole_in_range(item.get("portions"),0,16):return {}
+  if int(item.portions)+int(mark.spent)!=int(r.portions)+int(r.spent_count):return {}
+  if not trusted and (not p.records.has(id) or int(item.portions)!=int(r.portions)):return {}
+  delta+=int(r.spent_count)-int(mark.spent);rows[id]=r
+ for id:String in data.retired:
+  var retired:Variant=data.retired[id]
+  if rows.has(id) or not retired is Dictionary or retired.size()!=3 or not _valid_mark(retired.get("mark")) or not retired.get("state") is Dictionary or not (retired.get("stamp") is float or retired.get("stamp") is int) or not is_finite(float(retired.stamp)) or retired.stamp<0.:return {}
+  var row:Dictionary=retired.state;var mark:Dictionary=retired.mark
+  # The target already says this identity was consumed. If its native
+  # tombstone aged out there is nothing to reconstruct; retain absence,
+  # never permit a missing target LIVE identity.
+  if not current.has(id):
+   if not trusted or row.get("id")!=id or row.get("portions")!=0 or row.get("slot")!=-1:return {}
+   expired.append(id);continue
+  var r:Dictionary=current[id]
+  if _canon(mark.native)!=_canon(identity(p,r)) or int(mark.revision)!=int(r.portion_revision) or row.get("id")!=id or row.get("kind")!=r.kind or row.get("instance")!=str(r.body.get_instance_id()) or row.get("model")!=str(r.model.get_instance_id()) or row.get("slot")!=-1 or row.get("portions")!=0 or row.get("edible")!=r.edible or _canon(row.get("effects"))!=_canon(r.effects) or not p.valid_food_size(row.get("size")) or (r.kind!="food" and float(row.size)!=1.):return {}
+  for k in ["position","rotation","velocity","angular_velocity"]:
+   if not Stable._numbers(row.get(k),3,-250.,250.):return {}
+  if not Stable._pt(row.velocity).is_zero_approx() or not Stable._pt(row.angular_velocity).is_zero_approx() or (row.get("last_support")!=null and not Stable._numbers(row.last_support,3,-250.,250.)):return {}
+  if int(mark.spent)!=int(r.portions)+int(r.spent_count):return {}
+  if not trusted and not p.retired.has(id):return {}
+  delta+=int(r.spent_count)-int(mark.spent);dead[id]={"row":r,"stamp":float(retired.stamp),"state":row.duplicate(true)}
+ if current.size()!=rows.size()+dead.size() or int(p.consumed)-int(data.progress.consumed)!=delta:return {}
+ var effective:Dictionary=data.duplicate(true)
+ for id:String in expired:effective.retired.erase(id)
+ return {"live":rows,"retired":dead,"data":effective}
+static func install(p:Node,plan:Dictionary):
+ # Existing record dictionaries are the actual native objects; move those
+ # references between registries before any ordinary pocket positioning.
+ for id:String in p.records:
+  if not plan.live.has(id):p.ui.hud.instance_item_art.erase(id)
+ p.records=plan.live.duplicate();p.retired.clear()
+ for id:String in plan.live:
+  var r:Dictionary=p.records[id];var mark:Dictionary=plan.data.live[id]
+  r.spent_count=int(mark.spent);r.portion_revision=int(mark.revision)
+ for id:String in plan.retired:
+  var dead:Dictionary=plan.retired[id];var r:Dictionary=dead.row
+  r.spent_count=int(plan.data.retired[id].mark.spent);r.portion_revision=int(plan.data.retired[id].mark.revision)
+  p.retire_native(r,dead.stamp)
+ p.consumed=int(plan.data.progress.consumed);p.last_consumed=plan.data.progress.last_consumed
+static func matches(p:Node,plan:Dictionary)->bool:
+ var current:=capture(p);var wanted:Dictionary=plan.data.duplicate(true)
+ if current.is_empty() or current.retired.size()!=wanted.retired.size():return false
+ for id:String in current.retired:
+  if not wanted.retired.has(id):return false
+  var a:Dictionary=current.retired[id].state;var b:Dictionary=wanted.retired[id].state
+  if Stable._pt(a.position).distance_to(Stable._pt(b.position))>.003 or Basis.from_euler(Stable._pt(a.rotation)).get_rotation_quaternion().angle_to(Basis.from_euler(Stable._pt(b.rotation)).get_rotation_quaternion())>.02:return false
+  a.erase("position");a.erase("rotation");b.erase("position");b.erase("rotation")
+ return _canon(current)==_canon(wanted)

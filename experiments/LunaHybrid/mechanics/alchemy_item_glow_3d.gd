@@ -106,7 +106,12 @@ func valid_snapshot(raw:Variant,artifacts:Dictionary,pockets:Dictionary)->bool:
  for section:String in ["artifacts","pockets"]:
   var expected:Dictionary=artifacts if section=="artifacts" else pockets
   for id in raw[section]:
-   if not id is String or not expected.has(id) or not _valid_record(record_for(section,id)):return false
+   if not id is String or not expected.has(id):return false
+   var native:=record_for(section,id)
+   # A confirmed historical pocket plan may resurrect this exact retained
+   # body before the existing light restore; never recreate a missing item.
+   if native.is_empty() and section=="pockets" and g.pockets.retired.has(id):native=g.pockets.retired[id].row
+   if not _valid_record(native):return false
    var value:Variant=raw[section][id]
    if not (value is float or value is int) or not is_finite(float(value)) or float(value)<=0. or float(value)>Profile.GLOW_LIMIT:return false
  return true
