@@ -1,0 +1,62 @@
+name: Native LUNA Alpha desktop proof
+on:
+  push:
+    branches: [proof/luna-alpha-integrated-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Run actual native Alpha shell and tool interaction
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_ALPHA_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 600 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/alpha_desktop_3d.gd > "$out/alpha.log" 2>&1
+          cat "$out/alpha.log"
+          grep -q 'PASS Alpha native handoff' "$out/alpha.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/alpha.log"
+          test -f "$out/09-native-walk.png"
+          if [ "$LUNA_MODULE_FPS" = 30 ]; then
+            for reel in entry reverse walk-start walk-entry drag-hold drag-back; do
+              ffmpeg -y -loglevel error -framerate 30 -i "$out/$reel/%04d.png" -c:v libx264 -crf 18 -pix_fmt yuv420p "$out/$reel.mp4"
+            done
+            for shot in 01-trash 02-empty 03-native 04-native-wand 05-native-remote 06-native-capsule 07-return 08-walk-entry 09-native-walk; do
+              ffmpeg -y -loglevel error -loop 1 -framerate 30 -i "$out/$shot.png" -t 1.0 -c:v libx264 -crf 18 -pix_fmt yuv420p "$out/$shot.mp4"
+            done
+            cd "$out"
+            for clip in 01-trash 02-empty entry 03-native 04-native-wand 05-native-remote 06-native-capsule reverse 07-return walk-start walk-entry 09-native-walk drag-hold drag-back; do printf "file '%s.mp4'\n" "$clip"; done > sequence.txt
+            ffmpeg -y -loglevel error -f concat -safe 0 -i sequence.txt -c copy LUNA-alpha-native-demo.mp4
+            rm -r entry reverse walk-start walk-entry drag-hold drag-back
+            rm 0*.mp4 sequence.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-alpha-${{ matrix.fps }}
+          path: frames/
+          retention-days: 7
