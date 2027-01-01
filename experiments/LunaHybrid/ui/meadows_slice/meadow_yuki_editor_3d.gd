@@ -18,7 +18,7 @@ const EDGE=Color("#d28ba9")
 const KEYS=["asleep","size","color","gravity_scale","alive","health","mass","bounciness","speed","jump","time","cats","ai_enabled","control_source","sense_range","behavior_mode","target_group","follow_distance","run_up_distance","pounce_power","luna_relation","rideable","pickable","edible","portions","mana","stamina","zoom","slot_capacity","collision"]
 const ART={"events":preload("res://assets/meadows_slice/ui/notebook/approved/icons/events.png"),"creatures":preload("res://assets/meadows_slice/ui/notebook/approved/icons/creatures.png"),"objects":preload("res://assets/meadows_slice/ui/notebook/approved/icons/items.png"),"commands":preload("res://assets/meadows_slice/ui/notebook/approved/icons/actions.png"),"parameters":preload("res://assets/meadows_slice/ui/notebook/approved/icons/parameters.png"),"throw":preload("res://assets/meadows_slice/ui/notebook/approved/icons/throw.png"),"jump":preload("res://assets/meadows_slice/ui/notebook/approved/icons/jump.png"),"time":preload("res://assets/meadows_slice/ui/notebook/approved/icons/timer.png"),"interact":preload("res://assets/meadows_slice/ui/notebook/approved/icons/interact.png"),"attack":preload("res://assets/meadows_slice/ui/notebook/approved/icons/attack.png")}
 const BLOCKS={"events":[Color("#ffd58b"),Color("#be833d")],"commands":[Color("#edafe0"),Color("#a55796")],"parameters":[Color("#cfb8f4"),Color("#896bb7")],"creatures":[Color("#a9e3cf"),Color("#589b86")],"objects":[Color("#bde0fb"),Color("#588cba")]}
-const EVENTS={"JUMP":"Прыжок","LAND":"Приземление","HURT":"Потеря здоровья","HEAL":"Восстановление здоровья","SLEEP":"Засыпание","WAKE":"Пробуждение","TIMER":"Таймер"}
+const EVENTS={"JUMP":"Прыжок","LAND":"Приземление","HURT":"Потеря здоровья","HEAL":"Восстановление здоровья","SLEEP":"Засыпание","WAKE":"Пробуждение","TIMER":"Таймер","DROP":"После броска","PICKUP":"Подбор предмета","ITEM_LAND":"Касание земли предметом","THROW":"Начало броска"}
 const FIELD_NAMES={"size":"Размер","speed":"Скорость","gravity_scale":"Гравитация","mass":"Масса","asleep":"Сон","ai_enabled":"ИИ","pickable":"Поднять","rideable":"Оседлать","alive":"Жив","health":"Здоровье"}
 const SPECIES_NAMES={"FOX":["Лисичка","Все лисички в Этернии","Все лисички на экране","Одна лисичка"],"TURTLE":["Черепашка","Все черепашки в Этернии","Все черепашки на экране","Одна черепашка"],"AXOLOTL":["Аксолотль","Все аксолотли в Этернии","Все аксолотли на экране","Один аксолотль"],"CAT":["Кошка","Все кошки в Этернии","Все кошки на экране","Одна кошка"]}
 var doc:Dictionary={}
@@ -40,9 +40,11 @@ var controls:Dictionary={}
 var icons:Dictionary={}
 var picker:PanelContainer
 var _pending_group:=false
+var _pending_host:=false
+var _pending_host_event:=""
 func setup(win:Control,rows:Array[Dictionary],source:String,existing:bool):
 	window=win;footer=win.footer;known=rows;editing=existing;add_theme_constant_override("separation",9)
-	for row in rows:available[row.id]=true
+	for row in rows:available[row.id]="carrier" if row.get("carrier",false) else true
 	if source.is_empty():doc={"name":"","bindings":{},"rules":[_empty_rule()]}
 	else:
 		var parsed:=Language.parse(source,available)
@@ -53,6 +55,8 @@ func setup(win:Control,rows:Array[Dictionary],source:String,existing:bool):
 		r.guard=r.actions[0].condition.duplicate() if not r.actions.is_empty() else {}
 	_rebuild()
 	if code_mode and not source.is_empty():editor.text=source
+func sleep_reference():
+	doc={"name":"Сонная лисичка","carrier":"NOTEBOOK","bindings":{},"rules":[{"source":"","event":"DROP","period":5.,"unit":"MINUTES","target":"","guard":{},"actions":[{"target":"","field":"asleep","op":"=","value":true,"condition":{}}]}]};code_mode=false;_rebuild()
 func _empty_rule()->Dictionary:return {"source":"","event":"","period":5.,"unit":"MINUTES","target":"","guard":{},"actions":[]}
 func _r()->Dictionary:return doc.rules[rule_index]
 func _skin(fill:Color,edge:Color,radius:=8)->StyleBoxFlat:
@@ -90,13 +94,15 @@ func _source()->String:
 	if _complete():return Language.encode(doc)
 	var lines:PackedStringArray=['NAME "'+str(doc.name)+'"']
 	for alias in doc.bindings:lines.append('BIND %s = "%s"'%[alias,doc.bindings[alias]])
-	lines.append("ON NOTEBOOK")
+	lines.append("ON "+str(doc.get("carrier","NOTEBOOK")))
 	for r in doc.rules:
-		lines.append("");lines.append("EVERY %d %s"%[int(r.period),r.get("unit","MINUTES")] if r.event=="TIMER" else ("WHEN" if str(r.event).is_empty() else "WHEN "+(str(r.source)+"." if not str(r.source).is_empty() else "")+str(r.event)))
+		var owner:String=str(r.source)
+		if owner.is_empty() and r.event in ["DROP","THROW","PICKUP"]:owner="SELF"
+		lines.append("");lines.append("EVERY %d %s"%[int(r.period),r.get("unit","MINUTES")] if r.event=="TIMER" else ("WHEN" if str(r.event).is_empty() else "WHEN "+(owner+"." if not owner.is_empty() else "")+str(r.event)))
 		if r.actions.is_empty():
 			if not str(r.target).is_empty():lines.append("   TARGET "+r.target)
 		else:
-			var tmp:Dictionary={"name":doc.name,"bindings":doc.bindings,"rules":[r]};var text:=Language.encode(tmp);var start:=text.find("\n",text.find("\n\n")+2);lines.append(text.substr(start+1).trim_suffix("\nEND"))
+			var tmp:Dictionary={"name":doc.name,"bindings":doc.bindings,"carrier":doc.get("carrier","NOTEBOOK"),"rules":[r]};var text:=Language.encode(tmp);var start:=text.find("\n",text.find("\n\n")+2);lines.append(text.substr(start+1).trim_suffix("\nEND").replace("   .","   ") if str(r.target).is_empty() else text.substr(start+1).trim_suffix("\nEND"))
 		lines.append("END")
 	return "\n".join(lines)
 func _sync_rule(r:Dictionary):
@@ -111,6 +117,9 @@ func _rebuild():
 		var heading:=_label(str(doc.name),19);Prism.heading(heading,19);heading.size_flags_horizontal=SIZE_EXPAND_FILL;title.add_child(heading)
 	else:
 		name_entry=LineEdit.new();name_entry.text=str(doc.name);name_entry.placeholder_text="Новый скрипт";name_entry.max_length=48;name_entry.size_flags_horizontal=SIZE_EXPAND_FILL;name_entry.add_theme_font_size_override("font_size",19);name_entry.add_theme_color_override("font_color",Color("#48283c"));name_entry.add_theme_color_override("font_placeholder_color",Color("#48283c"));name_entry.add_theme_stylebox_override("normal",_skin(Color.TRANSPARENT,Color.TRANSPARENT,5));name_entry.add_theme_stylebox_override("focus",_skin(Color("#fff0f7"),EDGE,5));title.add_child(name_entry);name_entry.text_changed.connect(func(v:String):doc.name=v;_refresh_preview());name_entry.text_submitted.connect(func(_v:String):name_entry.release_focus())
+	if doc.get("carrier","NOTEBOOK")!="NOTEBOOK":
+		for rr in known:
+			if rr.id==doc.bindings[doc.carrier] and rr.get("icon")!=null:_picture(title,rr.icon,36);break
 	if not code_mode:
 		var switcher:=PanelContainer.new();switcher.add_theme_stylebox_override("panel",Prism.plate(Color("#eaddf0"),Color.TRANSPARENT,11,3));title.add_child(switcher);var tabs:=HBoxContainer.new();tabs.add_theme_constant_override("separation",2);switcher.add_child(tabs)
 		var blocks:=_desktop_button("blocks","Блоки",tabs,Callable(),true);blocks.focus_mode=FOCUS_NONE;blocks.custom_minimum_size.y=30;Prism.button(blocks,Color.WHITE,Color("#f5edf8"),8,4)
@@ -197,6 +206,7 @@ func _show_cards(parent:VBoxContainer):
 		when_text="Интервал: %d %s"%[int(r.period),"сек" if r.unit=="SECONDS" else "мин"] if r.event=="TIMER" else EVENTS.get(r.event,r.event)
 		if not str(r.source).is_empty() and r.event!="TIMER":when_text+=": "+("Луна" if r.source=="LUNA" else _name(r.source))
 		first=_event_icon(r.event)
+		if doc.get("carrier","NOTEBOOK")==r.source and r.event=="LAND":when_text="Касание земли предметом: "+_name(r.source);first=ART.throw
 	if not str(r.target).is_empty():
 		who=_target_label(r.target);var targets:=Language.selector(r.target,doc.bindings);var species:=""
 		if not targets.get("aliases",[]).is_empty():species=_species_for(targets.aliases[0])
@@ -242,8 +252,12 @@ func _drop_tool(at:Vector2,data:Variant,id:String):
 func _show_tools(parent:Control):
 	match toolbox_tab:
 		"events":
-			_tool(parent,"dropped","После броска",ART.throw,"when",Callable(),false)
-			for event in ["JUMP","TIMER","LAND","HURT","HEAL","SLEEP","WAKE"]:_tool(parent,event,EVENTS[event],_event_icon(event),"when",_choose_event.bind(event))
+			_tool(parent,"dropped","После броска",ART.throw,"when",_choose_host_event.bind("DROP"))
+			for event in ["JUMP","TIMER"]:_tool(parent,event,EVENTS[event],_event_icon(event),"when",_choose_event.bind(event))
+			_tool(parent,"thrown","Начало броска",ART.throw,"when",_choose_host_event.bind("THROW"))
+			_tool(parent,"picked_up","Подбор предмета",ART.interact,"when",_choose_host_event.bind("PICKUP"))
+			_tool(parent,"item_lands","Касание земли предметом",ART.throw,"when",_choose_host_event.bind("LAND"))
+			for event in ["LAND","HURT","HEAL","SLEEP","WAKE"]:_tool(parent,event,EVENTS[event],_event_icon(event),"when",_choose_event.bind(event))
 		"guards":
 			for key in ["alive","asleep","health","speed","size"]:_tool(parent,"guard_"+key,FIELD_NAMES[key]+("…" if key in ["health","speed","size"] else ""),_icon(key),"when",_condition_field.bind(key))
 		"creatures":
@@ -255,6 +269,8 @@ func _show_tools(parent:Control):
 			for field in ["size","speed","gravity_scale","mass","alive","ai_enabled","pickable","rideable"]:_tool(parent,field,FIELD_NAMES[field],_icon(field),"then",_action_field.bind(field,-1))
 func _event_icon(event:String)->Texture2D:
 	match event:
+		"DROP","THROW":return ART.throw
+		"PICKUP":return ART.interact
 		"JUMP","LAND":return ART.jump
 		"TIMER","WAKE":return ART.time
 		"HURT":return ART.attack
@@ -283,18 +299,26 @@ func _target_label(target:String)->String:
 	return names[0]+(" · +%d"%(names.size()-1) if names.size()>1 else "") if not names.is_empty() else "—"
 func _popup(title:String,anchor:String)->VBoxContainer:
 	if is_instance_valid(picker):picker.queue_free()
-	picker=PanelContainer.new();var paper:=Prism.window();paper.set_content_margin_all(12);paper.set_corner_radius_all(18);paper.shadow_size=13;picker.add_theme_stylebox_override("panel",paper);window.add_child(picker);picker.z_index=6;var v:=VBoxContainer.new();v.add_theme_constant_override("separation",7);picker.add_child(v);var row:=HBoxContainer.new();v.add_child(row);var head:=_label(title,17);Prism.heading(head,17);head.size_flags_horizontal=SIZE_EXPAND_FILL;row.add_child(head);var close:=_button("popup_close","",row,func():picker.queue_free();picker=null,false,CLOSE_ART);close.custom_minimum_size=Vector2(27,27);close.add_theme_constant_override("icon_max_width",27);close.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;close.tooltip_text="Назад"
+	picker=PanelContainer.new();var paper:=Prism.window();paper.set_content_margin_all(12);paper.set_corner_radius_all(18);paper.shadow_size=13;picker.add_theme_stylebox_override("panel",paper);window.add_child(picker);picker.z_index=6;var v:=VBoxContainer.new();v.add_theme_constant_override("separation",7);picker.add_child(v);var row:=HBoxContainer.new();v.add_child(row);var head:=_label(title,17);Prism.heading(head,17);head.size_flags_horizontal=SIZE_EXPAND_FILL;row.add_child(head);var close:=_button("popup_close","",row,func():picker.queue_free();picker=null;_set_card_pluses(true),false,CLOSE_ART);close.custom_minimum_size=Vector2(27,27);close.add_theme_constant_override("icon_max_width",27);close.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;close.tooltip_text="Назад"
 	for state in ["normal","hover","pressed","focus"]:close.add_theme_stylebox_override(state,StyleBoxEmpty.new())
-	var at:Control=controls.get(anchor,self);picker.position=Vector2(clampf(at.get_global_rect().position.x-window.get_global_rect().position.x,10.,maxf(10.,window.size.x-340.)),clampf(at.get_global_rect().end.y-window.get_global_rect().position.y+7.,10.,maxf(10.,window.size.y-260.)));picker.custom_minimum_size.x=335;return v
+	var at:Control=controls.get(anchor,self);picker.position=Vector2(clampf(at.get_global_rect().position.x-window.get_global_rect().position.x,10.,maxf(10.,window.size.x-340.)),clampf(at.get_global_rect().end.y-window.get_global_rect().position.y+7.,10.,maxf(10.,get_viewport_rect().size.y-window.get_global_rect().position.y-285.-12.) if title=="События" else maxf(10.,window.size.y-260.)));picker.custom_minimum_size.x=335;return v
+func _set_card_pluses(value:bool):
+	for key in ["plus_when","plus_target","plus_then"]:
+		if controls.has(key) and is_instance_valid(controls[key]):controls[key].visible=value
 func _edit_trigger():
-	var v:=_popup("События","when")
+	var v:=_popup("События","when");_set_card_pluses(false)
 	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=224;v.add_child(scroll);var choices:=VBoxContainer.new();choices.size_flags_horizontal=SIZE_EXPAND_FILL;scroll.add_child(choices)
 	for event in ["DROP","JUMP","TIMER","THROW","PICKUP","ITEM_LAND","LAND","HURT","HEAL","SLEEP","WAKE"]:
-		var off:bool=event in ["DROP","THROW","PICKUP","ITEM_LAND"]
+		var off:=false;var carrier_event:bool=event in ["DROP","THROW","PICKUP","ITEM_LAND"]
 		var label:String={"DROP":"После броска","THROW":"Начало броска","PICKUP":"Подбор предмета","ITEM_LAND":"Касание земли предметом"}.get(event,EVENTS.get(event,event))
-		var action:=Callable() if off else _choose_event.bind(event)
-		var b:=_button("event_"+event,label,choices,action,false,ART.throw if off else _event_icon(event));b.alignment=HORIZONTAL_ALIGNMENT_LEFT;b.add_theme_constant_override("icon_max_width",36);b.add_theme_constant_override("h_separation",12);b.custom_minimum_size.y=50;b.add_theme_stylebox_override("normal",_skin(Color("#fff2f8"),Color("#e9b5ce")));b.disabled=off;b.add_theme_stylebox_override("disabled",_skin(Color("#fff2f8"),Color("#e9b5ce")));if off:b.add_theme_color_override("font_disabled_color",Color("#a38b9e"))
+		var action:=Callable() if off else (_choose_host_event.bind("LAND" if event=="ITEM_LAND" else event) if carrier_event else _choose_event.bind(event))
+		var b:=_button("event_"+event,label,choices,action,false,ART.throw if off or carrier_event else _event_icon(event));b.alignment=HORIZONTAL_ALIGNMENT_LEFT;b.add_theme_constant_override("icon_max_width",36);b.add_theme_constant_override("h_separation",12);b.custom_minimum_size.y=50;b.add_theme_stylebox_override("normal",_skin(Color("#fff2f8"),Color("#e9b5ce")));b.disabled=off;b.add_theme_stylebox_override("disabled",_skin(Color("#fff2f8"),Color("#e9b5ce")));if off:b.add_theme_color_override("font_disabled_color",Color("#a38b9e"))
 
+func _choose_host_event(event:String):
+	if is_instance_valid(picker):picker.queue_free();picker=null
+	var r:=_r()
+	if doc.get("carrier","NOTEBOOK")!="NOTEBOOK":r.event=event;r.source=doc.carrier;_rebuild();return
+	_pending_host=true;_pending_host_event=event;world_pick_requested.emit("ITEM","host")
 func _choose_event(event:String):
 	var r:=_r();r.event=event
 	if event=="TIMER":
@@ -309,7 +333,8 @@ func _source_picker(event:String):
 	var v:=_popup("Кто вызывает событие?","when")
 	if event in ["JUMP","LAND"]:_button("source_LUNA","Луна",v,func():_r().source="LUNA";_rebuild())
 	if event=="JUMP":return
-	for item in known:_button("source_"+str(item.id),str(item.name),v,func():_r().source=_bind(item.id);_rebuild())
+	for item in known:
+		if not item.get("carrier",false):_button("source_"+str(item.id),str(item.name),v,func():_r().source=_bind(item.id);_rebuild())
 func _bind(id:String)->String:
 	for alias in doc.bindings:
 		if doc.bindings[alias]==id:return alias
@@ -317,14 +342,20 @@ func _bind(id:String)->String:
 	if base.is_empty() or not RegEx.create_from_string("^[A-Z][A-Z0-9_]*$").search(base) or base in Language.RESERVED:base="OBJECT_"+base
 	var alias:=base;var index:=2
 	while doc.bindings.has(alias):alias=base+"_"+str(index);index+=1
-	doc.bindings[alias]=id;available[id]=true;return alias
+	doc.bindings[alias]=id
+	if not available.has(id):available[id]=true
+	return alias
 func _pick_target(add:bool):_pending_group=add;toolbox_tab="creatures";_rebuild()
 func _scope(species:String):
 	var v:=_popup(SPECIES_NAMES[species][0],"target")
 	_button("scope_world",SPECIES_NAMES[species][1],v,func():_target("WORLD("+species+")"))
 	_button("scope_screen",SPECIES_NAMES[species][2],v,func():_target("SCREEN("+species+")"))
 	_button("scope_one",SPECIES_NAMES[species][3],v,func():picker.queue_free();picker=null;world_pick_requested.emit(species,"target"))
-func selected_world_body(id:String):_target(_bind(id))
+func selected_world_body(id:String):
+	if _pending_host:
+		_pending_host=false;doc.carrier=_bind(id);_r().event=_pending_host_event;_pending_host_event="";_r().source=doc.carrier;_rebuild();return
+	_target(_bind(id))
+func cancel_world_pick():_pending_host=false;_pending_host_event="";_set_card_pluses(true)
 func _target(selection:String):
 	var r:=_r()
 	if _pending_group and not str(r.target).is_empty() and r.target!=selection:

@@ -19,6 +19,8 @@ var luna_ground:=false
 var pending_jump:=false
 var pick_species:=""
 var pick_slot:=""
+var item_events:Array=[]
+var item_landings:Dictionary={}
 func has_programs()->bool:
 	for p in programs.values():
 		if p.enabled:return true
@@ -32,6 +34,11 @@ func _custody()->bool:
 	return game.active_tool=="laptop" and game.tool_is_carried("laptop") and game.eyes_open() and not game.portals.player_transit.active() and not game.camera_runtime.released_luna and not game.phantom_wand.active() and not game.door_runtime.busy()
 func eligible(body:Node)->bool:
 	return is_instance_valid(body) and not body.is_queued_for_deletion() and not body.stored and not body.held and not body.hand_carried and not body.mounted and not body.portal_pending() and not body.in_stasis()
+func _item(id:String)->RigidBody3D:
+	if not is_instance_valid(game.pockets):return null
+	var r:Dictionary=game.pockets.records.get(id,{})
+	if r.is_empty() or not is_instance_valid(r.body) or r.body.is_queued_for_deletion() or r.body.get_meta("pocket_id","")!=id:return null
+	return r.body
 func rows()->Array[Dictionary]:
 	var result:Array[Dictionary]=[]
 	for id in game.foxes:
@@ -39,6 +46,11 @@ func rows()->Array[Dictionary]:
 		if not eligible(b) or not b.is_visible_in_tree() or (b.global_position.x>20.)!=(game.world.player.global_position.x>20.) or game.world.camera.is_position_behind(b.global_position):continue
 		if not game.world.get_viewport().get_visible_rect().has_point(game.world.camera.unproject_position(b.global_position+Vector3.UP*.3)):continue
 		result.append({"id":id,"name":b.species_label,"size":b.get_parameter("size"),"speed":b.get_parameter("speed"),"gravity":b.get_parameter("gravity_scale"),"health":b.get_parameter("health"),"species":b.species})
+	for id in game.pockets.records:
+		var b:=_item(id);var r:Dictionary=game.pockets.records[id]
+		if b==null:continue
+		var on_screen:bool=r.slot>=0 or ((b.global_position.x>20.)==(game.world.player.global_position.x>20.) and game.world.get_viewport().get_visible_rect().has_point(game.world.camera.unproject_position(b.global_position)))
+		if on_screen:result.append({"id":id,"carrier":true,"name":"Пончик" if id=="DONUT" else ("Зелье" if r.kind=="drink" else "Предмет"),"species":"item","icon":game.hud.hud.pocket_art(id)})
 	return result
 func open()->bool:
 	if not _custody() or game.modal() or game.get_tree().paused:return false
@@ -62,6 +74,10 @@ func _input(e:InputEvent):
 	if not pick_species.is_empty():
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_ESCAPE:finish_pick();get_viewport().set_input_as_handled();return
 		if e is InputEventMouseButton and e.pressed and e.button_index==MOUSE_BUTTON_LEFT:
+			if pick_species=="ITEM":
+				var id:String=game.pockets.pointed(e.position)
+				if not id.is_empty() and _item(id)!=null:finish_pick(id)
+				get_viewport().set_input_as_handled();return
 			var b:Node=game.target_fox(e.position)
 			if eligible(b) and str(b.species).to_upper()==pick_species and rows().any(func(row):return row.id==b.entity_id):finish_pick(b.entity_id)
 		get_viewport().set_input_as_handled();return
@@ -71,10 +87,10 @@ func _input(e:InputEvent):
 func install(source:String):
 	if not owns_pause or not _custody():return
 	var available:Dictionary={}
-	for row in rows():available[row.id]=game.foxes[row.id]
+	for row in rows():available[row.id]=_item(row.id) if row.get("carrier",false) else game.foxes[row.id]
 	for alias in program.get("subjects",{}):
 		var old:=_body(program,alias)
-		if old!=null:available[old.entity_id]=old
+		if old!=null:available[program.subjects[alias].id]=old
 	var parsed:=Language.parse(source,available)
 	if not parsed.ok:panel.result(parsed.reason);return
 	if selected_id==0 and programs.size()>=16:panel.result("Достигнут предел программ");return
@@ -82,8 +98,9 @@ func install(source:String):
 	for alias in parsed.bindings:
 		var b:Node=available[parsed.bindings[alias]]
 		var prior:Dictionary=program.get("subjects",{}).get(alias,{})
-		if prior.get("id","")==b.entity_id and prior.get("uid",0)!=b.get_instance_id():panel.result("Прежний участник больше недоступен");return
-		subjects[alias]={"id":b.entity_id,"uid":b.get_instance_id()}
+		var id:String=parsed.bindings[alias]
+		if prior.get("id","")==id and prior.get("uid",0)!=b.get_instance_id():panel.result("Прежний участник больше недоступен");return
+		subjects[alias]={"id":id,"uid":b.get_instance_id(),"carrier":Language.carrier_value(b)}
 	for rule in parsed.rules:
 		for action in rule.actions:
 			var targets:=Language.selector(action.target,parsed.bindings)
@@ -105,10 +122,11 @@ func install(source:String):
 					elif typeof(current) not in [TYPE_INT,TYPE_FLOAT]:panel.result("Недопустимая операция");return
 				if not action.condition.is_empty() and body.get_parameter(action.condition.field)==null:panel.result("Недоступное условие");return
 	if selected_id==0:selected_id=next_id;next_id+=1
+	if parsed.carrier!="NOTEBOOK":parsed["carrier_icon"]=game.hud.hud.pocket_art(parsed.bindings[parsed.carrier])
 	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=0;parsed["last"]="Ожидает события";parsed["timers"]={}
 	# Preserve legacy single-binding observer API; authoritative records are programs.
 	if subjects.size()==1:parsed["id"]=subjects.values()[0].id
-	programs[selected_id]=parsed;_select(selected_id);panel.refresh_programs(programs,selected_id)
+	programs[selected_id]=parsed;panel.commit_reference();_select(selected_id);panel.refresh_programs(programs,selected_id)
 func _select(id:int):
 	selected_id=id;program=programs.get(id,{})
 	executions=int(program.get("executions",0));last_result=str(program.get("last",""))
@@ -127,8 +145,8 @@ func resume():
 	program.enabled=true;program.last="Ожидает события";_select(selected_id);panel.refresh_programs(programs,selected_id)
 func _body(p:Dictionary,alias:String)->Node:
 	var ref:Dictionary=p.subjects.get(alias,{})
-	var b:Node=game.foxes.get(ref.get("id",""))
-	return b if eligible(b) and b.get_instance_id()==ref.get("uid",0) else null
+	var b:Node=_item(ref.get("id","")) if ref.get("carrier",false) else game.foxes.get(ref.get("id",""))
+	return b if ((ref.get("carrier",false) and b!=null) or (not ref.get("carrier",false) and eligible(b))) and b.get_instance_id()==ref.get("uid",0) else null
 func _compare(b:Node,c:Dictionary)->bool:
 	if c.is_empty():return true
 	var v:Variant=b.get_parameter(c.field);if v==null:return false
@@ -157,10 +175,13 @@ func _run(p:Dictionary,rule:Dictionary,source:Variant):
 	# F6 event origin determines SCREEN and named targets; only WORLD
 	# may cross a screen boundary. Timer originates at the carried notebook.
 	var origin_lake:bool=game.world.player.global_position.x>20.
+	if typeof(source)==TYPE_STRING and source=="TIMER" and p.get("carrier","NOTEBOOK")!="NOTEBOOK":
+		var host:=_body(p,p.carrier)
+		if host!=null and game.pockets.records[p.bindings[p.carrier]].slot<0:origin_lake=host.global_position.x>20.
 	if typeof(source)==TYPE_INT:
 		var actor:=instance_from_id(source) as Node3D
 		if not is_instance_valid(actor):return
-		origin_lake=actor.global_position.x>20.
+		if not actor.has_meta("pocket_id") or game.pockets.records[actor.get_meta("pocket_id")].slot<0:origin_lake=actor.global_position.x>20.
 	for b:Node in _targets(p,rule.actions[0].target,origin_lake):
 		if not _compare(b,rule.actions[0].condition):continue
 		for a in rule.actions:
@@ -178,9 +199,26 @@ func _run(p:Dictionary,rule:Dictionary,source:Variant):
 			applied=b.apply_changes({a.field:v}) or applied
 	if applied:p.executions+=1;p.last="Выполнено"
 func on_jump():pending_jump=true
+func on_player_item_drop(id:String,b:RigidBody3D):
+	if _item(id)==b and game.pockets.records[id].slot<0:
+		item_landings[b.get_instance_id()]={"id":id,"body":b};item_events.append([b.get_instance_id(),"THROW"])
+func on_player_item_pickup(id:String,b:RigidBody3D):
+	if _item(id)==b and game.pockets.records[id].slot>=0:
+		item_landings.erase(b.get_instance_id());item_events.append([b.get_instance_id(),"PICKUP"])
+func _collect_item_events()->Array:
+	var result:Array=item_events.duplicate();item_events.clear()
+	for uid in item_landings.keys():
+		var witness:Dictionary=item_landings[uid];var b:=_item(witness.id)
+		if b==null or b!=witness.body or game.pockets.records[witness.id].slot>=0:item_landings.erase(uid);continue
+		if b.freeze or b.get_contact_count()==0 or not b.get_colliding_bodies().any(func(n):return n is StaticBody3D and (n.collision_layer&1)!=0):continue
+		var q:=PhysicsRayQueryParameters3D.create(b.global_position,b.global_position-Vector3.UP*(game.pockets.records[witness.id].collider.shape.size.length()*.5+.10),1)
+		q.exclude=[b.get_rid()];var hit:=b.get_world_3d().direct_space_state.intersect_ray(q)
+		if hit.is_empty() or (hit.normal as Vector3).y<.65:continue
+		item_landings.erase(uid);result.append([uid,"DROP"]);result.append([uid,"LAND"])
+	return result
 func advance(dt:float):
 	# Called from the ordinary simulation tick only, never while the desktop owns pause.
-	var events:Array=[]
+	var events:Array=_collect_item_events()
 	var ground:bool=game.world.player.is_on_floor()
 	if pending_jump:events.append(["LUNA","JUMP"])
 	if ground and not luna_ground and not pending_jump:events.append(["LUNA","LAND"])
@@ -197,21 +235,31 @@ func advance(dt:float):
 			if sample.ground and not old.ground:events.append([uid,"LAND"])
 		next[uid]=sample
 	observations=next
-	if not game.tool_is_carried("laptop"):return
-	for id in programs:
+	for id in programs.keys():
 		var p:Dictionary=programs[id]
+		if p.get("carrier","NOTEBOOK")!="NOTEBOOK" and _body(p,p.carrier)==null:
+			programs.erase(id);if selected_id==id:selected_id=0;program={};executions=0
+			continue
 		if not p.enabled:continue
 		for i in p.rules.size():
 			var rule:Dictionary=p.rules[i]
-			if rule.event=="TIMER":
-				var elapsed:=float(p.timers.get(i,0.))+dt
-				if elapsed>=rule.period:_run(p,rule,"TIMER");elapsed=fmod(elapsed,rule.period)
-				p.timers[i]=elapsed;continue
-			var source:Variant="LUNA"
-			if rule.source!="LUNA":
-				var b:=_body(p,rule.source);if b==null:continue
-				source=b.get_instance_id()
-			if [source,rule.event] in events:_run(p,rule,source)
+			if rule.event!="TIMER":continue
+			var elapsed:=float(p.timers.get(i,0.))+dt
+			if elapsed>=rule.period:_run(p,rule,"TIMER");elapsed=fmod(elapsed,rule.period)
+			p.timers[i]=elapsed
+	# The original physical release dispatches THROW first, then DROP and
+	# LAND on the real landing. Event order is independent of card order.
+	for event in events:
+		for id in programs.keys():
+			var p:Dictionary=programs[id]
+			if not p.enabled:continue
+			for rule:Dictionary in p.rules:
+				if rule.event!=event[1] or rule.event=="TIMER":continue
+				var source:Variant="LUNA"
+				if rule.source!="LUNA":
+					var b:=_body(p,rule.source);if b==null:continue
+					source=b.get_instance_id()
+				if [source,rule.event]==event:_run(p,rule,source)
 	if programs.has(selected_id):program=programs[selected_id];executions=program.executions;last_result=program.last
 func toggle_program(id:int):
 	if not owns_pause or not programs.has(id):return

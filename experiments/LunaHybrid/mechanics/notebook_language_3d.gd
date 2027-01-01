@@ -1,6 +1,7 @@
 extends RefCounted
 ## Finite, typed subset of the F6 V2 notebook language. No host code execution.
-const EVENTS=["JUMP","LAND","HURT","HEAL","SLEEP","WAKE"]
+const EVENTS=["JUMP","LAND","HURT","HEAL","SLEEP","WAKE","DROP","PICKUP","THROW"]
+const CARRIER_EVENTS=["DROP","LAND","PICKUP","THROW"]
 const NUM={"SIZE":"size","SCALE":"size","BODY_SIZE":"size","SPEED":"speed","MOVE_SPEED":"speed","GRAVITY_SCALE":"gravity_scale","MASS":"mass","HEALTH":"health"}
 const BOOL={"ASLEEP":"asleep","IS_ASLEEP":"asleep","AI_ENABLED":"ai_enabled","PICKABLE":"pickable","RIDEABLE":"rideable","IS_ALIVE":"alive"}
 const RESERVED=["LUNA","NAME","ON","NOTEBOOK","BIND","WHEN","EVERY","IF","END","TRUE","FALSE","GROUP","SCREEN","WORLD","SELF","SPAWN"]
@@ -13,7 +14,7 @@ static func parse(source:String, available:Dictionary)->Dictionary:
 	var test_re:=RegEx.create_from_string('^IF (.+)\\.([A-Z_]+) (<=|>=|!=|=|<|>) (.+)$')
 	var set_re:=RegEx.create_from_string('^(.+)\\.([A-Z_]+) (=|\\+|\\-|\\*|/|\\+=|-=|\\*=|/=) (.+)$')
 	var verb_re:=RegEx.create_from_string('^(.+)\\.(HEAL|SLEEP|WAKE)\\(([^)]*)\\)$')
-	var binds:Dictionary={};var rules:Array=[];var title:="";var title_seen:=false;var on:=false;var rule:Dictionary={};var cond:Dictionary={};var in_if:=false;var seen_if:=false;var closed_if:=false
+	var binds:Dictionary={};var rules:Array=[];var title:="";var carrier:="NOTEBOOK";var title_seen:=false;var on:=false;var rule:Dictionary={};var cond:Dictionary={};var in_if:=false;var seen_if:=false;var closed_if:=false
 	var lines:=source.split("\n")
 	for i in lines.size():
 		var s:=lines[i].strip_edges();if s.is_empty():continue
@@ -22,7 +23,10 @@ static func parse(source:String, available:Dictionary)->Dictionary:
 			m=name_re.search(s);if m==null:return _err(i,"Ожидается NAME")
 			title=m.get_string(1);title_seen=true;continue
 		if not on:
-			if s=="ON NOTEBOOK":on=true;continue
+			if s.begins_with("ON "):
+				carrier=s.trim_prefix("ON ")
+				if carrier!="NOTEBOOK" and (not binds.has(carrier) or not carrier_value(available.get(binds[carrier]))):return _err(i,"Недоступный предмет-носитель")
+				on=true;continue
 			m=bind_re.search(s);if m==null:return _err(i,"Ожидается привязка или ON NOTEBOOK")
 			var alias:=m.get_string(1);var id:=m.get_string(2)
 			if alias in RESERVED or binds.has(alias) or not available.has(id) or binds.values().has(id):return _err(i,"Недопустимая или повторная привязка")
@@ -32,7 +36,8 @@ static func parse(source:String, available:Dictionary)->Dictionary:
 			m=event_re.search(s)
 			if m!=null:
 				var who:=m.get_string(1);var event:=m.get_string(2)
-				if event not in EVENTS or (who!="LUNA" and not binds.has(who)) or (who=="LUNA" and event not in ["JUMP","LAND"]) or (who!="LUNA" and event=="JUMP"):return _err(i,"Недоступное событие")
+				var item:bool=who!="LUNA" and binds.has(who) and carrier_value(available.get(binds[who]))
+				if event not in EVENTS or (who!="LUNA" and not binds.has(who)) or (item and (who!=carrier or event not in CARRIER_EVENTS)) or (not item and event in ["DROP","PICKUP","THROW"]) or (who=="LUNA" and event not in ["JUMP","LAND"]) or (who!="LUNA" and event=="JUMP"):return _err(i,"Недоступное событие")
 				rule={"source":who,"event":event,"actions":[],"period":0.};continue
 			m=timer_re.search(s)
 			if m!=null:
@@ -68,11 +73,14 @@ static func parse(source:String, available:Dictionary)->Dictionary:
 				if not raw.is_empty():return _err(i,"Лишний аргумент")
 				action={"target":m.get_string(1),"field":"asleep","op":"=","value":verb=="SLEEP"}
 		var targets:=selector(action.target,binds)
+		if targets.get("aliases",[]).any(func(a):return carrier_value(available.get(binds[a]))):return _err(i,"Предмет не является получателем действия")
 		if targets.is_empty() or (not cond.is_empty() and selector(cond.target,binds)!=targets) or (not rule.actions.is_empty() and selector(rule.actions[0].target,binds)!=targets):return _err(i,"Действие требует одну цель правила")
 		if rule.source in targets.aliases and ((rule.event=="HEAL" and action.op=="HEAL") or (rule.event in ["SLEEP","WAKE"] and action.field=="asleep")):return _err(i,"Циклическая реакция")
 		action["condition"]=cond.duplicate();rule.actions.append(action)
 	if not on or not rule.is_empty() or rules.is_empty():return _err(lines.size()-1,"Незавершённая программа")
-	return {"ok":true,"name":title if not title.is_empty() else "Новый скрипт","bindings":binds,"rules":rules,"source":source.strip_edges()}
+	return {"ok":true,"name":title if not title.is_empty() else "Новый скрипт","bindings":binds,"carrier":carrier,"rules":rules,"source":source.strip_edges()}
+static func carrier_value(v:Variant)->bool:
+	return (typeof(v)==TYPE_STRING and v=="carrier") or (v is RigidBody3D and v.has_meta("pocket_id"))
 static func _typed(field:String,raw:String)->Dictionary:
 	if NUM.has(field) and raw.is_valid_float() and is_finite(float(raw)):return {"ok":true,"field":NUM[field],"value":float(raw)}
 	if BOOL.has(field) and raw in ["ON","TRUE","1","OFF","FALSE","0"]:return {"ok":true,"field":BOOL[field],"value":raw in ["ON","TRUE","1"]}
@@ -110,7 +118,7 @@ static func selector(raw:String,bindings:Dictionary,depth:=0)->Dictionary:
 static func encode(doc:Dictionary)->String:
 	var lines:PackedStringArray=['NAME "'+str(doc.name)+'"']
 	for alias in doc.bindings:lines.append('BIND %s = "%s"'%[alias,doc.bindings[alias]])
-	lines.append("ON NOTEBOOK")
+	lines.append("ON "+str(doc.get("carrier","NOTEBOOK")))
 	for rule in doc.rules:
 		lines.append("")
 		lines.append("EVERY %d %s"%[int(rule.period),rule.get("unit","SECONDS")] if rule.event=="TIMER" else "WHEN %s.%s"%[rule.source,rule.event])

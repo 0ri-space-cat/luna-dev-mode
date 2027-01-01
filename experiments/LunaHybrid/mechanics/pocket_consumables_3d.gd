@@ -290,7 +290,9 @@ func _store(r:Dictionary,slot:int)->bool:
  b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO
  m.reparent(self,true);m.global_transform=origin;m.show();b.hide()
  r.slot=slot;slots[slot]=r.id;pickup_flight={"id":r.id,"origin":origin,"age":0.}
- _select(slot);_sync();return true
+ _select(slot);_sync()
+ if is_instance_valid(gameplay.notebook):gameplay.notebook.on_player_item_pickup(r.id,b)
+ return true
 func _finish_pickup():
  if pickup_flight.is_empty():return
  var r:Dictionary=records.get(pickup_flight.id,{})
@@ -486,7 +488,9 @@ func _finish_drag(screen:Vector2):
  else:
   if not ((from>=0 and r.slot==from and slots[from]==r.id) or (from<0 and _reachable(r))):return
   var p:=_surface(r,screen)
-  if p.is_finite():_place(r,p)
+  if p.is_finite():
+   _place(r,p)
+   if from>=0 and is_instance_valid(gameplay.notebook):gameplay.notebook.on_player_item_drop(r.id,r.body)
  _sync()
 func _launch_selected(screen:Vector2,expected:String)->bool:
  if not _available() or active_id()!=expected:return false

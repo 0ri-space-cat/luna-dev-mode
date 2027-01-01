@@ -40,6 +40,8 @@ var workspace:Control
 var chooser:OptionButton
 var editor_view:Control
 var library_home:=true
+var pending_reference:=""
+var used_references:Array[String]=[]
 var show_examples:=false
 var library_buttons:Dictionary={}
 var library_toggles:Dictionary={}
@@ -210,12 +212,13 @@ func _fill_scripts(win:Control):
 	new_button=_desktop_button("new","+  Новый скрипт",actions,func():new_requested.emit(),null,true)
 	var entries:Array=[]
 	if show_examples:
-		entries=[{"id":"fox_heals","name":"Лисья аптечка","detail":"Потеря здоровья · Лечение 8","ready":true},{"id":"luna_lands","name":"Цветное приземление","detail":"Приземление · Цвет","ready":false},{"id":"fox_timer","name":"Пора гулять","detail":"Таймер · Пробуждение · Гуляет","ready":false},{"id":"donut_two_rules","name":"Пончик с двумя правилами","detail":"После броска · Сон · 2 правила","ready":false},{"id":"fox_mirror","name":"Прыгай за мной","detail":"Прыжок · Прыжок","ready":false},{"id":"fox_grow","name":"Растущая лисичка","detail":"Таймер · Размер + 0.2","ready":true},{"id":"fox_sleep","name":"Ночная смена","detail":"Засыпание · Скорость · 2 правила","ready":true}]
+		entries=[{"id":"fox_heals","name":"Лисья аптечка","detail":"Потеря здоровья · Лечение 8","ready":true},{"id":"luna_lands","name":"Цветное приземление","detail":"Приземление · Цвет","ready":false},{"id":"fox_timer","name":"Пора гулять","detail":"Таймер · Пробуждение · Гуляет","ready":false},{"id":"donut_two_rules","name":"Пончик с двумя правилами","detail":"После броска · Сон · 2 правила","ready":known.any(func(row):return row.id=="DONUT")},{"id":"fox_mirror","name":"Прыгай за мной","detail":"Прыжок · Прыжок","ready":false},{"id":"fox_grow","name":"Растущая лисичка","detail":"Таймер · Размер + 0.2","ready":true},{"id":"fox_sleep","name":"Ночная смена","detail":"Засыпание · Скорость · 2 правила","ready":true}]
 	else:
-		entries=[{"id":"preset","name":"Сонная лисичка","detail":"После броска · Засыпает","ready":false},{"id":"jump","name":"Невесомость","detail":"Прыжок · Гравитация  0,0","ready":false}]
+		entries=[{"id":"preset","name":"Сонная лисичка","detail":"После броска · Засыпает","ready":true},{"id":"jump","name":"Невесомость","detail":"Прыжок · Гравитация  0,0","ready":false}]
+		entries=entries.filter(func(entry):return str(entry.id) not in used_references)
 		for id in list_records:
 			var p:Dictionary=list_records[id];var r:Dictionary=p.rules[0];var summary:String=("Таймер" if r.event=="TIMER" else str(r.event))+" · "+str(r.actions[0].field)
-			entries.append({"id":id,"name":p.name,"detail":summary,"ready":true,"enabled":p.enabled})
+			entries.append({"id":id,"name":p.name,"detail":summary,"ready":true,"enabled":p.enabled,"carrier_icon":p.get("carrier_icon",null)})
 	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=minf(entries.size()*72.,288.);win.body.add_child(scroll)
 	var list:=VBoxContainer.new();list.size_flags_horizontal=SIZE_EXPAND_FILL;list.add_theme_constant_override("separation",6);scroll.add_child(list)
 	for entry in entries:_library_row(list,entry)
@@ -236,7 +239,7 @@ func _library_row(parent:Control,entry:Dictionary):
 	if tile.disabled:tile.tooltip_text="Недоступно";tile.add_theme_stylebox_override("disabled",Prism.plate(Color("#fffbfe"),Prism.EDGE,16,6))
 	library_buttons[id]=tile
 	if typeof(id)==TYPE_INT:
-		var carrier:=TextureRect.new();carrier.texture=preload("res://assets/meadows_slice/ui/notebook/book.svg");carrier.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;carrier.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;carrier.custom_minimum_size=Vector2(38,38);carrier.size_flags_vertical=SIZE_SHRINK_CENTER;row.add_child(carrier)
+		var carrier:=TextureRect.new();carrier.texture=entry.get("carrier_icon") if entry.get("carrier_icon")!=null else preload("res://assets/meadows_slice/ui/notebook/book.svg");carrier.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;carrier.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;carrier.custom_minimum_size=Vector2(38,38);carrier.size_flags_vertical=SIZE_SHRINK_CENTER;row.add_child(carrier)
 		var toggle:=_button(row,"Вкл." if entry.enabled else "Выкл.",func():program_toggled.emit(id));toggle.custom_minimum_size.x=75;toggle.size_flags_vertical=SIZE_SHRINK_CENTER;toggle.add_theme_stylebox_override("normal",Prism.plate(Color("#cbf3e5") if entry.enabled else Color("#f3edf6"),Color("#7bbcaa") if entry.enabled else Color("#ccbad6"),16,8));toggle.tooltip_text="Выключить" if entry.enabled else "Включить";library_toggles[id]=toggle
 		var trash:=_button(row,"",func():program_deleted.emit(id));trash.icon=preload("res://assets/meadows_slice/ui/notebook/bin.svg");trash.expand_icon=true;trash.custom_minimum_size=Vector2(36,36);trash.size_flags_vertical=SIZE_SHRINK_CENTER;trash.tooltip_text="Удалить";library_deletes[id]=trash
 func _reference_icon(id:String)->Texture2D:
@@ -248,12 +251,17 @@ func _reference_icon(id:String)->Texture2D:
 	var atlas:=AtlasTexture.new();atlas.atlas=preload("res://assets/meadows_slice/ui/notebook/glyphs.svg");atlas.region=Rect2((i%6)*192,floori(i/6.)*192,192,192);atlas.filter_clip=true
 	return preload("res://scripts/meadows/meadow_small_art.gd").sampling_texture(atlas)
 func _example(id:String):
+	if id=="preset":
+		pending_reference=id;editor_view.sleep_reference();return
+	show_examples=false
 	var fox:Dictionary={}
 	for r in known:
 		if str(r.id)=="MEADOWS_FOX":fox=r;break
 	if fox.is_empty():return
 	var body_src:="";var title:=""
 	match id:
+		"donut_two_rules":
+			open_document('NAME "Пончик с двумя правилами"\nBIND DONUT = "DONUT"\nBIND FOX = "%s"\nON DONUT\n\nWHEN DONUT.DROP\n   FOX.ASLEEP = ON\nEND\n\nWHEN DONUT.PICKUP\n   FOX.ASLEEP = OFF\nEND'%fox.id,false);return
 		"fox_heals":title="Лисья аптечка";body_src="WHEN FOX.HURT\n    IF FOX.HEALTH < 35\n        FOX.HEAL(8)\n    END\nEND"
 		"fox_grow":title="Растущая лисичка";body_src="EVERY 5 MINUTES\n    FOX.SIZE + 0.2\nEND"
 		"fox_sleep":title="Ночная смена";body_src="WHEN FOX.SLEEP\n    FOX.SPEED = 1\nEND\n\nWHEN FOX.WAKE\n    FOX.SPEED = 2\nEND"
@@ -261,7 +269,7 @@ func _example(id:String):
 func _fill_editor(win:Control,source:String="",existing:=false):
 	library_home=false;_clear_app(win.body);_clear_app(win.footer);win.footer.hide()
 	editor_view=preload("res://ui/meadows_slice/meadow_yuki_editor_3d.gd").new();editor_view.size_flags_vertical=SIZE_EXPAND_FILL;win.body.add_child(editor_view);editor_view.setup(win,known,source,existing)
-	editor_view.back_requested.connect(func():_fill_scripts(win));editor_view.install_requested.connect(func(text:String):install_requested.emit(text));editor_view.world_pick_requested.connect(func(species:String,slot:String):world_pick_requested.emit(species,slot))
+	editor_view.back_requested.connect(func():pending_reference="";_fill_scripts(win));editor_view.install_requested.connect(func(text:String):install_requested.emit(text));editor_view.world_pick_requested.connect(func(species:String,slot:String):world_pick_requested.emit(species,slot))
 func _bonus_available()->bool:return false
 func _bonus_selected()->bool:return false
 func _current_wallpaper()->Texture2D:return WALLPAPERS[_wallpaper_index]
@@ -287,7 +295,11 @@ func refresh_programs(records:Dictionary,selected:int):
 	if library_home and is_instance_valid(wm):
 		var win:Control=wm.window_for("scripts")
 		if is_instance_valid(win):_fill_scripts(win)
+func commit_reference():
+	if not pending_reference.is_empty() and pending_reference not in used_references:used_references.append(pending_reference)
+	pending_reference=""
 func load_draft():
+	pending_reference=""
 	var win:Control=wm.window_for("scripts")
 	if is_instance_valid(win):_fill_editor(win)
 func _disabled_skin(control:Button):
@@ -324,4 +336,6 @@ func _exit_tree():_set_yuki_cursor(false)
 func begin_world_pick():workspace.hide();shade.hide();tool_exit.hide()
 func finish_world_pick(id:String=""):
 	workspace.show();shade.show();tool_exit.show()
-	if not id.is_empty() and is_instance_valid(editor_view):editor_view.selected_world_body(id)
+	if is_instance_valid(editor_view):
+		if not id.is_empty():editor_view.selected_world_body(id)
+		else:editor_view.cancel_world_pick()
