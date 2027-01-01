@@ -7,6 +7,7 @@ signal new_requested
 signal program_selected(id:int)
 signal program_toggled(id:int)
 signal program_deleted(id:int)
+signal world_pick_requested(species:String,slot:String)
 const Prism=preload("res://ui/meadows_slice/meadow_yuki_prism.gd")
 const Windows=preload("res://ui/meadows_slice/yuki_windows.gd")
 const Opening=preload("res://ui/meadows_slice/meadow_yuki_opening.gd")
@@ -37,7 +38,7 @@ var dock_texture_cache:Dictionary={}
 var wall:TextureRect
 var workspace:Control
 var chooser:OptionButton
-var code:CodeEdit
+var editor_view:Control
 var library_home:=true
 var show_examples:=false
 var library_buttons:Dictionary={}
@@ -256,40 +257,11 @@ func _example(id:String):
 		"fox_heals":title="Лисья аптечка";body_src="WHEN FOX.HURT\n    IF FOX.HEALTH < 35\n        FOX.HEAL(8)\n    END\nEND"
 		"fox_grow":title="Растущая лисичка";body_src="EVERY 5 MINUTES\n    FOX.SIZE + 0.2\nEND"
 		"fox_sleep":title="Ночная смена";body_src="WHEN FOX.SLEEP\n    FOX.SPEED = 1\nEND\n\nWHEN FOX.WAKE\n    FOX.SPEED = 2\nEND"
-	if not body_src.is_empty():code.text='NAME "%s"\nBIND FOX = "%s"\nON NOTEBOOK\n\n%s'%[title,fox.id,body_src]
-func _fill_editor(win:Control):
+	if not body_src.is_empty():open_document('NAME "%s"\nBIND FOX = "%s"\nON NOTEBOOK\n\n%s'%[title,fox.id,body_src],false)
+func _fill_editor(win:Control,source:String="",existing:=false):
 	library_home=false;_clear_app(win.body);_clear_app(win.footer);win.footer.hide()
-	var back:=HBoxContainer.new();win.body.add_child(back);back_button=_desktop_button("back","‹  Все скрипты",back,func():_fill_scripts(win))
-	win.body.add_child(_label("Мои скрипты",18))
-	var library:=HBoxContainer.new();win.body.add_child(library)
-	program_list=OptionButton.new();Prism.button(program_list);library.add_child(program_list);program_list.size_flags_horizontal=SIZE_EXPAND_FILL
-	program_list.item_selected.connect(func(i:int):
-		if program_list.get_item_id(i)==0:new_requested.emit()
-		else:program_selected.emit(program_list.get_item_id(i)))
-	new_button=_button(library,"+",func():new_requested.emit())
-	var split:=HBoxContainer.new();split.add_theme_constant_override("separation",16);win.body.add_child(split);split.size_flags_vertical=SIZE_EXPAND_FILL
-	var left:=VBoxContainer.new();left.custom_minimum_size.x=204;split.add_child(left)
-	participant_summary=_label("Участники",14);participant_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;left.add_child(participant_summary);left.add_child(Prism.divider());left.add_child(_label("Доступные цели",14))
-	chooser=OptionButton.new();Prism.button(chooser);left.add_child(chooser)
-	for row in known:chooser.add_item("%s · %s"%[row.name,str(row.id).trim_prefix("MEADOWS_")])
-	target_data=_label("",14);left.add_child(target_data);target_data.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	block_button=_button(left,"+ Правило",_open_blocks)
-	code=CodeEdit.new();split.add_child(code);code.custom_minimum_size.y=180;code.size_flags_horizontal=SIZE_EXPAND_FILL
-	code.add_theme_font_override("font",preload("res://assets/meadows_slice/ui/font/CodeMono.ttf"));code.add_theme_font_size_override("font_size",15)
-	code.add_theme_stylebox_override("normal",Prism.plate(Color("#f4edf9"),Prism.EDGE,14,9));code.add_theme_color_override("font_color",Prism.INK);code.add_theme_color_override("caret_color",Prism.INK)
-	var syntax:=CodeHighlighter.new();syntax.number_color=Color("#ac438b");syntax.symbol_color=Color("#7762a5")
-	for token in ["NAME","BIND","ON","NOTEBOOK","WHEN","EVERY","IF","END","LUNA","FOX","HEAL","SLEEP","WAKE"]:syntax.add_keyword_color(token,Color("#8234ab"))
-	code.syntax_highlighter=syntax
-	chooser.item_selected.connect(_choose)
-	if not known.is_empty():_choose(0);_seed(0)
-	if not installed_rule.is_empty():code.text=installed_rule.source
-	_sync_participants()
-	var actions:=HBoxContainer.new();win.body.add_child(actions);create_button=_button(actions,"Создать",func():install_requested.emit(code.text));stop_button=_button(actions,"Остановить",func():
-		if installed_rule.get("enabled",false):stop_requested.emit()
-		else:resume_requested.emit())
-	Prism.button(create_button,Prism.SELECTED);create_button.disabled=known.is_empty();stop_button.disabled=installed_rule.is_empty();stop_button.text="Остановить" if installed_rule.get("enabled",false) else "Запустить"
-	refresh_programs(list_records,active_id)
-	status=_label("",14);win.body.add_child(status);result(_report())
+	editor_view=preload("res://ui/meadows_slice/meadow_yuki_editor_3d.gd").new();editor_view.size_flags_vertical=SIZE_EXPAND_FILL;win.body.add_child(editor_view);editor_view.setup(win,known,source,existing)
+	editor_view.back_requested.connect(func():_fill_scripts(win));editor_view.install_requested.connect(func(text:String):install_requested.emit(text));editor_view.world_pick_requested.connect(func(species:String,slot:String):world_pick_requested.emit(species,slot))
 func _bonus_available()->bool:return false
 func _bonus_selected()->bool:return false
 func _current_wallpaper()->Texture2D:return WALLPAPERS[_wallpaper_index]
@@ -305,88 +277,19 @@ func _choose_wallpaper(index:int):
 	var win:Control=wm.window_for("wallpapers")
 	if is_instance_valid(win):_clear_app(win.body);WallpaperCollection.present(self,win.body)
 
-func _choose(index:int):
-	if index<0 or index>=known.size():return
-	var row:=known[index]
-	target_data.text="Здоровье  %s\nSIZE  %s\nSPEED  %s\nGRAVITY_SCALE  %s"%[row.health,row.size,row.speed,row.gravity]
-func _seed(index:int):
-	if index<0 or index>=known.size():return
-	var row:=known[index]
-	code.text='NAME "Прыжок"\nBIND FOX = "%s"\nON NOTEBOOK\n\nWHEN LUNA.JUMP\n    FOX.SIZE = %s\nEND'%[row.id,row.size]
-func _report()->String:return (outcome if not outcome.is_empty() else "Нет активной программы")+(" · запусков: %d"%count if not installed_rule.is_empty() else "")
 func result(message:String):
-	if is_instance_valid(status):status.text=message
+	if not library_home and is_instance_valid(editor_view) and is_instance_valid(editor_view.error):editor_view.error.text=message
 func installed(rule:Dictionary,executions:int,last:String):
 	installed_rule=rule.duplicate();count=executions;outcome=last
-	_sync_participants()
-	if is_instance_valid(stop_button):stop_button.disabled=installed_rule.is_empty();stop_button.text="Остановить" if installed_rule.get("enabled",false) else "Запустить"
-	if is_instance_valid(create_button):create_button.text="Создать" if installed_rule.is_empty() else "Сохранить"
-	result(_report())
-
+	if not library_home and is_instance_valid(editor_view) and not rule.is_empty():editor_view.editing=true;editor_view.install_button.text="Сохранить"
 func refresh_programs(records:Dictionary,selected:int):
 	list_records=records;active_id=selected
 	if library_home and is_instance_valid(wm):
 		var win:Control=wm.window_for("scripts")
 		if is_instance_valid(win):_fill_scripts(win)
-		return
-	if not is_instance_valid(program_list):return
-	program_list.clear();program_list.add_item("Новый скрипт",0)
-	for id in records:
-		var p:Dictionary=records[id];program_list.add_item(("●  " if p.enabled else "○  ")+str(p.name),id)
-		if id==selected:program_list.select(program_list.item_count-1)
 func load_draft():
 	var win:Control=wm.window_for("scripts")
 	if is_instance_valid(win):_fill_editor(win)
-	if not known.is_empty() and is_instance_valid(chooser):_seed(chooser.selected if chooser.selected>=0 else 0)
-
-func _options(parent:Control,values:Array)->OptionButton:
-	var choice:=OptionButton.new();Prism.button(choice);_disabled_skin(choice);parent.add_child(choice);choice.size_flags_horizontal=SIZE_EXPAND_FILL
-	for value in values:choice.add_item(str(value))
-	return choice
-func _open_blocks():
-	if known.is_empty():return
-	if is_instance_valid(wm.window_for("rule")):wm.focus_app("rule");return
-	var win:Control=wm.spawn("rule","Новое правило",load(ICON_DIR+"scripts.png"),Color("#e2c6f6"),Vector2(510,450),Vector2(450,380))
-	var sources:Array=["Луна"]
-	for row in known:sources.append("%s · %s"%[row.name,str(row.id).trim_prefix("MEADOWS_")])
-	win.body.add_child(_label("Когда",16));var trigger:=HBoxContainer.new();win.body.add_child(trigger)
-	block_source=_options(trigger,sources);block_event=_options(trigger,["Прыгает","Приземляется","Получает урон","Лечится","Засыпает","Просыпается","Таймер (сек.)"]);block_timer=_number(trigger,"3",48);block_timer.hide()
-	block_event.item_selected.connect(func(i:int):block_timer.visible=i==6;block_source.disabled=i==6)
-	win.body.add_child(_label("Кто",16));block_target=_options(win.body,sources.slice(1));block_target.select(maxi(0,chooser.selected))
-	win.body.add_child(_label("Что делает",16));var action:=HBoxContainer.new();win.body.add_child(action)
-	block_field=_options(action,["Размер","Скорость","Гравитация","Масса","Лечение","Сон","Пробуждение"]);block_op=_options(action,["=","+","-","*","/"]);block_value=_number(action,"1",58)
-	var cond:=HBoxContainer.new();win.body.add_child(cond);block_condition=_options(cond,["Без условия","Здоровье <","Здоровье >"]);block_threshold=_number(cond,"95",60);block_threshold.hide();block_condition.item_selected.connect(func(i:int):block_threshold.visible=i>0)
-	block_add=_button(win.body,"Добавить",_append_block);Prism.button(block_add,Prism.SELECTED);block_error=_label("",14);win.body.add_child(block_error)
-func _alias_for_id(id:String,source:String)->String:
-	var rx:=RegEx.create_from_string('(?m)^BIND ([A-Z][A-Z0-9_]*) = "'+id+'"$');var match_id:=rx.search(source)
-	if match_id!=null:return match_id.get_string(1)
-	return "BODY_"+id.trim_prefix("MEADOWS_")
-func _append_block():
-	if not is_instance_valid(code) or block_target.selected<0:return
-	var target_id:=str(known[block_target.selected].id);var source:=code.text.strip_edges()
-	var target:=_alias_for_id(target_id,source)
-	if not source.contains('BIND '+target+' = "'+target_id+'"'):source=source.replace("ON NOTEBOOK",'BIND %s = "%s"\nON NOTEBOOK'%[target,target_id])
-	var actor:="LUNA"
-	if block_source.selected>0 and block_event.selected!=6:
-		var id:=str(known[block_source.selected-1].id);actor=_alias_for_id(id,source)
-		if not source.contains('BIND '+actor+' = "'+id+'"'):source=source.replace("ON NOTEBOOK",'BIND %s = "%s"\nON NOTEBOOK'%[actor,id])
-	var event:String=["JUMP","LAND","HURT","HEAL","SLEEP","WAKE","TIMER"][block_event.selected]
-	var raw:=block_value.text.strip_edges();var line:="WHEN %s.%s"%[actor,event]
-	if event=="TIMER":line="EVERY %s SECONDS"%block_timer.text.strip_edges()
-	var field:String=["SIZE","SPEED","GRAVITY_SCALE","MASS","HEAL","SLEEP","WAKE"][block_field.selected]
-	var act:="%s.%s %s %s"%[target,field,block_op.get_item_text(block_op.selected),raw]
-	if field=="HEAL":act="%s.HEAL(%s)"%[target,raw]
-	if field in ["SLEEP","WAKE"]:act="%s.%s()"%[target,field]
-	if block_condition.selected>0:
-		line+="\n    IF %s.HEALTH %s %s\n        %s\n    END"%[target,"<" if block_condition.selected==1 else ">",block_threshold.text,act]
-	else:line+="\n    "+act
-	var composed:=source+"\n\n"+line+"\nEND"
-	var available:Dictionary={}
-	for row in known:available[row.id]=true
-	var check:=preload("res://mechanics/notebook_language_3d.gd").parse(composed,available)
-	if not check.ok:block_error.text=check.reason;return
-	code.text=composed;wm.close_app("rule");wm.focus_app("scripts")
-
 func _disabled_skin(control:Button):
 	control.add_theme_stylebox_override("disabled",Prism.plate(Color("#f4eaf5"),Prism.EDGE,13,8))
 	control.add_theme_color_override("font_disabled_color",Prism.MUTED.lightened(.25))
@@ -399,25 +302,9 @@ func _number(parent:Control,value:String,width:float)->LineEdit:
 	return input
 
 
-func open_document(source:String):
+func open_document(source:String,existing:=true):
 	var win:Control=wm.window_for("scripts")
-	if is_instance_valid(win):_fill_editor(win);code.text=source
-func _sync_participants():
-	if library_home or not is_instance_valid(participant_summary) or not is_instance_valid(chooser):return
-	if installed_rule.is_empty():participant_summary.text="Участники нового скрипта";return
-	var bindings:Dictionary=installed_rule.get("bindings",{});var names:PackedStringArray=[];var first:=-1
-	for alias in bindings:
-		var found:=false
-		for i in known.size():
-			if known[i].id==bindings[alias]:
-				names.append(str(known[i].name));found=true
-				if first<0:first=i
-				break
-		if not found:names.append(alias)
-	participant_summary.text="Участники: "+", ".join(names)
-	if first>=0:chooser.select(first);_choose(first)
-	else:chooser.select(-1);target_data.text="Цель недоступна"
-
+	if is_instance_valid(win):_fill_editor(win,source,existing)
 func _set_yuki_cursor(active:bool):
 	if active==_yuki_cursor_active:return
 	_yuki_cursor_active=active
@@ -433,3 +320,8 @@ func close_session():
 	if is_instance_valid(wm):wm.release_pointer()
 	_set_yuki_cursor(false);hide()
 func _exit_tree():_set_yuki_cursor(false)
+
+func begin_world_pick():workspace.hide();shade.hide();tool_exit.hide()
+func finish_world_pick(id:String=""):
+	workspace.show();shade.show();tool_exit.show()
+	if not id.is_empty() and is_instance_valid(editor_view):editor_view.selected_world_body(id)

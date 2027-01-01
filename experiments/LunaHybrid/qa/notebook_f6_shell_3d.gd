@@ -41,5 +41,5 @@ func _test():
 	var original:=_find_button(wp,panel.WALL_NAMES[previous]);assert(original!=null);click(original.get_global_rect().get_center());await frames(4);assert(panel._wallpaper_index==previous)
 	await _dock("scripts");click(panel.dock_by_id.scripts.get_global_rect().get_center());await frames(4);assert(not panel.wm.is_open("scripts") and panel.wm.is_open("notes"));await shot("10-minimize-original-dock")
 	click(panel.dock_by_id.scripts.get_global_rect().get_center());await frames(4);assert(panel.wm.is_open("scripts"));tap(KEY_ESCAPE);await frames(2);assert(not paused and not panel._yuki_cursor_active and not panel.visible and panel.opening_t<0.);await shot("11a-close-instant");tap(KEY_ENTER);await frames(hz*3);assert(panel.library_home and panel.wm.active=="scripts" and panel.wm.is_open("notes"));await shot("11-reopen-persistent-windows")
-	click(panel.new_button.get_global_rect().get_center());await frames(3);assert(not panel.library_home and panel.code.visible)
+	click(panel.new_button.get_global_rect().get_center());await frames(3);assert(not panel.library_home and panel.editor_view.visible)
 	print("PASS real F6 notebook shell original boot/dock/window geometry, original notes/messages/gallery/trash/wallpapers, persisted wallpaper and windows, console unavailable ",hz);quit()

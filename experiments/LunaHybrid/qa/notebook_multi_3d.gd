@@ -48,18 +48,13 @@ func _test():
 	assert(panel.known.any(func(row):return row.id==fox.entity_id) and panel.known.any(func(row):return row.id==other.entity_id));click(panel.new_button.get_global_rect().get_center());await frames(3)
 	var original_fox:=float(fox.get_parameter("size"));var original_other:=float(other.get_parameter("speed"))
 	var doc1='NAME "Лисья реакция"\nBIND RED = "%s"\nON NOTEBOOK\n\nWHEN LUNA.JUMP\n    RED.SIZE = 1.4\nEND\n\nWHEN RED.HURT\n    IF RED.HEALTH < 95\n        RED.HEAL(5)\n    END\nEND'%fox.entity_id
-	panel.code.text=doc1;click(panel.create_button.get_global_rect().get_center());await process_frame;assert(g.notebook.programs.size()==1)
+	var ed:Control=panel.editor_view
+	click(ed.controls.code.get_global_rect().get_center());await frames(3);ed.editor.text=doc1;ed.editor.text_changed.emit();await frames(3);assert(not ed.install_button.disabled);click(ed.install_button.get_global_rect().get_center());await process_frame;assert(g.notebook.programs.size()==1)
 	await shot("01-first-program")
-	click(panel.new_button.get_global_rect().get_center());await process_frame;assert(g.notebook.selected_id==0);panel.code.text='NAME "Черепашья реакция"\nBIND SHELL = "%s"\nON NOTEBOOK\n\nWHEN LUNA.JUMP\n    SHELL.SPEED = 1.4\nEND'%other.entity_id
-	click(panel.block_button.get_global_rect().get_center());await frames(8)
-	panel.block_event.select(6);panel.block_event.item_selected.emit(6);panel.block_field.select(1);panel.block_op.select(1);panel.block_value.text="3"
-	# Timer interval and action number are distinct in real F6; use separate typed input.
-	panel.block_timer.text="3";panel.block_value.text="0.1"
-	for i in panel.known.size():
-		if panel.known[i].id==other.entity_id:panel.block_target.select(i)
-	await shot("02-block-editor");click(panel.block_add.get_global_rect().get_center());await frames(8)
-	assert(panel.code.text.contains("EVERY 3 SECONDS") and panel.code.text.contains("SHELL.SPEED + 0.1"))
-	click(panel.create_button.get_global_rect().get_center());await process_frame;assert(g.notebook.programs.size()==2)
+	click(ed.controls.back.get_global_rect().get_center());await frames(3);click(panel.new_button.get_global_rect().get_center());await frames(3);assert(g.notebook.selected_id==0);ed=panel.editor_view
+	click(ed.controls.code.get_global_rect().get_center());await frames(3);ed.editor.text='NAME "Черепашья реакция"\nBIND SHELL = "%s"\nON NOTEBOOK\n\nWHEN LUNA.JUMP\n   SHELL.SPEED = 1.4\nEND\n\nEVERY 3 SECONDS\n   SHELL.SPEED + 0.1\nEND'%other.entity_id
+	ed.editor.text_changed.emit();await frames(3);click(ed.controls.blocks.get_global_rect().get_center());await frames(3);assert(ed.preview.text.contains("EVERY 3 SECONDS") and ed.preview.text.contains("SHELL.SPEED + 0.1"));await shot("02-block-editor")
+	click(ed.install_button.get_global_rect().get_center());await process_frame;assert(g.notebook.programs.size()==2)
 	await shot("02-two-programs")
 	var prior:Dictionary=g.notebook.program.duplicate(true)
 	g.notebook.install('NAME "Bad"\nBIND LUNA = "%s"\nON NOTEBOOK\nWHEN LUNA.JUMP\nLUNA.SIZE = 2\nEND'%fox.entity_id);assert(g.notebook.program==prior)
@@ -74,10 +69,10 @@ func _test():
 	fox.damage(20);await frames(4);assert(fox.hp==85 and g.notebook.programs[1].executions==2)
 	await frames(hz*2);assert(absf(float(other.get_parameter("speed"))-1.5)<.01 and g.notebook.programs[2].executions==2)
 	await shot("04-real-heal-timer")
-	tap(KEY_ENTER);await frames(hz*3);click(panel.library_buttons[1].get_global_rect().get_center());await process_frame;click(panel.stop_button.get_global_rect().get_center());await process_frame;assert(not g.notebook.programs[1].enabled and g.notebook.programs[2].enabled)
+	tap(KEY_ENTER);await frames(hz*3);click(panel.library_toggles[1].get_global_rect().get_center());await frames(3);assert(not g.notebook.programs[1].enabled and g.notebook.programs[2].enabled)
 	await shot("05-one-stopped")
 	tap(KEY_ESCAPE);await frames(3);fox.damage(15);await frames(5);assert(fox.hp==70);tap(KEY_SPACE);await frames(hz*2);assert(g.notebook.programs[1].executions==2 and g.notebook.programs[2].executions>=3)
-	tap(KEY_ENTER);await frames(hz*3);click(panel.library_buttons[1].get_global_rect().get_center());await process_frame;click(panel.stop_button.get_global_rect().get_center());await process_frame;assert(g.notebook.programs[1].enabled)
+	tap(KEY_ENTER);await frames(hz*3);click(panel.library_toggles[1].get_global_rect().get_center());await frames(3);assert(g.notebook.programs[1].enabled)
 	tap(KEY_ESCAPE);await frames(3);fox.damage(10);await frames(5);assert(fox.hp==65 and g.notebook.programs[1].executions==3)
 	await shot("06-resumed")
 	tap(KEY_ENTER);await frames(hz*3);assert(panel.library_home and panel.library_toggles.has(1) and panel.library_deletes.has(2))
