@@ -17,6 +17,7 @@ var hud:Control
 var swing:=Swing.new()
 var age:=0.
 var flat_mode:=false
+var return_tween:Tween
 func _ready():
  name="NativePhysicalDragMesh"
  mouse_filter=Control.MOUSE_FILTER_IGNORE;stretch=true;size=Vector2.ONE*EDGE;z_index=80
@@ -30,14 +31,14 @@ func _ready():
 # UI custody carries the exact 2D icon until a successful world release.
 # Only an already spatial object uses the mesh preview below.
 func begin_flat(key:String,at:Vector2,from:Vector2,edge:float):
- finish(owner_key)
+ finish(owner_key);cancel_return()
  owner_key=key;flat_mode=true;age=0.;swing.begin(from);swing.retarget(at)
  if is_instance_valid(hud):
   hud.native_flat_drag=true;hud.native_drag_model=false;hud.drag_flat_edge=edge;hud.drag_screen=at;hud.drag_tilt=0.;hud.queue_redraw()
  hide();set_physics_process(true)
 func begin(key:String,src:Node3D,at:Vector2,from:Vector2,world_camera:Camera3D,pose:=Basis.IDENTITY,hide_src:=false)->bool:
  if not is_instance_valid(src) or not is_instance_valid(camera):return false
- finish(owner_key)
+ finish(owner_key);cancel_return()
  var copied:=src.duplicate(0) as Node3D
  if not is_instance_valid(copied):return false
  source=src;source_was_visible=src.visible;restore_source=hide_src;owner_key=key;model=copied;flat_mode=false
@@ -91,3 +92,23 @@ func finish(key:String):
  if is_instance_valid(hud):
   hud.native_drag_model=false;hud.native_flat_drag=false;hud.drag_flat_edge=0.;hud.drag_tilt=0.;hud.queue_redraw()
  hide();set_physics_process(false)
+
+# Invalid UI release is a visual return only; custody never left its slot.
+func return_flat(key:String,id:String,destination:Vector2):
+ if key!=owner_key or not flat_mode or not is_instance_valid(hud):return
+ cancel_return()
+ var from:Vector2=hud.drag_screen+Vector2(0.,hud.drag_flat_edge*.34).rotated(hud.drag_tilt)
+ var edge:float=hud.drag_flat_edge
+ var tilt:float=hud.drag_tilt
+ hud.returning_drag_item=id;hud.return_drag_center=from;hud.return_drag_edge=edge;hud.return_drag_tilt=tilt
+ hud.queue_redraw()
+ return_tween=create_tween()
+ return_tween.tween_method(func(t:float):
+  if not is_instance_valid(hud):return
+  hud.return_drag_center=from.lerp(destination,t);hud.return_drag_tilt=lerpf(tilt,0.,t);hud.queue_redraw()
+ ,0.,1.,.18).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+ return_tween.finished.connect(cancel_return)
+func cancel_return():
+ if is_instance_valid(return_tween):return_tween.kill()
+ return_tween=null
+ if is_instance_valid(hud):hud.returning_drag_item="";hud.queue_redraw()

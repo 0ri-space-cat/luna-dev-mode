@@ -273,6 +273,14 @@ func _park(r:Dictionary):
  var m:Node3D=r.model;var b:RigidBody3D=r.body
  if m.get_parent()!=b:m.reparent(b,false)
  m.transform=r.ground_transform;m.show()
+func _release_clear(r:Dictionary,p:Vector3)->bool:
+ var sweep:=PhysicsShapeQueryParameters3D.new();sweep.shape=r.collider.shape;sweep.transform=Transform3D(Basis.IDENTITY,p);sweep.collision_mask=1|2|4|8;sweep.exclude=[r.body.get_rid()]
+ sweep.motion=Vector3.UP*(13. if r.kind=="food" else 10.)*Stage.UNIT
+ var space:=world.get_world_3d().direct_space_state
+ var clear:=space.cast_motion(sweep)
+ if clear.size()!=2 or clear[0]<.997:return false
+ sweep.transform.origin+=sweep.motion;sweep.motion=Vector3.ZERO
+ return space.intersect_shape(sweep,1).is_empty()
 func _place(r:Dictionary,p:Vector3):
  _finish_pickup()
  var b:RigidBody3D=r.body
@@ -480,7 +488,6 @@ func _start_drag():
    var pose:Basis=r.ground_transform.basis
    ui.physical_drag.begin("pocket",r.model,pointer,drag.start,world.camera,pose,true)
 func _finish_drag(screen:Vector2):
- ui.physical_drag.finish("pocket")
  var r:Dictionary=records.get(drag.get("id",""),{})
  if r.is_empty() or not _available() or size_busy(r):return
  _finish_pickup()
@@ -497,9 +504,10 @@ func _finish_drag(screen:Vector2):
  else:
   if not ((from>=0 and r.slot==from and slots[from]==r.id) or (from<0 and _reachable(r))):return
   var p:=_surface(r,screen)
-  if p.is_finite():
+  if p.is_finite() and (from<0 or _release_clear(r,p)):
    _place(r,p)
    if from>=0:DropPuff.new().emit_for(world,r.body,r.collider.shape.size.length())
+  elif from>=0:ui.physical_drag.return_flat("pocket",r.id,ui.hud.slot_visual_rect(from).get_center())
  _sync()
 func _launch_selected(screen:Vector2,expected:String)->bool:
  if not _available() or active_id()!=expected:return false

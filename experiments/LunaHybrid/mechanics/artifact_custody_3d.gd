@@ -143,6 +143,11 @@ func drop_at_screen(id:String,screen:Vector2,from_ui:=false)->bool:
 	var at:=_surface(id,screen)
 	if not at.is_finite():
 		last_rejection="surface";return false
+	if from_ui:
+		var r:=record(physical_id(id))
+		var sweep:=PhysicsShapeQueryParameters3D.new();sweep.shape=r.collider.shape;sweep.transform=Transform3D(Basis.IDENTITY,at);sweep.collision_mask=1|2|4|8;sweep.exclude=[r.body.get_rid()];sweep.motion=Vector3.UP*.16
+		var clear:=world.get_world_3d().direct_space_state.cast_motion(sweep)
+		if clear.size()!=2 or clear[0]<.997:last_rejection="clearance";return false
 	commit_ground(physical_id(id),at,from_ui)
 	return true
 
@@ -217,6 +222,15 @@ func take_record(id:String):
 	body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
 	r.model.hide()
 
+var drag_origin:=Vector2.ZERO
+var drag_menu:=""
+func _return_to_origin():
+	if drag_menu=="wheel":ui.hud.wheel_open=true
+	elif drag_menu=="catalog":ui.hud.catalog_open=true
+	ui.physical_drag.return_flat("tool","TOOL_PREVIEW/"+dragging_id,drag_origin)
+func _release_drag(screen:Vector2):
+	if not drop_at_screen(dragging_id,screen,true):_return_to_origin()
+
 func cancel_drag():
 	candidate_id="";candidate_start=Vector2.INF;candidate_menu=""
 	dragging_id=""
@@ -229,6 +243,16 @@ func cancel_drag():
 func _drag_begin(point:Vector2):
 	dragging_id=candidate_id
 	var from:=candidate_start;var menu:=candidate_menu
+	drag_menu=menu;drag_origin=from
+	if menu=="slot":drag_origin=ui.hud.tool_center()
+	elif menu=="wheel":
+		var hub:Vector2=ui.hud.wheel_center()
+		drag_origin=ui.hud.screen(hub)+(ui.hud.wheel_slot(hub,ui.hud.wheel_slot_at(from))-hub)*ui.hud.vitals_scale(get_viewport().get_visible_rect().size)
+	elif menu=="catalog":
+		var index:int=ui.hud.catalog_tools().find(dragging_id)
+		var tile:Rect2=ui.hud.catalog_tile(index)
+		var k:float=ui.hud.vitals_scale(get_viewport().get_visible_rect().size)
+		drag_origin=get_viewport().get_visible_rect().size*.5+(tile.position+Vector2(tile.size.x*.5,43.)-ui.hud.DESIGN*.5)*k
 	candidate_id="";candidate_start=Vector2.INF;candidate_menu=""
 	ui.hud.wheel_open=false;ui.hud.catalog_open=false
 	ui.hud.cancel_wheel_press();ui.hud.cancel_catalog_press()
@@ -261,7 +285,7 @@ func route(event:InputEvent)->bool:
 		if event is InputEventMouseButton:
 			if event.button_index!=MOUSE_BUTTON_LEFT:return true
 			if not event.pressed:
-				if not event.canceled:drop_at_screen(dragging_id,event.position,true)
+				if not event.canceled:_release_drag(event.position)
 				cancel_drag()
 			return true
 	if not candidate_id.is_empty():
@@ -280,7 +304,7 @@ func route(event:InputEvent)->bool:
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
 			if event.canceled:cancel_drag();return true
 			if event.position.distance_to(candidate_start)>=DRAG_SLOP:
-				_drag_begin(event.position);drop_at_screen(dragging_id,event.position,true);cancel_drag()
+				_drag_begin(event.position);_release_drag(event.position);cancel_drag()
 			else:
 				var menu:=candidate_menu
 				candidate_id="";candidate_start=Vector2.INF;candidate_menu=""

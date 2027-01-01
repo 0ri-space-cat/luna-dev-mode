@@ -273,12 +273,12 @@ func route_pointer(event:InputEventMouse)->bool:
     if not event.button_mask&MOUSE_BUTTON_MASK_LEFT:cancel_desktop_drag()
     else:
      outer_point=_clamp_outside(event.position+drag_offset);_position_model()
-     if host.alpha.begin_entry("DRAG",outer_point):return true
     return true
    if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
     if event.canceled:cancel_desktop_drag();return true
     drag_held=false;drag_from_world=false
     outer_point=_clamp_outside(event.position+drag_offset);_position_model()
+    if host.alpha.contains(event.position) and host.alpha.begin_entry("DRAG",outer_point):return true
     if not host.minimized and host.game_rect().has_point(outer_point):return_to_game(true,"DRAG")
     return true
    return true
@@ -303,7 +303,6 @@ func route_pointer(event:InputEventMouse)->bool:
  d._finish_drag(false);d.mouse_candidate.clear()
  if not depart(event.position+offset,origin,"DRAG",true):d.cancel();return true
  drag_held=true;drag_from_world=true;drag_start=outer_point;drag_offset=offset
- if host.alpha.begin_entry("DRAG",outer_point):return true
  return true
 
 func reverse_rect()->Rect2:

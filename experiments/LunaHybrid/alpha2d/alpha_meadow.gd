@@ -14,14 +14,16 @@ func _ready():
  alpha_embedded=true
  developer_demo=true
  tool_showcase_enabled=true
- remote_enabled=true
+ remote_enabled=false
  notebook_enabled=false
  location_catalog_path="res://alpha2d/data/meadows/alpha_catalog.json"
  super._ready()
  if not is_instance_valid(actor):return
  access.set_wand_mode(AccessState.PLAYFUL)
- hud.available_tools.assign(["wand","remote","tamagotchi"])
- hud.favorites.assign(["wand","remote","tamagotchi","","","","",""])
+ hud.available_tools.assign(["wand"])
+ hud.favorites.assign(["wand","","","","","","",""])
+ magic.loadouts[magic.retained]["selected"]=-1
+ magic.slots.fill(-1)
  hud.tool_index=0
  for i in backpack.items.size():backpack.items[i]=""
  _refresh_bag()
@@ -54,7 +56,7 @@ func enter_native(size_value:float,hp:float,max_hp:float,energy:float,endurance:
  actor.set_stowed(false)
  active=true
  _prev=actor.position
- hud.show()
+ hud.hide()
  if projected.is_finite():
   hold_safe=Vector3(entry_point.x,entry_point.y,0.)
   hold_at(projected)
@@ -114,9 +116,39 @@ func cancel_native():
  _end_magic_gesture(true)
  apply_player_input(Vector2.ZERO)
 func can_leave()->bool:
- return active and not get_tree().paused and pause_world.mode.is_empty() and not editor.visible and not hud.wheel_open and not hud.bag_open and not actor.is_attached() and not actor.has_passenger() and actor.motion.grounded and not utility_artifacts.capsule.busy() and not remote.busy() and _magic_source==0 and not tool_window.visible
+ return active and not get_tree().paused and pause_world.mode.is_empty() and not editor.visible and not hud.wheel_open and not hud.bag_open and not actor.is_attached() and not actor.has_passenger() and actor.motion.grounded and not utility_artifacts.capsule.busy() and (not is_instance_valid(remote) or not remote.busy()) and _magic_source==0 and not tool_window.visible
+# The original engine is still the actual authority for locomotion, reach,
+# authored cels and ordinary editing. Alpha has no secret or spell inputs.
+func _process(dt:float)->void:
+ super._process(dt)
+ if is_instance_valid(hud):hud.hide()
+func _casting_allowed()->bool:return false
+func request_cast_at(_screen:Vector2)->bool:return false
+func _magic_mode()->bool:return false
+func tool_is_carried(id:String)->bool:return id=="wand" and projection.carried
+func _open_active_tool_interface()->bool:return false
+func _hack_window_avoid(id:String)->Array[Rect2]:
+ var obstacles:Array[Rect2]=[]
+ if id!="LUNA" and is_instance_valid(moon._sprite):obstacles.append(_selection_rect("LUNA",luna_screen(),moon._sprite))
+ return obstacles
 func _input(event:InputEvent):
- if active and not external_hold:super._input(event)
+ if not active or external_hold:return
+ if event is InputEventKey and event.pressed and not event.echo:
+  var key:=_event_key(event)
+  if key==KEY_ESCAPE:
+   if editor.visible:close_target()
+   else:_pause_meadows()
+   return
+  if editor.visible:return # the genuine ordinary hack controls receive GUI events
+  if event.ctrl_pressed or event.alt_pressed or event.meta_pressed:return
+  if key in [KEY_W,KEY_A,KEY_S,KEY_D,KEY_UP,KEY_DOWN,KEY_LEFT,KEY_RIGHT]:click_walk.cancel()
+  elif key==KEY_SPACE and _can_use_scene_controls(actor.is_riding()):apply_player_input(actor.direction,true)
+  elif key in [Controls.HACK,Controls.ITEM]:_open_ordinary_item(_pointer_for_action())
+  elif key==Controls.RUN and _can_use_scene_controls(true):_run_toggled=not _run_toggled
+  return
+ if editor.visible:return
+ if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT:
+  if not _open_ordinary_item(event.position):_try_click_move(event.position,event.double_click)
 func _pause_meadows():
  if can_leave():wants_exit.emit()
 func _exit_meadows():wants_exit.emit()

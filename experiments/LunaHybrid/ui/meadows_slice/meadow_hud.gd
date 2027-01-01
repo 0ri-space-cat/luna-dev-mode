@@ -212,6 +212,10 @@ var slot_selected := -1
 var dragged_item := ""
 var native_drag_model:=false
 var native_flat_drag:=false
+var returning_drag_item:=""
+var return_drag_center:=Vector2.ZERO
+var return_drag_edge:=0.
+var return_drag_tilt:=0.
 var drag_flat_edge:=0.
 var drag_screen := Vector2.ZERO
 var drag_tilt := 0.0
@@ -1203,7 +1207,7 @@ func draw_inventory_cards() -> void:
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
-		if not items[i].is_empty() and not ((native_drag_model or native_flat_drag) and dragged_item==items[i]):
+		if not items[i].is_empty() and returning_drag_item!=items[i] and not ((native_drag_model or native_flat_drag) and dragged_item==items[i]):
 			var item := pocket_art(items[i])
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
@@ -1445,6 +1449,9 @@ func _draw() -> void:
 			var rift_key:String=owner_view.rift.hud_key("wand") if dragged_item=="WAND_TOOL" else ("T:"+dragged_item.trim_prefix("TOOL_PREVIEW/") if dragged_item.begins_with("TOOL_PREVIEW/") else "B:"+dragged_item)
 			rift_icon_calls.append({"key":rift_key,"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,edge),"transform":Transform2D(rotation,held_center),"drag":true})
 			draw_set_transform(Vector2.ZERO)
+	if not returning_drag_item.is_empty():
+		var return_tex:Texture2D=showcase_tool_art(returning_drag_item.trim_prefix("TOOL_PREVIEW/")) if returning_drag_item.begins_with("TOOL_PREVIEW/") else pocket_art(returning_drag_item)
+		if return_tex!=null:_native_drag_calls.append({"texture":return_tex,"rect":_pocket_art_rect(return_tex,Vector2.ZERO,return_drag_edge),"transform":Transform2D(return_drag_tilt,return_drag_center),"tint":Color.WHITE})
 	if surveying:
 		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
 		word(Vector2(435,694),"Выбери цель",11,Color("#e4faff"))
@@ -1780,6 +1787,7 @@ func paint_showcase_tool(center: Vector2, radius: float, id: String, opacity: fl
 
 
 func paint_tool_foreground(center: Vector2, edge: float, id: String, opacity: float = 1.0) -> void:
+	if returning_drag_item=="TOOL_PREVIEW/"+id:return
 	var tex: Texture2D = wand_sampling_art() if id == "wand" else showcase_tool_art(id)
 	if tex == null:
 		return
@@ -1814,7 +1822,7 @@ func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
 func draw_tools() -> void:
 	if _hack_art_suppressed=="WAND_SLOT" and active_tool()!="wand":return
 	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
-	if (native_drag_model or native_flat_drag) and dragged_item=="TOOL_PREVIEW/"+active_tool():
+	if ((native_drag_model or native_flat_drag) and dragged_item=="TOOL_PREVIEW/"+active_tool()) or returning_drag_item=="TOOL_PREVIEW/"+active_tool():
 		draw_double_halo(Vector2.ZERO,51.,.82,false,false,active_tool())
 		return
 	if not owner_view.tool_is_carried(active_tool()):

@@ -53,13 +53,13 @@ func test():
  var to:Vector2=target-Vector2(0,40)
  motion(from);button(from,true)
  await held_path(from,to,ceili(hz*.32),"approach")
- assert(a.transition>=0. and a.held_transfer)
- await reel(ceili(hz*.8),"enter")
- assert(a._screen_foot().distance_to(target)<2.)
+ assert(a.transition<0. and f.drag_held and model.visible and not a.scene.active)
+ await reel(ceili(hz*.65),"enter")
  var to_inside:=to+Vector2(30.,0.)
  await held_path(to,to_inside,ceili(hz*.24),"inside")
- assert(a._screen_foot().distance_to(target+Vector2(30.,0.))<2.)
- button(to_inside,false);await frames(2)
+ assert(f.outer_point.distance_to(target+Vector2(30.,0.))<2.)
+ button(to_inside,false)
+ await reel(hz,"release-enter")
  assert(a.scene.active and not model.visible and a.scene.actor.visible and a.scene.entities.get_entity(a.scene.actor.entity_id)==a.scene.actor and w.player.get_rid()==rid)
  assert(not a.visual_transfer.active)
  if variant==6 and DisplayServer.get_name()!="headless":
@@ -75,16 +75,12 @@ func test():
  assert(not a.contains(target_foot) and Rect2(Vector2.ZERO,host.size).has_point(target_foot))
  var outside:Vector2=target_foot-offset
  motion(native_pick);button(native_pick,true)
- await held_path(native_pick,outside,ceili(hz*.34),"reverse-approach")
+ var moved:=native_pick+Vector2(20.,0.)
+ motion(moved,true)
  assert(a.transition>=0. and not a.entering and a.held_transfer)
- await frames(2)
- if variant==1:
-  var cel:Sprite2D=a.visual_transfer.boundary_cel
-  var orig:Sprite2D=a.scene.moon._sprite
-  assert(is_instance_valid(cel) and cel.visible and not orig.visible and not model.visible and cel.texture==orig.texture)
-  var scale_factor:Vector2=a.content_rect().size/Vector2(a.viewport.size)
-  var expected:Vector2=a.content_rect().position+orig.get_global_transform_with_canvas().origin*scale_factor
-  assert(cel.global_position.distance_to(expected)<.1,"exact shell projection of the native cel")
+ await reel(ceili(hz*.9),"reverse-approach")
+ assert(not a.scene.active and f.drag_held and model.visible)
+ await held_path(moved,outside,ceili(hz*.34),"return-drag")
  await reel(ceili(hz*.9),"return")
  assert(not a.scene.active and model.visible and f.outside and f.drag_held and w.player.get_rid()==rid and not a.visual_transfer.active)
  button(outside,false);await frames(2)

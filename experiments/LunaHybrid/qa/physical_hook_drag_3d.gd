@@ -56,7 +56,8 @@ func valid_food_drop(r:Dictionary)->Vector2:
    var a:=TAU*float(i)/12.;var point:=base+Vector3(cos(a)*radius,0.,sin(a)*radius)
    point.y=w.stage.height_at(Vector2(point.x,point.z),-4.)
    var screen:Vector2=w.camera.unproject_position(point)
-   if pocket._surface(r,screen).is_finite():return screen
+   var at:Vector3=pocket._surface(r,screen)
+   if at.is_finite() and pocket._release_clear(r,at):return screen
  assert(false,"no actual legal food drop")
  return Vector2.INF
 func capture(n:int,folder:String,from:Vector2,to:Vector2,subject:String):
@@ -101,10 +102,13 @@ func _test():
  motion(to+Vector2(12.,0.),true);await frames(3);to+=Vector2(12.,0.)
  verify_flat("tool","TOOL_PREVIEW/remote",to);assert(inv.carried("remote") and r.body.get_rid()==rid and not r.body.visible and puffs_for(rid).is_empty())
  await capture(hz if hz==30 else hz/2,"tool-flat",to,to+Vector2(88,0),"tool")
- var invalid:=Vector2(78,75);motion(invalid,true);button(invalid,false);await frames(2)
+ var invalid:=Vector2(78,75);motion(invalid,true);button(invalid,false)
+ assert(ui.hud.returning_drag_item=="TOOL_PREVIEW/remote" and ui.hud.wheel_open)
+ await capture_drop(ceili(hz*.25),"tool-return")
  assert(inv.carried("remote") and not r.body.visible and ui.physical_drag.owner_key.is_empty() and not ui.hud.native_flat_drag and r.model==src and puffs_for(rid).is_empty())
  # A legal release commits the same real body and one white comic puff.
- await open_ring();from=wheel_point("remote");to=valid_drop("remote")
+ assert(ui.hud.returning_drag_item.is_empty() and ui.hud.wheel_open)
+ from=wheel_point("remote");to=valid_drop("remote")
  motion(from);button(from,true);motion(to,true);await frames(3)
  verify_flat("tool","TOOL_PREVIEW/remote",to)
  button(to,false);assert(not inv.carried("remote") and r.body.visible and r.body.get_rid()==rid and r.model==src and puffs_for(rid).size()==1)
@@ -120,7 +124,10 @@ func _test():
  motion(to+Vector2(12.,0.),true);await frames(3);to+=Vector2(12.,0.)
  verify_flat("pocket",food.id,to);assert(food.slot==slot and food.body.get_rid()==fid and not food.body.visible and puffs_for(fid).is_empty())
  await capture(hz if hz==30 else hz/2,"food-flat",to,to+Vector2(80,0),"food")
- motion(invalid,true);button(invalid,false);await frames(3)
+ motion(invalid,true);button(invalid,false)
+ assert(ui.hud.returning_drag_item==food.id)
+ await capture_drop(ceili(hz*.25),"food-return")
+ assert(ui.hud.returning_drag_item.is_empty())
  assert(food.slot==slot and food.body.get_rid()==fid and food.model==fm and not ui.hud.native_flat_drag and puffs_for(fid).is_empty())
  # Drop back in a real slot also has no puff/rigid-body transition.
  from=ui.hud.slot_visual_rect(slot).get_center();var other:int=0 if slot!=0 else 2

@@ -729,6 +729,7 @@ func _draw_portal_size(tools:Node)->void:
 	draw_string(font,Vector2(-122.5-width*.5,5),label,HORIZONTAL_ALIGNMENT_LEFT,-1.,15,ink)
 
 func hit(point: Vector2) -> String:
+	if not visible and is_instance_valid(owner_view) and owner_view.get("alpha_embedded")==true:return ""
 	var portal_size:=portal_size_hit(point)
 	if not portal_size.is_empty():return portal_size
 	if is_instance_valid(owner_view) and (owner_view._consume_offer.get("rect",Rect2()) as Rect2).has_point(point):return "CONSUME_ACTION"

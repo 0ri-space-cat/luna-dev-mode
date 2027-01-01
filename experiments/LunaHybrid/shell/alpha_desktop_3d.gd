@@ -36,6 +36,8 @@ var grab_offset:=Vector2.ZERO
 var grab_pointer:=Vector2.ZERO
 var last_inside:=Vector2.ZERO
 var held_release:=false
+var grab_origin:=Vector2.ZERO
+var grab_canceled:=false
 var native_drag_offset:=Vector2.ZERO
 var close_after:=false
 var opened:=false
@@ -159,9 +161,8 @@ func begin_entry(reason:String,point:Vector2)->bool:
  source_point=point
  return_point=point
  destination=point
- held_transfer=reason=="DRAG" and f.drag_held
- if held_transfer:
-  grab_offset=f.drag_offset;grab_pointer=point-grab_offset;last_inside=point;held_release=false
+ # Enter only at the release edge; the 3D actor owns the entire hold.
+ held_transfer=false;held_release=false;grab_canceled=false
  f.drag_held=false;f.drag_from_world=false
  original_basis=host.world.girl.basis
  var measured:float=maxf(20.,f.margins.y+f.margins.w)
@@ -207,23 +208,20 @@ func _track_grab(point:Vector2):
  if transition>=0.:
   if entering and contains(at):
    last_inside=at;source_point=at;destination=at;_anchor_at(at)
-  elif not entering and not contains(at):
+  elif not entering:
    source_point=at;destination=at;_anchor_at(at)
   return
- if scene.active:
-  if not contains(at):
-   if not host.frame_runtime.solid and host.frame_runtime._can_cursor_drag():
-    _anchor_at(at);request_exit(true,at)
-   return
-  last_inside=at;_anchor_at(at)
+ if scene.active and not host.frame_runtime.solid and host.frame_runtime._can_cursor_drag():
+  _anchor_at(at);request_exit(true,at)
 func _grab_event(event:InputEventMouse)->bool:
  if not host.frame_runtime._can_cursor_drag() or host.frame_runtime.solid:
-  held_release=true
+  held_release=true;grab_canceled=true
  elif event is InputEventMouseMotion:
   if event.button_mask&MOUSE_BUTTON_MASK_LEFT:_track_grab(event.position)
-  else:held_release=true
+  else:held_release=true;grab_canceled=true
  elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
   if not event.canceled:_track_grab(event.position)
+  else:grab_canceled=true
   held_release=true
  if held_release and transition<0.:_release_grab()
  return true
@@ -238,7 +236,7 @@ func step(dt:float):
  cooldown=maxf(0.,cooldown-dt)
  if not owns_outside():return
  if held_transfer and (not host.frame_runtime._can_cursor_drag() or host.frame_runtime.solid):
-  held_release=true
+  held_release=true;grab_canceled=true
   if transition<0.:_release_grab()
  var f=host.frame_runtime
  var model:Node3D=host.world.girl
@@ -305,9 +303,18 @@ func _step_expressive(dt:float):
    if held_transfer and not held_release:_track_grab(grab_pointer)
    else:_release_grab()
   else:
-   if held_transfer and not held_release:
-    f.drag_held=true;f.drag_from_world=false;f.drag_start=f.outer_point;f.drag_offset=grab_offset
-   held_transfer=false;held_release=false;drag_candidate=false
+   var carried:=held_transfer
+   var released:=held_release
+   var aborted:=grab_canceled
+   held_transfer=false;held_release=false;drag_candidate=false;grab_canceled=false
+   if carried and not released:
+    f.drag_held=true;f.drag_from_world=false;f.drag_start=grab_origin;f.drag_offset=grab_offset
+   elif carried and released:
+    if aborted:
+     f.outer_point=grab_origin;f._position_model()
+     if not f.solid and contains(grab_origin):begin_entry("WALK",grab_origin)
+    elif not (contains(grab_pointer) and begin_entry("DRAG",f.outer_point)) and not host.minimized and host.game_rect().has_point(f.outer_point):
+     f.return_to_game(true,"DRAG")
    if close_after:close_after=false;opened=false;window.hide()
 func _local(event:InputEventMouse)->InputEventMouse:
  var e:InputEventMouse=event.duplicate()
@@ -327,7 +334,8 @@ func route(event:InputEvent)->bool:
      if not e.button_mask&MOUSE_BUTTON_MASK_LEFT:drag_candidate=false
      elif e.position.distance_to(drag_start)>12.:
       drag_candidate=false;held_transfer=true;held_release=false;grab_pointer=e.position
-      scene.hold_at(_projected_world(_screen_foot()))
+      grab_origin=_screen_foot();grab_canceled=false
+      scene.hold_at(_projected_world(grab_origin))
       _track_grab(e.position)
      return true
     if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and not e.pressed:
