@@ -49,3 +49,28 @@ Other audited blocked F6 recipes:
   map. Require approved inanimate prop entities, temporary living-state
   custody, companion pursuit/shove or hostile umbrella shove, exact
   restoration; current tools/food are not substitute NPCs.
+
+## Native proof result (not approved for merge)
+Candidate e9addb4c39d5b4c5c560719f637a5bc0082a1c73 tree
+0977c7d5a30ba56aefb6ff2d173372a5d0fa17bb. Native visual run
+53213605068 reached a genuine contact-solver stall in all four 30/60
+direct/shell cases. Fox begins at (1.44375,-0.023,-0.369815) and
+moves approximately .316-.319 metres. It then stops around x=1.125,
+before entering the 23-source-pixel capture radius. The test did not
+reach capture/release/capacity assertions; these remain unverified.
+
+Diagnostic run 53214249215 (native 30Hz direct) demonstrates that the
+body remains eligible, ground and projected forward ground ray legal,
+wall segment clear, and only collision contact is `MeadowWalkableFloor`.
+Across ticks 30 through 210 body position stays exactly
+(1.130118,-0.021384,-0.370948), despite the field applying a native
+horizontal velocity (-0.50504,0,0.001481). This points to an internal
+triangulated floor contact/solver obstruction rather than a recipe
+timer, wall path or actual water boundary; no terrain or body transform
+was changed to bypass it.
+
+The ground disc + purple arcs were visually reviewed in actual native
+shell gameplay. No player-facing trigger exists. Resolve the real floor
+seam/rigid-body slide issue independently, then re-run all native
+capture, exact clearance/release, capacity and historical tests before
+any activation. Preserve source/route prerequisites above.
