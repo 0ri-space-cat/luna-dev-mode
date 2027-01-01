@@ -2,6 +2,8 @@ extends Node3D
 ## Six initially visible F6 pockets; each contains one persistent rigid body or is
 ## empty. The approved HUD projects IDs, never creates inventory objects.
 const Models=preload("res://mechanics/consumable_models_3d.gd")
+const ItemBank=preload("res://items3d/item_bank_3d.gd")
+const ItemIcons=preload("res://items3d/item_icon_bank.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const Profile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
@@ -69,21 +71,24 @@ func _supports(kind:String,effects:Array)->bool:
   return Profile.valid_effects(effects,true) and effects.all(func(e):return e.id=="HEAL")
  var a:=_alchemy()
  return kind=="drink" and Profile.valid_effects(effects,false) and is_instance_valid(a) and a.has_method("supports_dose") and a.supports_dose(effects)
-func make_dose_model(effects:Array)->Node3D:
+func _dose_color(effects:Array)->Color:
  var a:=_alchemy()
  var color:=Color("#e83667")
  if is_instance_valid(a) and a.has_method("dose_color"):color=a.dose_color(effects)
- return Models.vial(color)
+ return ItemBank.visual_tint(effects,color)
+func make_dose_model(effects:Array)->Node3D:return Models.vial(_dose_color(effects),effects)
 func _sync():
  ui.hud.items.assign(slots.slice(0,capacity))
- for id:String in records:ui.hud.instance_item_art[id]="donut" if records[id].kind=="food" else "potion"
+ for id:String in records:
+  var r:Dictionary=records[id]
+  ui.hud.instance_item_art[id]=ItemBank.food_variant(id) if r.kind=="food" else ItemIcons.dose_key(ItemBank.family(r.effects),_dose_color(r.effects))
  if not selected():ui.hud.slot_selected=-1
  ui.hud.queue_redraw()
 
 func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:Vector3=Vector3.INF,portions_value:int=1)->bool:
  if not id.is_valid_identifier() or owns(id) or retired.has(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
  if slot>=capacity or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
- var model:=Models.donut() if kind=="food" else make_dose_model(effects)
+ var model:=Models.food(id) if kind=="food" else make_dose_model(effects)
  var body:=RigidBody3D.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
  body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.continuous_cd=true
  body.contact_monitor=true;body.max_contacts_reported=6;body.linear_damp=.6;body.angular_damp=1.5
@@ -566,7 +571,7 @@ func hud_hack_ids()->Array[String]:
 func hud_hack_spec(target:String)->Dictionary:
  var r:=hud_edit_record(target)
  if r.is_empty():return {}
- var title:String="Пончик" if r.kind=="food" else "Зелье лечения" if r.id=="HEALTH_POTION" else "Зелье"
+ var title:String=ItemBank.FOOD_NAMES[ItemBank.food_variant(r.id)] if r.kind=="food" else "Зелье лечения" if r.id=="HEALTH_POTION" else "Зелье"
  var field:Dictionary={"id":"portions","label":"PORTIONS","kind":"int","min":0,"max":16,"step":1,"value":r.portions,"strict_integer":true}
  var fields:Array[Dictionary]=[field]
  if r.kind=="food":fields.append({"id":"size","label":"SCALE","kind":"float","min":FOOD_SIZE_MIN,"max":FOOD_SIZE_MAX,"step":.02,"value":r.size})
@@ -617,7 +622,7 @@ func open_editor(screen:Vector2)->bool:
  fields.append({"id":"HEAL_AMOUNT","label":"HEAL · AMOUNT","kind":"int","min":1,"max":100,"step":1,"value":dose})
  gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.show_tool(r.body.global_position)
  food_editor_lease={"id":id,"instance":r.body.get_instance_id(),"token":gameplay.wands.hack_wand_token(),"reset":world.reset_count}
- ui.show_hack(id,{"title":"Пончик","portrait":preload("res://assets/meadows_slice/ui/inventory/items/donut.webp"),"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},screen)
+ ui.show_hack(id,{"title":ItemBank.FOOD_NAMES[ItemBank.food_variant(id)],"portrait":ItemIcons.food_texture(ItemBank.food_variant(id)),"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},screen)
  return true
 func commit(id:String,values:Dictionary)->bool:
  var r:Dictionary=records.get(id,{})

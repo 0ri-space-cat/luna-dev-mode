@@ -288,8 +288,8 @@ func setup(view: Node) -> void:
 	_slot_bevel.border_color = _slot_bevel.bg_color
 	_slot_bevel.set_border_width_all(2)
 	_slot_bevel.draw_center = false
-	_slot_lilac = slot_plate(Color("#ae46e1d4"), 11)
-	_slot_locked = slot_plate(Color("#a342a2d4"), 11)
+	_slot_lilac = slot_plate(Color("#ae46e1ad"), 11)
+	_slot_locked = slot_plate(Color("#a342a2ad"), 11)
 	_portion_plate = slot_plate(Color("#ead2f5ed"), 7)
 	_portion_plate.border_color = Color("#c68ce7")
 	_portion_plate.set_border_width_all(1)
@@ -580,6 +580,8 @@ func pocket_art(id:String)->Texture2D:
 	var fauna:Texture2D=owner_view.pocket_fauna_texture(id)
 	if fauna!=null:return fauna
 	var key:=item_art_key(id)
+	var item:Texture2D=preload("res://items3d/item_icon_bank.gd").texture(key)
+	if item!=null:return item
 	if key.begins_with("@prop/"):return preload("res://scripts/meadows/meadow_prop_forms.gd").texture(key.trim_prefix("@prop/"))
 	return art("inventory/items/"+key)
 
