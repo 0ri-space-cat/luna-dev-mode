@@ -227,6 +227,7 @@ func begin_world_tick(real_dt:float):
 	if is_instance_valid(time_forward):time_forward.pre_tick()
 	if is_instance_valid(alchemy):alchemy.configure_clock()
 	world_clock.begin_tick(real_dt)
+	if is_instance_valid(notebook):notebook.advance(world_clock.sim_delta(real_dt))
 	if is_instance_valid(luna_nap):luna_nap.pre_tick(world_clock.luna_delta(real_dt))
 	if is_instance_valid(inventory):inventory.sync_field()
 	if is_instance_valid(pockets):pockets.sync_field(world_clock.sim_delta(real_dt))
