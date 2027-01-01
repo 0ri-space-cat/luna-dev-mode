@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -120,6 +120,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="ANGEL_AURA"):return Color("#fff0ac")
 	if effects.any(func(e):return e.id=="MIST"):return Color("#bda6fa")
 	if effects.any(func(e):return e.id=="JET"):return Color("#ffc2a3")
 	if effects.any(func(e):return e.id=="GLIDE"):return Color("#bde4f5")
@@ -198,8 +199,36 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s)
 	if s.has("baseline"):s.remaining=0.;_set_titan(body,false)
+func _start_angel(body:Node3D,seconds:float):
+	var s:=_binding(body);s.angel_remaining=maxf(float(s.get("angel_remaining",0.)),seconds);body.set_meta("alchemy_angel_active",true)
+	if not is_instance_valid(s.get("angel_art")):
+		var art:=preload("res://mechanics/alchemy_angel_art_3d.gd").new();body.add_child(art);s.angel_art=art
+	_present_angel(body,s)
+func _present_angel(body:Node3D,s:Dictionary):
+	if not is_instance_valid(s.get("angel_art")):return
+	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	s.angel_art.present(shape.radius,shape.height,body==world.player,gameplay.world_clock.world_seconds)
+func _finish_angel(body:Node3D,s:Dictionary):
+	if is_instance_valid(s.get("angel_art")):s.angel_art.hide();s.angel_art.queue_free()
+	s.erase("angel_art");s.erase("angel_remaining")
+	if is_instance_valid(body) and body.has_meta("alchemy_angel_active"):body.remove_meta("alchemy_angel_active")
+func angel_target(observer:Node3D)->Node3D:
+	if not _alive(observer) or observer==world.player or not bool(observer.get_parameter("ai_enabled")) or observer.get_parameter("control_source")!="NONE" or observer.held or observer.hand_carried or observer.mounted:return null
+	var best:Node3D;var best_d:=pow(200.*Stage.UNIT,2.)
+	for binding:Dictionary in state.values():
+		if not binding.has("angel_remaining"):continue
+		var source:Node3D=binding.body
+		if source==observer or not _alive(source) or not source.is_visible_in_tree() or (source.global_position.x>20.)!=(observer.global_position.x>20.):continue
+		if (gameplay.ride.busy() if source==world.player else source.stored or source.held or source.hand_carried or source.mounted):continue
+		var offset:Vector3=source.global_position-observer.global_position
+		if absf(offset.y)>16.*Stage.UNIT:continue
+		var d:=Vector2(offset.x,offset.z).length_squared()
+		if d>=best_d:continue
+		if not _ray_clear(observer.global_position+Vector3.UP*.13,source.global_position+Vector3.UP*.13,[observer.get_rid(),source.get_rid()]):continue
+		best=source;best_d=d
+	return best
 func _start_jet(body:Node3D,seconds:float):
 	var s:=_binding(body);s.jet_remaining=maxf(float(s.get("jet_remaining",0.)),seconds);body.set_meta("alchemy_jet_active",true)
 	if not is_instance_valid(s.get("jet_art")):
@@ -336,6 +365,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"CLEAR":_clear(body)
 			"ENERGY":_start_energy(body,float(e.value))
 			"GLOW":_start_glow(body,float(e.value))
+			"ANGEL_AURA":_start_angel(body,float(e.value))
 			"ROOTS":roots.apply_at(body.global_position,float(e.value))
 			"HYDRO":_hydro(body,float(e.value))
 			"CHILL":_chill(body,float(e.value))
@@ -690,11 +720,15 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_set_titan(body,false)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s);_set_titan(body,false)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
 		electro.advance_body(body,s,pace)
+		if s.has("angel_remaining"):
+			s.angel_remaining=maxf(0.,float(s.angel_remaining)-pace)
+			if s.angel_remaining<=.00001:_finish_angel(body,s)
+			else:_present_angel(body,s)
 		if s.has("jet_remaining"):
 			s.jet_remaining=maxf(0.,float(s.jet_remaining)-pace)
 			if s.jet_remaining<=.00001:_finish_jet(body,s)
@@ -766,7 +800,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining") and not s.has("glide_remaining") and not s.has("jet_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining") and not s.has("glide_remaining") and not s.has("jet_remaining") and not s.has("angel_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 

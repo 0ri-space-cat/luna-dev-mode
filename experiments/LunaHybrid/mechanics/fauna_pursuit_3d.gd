@@ -60,6 +60,16 @@ func steer(direction:Vector3,wide:=false,distance:=.25)->Vector3:
 		var d:=direction.normalized().rotated(Vector3.UP,angle)
 		if _safe(d,distance):return d
 	return Vector3.ZERO
+func angel_target()->Node3D:
+	var w:=_world()
+	if not is_instance_valid(w) or not is_instance_valid(w.gameplay) or not is_instance_valid(w.gameplay.alchemy):return null
+	return w.gameplay.alchemy.angel_target(b)
+func angel_follow(target:Node3D,speed:float)->Vector3:
+	clear()
+	var w:=_world()
+	var d:Vector3=target.global_position-b.global_position;d.y=0.
+	var other_radius:float=w.collider.shape.radius if target==w.player else target.collider.shape.radius
+	return _approach(d.normalized(),d.length(),b.collider.shape.radius+other_radius+12.*UNIT,speed*.78)
 func pursuit(mode:String,dt:float,speed:float)->Vector3:
 	if not _valid():clear();return Vector3.ZERO
 	var diff:=_offset();var distance:=diff.length()

@@ -490,7 +490,9 @@ func _physics_process(real_dt:float):
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
 		var desired:=Vector3.ZERO
 		var speed:=drive_speed()
-		if has_meta("alchemy_wet_active") and (social=="RAGE" or mode in ["CHASE","ATTACK"]):pursuit.clear()
+		var angel:Node3D=pursuit.angel_target()
+		if is_instance_valid(angel) and not illusion_goal.is_finite() and not music_goal.is_finite():desired=pursuit.angel_follow(angel,speed)
+		elif has_meta("alchemy_wet_active") and (social=="RAGE" or mode in ["CHASE","ATTACK"]):pursuit.clear()
 		elif social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
 			desired=pursuit.alchemy_social(social,dt,speed)
 		elif mode=="WANDER":
