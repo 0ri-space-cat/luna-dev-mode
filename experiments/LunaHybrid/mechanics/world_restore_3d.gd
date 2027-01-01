@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
 ## Same address; only ordinary provenance-marked Catalog fauna may change roster.
+const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
@@ -196,7 +197,7 @@ func _quiet(portable_profile:=false)->bool:
 	if "pockets" in g and is_instance_valid(g.pockets):
 		if g.pockets.busy() or g.pockets.snapshot().get("busy",false) or not g.pockets.active_id().is_empty():return false
 	if "stamp_runtime" in g and is_instance_valid(g.stamp_runtime):
-		if not g.stamp_runtime.marks.is_empty() or not g.module_bank.stamp_slot().is_empty() or g.stamp_runtime.hold_elapsed>=0. or g.stamp_runtime.owns_pause:return false
+		if (not portable_profile and (not g.stamp_runtime.marks.is_empty() or not g.module_bank.stamp_slot().is_empty())) or g.stamp_runtime.hold_elapsed>=0. or g.stamp_runtime.owns_pause:return false
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
@@ -300,6 +301,9 @@ func capture(portable_profile:=false)->Dictionary:
 		var maples:=MapleProfile.capture(w)
 		if maples.size()!=w.maples.size():return {}
 		saved.profile_maples=maples
+		var stamp:=StampProfile.capture(g)
+		if stamp.is_empty():return {}
+		saved.profile_stamp=stamp
 	return saved
 
 func _numbers(row:Dictionary,keys:Array)->bool:
@@ -486,7 +490,7 @@ func _pockets_match(plan:Dictionary)->bool:
 func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples"))):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
@@ -496,6 +500,8 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
+	var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
+	if portable_profile and (not StampProfile.validate(stamp,raw) or _canon(stamp.slot)!=_canon(g.module_bank.stamp_slot())):return _fail("portable_stamp_schema")
 	var maples:Variant=raw.get("profile_maples",MapleProfile.default_state(w))
 	if portable_profile and not MapleProfile.valid(w,maples):return _fail("portable_maple_schema")
 	var doors:Variant=raw.get("profile_door",DoorProfile.empty_state(raw.region))

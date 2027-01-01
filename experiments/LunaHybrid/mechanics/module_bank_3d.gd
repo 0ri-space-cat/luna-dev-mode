@@ -152,8 +152,10 @@ func profile_plan(raw:Dictionary,fresh:Dictionary)->Dictionary:
 	if not raw.get("module_stock") is Dictionary or not raw.get("module_phases") is Dictionary:return {}
 	var canonical:Dictionary={REGEN_TOKEN:{"ability_id":REGENERATION,"enabled":true,"protected":false}}
 	var source_stock:Dictionary=raw.module_stock
+	var stamp:Dictionary=raw.get("profile_stamp",{"slot":{},"marks":{}})
 	if not source_stock.is_empty() and source_stock!=canonical:return {}
-	var n:=source_stock.size();var holder:="";var proposed:Dictionary={};var generated:Dictionary={}
+	if not stamp.get("slot") is Dictionary or not stamp.get("marks") is Dictionary or (not stamp.slot.is_empty() and stamp.slot!=canonical):return {}
+	var n:int=source_stock.size()+stamp.slot.size();var holder:="";var proposed:Dictionary={};var generated:Dictionary={}
 	for id:String in raw.fauna:
 		var state:Dictionary=raw.fauna[id]
 		if not state.get("components") is Dictionary:return {}
@@ -183,10 +185,13 @@ func profile_plan(raw:Dictionary,fresh:Dictionary)->Dictionary:
 	if n!=1:return {}
 	for id in raw.module_phases:
 		var phase:Variant=raw.module_phases[id]
-		if id!=holder or not (phase is int or phase is float) or not is_finite(float(phase)) or float(phase)<=0. or float(phase)>=INTERVAL:return {}
-		var state:Dictionary=raw.fauna[id]
-		if not state.get("parameters") is Dictionary or state.parameters.get("alive")!=true or not (state.get("hp") is int or state.get("hp") is float) or not (state.parameters.get("max_health") is float or state.parameters.get("max_health") is int) or float(state.hp)<=0. or float(state.hp)>=float(state.parameters.max_health):return {}
-	return {"existing":proposed,"generated":generated,"stock":source_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"holder":holder,"reserve":canonical if generated.has(holder) else source_stock.duplicate(true)}
+		if (id!=holder and not stamp.marks.has(id)) or not (phase is int or phase is float) or not is_finite(float(phase)) or float(phase)<=0. or float(phase)>=INTERVAL:return {}
+		if id=="LUNA":
+			if not stamp.marks.has(id) or not (raw.player.get("health") is int or raw.player.get("health") is float) or not (raw.player.get("max_health",100.) is int or raw.player.get("max_health",100.) is float) or float(raw.player.health)<=0. or float(raw.player.health)>=float(raw.player.get("max_health",100.)):return {}
+		else:
+			var state:Dictionary=raw.fauna[id]
+			if not state.get("parameters") is Dictionary or state.parameters.get("alive")!=true or not (state.get("hp") is int or state.get("hp") is float) or not (state.parameters.get("max_health") is float or state.parameters.get("max_health") is int) or float(state.hp)<=0. or float(state.hp)>=float(state.parameters.max_health):return {}
+	return {"existing":proposed,"generated":generated,"stock":source_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"holder":holder,"stamp":stamp.slot.duplicate(true),"reserve":canonical if generated.has(holder) else source_stock.duplicate(true)}
 
 # Normalize only the disposable core plan. The actual saved file still
 # carries the complete token and phase; the finite token waits in the
@@ -199,10 +204,10 @@ func prepare_profile_staging(plan:Dictionary)->bool:
 	if not game.get_meta(&"profile_import_staging",false):return false
 	for id:String in plan.existing:
 		if not game.foxes[id].record.set_components(plan.existing[id]):return false
-	_stock=plan.reserve.duplicate(true)
+	_stock=plan.reserve.duplicate(true);_stamp_slot=plan.stamp.duplicate(true)
 	return _count(REGEN_TOKEN)==1
 func finish_profile_staging(plan:Dictionary)->bool:
-	if not game.get_meta(&"profile_import_staging",false) or _count(REGEN_TOKEN)!=1 or _stock!=plan.reserve:return false
+	if not game.get_meta(&"profile_import_staging",false) or _count(REGEN_TOKEN)!=1 or _stock!=plan.reserve or _stamp_slot!=plan.stamp:return false
 	for id:String in plan.generated:
 		var b:RigidBody3D=game.foxes.get(id)
 		if not _body_valid(b) or not b.record.get_components().is_empty():return false

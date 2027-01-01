@@ -5,6 +5,7 @@ extends RefCounted
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
+const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
@@ -162,6 +163,8 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  # Match authored base identities, then validate any ordinary additions
  # against the real Catalog provenance, serial and known-form contract.
  if raw.get("region")!=fresh.region:return _fail("portable_roster_or_progression")
+ var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
+ if not StampProfile.validate(stamp,raw):return _fail("portable_stamp_custody")
  var module_plan:Dictionary=game.module_bank.profile_plan(raw,fresh)
  if module_plan.is_empty():return _fail("portable_module_custody")
  game.module_bank.normalize_profile_creation(raw,module_plan)
@@ -226,6 +229,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  # identity, and module preflight. It is not weakened for a disk import.
  if not core.restore(raw,true):return _fail("core_"+core.last_rejection)
  if not game.module_bank.finish_profile_staging(module_plan):return _fail("generated_module_materialization")
+ if not StampProfile.restore_staging(game,stamp):return _fail("stamp_restore")
  if not _install_care_staging(game,new_care_plan):return _fail("created_care_materialization")
  if not PocketProfile.finish_staging(game,pocket_plan):return _fail("pocket_progress")
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
