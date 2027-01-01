@@ -306,9 +306,6 @@ func _physics_process(real_dt:float):
 	if player_outside:
 		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		_finish_outside_world(real_dt);return
-	if pace<=0.:
-		jump_queued=false;magic_jump_kind=-1
-		_finish_frame(real_dt);return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():
 		window_slide.clear(player,true);magnetic_slide.clear(player,true)
 		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
@@ -322,6 +319,11 @@ func _physics_process(real_dt:float):
 		jump_queued=false;magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
+	# Existing in-flight portal/door transactions above own their real-time
+	# completion. Afterward STOP holds every ordinary player sweep/pose.
+	if pace<=0.:
+		jump_queued=false
+		_finish_frame(real_dt);return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.ride) and gameplay.ride.busy():
 		window_slide.clear(player,true);magnetic_slide.clear(player,true)
 		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")

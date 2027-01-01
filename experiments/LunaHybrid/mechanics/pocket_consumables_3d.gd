@@ -248,7 +248,11 @@ func _clear_line(to:Vector3,body:RigidBody3D)->bool:
  return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func _reachable(r:Dictionary)->bool:
  var b:RigidBody3D=r.body
- return r.slot<0 and is_instance_valid(b) and not b.has_meta("alchemy_rooted") and (not b.freeze or StopMotion.owns(b)) and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(StopMotion.linear(b,float(r.pace)).y)<.8 and Vector2(StopMotion.linear(b,float(r.pace)).x,StopMotion.linear(b,float(r.pace)).z).length()<.7 and _clear_line(b.global_position,b)
+ if not is_instance_valid(b):return false
+ var stopped:bool=gameplay.world_clock.simulation_scale()<=0. and StopMotion.owns(b)
+ # Positive-rate reach keeps the exact former native speed threshold.
+ var velocity:Vector3=StopMotion.linear(b,float(r.pace)) if stopped else b.linear_velocity
+ return r.slot<0 and not b.has_meta("alchemy_rooted") and (not b.freeze or stopped) and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(velocity.y)<.8 and Vector2(velocity.x,velocity.z).length()<.7 and _clear_line(b.global_position,b)
 func pointed(screen:Vector2)->String:
  if not screen.is_finite():return ""
  var h:Dictionary=gameplay.cursor_ray(screen)

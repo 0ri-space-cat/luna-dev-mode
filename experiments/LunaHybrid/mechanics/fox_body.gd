@@ -43,7 +43,7 @@ func begin_earth_encase()->bool:
 func end_earth_encase():
 	if not earth_encased:return
 	earth_encased=false;local_history_epoch+=1
-	if not stored and not in_stasis():freeze=false;sleeping=false;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	if not stored and not portal_pending() and not in_stasis():freeze=false;sleeping=false;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 const WIND_SPIN_SECONDS:=.76
 var wind_spin_elapsed:=WIND_SPIN_SECONDS
 var wind_spin_base:=0.
