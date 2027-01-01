@@ -81,6 +81,7 @@ var _last_tool = "wand"
 var _last_spell = 0
 var _remote_entity = ""
 var hud: Control
+var physical_drag=preload("res://tools3d/physical_drag_preview.gd").new()
 var editor: Control
 var remote: Control
 var pause_menu:Control
@@ -114,6 +115,7 @@ func _ready() -> void:
 	hud.favorites.assign(["wand","remote","gravity-gun","compass","tamagotchi","","",""])
 	hud.items.assign(["","","","","",""])
 	hud.setup(self)
+	add_child(physical_drag);physical_drag.hud=hud
 	editor = Editor.new()
 	add_child(editor)
 	editor.submitted.connect(func(id: String, changes: Dictionary): hack_commit.emit(id,changes))

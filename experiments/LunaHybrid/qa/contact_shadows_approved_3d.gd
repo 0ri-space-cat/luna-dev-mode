@@ -87,7 +87,7 @@ func test():
  if not luna_fade or not luna_peak or not luna_return or not luna_landed:push_error("Luna jump did not traverse fade, hidden apex and return: "+str([luna_fade,luna_peak,luna_return,luna_landed]));quit(1);return
  await screenshot("07-04-luna-landed-restored")
  # Normal size hack reuses real collider; carries don't leave duplicate marks.
- await move_fox(fox,origin+Vector3(-1.05,0.,.42))
+ await move_fox(fox,origin+Vector3(-1.05,0.,.20)) # old .42 overlaps actual Pocket_QA_GROUND_DONUT
  assert(g.ordinary_hack_reachable(fox) and fox.can_place(fox.global_position,1.5),str([fox.global_position,w.player.global_position]))
  g.apply_hack(fox.entity_id,{"size":1.5});await frames(ceili(hz*2.))
  assert(renderer.metrics[fox_key].radius.length()>radius.length()*1.25,str([fox.size_current,fox.size_goal,renderer.metrics[fox_key],radius]))

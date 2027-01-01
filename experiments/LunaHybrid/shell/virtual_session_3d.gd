@@ -37,7 +37,10 @@ var cursor_overlay:Control
 var cursor_clipped:=false
 var cursor_hidden:=false
 var clipped_pointer:=Vector2.ZERO
+var alpha:=preload("res://shell/alpha_desktop_3d.gd").new()
 var frame_runtime:=preload("res://shell/frame_runtime_3d.gd").new()
+var creature_drag_overlay:=preload("res://shell/creature_drag_overlay_3d.gd").new()
+var flat_drag_overlay:=preload("res://shell/flat_item_drag_overlay_3d.gd").new()
 var window_inertia:=preload("res://mechanics/window_inertia_3d.gd").new()
 
 func _ready():
@@ -69,6 +72,9 @@ func _ready():
 	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.developer_demo=developer_demo;world.meadow_cat_enabled=meadow_cat_enabled;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
 	frame_runtime.setup(self)
+	alpha.setup(self)
+	creature_drag_overlay.setup(self)
+	flat_drag_overlay.setup(self)
 	world.gameplay.hud.pause_menu.configure_virtual_display(func()->String:return display_mode,set_display_mode)
 	frame.grab_focus();_refresh_rights()
 
@@ -83,10 +89,12 @@ func _refresh_rights():
 	if allowed and cursor_hidden:_release_clip()
 	if is_instance_valid(resize_handle):resize_handle.queue_redraw()
 func _process(_dt:float):
-	if is_instance_valid(world):_refresh_rights()
+	if is_instance_valid(world):_refresh_rights();alpha.refresh();flat_drag_overlay.sync()
 func _physics_process(dt:float):
 	window_inertia.step(dt)
-	frame_runtime.step(dt)
+	alpha.window_shake.step(dt)
+	if alpha.owns_outside():alpha.step(dt)
+	else:frame_runtime.step(dt)
 func _clamp_extent(extent:Vector2)->Vector2:
 	var maximum:Vector2=(size-Vector2(28,94)).max(Vector2(1,1))
 	var minimum:Vector2=(size*Vector2(.46,.43)).min(maximum)
@@ -114,6 +122,7 @@ func _layout():
 	desktop.present(game_rect(),display_mode==WINDOWED,minimized)
 	_place_resize()
 	frame_runtime.layout()
+	alpha.layout()
 	queue_redraw()
 func _place_resize():
 	if not is_instance_valid(resize_handle):return
@@ -154,10 +163,36 @@ func restore_window():
 	if not minimized:return
 	minimized=false;get_tree().paused=previous_pause
 	_layout();_refresh_rights();frame.grab_focus()
+# Alpha is a real foreground window, not a second destination for fauna.
+# The same game screen/world coordinates are used even outside the frame.
+func creature_drag_alpha_rect()->Rect2:
+	if not is_instance_valid(alpha.window) or not alpha.window.visible or alpha.owns_outside():return Rect2()
+	return alpha.window.get_global_rect()
+func creature_drag_alpha_blocks(screen:Vector2)->bool:
+	var r:=creature_drag_alpha_rect()
+	if not r.has_area() or not screen.is_finite():return false
+	var outer:=game_rect().position+screen*game_rect().size/Vector2(game_viewport.size)
+	return alpha.contains(outer) or r.has_point(outer)
+func _creature_pointer_local(event:InputEventMouse)->InputEventMouse:
+	var e:=event.duplicate() as InputEventMouse
+	var scale_factor:=Vector2(game_viewport.size)/game_rect().size
+	e.position=(event.position-game_rect().position)*scale_factor;e.global_position=e.position
+	if e is InputEventMouseMotion:e.relative*=scale_factor
+	return e
+func _route_creature_capture(event:InputEventMouse)->bool:
+	var d:Node=world.gameplay.direct_hack
+	if d.creature_returning():return d.route_world(_creature_pointer_local(event))
+	if not creature_drag_alpha_rect().has_area() or not d.creature_pointer_owned():return false
+	# Forward a held gesture before the Alpha UI can consume its release.
+	var e:=_creature_pointer_local(event)
+	if e is InputEventMouseButton and not e.pressed and not d.dragging_creature() and creature_drag_alpha_blocks(e.position):e.canceled=true
+	return d.route_world(e)
 func _frame_mouse_exit():
 	if not is_instance_valid(world) or frame_runtime.outside:return
 	var d:Node=world.gameplay.direct_hack
+	if d.creature_returning() or creature_drag_alpha_rect().has_area() and d.creature_pointer_owned():return
 	if not frame_runtime.solid and desktop_unlocked() and bool(d.flags.DRAG_PLAYER) and (d.dragging_player() or d.mouse_candidate.get("body")==world.player):return
+	if _ui_item_captured():return
 	cancel_world_capture()
 func cancel_world_capture():
 	if not is_instance_valid(world) or not is_instance_valid(world.gameplay):return
@@ -184,13 +219,49 @@ func _clip_pointer(event:InputEventMouse)->bool:
 			Input.mouse_mode=Input.MOUSE_MODE_HIDDEN;cursor_hidden=true
 		cursor_overlay.queue_redraw();cancel_world_capture();return true
 	_release_clip();return false
+# Captured 2D inventory icons cannot drop into a different app or desktop.
+# The same original inventory transaction stays owned through release.
+func _ui_item_captured()->bool:
+	if not is_instance_valid(world) or frame_runtime.outside:return false
+	var g:Node=world.gameplay
+	return not g.inventory.dragging_id.is_empty() or not g.pockets.drag.is_empty() and int(g.pockets.drag.get("slot",-1))>=0
+func _route_ui_item_capture(event:InputEventMouse)->bool:
+	if not _ui_item_captured():return false
+	var foreign:=not game_rect().has_point(event.position) or alpha.window.visible and alpha.window.get_global_rect().has_point(event.position)
+	if not foreign:return false
+	var g:Node=world.gameplay
+	if not desktop_unlocked() and not game_rect().has_point(event.position):
+		if not g.inventory.dragging_id.is_empty():g.inventory._return_to_origin()
+		elif not g.pockets.drag.is_empty():g.pockets._finish_drag(Vector2(-1,-1))
+		g.inventory.cancel_drag();g.pockets._cancel_gestures()
+		return false # the ordinary cursor-limit path still owns the screen edge
+	if event is InputEventMouseMotion:
+		if not event.button_mask&MOUSE_BUTTON_MASK_LEFT:
+			g.inventory.cancel_drag();g.pockets._cancel_gestures()
+		else:
+			var local:=_creature_pointer_local(event).position
+			if not g.inventory.dragging_id.is_empty():
+				g.hud.physical_drag.retarget("tool",local)
+			else:g.hud.physical_drag.retarget("pocket",local)
+		return true
+	if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed:
+		if not event.canceled:
+			if not g.inventory.dragging_id.is_empty():g.inventory._return_to_origin()
+			elif not g.pockets.drag.is_empty():g.pockets._finish_drag(Vector2(-1,-1))
+		g.inventory.cancel_drag();g.pockets._cancel_gestures()
+		return true
+	return true
 func _input(event:InputEvent):
 	if profile_staging:return
 	if not is_instance_valid(world):return
 	if is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
+	if event is InputEventMouse and _route_creature_capture(event):get_viewport().set_input_as_handled();return
+	if alpha.owns_outside() and alpha.route(event):get_viewport().set_input_as_handled();return
 	if event is InputEventMouse:
 		if frame_runtime.route_pointer(event):get_viewport().set_input_as_handled();return
+		if _route_ui_item_capture(event):get_viewport().set_input_as_handled();return
 		if _clip_pointer(event):get_viewport().set_input_as_handled();return
+		if alpha.route(event):get_viewport().set_input_as_handled();return
 		if dragging or resizing:
 			if event is InputEventMouseMotion:
 				if not event.button_mask&MOUSE_BUTTON_MASK_LEFT:dragging=false;resizing=false
@@ -223,8 +294,8 @@ func _input(event:InputEvent):
 	game_viewport.push_input(event,true);get_viewport().set_input_as_handled()
 func _notification(what:int):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		frame_runtime.cancel_desktop_drag();cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
-func _exit_tree():_release_clip()
+		alpha.cancel();frame_runtime.cancel_desktop_drag();cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
+func _exit_tree():creature_drag_overlay.stop();_release_clip()
 func _paint_cursor():
 	if cursor_clipped:cursor_overlay.draw_texture(Cursor,clipped_pointer-Vector2(4,4))
 func _paint_title():

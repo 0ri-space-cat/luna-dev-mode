@@ -91,7 +91,9 @@ func _test():
 	assert(inv.carried("wand") and not wand_body.visible)
 	await open_ring();await drag(wheel_point("wand"),Vector2(78,75))
 	assert(inv.carried("wand") and not wand_body.visible and inv.last_rejection=="surface")
-	await open_ring();await shot("01-ring-before")
+	# A rejected physical UI release now returns to the original re-opened wheel.
+	assert(ui.hud.wheel_open);await frames(ceili(hz*.22));assert(ui.hud.returning_drag_item.is_empty())
+	await shot("01-ring-before")
 	var target:=valid_drop("wand")
 	var fall_start:float=inv._surface("wand",target).y
 	var start:=wheel_point("wand")
