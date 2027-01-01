@@ -158,6 +158,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet()->bool:
+	if w.player_outside:return false
 	if w.window_slide.transient_active() or is_instance_valid(w.shell_host) and w.shell_host.window_inertia.active():return false
 	if is_instance_valid(g.hud) and g.hud.map_drag.busy():return false
 	if is_instance_valid(g.direct_hack) and g.direct_hack.busy():return false
@@ -215,6 +216,7 @@ func _quiet()->bool:
 # rewinding physical data. Unchanged extension records retain identity.
 func _extension_fingerprint()->Dictionary:
 	var out:Dictionary={}
+	if is_instance_valid(w.shell_host) and not w.shell_host.frame_runtime.solid:out.game_frame=false
 	if is_instance_valid(g.direct_hack) and g.direct_hack.flags.values().has(true):out.cursor=g.direct_hack.flags.duplicate(true)
 	if "catalog" in g and is_instance_valid(g.catalog):out.catalog=g.catalog.known.duplicate(true)
 	if "alchemy" in g and is_instance_valid(g.alchemy):

@@ -134,7 +134,7 @@ func supports_dose(effects:Array)->bool:
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
-	return is_instance_valid(body) and (gameplay.health>0. if body==world.player else body is RigidBody3D and "record" in body and bool(body.get_parameter("alive")) and not body.stored and not body.portal_pending() and not body.in_stasis())
+	return is_instance_valid(body) and (gameplay.health>0. and not world.player_outside if body==world.player else body is RigidBody3D and "record" in body and bool(body.get_parameter("alive")) and not body.stored and not body.portal_pending() and not body.in_stasis())
 func _size(body:Node3D)->float:return world.physical_size if body==world.player else body.size_current
 func _goal(body:Node3D)->float:return world.size_goal if body==world.player else body.size_goal
 func _base(body:Node3D)->float:return float(state[body.get_instance_id()].baseline) if state.has(body.get_instance_id()) and state[body.get_instance_id()].has("baseline") else _goal(body)

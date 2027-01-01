@@ -34,6 +34,7 @@ var cursor_overlay:Control
 var cursor_clipped:=false
 var cursor_hidden:=false
 var clipped_pointer:=Vector2.ZERO
+var frame_runtime:=preload("res://shell/frame_runtime_3d.gd").new()
 var window_inertia:=preload("res://mechanics/window_inertia_3d.gd").new()
 
 func _ready():
@@ -54,13 +55,14 @@ func _ready():
 	_setup_window_buttons()
 	resize_handle=Control.new();resize_handle.mouse_filter=Control.MOUSE_FILTER_IGNORE;add_child(resize_handle);resize_handle.draw.connect(_paint_resize)
 	cursor_overlay=Control.new();cursor_overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE;cursor_overlay.z_index=20;add_child(cursor_overlay);cursor_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);cursor_overlay.draw.connect(_paint_cursor)
-	frame.mouse_exited.connect(cancel_world_capture)
+	frame.mouse_exited.connect(_frame_mouse_exit)
 	mouse_exited.connect(_release_clip)
 	resized.connect(_layout)
 	display_mode=Prefs.read_mode(preferences_path)
 	_layout()
 	world=WorldScene.instantiate();world.shell_host=self;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
+	frame_runtime.setup(self)
 	world.gameplay.hud.pause_menu.configure_virtual_display(func()->String:return display_mode,set_display_mode)
 	frame.grab_focus();_refresh_rights()
 
@@ -78,6 +80,7 @@ func _process(_dt:float):
 	if is_instance_valid(world):_refresh_rights()
 func _physics_process(dt:float):
 	window_inertia.step(dt)
+	frame_runtime.step(dt)
 func _clamp_extent(extent:Vector2)->Vector2:
 	var maximum:Vector2=(size-Vector2(28,94)).max(Vector2(1,1))
 	var minimum:Vector2=(size*Vector2(.46,.43)).min(maximum)
@@ -104,6 +107,7 @@ func _layout():
 	title_bar.queue_redraw()
 	desktop.present(game_rect(),display_mode==WINDOWED,minimized)
 	_place_resize()
+	frame_runtime.layout()
 	queue_redraw()
 func _place_resize():
 	if not is_instance_valid(resize_handle):return
@@ -125,14 +129,15 @@ func _resize_window(extent:Vector2):
 	desktop.present(game_rect(),true,false);_place_resize()
 func set_display_mode(mode:String)->bool:
 	if mode not in [FULLSCREEN,WINDOWED]:return false
+	if mode==FULLSCREEN and frame_runtime.outside and not frame_runtime.return_to_game(true,"FULLSCREEN"):return false
 	if minimized:restore_window()
 	if mode==display_mode:return true
 	cancel_world_capture();_release_clip();dragging=false;resizing=false
 	display_mode=mode;window_offset=Vector2.ZERO
 	_layout();Prefs.write_mode(mode,preferences_path);frame.grab_focus()
 	display_mode_changed.emit(mode);return true
-func minimize_window():
-	if minimized or display_mode!=WINDOWED or not desktop_unlocked():return
+func minimize_window(by_luna:=false):
+	if minimized or display_mode!=WINDOWED or not (desktop_unlocked() or by_luna and frame_runtime.outside):return
 	if desktop.is_menu_open():desktop.close_menu()
 	cancel_world_capture();_release_clip();dragging=false;resizing=false
 	previous_pause=get_tree().paused;get_tree().paused=true;minimized=true
@@ -141,6 +146,11 @@ func restore_window():
 	if not minimized:return
 	minimized=false;get_tree().paused=previous_pause
 	_layout();_refresh_rights();frame.grab_focus()
+func _frame_mouse_exit():
+	if frame_runtime.outside:return
+	var d:Node=world.gameplay.direct_hack
+	if not frame_runtime.solid and desktop_unlocked() and bool(d.flags.DRAG_PLAYER) and (d.dragging_player() or d.mouse_candidate.get("body")==world.player):return
+	cancel_world_capture()
 func cancel_world_capture():
 	if not is_instance_valid(world) or not is_instance_valid(world.gameplay):return
 	var g:Node=world.gameplay
@@ -169,6 +179,7 @@ func _clip_pointer(event:InputEventMouse)->bool:
 func _input(event:InputEvent):
 	if not is_instance_valid(world):return
 	if event is InputEventMouse:
+		if frame_runtime.route_pointer(event):get_viewport().set_input_as_handled();return
 		if _clip_pointer(event):get_viewport().set_input_as_handled();return
 		if dragging or resizing:
 			if event is InputEventMouseMotion:
@@ -185,18 +196,24 @@ func _input(event:InputEvent):
 			if title_bar.get_global_rect().has_point(event.position) and event.position.x>title_bar.position.x+94.:
 				cancel_world_capture();dragging=true;grab=event.position-frame.position
 				get_viewport().set_input_as_handled();return
+		if frame_runtime.outside and game_rect().has_point(event.position):get_viewport().set_input_as_handled()
 		return # Ordinary game mouse remains the native container route.
 	if not event is InputEventKey:return
 	if desktop.is_menu_open():
 		if event.pressed and not event.echo and event.keycode==KEY_ESCAPE:desktop.close_menu();get_viewport().set_input_as_handled()
 		return
+	if frame_runtime.outside:
+		if event.pressed and not event.echo:
+			if event.keycode==KEY_HOME:frame_runtime.return_to_game(true,"HOME")
+			elif event.keycode==KEY_E:frame_runtime.interact()
+		get_viewport().set_input_as_handled();return
 	if minimized:
 		if event.pressed and not event.echo and event.keycode==KEY_ESCAPE:restore_window();get_viewport().set_input_as_handled()
 		return
 	game_viewport.push_input(event,true);get_viewport().set_input_as_handled()
 func _notification(what:int):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
+		frame_runtime.cancel_desktop_drag();cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
 func _exit_tree():_release_clip()
 func _paint_cursor():
 	if cursor_clipped:cursor_overlay.draw_texture(Cursor,clipped_pointer-Vector2(4,4))

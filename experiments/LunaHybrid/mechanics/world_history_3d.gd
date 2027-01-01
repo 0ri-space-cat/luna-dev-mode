@@ -38,7 +38,7 @@ func _body_snapshot(b:Node3D,id:String)->Dictionary:
 	var rigid:=b is RigidBody3D
 	var player:bool=b==world.player
 	var stored:bool=not player and rigid and b.stored
-	var transit:bool=gameplay.portals.player_transit.active() if player else b.portal_pending() if rigid else b.portal_in_transit
+	var transit:bool=(world.player_outside or gameplay.portals.player_transit.active()) if player else b.portal_pending() if rigid else b.portal_in_transit
 	# A reserved cursor body is not an available past pose for local Echo.
 	if is_instance_valid(gameplay.direct_hack) and gameplay.direct_hack.dragging_subject(b):transit=true
 	if (player and world.window_slide.active()) or (not player and not rigid and b.window_slide.active()) or (rigid and (not b.window_brace.is_zero_approx() or b.window_knockdown.active())):transit=true

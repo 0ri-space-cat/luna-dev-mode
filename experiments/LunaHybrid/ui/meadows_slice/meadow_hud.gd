@@ -759,6 +759,7 @@ func hit(point: Vector2) -> String:
 # Same visible hit geometry used for the close-range HUD gesture.
 # No extra targets for decorative diary, empty tool slots or spell icons.
 func hack_contact_rect(id:String)->Rect2:
+	if id=="GAME_FRAME":return Rect2(Vector2(4,4),get_viewport_rect().size-Vector2(8,8))
 	var scale_px:=vital_block_scale()
 	match id:
 		"PORTRAIT":

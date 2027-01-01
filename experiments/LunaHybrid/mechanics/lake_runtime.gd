@@ -29,7 +29,7 @@ func setup(owner:Node3D):
 	label=Label3D.new();label.name="ContextualGate";label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=34;label.pixel_size=.005;label.outline_size=7;label.modulate=Color("#eaf9ff");add_child(label);label.hide()
 	rng.seed=23847
 func gate_point()->Vector3:return Lake.ground_point(Lake.GATE) if inside else Stage.ground_point(MEADOW_GATE)
-func near_gate()->bool:return world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
+func near_gate()->bool:return not world.player_outside and world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
 func travel():
 	if is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return false
 	if not near_gate():return false
@@ -207,7 +207,7 @@ func tick(real_dt:float,pace:=1.):
 		# at its source until a checked drop. Its own AI and physics tick
 		# cannot move it out from under the preview.
 		if world.gameplay.direct_hack.dragging_subject(b):continue
-		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace)
+		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace,not world.player_outside)
 		if births.has(id) and not cave.in_water(b.position):births.erase(id)
 	# Physical fauna move out of their birthing water before they may copy.
 	for id in births.keys():
@@ -222,7 +222,7 @@ func tick(real_dt:float,pace:=1.):
 			var d:Vector3=b.position.direction_to(state.exit);d.y=0.
 			b.sim_force(d.normalized()*maxf(6.,b.mass*14.))
 	if global_cooldown>0.:return
-	if inside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
+	if inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(world.player,"LUNA",world.physical_size):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:

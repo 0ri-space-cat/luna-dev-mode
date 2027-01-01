@@ -3,6 +3,7 @@ extends Node
 ## before the actual PLAYER_CURSOR parameter has been edited.
 const Stage=preload("res://world/hybrid_stage.gd")
 const CURSOR_ID:="PLAYER_CURSOR"
+const FRAME_ID:="GAME_FRAME"
 const HUD_IDS:=["HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK","PORTRAIT"]
 const SIMPLE:=1.
 const COMPLEX:=2.5
@@ -77,8 +78,16 @@ func _hud_contact(id:String)->Vector2:
 		var d:=point.distance_to(origin)
 		if d<distance and _screen_facing(point) and hud.hit(point)==id:best=point;distance=d
 	return best
+func _frame_contact()->Vector2:
+	var host:Node=game.world.shell_host
+	return host.frame_runtime.local_contact() if is_instance_valid(host) else Vector2.INF
+func _hud_target_at(point:Vector2)->String:
+	var id:String=game.hud.hud.hit(point)
+	var host:Node=game.world.shell_host
+	if id.is_empty() and is_instance_valid(host) and host.frame_runtime.border_at(point):return FRAME_ID
+	return id
 func _is_hud_hack_id(id:String)->bool:
-	return id in HUD_IDS or (id.begins_with("ITEM_") and not game.pockets.hud_edit_record(id).is_empty())
+	return id in HUD_IDS or id==FRAME_ID or (id.begins_with("ITEM_") and not game.pockets.hud_edit_record(id).is_empty())
 func _same_hud_item(row:Dictionary)->bool:
 	if not String(row.get("id","")).begins_with("ITEM_"):return true
 	var r:Dictionary=game.pockets.hud_edit_record(row.id)
@@ -143,6 +152,8 @@ func _choose()->Dictionary:
 	if not candidates.is_empty():return candidates.front()
 	var hud_target:=_near_hud()
 	if not hud_target.is_empty():return hud_target
+	var frame_point:=_frame_contact()
+	if frame_point.is_finite():return {"kind":"hud","id":FRAME_ID,"duration":COMPLEX,"point":frame_point}
 	# The tiny, actual cursor is the fallback system target, never a
 	# privilege granted by clicking empty space. No passive hint.
 	if _cursor_near():return {"kind":"cursor","id":CURSOR_ID,"duration":COMPLEX,"point":game.mouse_pos}
@@ -184,10 +195,10 @@ func _valid_pending()->bool:
 		return false
 	if kind=="cursor":return _cursor_near() and game.mouse_pos.distance_to(pending.point)<8.
 	if kind=="hud":
-		var point:=_hud_contact(pending.id)
+		var point:=_frame_contact() if pending.id==FRAME_ID else _hud_contact(pending.id)
 		if point.is_finite():pending.point=point;return true
 		return false
-	if kind=="hud_mouse":return cursor_enabled() and hud_down and game.hud.hud.hit(game.mouse_pos)==pending.id and game.mouse_pos.distance_to(pending.point)<16.
+	if kind=="hud_mouse":return cursor_enabled() and hud_down and _hud_target_at(game.mouse_pos)==pending.id and game.mouse_pos.distance_to(pending.point)<16.
 	if kind=="self_e":return e_down and _choose().is_empty() and game.world.player.global_position.distance_to(pending.anchor)<.12
 	if kind=="self_mouse":return cursor_enabled() and mouse_down and game.self_hack.zone(game.mouse_pos) and not game.self_hack.other_target(game.mouse_pos) and game.world.player.global_position.distance_to(pending.anchor)<.12
 	return false
@@ -214,14 +225,14 @@ func commit_cursor(values:Dictionary)->bool:
 		if not flags.has(k) or not values[k] is bool:return false
 	flags.merge(values,true)
 	game.hud.close_hack();lease.clear();return true
-func _open_hud(id:String,point:Vector2):
+func _open_hud(id:String,point:Vector2,remote:=false):
 	if id=="CLOCK":
 		game._open_clock_hack()
 		if game.hud.clock_hack_open():_flash_hud(id)
 		return
 	var spec:Dictionary=game.hud_hack_spec(id)
 	if spec.is_empty():return
-	lease={"id":id,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	lease={"id":id,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count,"remote":remote}
 	_bind_hud_item(lease)
 	game.hud.show_hack(id,spec,point)
 	if game.hud.editor.visible and game.hud.editor.id==id:_flash_hud(id)
@@ -239,14 +250,18 @@ func utility_lease_valid(id:String)->bool:
 	var tool:String=lease.tool
 	return is_instance_valid(body) and body.get_instance_id()==lease.instance and game.inventory.records.get(tool,{}).get("body")==body and game._utility_hack_allowed(tool)
 func system_lease_valid(id:String)->bool:
-	return owns_editor(id) and _same(lease) and _same_hud_item(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==id
+	if not owns_editor(id) or not _same(lease) or not _same_hud_item(lease) or not game.eyes_open() or not game.hud.editor.visible or game.hud.editor.id!=id:return false
+	if id==FRAME_ID:
+		var host:Node=game.world.shell_host
+		return is_instance_valid(host) and host.frame_runtime.available() and (cursor_enabled() if bool(lease.get("remote",false)) else _frame_contact().is_finite())
+	return true
 func _finish():
 	var row:=pending.duplicate();pending.clear();_clear_ink();_clear_hud_ink()
 	if row.kind=="hud_mouse":hud_press["finished"]=true
 	match String(row.kind):
 		"body":_open_body(row.body,false)
 		"cursor":_open_cursor()
-		"hud","hud_mouse":_open_hud(row.id,row.point)
+		"hud","hud_mouse":_open_hud(row.id,row.point,row.kind=="hud_mouse")
 		"self_e","self_mouse":
 			if game.self_hack.open_now():lease={"id":"LUNA","token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 		"food":game.pockets.open_editor(row.point)
@@ -403,7 +418,7 @@ func route_hud(e:InputEvent)->bool:
 			cancel()
 			if transfer:game.pockets.deferred_slot_pointer(press.id,press.item_instance,press.point,e.position,true,false)
 			return true
-		if pending.get("kind","")=="hud_mouse" and (not (e.button_mask&MOUSE_BUTTON_MASK_LEFT) or e.position.distance_to(hud_press.point)>=16. or game.hud.hud.hit(e.position)!=hud_press.id):
+		if pending.get("kind","")=="hud_mouse" and (not (e.button_mask&MOUSE_BUTTON_MASK_LEFT) or e.position.distance_to(hud_press.point)>=16. or _hud_target_at(e.position)!=hud_press.id):
 			pending.clear();hud_press["cancelled"]=true;_clear_hud_ink()
 		return true
 	if not e is InputEventMouseButton or e.button_index!=MOUSE_BUTTON_LEFT:return false
@@ -419,15 +434,15 @@ func route_hud(e:InputEvent)->bool:
 		if String(press.get("id","")).begins_with("ITEM_"):
 			if not e.canceled and not press.get("finished",false) and controls() and _same_hud_item(press):
 				var dragging:bool=e.position.distance_to(press.point)>=game.pockets.DRAG_SLOP
-				if dragging or (not press.get("cancelled",false) and game.hud.hud.hit(e.position)==press.id):
+				if dragging or (not press.get("cancelled",false) and _hud_target_at(e.position)==press.id):
 					game.pockets.deferred_slot_pointer(press.id,press.item_instance,press.point,e.position,dragging,true)
 			return true
 		# The real minimap keeps its familiar ordinary click. Do not execute
 		# that click on press while its deliberate secret hold is undecided.
-		if not e.canceled and not press.get("finished",false) and not press.get("cancelled",false) and press.get("id","") in ["MINIMAP","BACKPACK"] and controls() and game.hud.hud.hit(e.position)==press.id and e.position.distance_to(press.point)<16.:
+		if not e.canceled and not press.get("finished",false) and not press.get("cancelled",false) and press.get("id","") in ["MINIMAP","BACKPACK"] and controls() and _hud_target_at(e.position)==press.id and e.position.distance_to(press.point)<16.:
 			game.hud.hud.mouse_down(e.position);game.hud.hud.mouse_up(e.position)
 		return true
-	var id:String=game.hud.hud.hit(e.position)
+	var id:String=_hud_target_at(e.position)
 	if not cursor_enabled() or not controls() or e.shift_pressed or not _is_hud_hack_id(id):return false
 	var map_pin:bool=id=="MINIMAP" and game.hud.map_drag.can_begin(e.position)
 	_stamp({"kind":"hud_mouse","id":id,"point":e.position,"duration":SYSTEM_HOLD});hud_down=true
@@ -474,7 +489,7 @@ func _process(dt:float):
 		if hud_flash<=0.:_clear_hud_ink()
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
 	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not authority()):cancel()
-	if not lease.is_empty() and (lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID] or String(lease.id).begins_with("ITEM_")) and not system_lease_valid(lease.id):
+	if not lease.is_empty() and (lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID,FRAME_ID] or String(lease.id).begins_with("ITEM_")) and not system_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()
 	if not lease.is_empty() and lease.id in ["GRAVITY_COMPASS","HOURGLASS"] and not utility_lease_valid(lease.id):

@@ -412,6 +412,10 @@ func _open_clock_hack():
 	var fields:Array[Dictionary]=[{"id":"TIME","kind":"time","value":hud.hud.clock_string()}]
 	hud.show_clock_hack({"title":"Время суток","tabs":{"Время":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false})
 func hud_hack_spec(id:String)->Dictionary:
+	if id=="GAME_FRAME":
+		var host:Node=world.shell_host
+		if not is_instance_valid(host) or not host.frame_runtime.available():return {}
+		return {"title":"Рамка игры","tabs":{"Общее":[{"id":"GAME_FRAME","label":"GAME_FRAME","kind":"bool","value":host.frame_runtime.solid}]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true}
 	if id.begins_with("ITEM_"):return pockets.hud_hack_spec(id)
 	var field:Dictionary={}
 	var title:String=""
@@ -492,6 +496,11 @@ func apply_hack(id:String,values:Dictionary):
 		hud.close_hack();return
 	if id in ["HEALTH","MANA","STAMINA","MINIMAP"]:_commit_hud_hack(id,values);return
 	if id=="PLAYER_CURSOR":direct_hack.commit_cursor(values);return
+	if id=="GAME_FRAME":
+		if not direct_hack.system_lease_valid(id):return
+		if values.is_empty():hud.close_hack();return
+		if values.size()==1 and values.has("GAME_FRAME") and world.shell_host.frame_runtime.commit_solid(values.GAME_FRAME):hud.close_hack()
+		return
 	if id=="CLOCK":
 		if not hud.clock_hack_open() or not clock_hack_valid():return
 		if values.is_empty():hud.close_hack();return
@@ -1084,6 +1093,7 @@ func _input(e:InputEvent):
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if world.player_outside:return true
 	if world.window_slide.knockdown.active():return e is InputEventMouseButton or e is InputEventKey
 	if is_instance_valid(ride) and ride.busy():
 		if modal():return false
@@ -1352,7 +1362,7 @@ func tick(dt:float):
 	if is_instance_valid(door_runtime):door_runtime.tick()
 	physics_clock+=dt
 	if is_instance_valid(stamp_runtime):stamp_runtime.tick(dt,world_clock.sim_delta(dt))
-	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt),world_clock.luna_delta(dt))
+	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt),0. if world.player_outside else world_clock.luna_delta(dt))
 	if is_instance_valid(catalog):catalog.tick(world_clock.sim_delta(dt))
 	if is_instance_valid(prism):prism.tick()
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))

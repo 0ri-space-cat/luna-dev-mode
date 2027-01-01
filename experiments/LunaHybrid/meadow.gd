@@ -15,6 +15,7 @@ const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
 var shell_host:Node
+var player_outside:=false
 var stage:Node3D
 var daylight:Node
 var gameplay:Node3D
@@ -208,6 +209,7 @@ func reset_visual_motion():
 	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
+	if player_outside:return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.phantom_wand) and gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():get_viewport().set_input_as_handled();return
@@ -224,6 +226,7 @@ func _unhandled_key_input(e:InputEvent):
 	if e.keycode==KEY_F12 and e.pressed and not e.echo:gameplay.cycle_fox_body()
 
 func _unhandled_input(e:InputEvent):
+	if player_outside:return
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
 		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_X:gameplay.portals.clear_pair()
 		get_viewport().set_input_as_handled();return
@@ -238,6 +241,8 @@ func _physics_process(real_dt:float):
 	var dt:=real_dt*pace
 	steps+=1
 	clock+=dt
+	if player_outside:
+		_finish_outside_world(real_dt);return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():
 		window_slide.clear(player,true)
 		gameplay.door_runtime.advance(real_dt)
@@ -320,6 +325,10 @@ func _physics_process(real_dt:float):
 		magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
+	if is_instance_valid(shell_host) and shell_host.frame_runtime.check_crossing(prev):
+		if player_outside:_finish_outside_world(real_dt)
+		else:_finish_frame(real_dt)
+		return
 	if not was_on_floor and player.is_on_floor() and magic_jump_kind>=0:
 		magic_landed.emit(magic_jump_kind,player.global_position,physical_size)
 		magic_jump_kind=-1
@@ -356,6 +365,16 @@ func _physics_process(real_dt:float):
 	if fallen_before and not window_slide.knockdown.active():girl.reset_motion()
 	if is_instance_valid(gameplay):gameplay.portals.player_transit.update_flight(dt)
 	_finish_frame(real_dt)
+
+func _finish_outside_world(dt:float):
+	# The real actor is parked exactly once; its same visual is on the
+	# desktop. Ambient world and independent bodies continue normally.
+	shadow.hide();gameplay.tick(dt);_update_fox_shadows()
+	stage.set_water_contact(player.position,physical_size*BASE_SCALE)
+	stage.animate(gameplay.world_clock.world_seconds)
+	if is_instance_valid(lake):lake.tick(dt,gameplay.world_clock.simulation_scale())
+	if is_instance_valid(daylight):daylight.present(dt)
+	gameplay.world_history.observe()
 
 func _finish_frame(dt:float):
 	if is_instance_valid(gameplay):

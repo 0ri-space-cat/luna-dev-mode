@@ -93,7 +93,7 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	portal_flight=.34 if not v.is_zero_approx() else 0.
 	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
 	action="ROAM";roaming_goal=Vector3.INF;girl.reset_motion();show()
-func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.):
+func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.,player_present:=true):
 	if portal_in_transit or in_stasis():return
 	var dt:=real_dt*pace
 	age+=dt
@@ -114,15 +114,15 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 			action="ROAM";age=0.;roaming_goal=Vector3.INF;turn_time=0.
 		elif portal_flight>0. or age<.90:
 			action="PORTAL_SURPRISE"
-			if is_on_floor():_face(player.global_position-global_position,dt)
+			if player_present and is_on_floor():_face(player.global_position-global_position,dt)
 		elif age<3.6 and portal_flee_goal.is_finite() and global_position.distance_to(portal_flee_goal)>.20:
 			action="PORTAL_FLEE";dest=portal_flee_goal;running=true
 		else:
 			action="ROAM";age=0.;roaming_goal=Vector3.INF;turn_time=0.
 	elif ai_enabled and region=="DUPLICATION_LAKE":
-		if first and age<1.25:
+		if player_present and first and age<1.25:
 			action="SURPRISE";_face(player.position-position,dt)
-		elif curious and age<6.4 and player.position.x>20.:
+		elif player_present and curious and age<6.4 and player.position.x>20.:
 			action="WATCH" if age<1.4 else "IMITATE"
 			if age<1.4:_face(player.position-position,dt)
 			else:
