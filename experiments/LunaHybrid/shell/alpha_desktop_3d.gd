@@ -3,6 +3,7 @@ extends RefCounted
 ## old native physics is activated only after the actual model has flattened;
 ## the same original 3D body returns after the inverse hand-off.
 const TITLE="LUNA_alpha_0.0.1"
+const TransferFX=preload("res://shell/alpha_transition_fx.gd")
 const LEGACY_PATH="res://alpha2d/alpha_meadow.tscn"
 const DESK=preload("res://shell/virtual_desktop_3d.gd")
 const FONT=preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
@@ -14,6 +15,10 @@ var app:Control
 var window:Control
 var content:TextureRect
 var fx:Control
+# Zero is the unchanged mechanical candidate. Proof sets 01–06 explicitly;
+# a selected artistic variant will be enabled only after author approval.
+var transition_variant:=0
+var visual_transfer:=TransferFX.new()
 var apparent_ratio:=1.
 var viewport:SubViewport
 var scene:Node2D
@@ -76,6 +81,8 @@ func _paint_app():
  _center_label(app,TITLE,92.,13,Color("#71469e"))
 func _paint_transfer():
  if transition<0.:return
+ if transition_variant>0:
+  visual_transfer.paint(fx);return
  var t:=clampf(transition/.75,0.,1.)
  var k:=1.-smoothstep(.0,.21,absf(t-.5))
  if k<=.01:return
@@ -88,7 +95,24 @@ func _paint_transfer():
   var reach:=10.+9.*sin(float(i)*1.8+t*4.)
   fx.draw_line(Vector2(foot.x-reach-5.,y),Vector2(foot.x-4.,y),Color(.28,.92,1.,.55*k),1.6,true)
   fx.draw_line(Vector2(foot.x+4.,y-2.),Vector2(foot.x+reach+5.,y-2.),Color(1.,.52,.83,.50*k),1.6,true)
-func _paint_window():_panel(window,TITLE)
+func _paint_window():
+ # Match the actual main-game shell, including the 9 px inset beneath the
+ # viewport. This is chrome around native content, not a rescaled overlay.
+ var border:=Rect2(Vector2(0,30),content.size).grow(9.)
+ border.position.y-=30.;border.size.y+=30.
+ var outer:=DESK.rounded_style(Color("#fff0f8"),Color("#6d428f"),18,2)
+ outer.shadow_color=Color(.25,.12,.42,.25);outer.shadow_size=5;outer.shadow_offset=Vector2(0,3)
+ window.draw_style_box(outer,border)
+ var title:=DESK.rounded_style(Color("#fff0f8"),Color("#fff0f8"),11,0)
+ title.corner_radius_bottom_left=0;title.corner_radius_bottom_right=0
+ window.draw_style_box(title,Rect2(Vector2.ZERO,Vector2(window.size.x,30.)))
+ window.draw_line(Vector2(0,29),Vector2(window.size.x,29),Color("#d9b5ed"),1.2,true)
+ var colors:=[Color("#f08ca7"),Color("#ffd574"),Color("#88dfbd")]
+ var rims:=[Color("#c46c8e"),Color("#c9a653"),Color("#56b394")]
+ for i in 3:
+  var c:=Vector2(20.5+i*27.,15.)
+  window.draw_circle(c,9.5,rims[i],true,-1.,true);window.draw_circle(c,8.5,colors[i],true,-1.,true)
+ window.draw_string(FONT,Vector2(100,DESK.centered_baseline(15.,16)),TITLE,HORIZONTAL_ALIGNMENT_LEFT,-1,16,Color("#71469e"))
 func can_open()->bool:return host.display_mode==host.WINDOWED and host.desktop_unlocked() and not host.frame_runtime.in_meta_test_space
 func refresh():
  var permitted:=can_open()
@@ -137,6 +161,7 @@ func begin_entry(reason:String,point:Vector2)->bool:
  var expected:float=scene.moon.IDLE_HEIGHT_WORLD*scene.cam.zoom.y*content_rect().size.y/float(viewport.size.y)*host.world.physical_size
  apparent_ratio=clampf(expected/measured,.65,1.8)
  entering=true;transition=0.;fx.show()
+ if transition_variant>0:visual_transfer.start(self,transition_variant)
  old_hp=host.world.gameplay.health;old_max=host.world.gameplay.max_health
  return true
 func request_exit():
@@ -154,6 +179,7 @@ func request_exit():
  destination=f._clamp_outside(destination)
  scene.cancel_native()
  entering=false;transition=0.;drag_candidate=false;fx.show()
+ if transition_variant>0:visual_transfer.start(self,transition_variant)
 func _screen_foot()->Vector2:
  var r:=content_rect()
  return r.position+(scene.moon.get_global_transform_with_canvas().origin/Vector2(viewport.size))*r.size
@@ -171,6 +197,8 @@ func step(dt:float):
  var model:Node3D=host.world.girl
  if transition>=0.:
   transition+=dt
+  if transition_variant>0:
+   _step_expressive(dt);return
   var t:=clampf(transition/.75,0.,1.)
   var half:=smoothstep(0.,.5,t)
   if entering:
@@ -202,6 +230,30 @@ func step(dt:float):
   if scene.actor.position.x<=scene.entry_point.x-24 and (Input.is_physical_key_pressed(KEY_A) or Input.is_physical_key_pressed(KEY_LEFT)):exit_hold+=dt
   else:exit_hold=0.
   if exit_hold>.18:exit_hold=0.;request_exit()
+func _step_expressive(dt:float):
+ var f:RefCounted=host.frame_runtime
+ var model:Node3D=host.world.girl
+ var t:=clampf(transition/TransferFX.DUR,0.,1.)
+ if entering:
+  if t<.5:
+   f.outer_point=source_point.lerp(destination,smoothstep(0.,.5,t));f._position_model()
+  elif not scene.active:
+   if not scene.enter_native(host.world.physical_size,old_hp,old_max,host.world.gameplay.mana,host.world.gameplay.stamina):
+    visual_transfer.finish();model.basis=original_basis;transition=-1.;fx.hide();return
+   model.hide()
+ else:
+  if t>=.5 and scene.active:
+   _write_vitals();scene.leave_native()
+   scene.moon.scale=Vector2.ONE;scene.moon.rotation=0.;scene.moon.position=native_drag_offset
+   f.outer_point=source_point;f._position_model();model.show()
+  if not scene.active:
+   f.outer_point=source_point.lerp(destination,smoothstep(.5,1.,t));f._position_model()
+ visual_transfer.visual(dt,t)
+ fx.queue_redraw()
+ if t>=1.:
+  visual_transfer.finish();scene.moon.scale=Vector2.ONE;scene.moon.rotation=0.;scene.moon.position=native_drag_offset
+  model.basis=original_basis;fx.hide();transition=-1.;cooldown=.6
+  if not entering and close_after:close_after=false;opened=false;window.hide()
 func _local(event:InputEventMouse)->InputEventMouse:
  var e:InputEventMouse=event.duplicate()
  var r:=content_rect();var scale_factor:=Vector2(viewport.size)/r.size
@@ -232,7 +284,7 @@ func route(event:InputEvent)->bool:
      scene.moon.position=native_drag_offset
      return true
    if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and window.get_global_rect().has_point(e.position) and e.position.y<window.position.y+30:
-    if e.position.x<window.position.x+29:close_app()
+    if e.position.x<window.position.x+61:close_app()
     return true
    if contains(e.position):
     if e is InputEventMouseButton and e.button_index==MOUSE_BUTTON_LEFT and e.pressed and host.frame_runtime._can_cursor_drag() and not host.frame_runtime.solid and scene._self_click_bounds().has_point(_local(e).position):
@@ -250,12 +302,13 @@ func route(event:InputEvent)->bool:
    elif event.position.y<bin.position.y+30 and event.position.x<bin.position.x+29:bin.hide()
    return true
   if window.visible and window.get_global_rect().has_point(event.position):
-   if event.position.y<window.position.y+30 and event.position.x<window.position.x+29:close_app()
+   if event.position.y<window.position.y+30 and event.position.x<window.position.x+61:close_app()
    return true
  return window.visible and event is InputEventMouse and window.get_global_rect().has_point(event.position)
 func cancel():
  if drag_candidate and is_instance_valid(scene):scene.moon.position=native_drag_offset
  drag_candidate=false
  if transition>=0. and entering and not scene.active:
+  if transition_variant>0:visual_transfer.finish()
   host.world.girl.basis=original_basis;host.frame_runtime.outer_point=source_point;host.frame_runtime._position_model();transition=-1.;fx.hide()
  if is_instance_valid(scene) and scene.active:scene.cancel_native()
