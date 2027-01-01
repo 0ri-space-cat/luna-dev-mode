@@ -43,7 +43,11 @@ func test():
  var pelvis_id:int=w.girl.joints.Pelvis
  var rot:Quaternion=w.girl.rig.get_bone_pose_rotation(pelvis_id)
  var floor_y:float=w.girl.knockdown_contact_y()
- assert(absf(rot.get_euler().z)>1.2 and floor_y>=-.025 and floor_y<.065,str([rot.get_euler(),floor_y,w.girl.rig.get_bone_pose_position(pelvis_id)]))
+ assert((rot*Vector3.UP).y<.25 and floor_y>=-.025 and floor_y<.065,str([rot.get_euler(),floor_y,w.girl.rig.get_bone_pose_position(pelvis_id)]))
+ var pelvis_world:Vector3=w.girl.rig.to_global(w.girl.rig.get_bone_global_pose(pelvis_id).origin)
+ var head_world:Vector3=w.girl.rig.to_global(w.girl.rig.get_bone_global_pose(w.girl.joints.Head).origin)
+ var projected:Vector2=w.camera.unproject_position(head_world)-w.camera.unproject_position(pelvis_world)
+ assert(absf(projected.x)>12. and absf(projected.x)>absf(projected.y)*1.3,str(projected))
  assert(w.player.get_rid()==rid and w.girl==model and is_equal_approx(w.collider.shape.height,original_height) and g.health==hp and not g.world_history.restore_core._quiet())
  await screenshot("03-grounded-side-pose")
  # While prone, ordinary movement and jump/cast commands cannot make a

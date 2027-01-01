@@ -10,6 +10,7 @@ var age:=0.
 var remaining:=0.
 var side:=1.
 var yaw:=0.
+var local_direction:=Vector3.RIGHT
 func active()->bool:return remaining>.00001
 func clear():
  balance=0.;age=0.;remaining=0.
@@ -18,11 +19,10 @@ func tick(dt:float):
  if not active():return
  age+=dt;remaining=maxf(0.,remaining-dt)
  if not active():age=0.
-func _clear_side(body:CharacterBody3D,model:Node3D,stage:Node3D,s:float)->bool:
+func _clear_side(body:CharacterBody3D,model:Node3D,stage:Node3D,direction:Vector3)->bool:
  # The standing collider stays unchanged (original F6 rule); the chosen
  # visual landing must also fit real dry floor and static wall geometry.
- var axis:=model.global_basis.x.normalized()*s
- axis.y=0.;axis=axis.normalized()
+ var axis:=Vector3(direction.x,0.,direction.z).normalized()
  var foot:=body.global_position
  var extent:=model.global_basis.x.length()
  for offset:float in [-.63,0.,1.32]:
@@ -44,13 +44,19 @@ func add_shear(dv:Vector3,body:CharacterBody3D,model:Node3D,stage:Node3D)->bool:
    remaining=maxf(remaining,.72)
   return false
  if not body.is_on_floor() or stage.in_water(body.global_position) or balance<=86. or shear<=38.:return false
- var local:Vector3=model.global_basis.orthonormalized().inverse()*dv
- var preferred:=signf(local.x) if absf(local.x)>.04 else signf(dv.x if absf(dv.x)>.03 else dv.z)
- if preferred==0.:preferred=1.
- if not _clear_side(body,model,stage,preferred):
-  preferred=-preferred
-  if not _clear_side(body,model,stage,preferred):return false
- side=preferred;yaw=model.rotation.y;age=0.;remaining=LENGTH
+ # Fall in the actual ground-plane impulse direction. The pelvis axis
+ # must depend on world direction, not the current character yaw: a
+ # sideways screen jolt must not be foreshortened into an upright pose.
+ var direction:=Vector3(dv.x,0.,dv.z).normalized()
+ if direction.is_zero_approx():return false
+ if not _clear_side(body,model,stage,direction):
+  direction=-direction
+  if not _clear_side(body,model,stage,direction):return false
+ local_direction=model.global_basis.orthonormalized().inverse()*direction
+ local_direction.y=0.;local_direction=local_direction.normalized()
+ var preferred:=signf(local_direction.x) if absf(local_direction.x)>.12 else signf(direction.x if absf(direction.x)>.03 else direction.z)
+ side=1. if preferred==0. else preferred
+ yaw=model.rotation.y;age=0.;remaining=LENGTH
  return true
 func pose_weights()->Vector2:
  if not active():return Vector2.ZERO

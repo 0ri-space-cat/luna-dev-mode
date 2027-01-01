@@ -144,7 +144,9 @@ func present_knockdown(state:RefCounted):
 	rig.set_bone_pose_position(joints.Pelvis,pelvis)
 	# Root remains upright in world coordinates. Pelvis, spine, neck,
 	# limbs and existing hat/hair hierarchy take the authored fall pose.
-	_down_rotate("Pelvis",Vector3(.06*catch_pose,0.,-side*(1.46*lie+.26*catch_pose)),1.)
+	var fall_axis:=Vector3.UP.cross(Vector3(state.local_direction)).normalized()
+	if fall_axis.is_zero_approx():fall_axis=Vector3.FORWARD
+	rig.set_bone_pose_rotation(joints.Pelvis,Quaternion(fall_axis,1.46*lie+.26*catch_pose))
 	_down_rotate("Spine",Vector3(.16,.06*side,.10*side),mix_value)
 	_down_rotate("Head",Vector3(-.14,-.12*side,.25*side),mix_value)
 	for s:int in [-1,1]:
