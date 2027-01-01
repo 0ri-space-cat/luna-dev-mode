@@ -44,7 +44,7 @@ func test():
  assert(d.flags.WINDOW_LIMIT and host.frame.position==window_before and inertia.applied_count==0)
  # Actual local cursor editor and its independent original WINDOW_LIMIT flag.
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(outer(o+Vector2(d._screen_reach()*.7,0.)));await frames(3);tap(KEY_E);await frames(ceili(hz*2.7))
+ motion(outer(o+Vector2(d._screen_reach()*.7,0.)));await frames(3);key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  real_click(ui.editor.controls.WINDOW_LIMIT.get_global_rect().get_center());await frames(2)
  real_click(ui.editor.global_position+Vector2(226,ui.editor.size.y-41));await frames(3)

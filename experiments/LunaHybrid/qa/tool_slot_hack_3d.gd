@@ -4,7 +4,7 @@ func hold_slot(tool:String,expected:String,first:bool):
  g.select_tool(tool);await frames(4)
  var point:Vector2=ui.hud.tool_center()
  assert(ui.hud.hit(point)=="WAND_SLOT" and d.slot_record().slot_editor==expected)
- motion(point);button(point,true);await frames(ceili(hz*(4.7 if first else 2.7)))
+ motion(point);button(point,true);await frames(ceili(hz*(5.7 if first else 2.7)))
  assert(not ui.editor.visible and d.pending.get("id","")=="WAND_SLOT" and d.pending.slot_tool==tool,str([tool,d.pending]))
  await frames(ceili(hz*.45));assert(ui.editor.visible and ui.editor.id==expected and d.slot_lease_valid(expected) and d.feedback.visual_id=="WAND_SLOT",str([tool,ui.editor.id,d.lease,d.pending]))
  button(point,false);await frames(2)
@@ -29,7 +29,7 @@ func test():
  # First cursor discovery uses its actual near-Luna position, not a flag fixture.
  w.player.position=Stage.ground_point(Vector2(810.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);tap(KEY_E);await frames(ceili(hz*5.2))
+ motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);key(KEY_E,true);await frames(ceili(hz*6.15));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  await toggle_field("HACK_VIA_CURSOR");await save();assert(d.flags.HACK_VIA_CURSOR);await frames(hz)
  # The regular short tool-slot click still opens the native ring.

@@ -6,14 +6,11 @@ const CURSOR_ID:="PLAYER_CURSOR"
 const FRAME_ID:="GAME_FRAME"
 const HUD_IDS:=["VITALS","MINIMAP","CLOCK","BACKPACK","INVENTORY_PANEL","PORTRAIT","WAND_SLOT"]
 const INSTANT:=0.
-const COMPLEX:=2.5
-const SYSTEM_HOLD:=3.
-const SELF_SILENCE:=3.
-const SELF_TOTAL:=6.
-const FIRST_SYSTEM:=5.
-const FIRST_CURSOR:=4.
-const REPEAT_CURSOR:=1.5
-const REPEAT_SELF:=3.
+# One secret grammar: ordinary world contact starts now, known
+# secrets require a three-second hold, discovery is six (3+3).
+const SECRET_HOLD:=3.
+const SECRET_DISCOVERY:=6.
+const SECRET_SILENCE:=3.
 const CURSOR_REACH:=36.*Stage.UNIT
 const Fox=preload("res://mechanics/fox_body.gd")
 const OUTLINES:=["res://fox/line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
@@ -157,7 +154,7 @@ func _near_hud()->Dictionary:
 	for id:String in ids:
 		var p:=_hud_contact(id)
 		if p.is_finite() and p.distance_to(origin)<d:
-			d=p.distance_to(origin);best={"kind":"hud","id":id,"duration":COMPLEX,"point":p}
+			d=p.distance_to(origin);best={"kind":"hud","id":id,"duration":SECRET_HOLD,"point":p}
 	return best
 func _clock_near()->bool:return _hud_contact("CLOCK").is_finite()
 func _artifact_at(b:CollisionObject3D)->Vector2:
@@ -206,10 +203,10 @@ func _choose()->Dictionary:
 	var hud_target:=_near_hud()
 	if not hud_target.is_empty():return hud_target
 	var frame_point:=_frame_contact()
-	if frame_point.is_finite():return {"kind":"hud","id":FRAME_ID,"duration":COMPLEX,"point":frame_point}
+	if frame_point.is_finite():return {"kind":"hud","id":FRAME_ID,"duration":SECRET_HOLD,"point":frame_point}
 	# The tiny, actual cursor is the fallback system target, never a
 	# privilege granted by clicking empty space. No passive hint.
-	if _cursor_near():return {"kind":"cursor","id":CURSOR_ID,"duration":COMPLEX,"point":game.mouse_pos}
+	if _cursor_near():return {"kind":"cursor","id":CURSOR_ID,"duration":SECRET_HOLD,"point":game.mouse_pos}
 	return {}
 func secret_category(row:Dictionary)->String:
 	match String(row.get("kind","")):
@@ -223,17 +220,13 @@ func _stamp(row:Dictionary):
 	var category:=secret_category(row)
 	if not category.is_empty():
 		row.first_secret=not discoveries[category]
-		if category=="cursor":row.duration=FIRST_CURSOR if row.first_secret else REPEAT_CURSOR
-		elif row.first_secret:row.duration=SELF_TOTAL if category=="self" else FIRST_SYSTEM
-		elif category=="self":row.duration=REPEAT_SELF
-		else:row.duration=SYSTEM_HOLD if row.kind=="hud_mouse" else COMPLEX
+		row.duration=SECRET_DISCOVERY if row.first_secret else SECRET_HOLD
 	pending=row.duplicate();pending.elapsed=0.;pending.token=game.wands.hack_wand_token();pending.stage=game.world.stage.get_instance_id();pending.reset=game.world.reset_count;pending.anchor=game.world.player.global_position
 	_bind_hud_item(pending)
 	game.click_goal=Vector3.INF;game.click_run=false
 	recovery_left=0.
 	if row.kind=="cursor":cursor_step_distance=0.;cursor_step_total=0.;cursor_camera.clear();cursor_camera_mix=0.
 	if row.kind!="hud_mouse":bonk.begin()
-	if row.kind=="cursor" and is_instance_valid(feedback.cursor_feedback):feedback.cursor_feedback.begin()
 func begin_e()->bool:
 	if not controls():return false
 	e_down=true
@@ -245,10 +238,10 @@ func begin_e()->bool:
 	return true
 func begin_self()->bool:
 	if not controls() or not e_down or not _choose().is_empty():return false
-	_stamp({"kind":"self_e","id":"LUNA","duration":SELF_TOTAL});return true
+	_stamp({"kind":"self_e","id":"LUNA","duration":SECRET_DISCOVERY});return true
 func self_progress()->float:
 	if pending.get("kind","") in ["self_e","self_mouse"]:
-		var lead:float=SELF_SILENCE if pending.get("first_secret",false) else .5
+		var lead:float=SECRET_SILENCE if pending.get("first_secret",false) else .5
 		if float(pending.elapsed)>=lead:return clampf((float(pending.elapsed)-lead)/(float(pending.duration)-lead),0.,1.)
 	return -1.
 func restore_secret_camera(cam:Camera3D):
@@ -266,7 +259,7 @@ func apply_secret_focus(cam:Camera3D,dt:float):
 	var target:=0.
 	if active_first:
 		var category:=secret_category(pending)
-		var lead:=SELF_SILENCE if category=="self" else 1.5 if category=="cursor" else 2.
+		var lead:=SECRET_SILENCE
 		if float(pending.elapsed)>lead:
 			target=1.
 			focus_anchor=cam.unproject_position(game.world.player.global_position+Vector3.UP*.75*game.world.physical_size) if category=="self" else pending.get("point",Vector2.INF)
@@ -298,8 +291,9 @@ func _valid_pending()->bool:
 		for c:Dictionary in _artifact_candidates(false):
 			if c.id==pending.id and c.body==pending.body:pending.point=c.point;return true
 		return false
-	if kind=="cursor":return _cursor_pending_reachable(pending.point)
+	if kind=="cursor":return e_down and _cursor_pending_reachable(pending.point)
 	if kind=="hud":
+		if not e_down:return false
 		var point:=_frame_contact() if pending.id==FRAME_ID else _hud_contact(pending.id,false)
 		if point.is_finite():pending.point=point;return true
 		return false
@@ -506,7 +500,7 @@ func _finish_drag(commit:bool,screen:=Vector2.INF):
 func route_world(e:InputEvent)->bool:
 	if e is InputEventKey and e.physical_keycode==KEY_E and not e.pressed:
 		e_down=false
-		if pending.get("kind","")=="self_e":cancel();return true
+		if pending.get("kind","") in ["self_e","hud","cursor"]:cancel();return true
 		return false
 	if e is InputEventMouse:game.mouse_pos=e.position
 	if e is InputEventMouseMotion:
@@ -535,7 +529,7 @@ func route_world(e:InputEvent)->bool:
 	if is_instance_valid(b) and (cursor_enabled() or _drag_allowed(b)):
 		mouse_down=true;mouse_candidate={"body":b,"point":e.position};return true
 	if game.self_hack.zone(e.position) and not game.self_hack.other_target(e.position) and (cursor_enabled() or _drag_allowed(game.world.player)):
-		if cursor_enabled():_stamp({"kind":"self_mouse","id":"LUNA","duration":SYSTEM_HOLD})
+		if cursor_enabled():_stamp({"kind":"self_mouse","id":"LUNA","duration":SECRET_HOLD})
 		mouse_down=true;mouse_candidate={"body":game.world.player,"point":e.position}
 		return true
 	return false
@@ -599,7 +593,7 @@ func route_hud(e:InputEvent)->bool:
 	var slot:bool=id=="WAND_SLOT"
 	if not (flags.HACK_VIA_CURSOR and game.wands.hack_wand_developer() if slot else cursor_enabled()) or not controls(slot) or e.shift_pressed or not _is_hud_hack_id(id):return false
 	var map_pin:bool=id=="MINIMAP" and game.hud.map_drag.can_begin(e.position)
-	_stamp({"kind":"hud_mouse","id":id,"point":e.position,"duration":SYSTEM_HOLD});hud_down=true
+	_stamp({"kind":"hud_mouse","id":id,"point":e.position,"duration":SECRET_HOLD});hud_down=true
 	hud_press={"id":id,"point":e.position,"finished":false,"cancelled":false,"map_pin":map_pin}
 	_bind_hud_item(hud_press)
 	if slot:hud_press.merge(slot_record(),true)
@@ -691,13 +685,16 @@ func tick(dt:float):
 	if pending.is_empty():return
 	if not _valid_pending():cancel();return
 	pending.elapsed+=dt
+	var visible_reaction:bool=not pending.get("first_secret",false) or pending.elapsed>=SECRET_SILENCE
+	if pending.kind=="cursor" and visible_reaction and is_instance_valid(feedback.cursor_feedback):
+		feedback.cursor_feedback.begin()
 	if pending.kind=="body":_set_ink(pending.body)
 	elif pending.kind in ["tool","food","door"]:_set_ink(pending.body)
-	elif pending.kind=="hud" and pending.id not in ["BACKPACK","INVENTORY_PANEL"]:
+	elif pending.kind=="hud" and visible_reaction and pending.id not in ["BACKPACK","INVENTORY_PANEL"]:
 		game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod(pending.elapsed/3.2,1.)
 	if pending.kind=="hud_mouse":
-		if pending.id not in ["BACKPACK","INVENTORY_PANEL"] and pending.get("first_secret",false) and pending.elapsed>=2.:
-			game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod((pending.elapsed-2.)/3.2,1.);game.hud.hud.queue_redraw()
+		if pending.id not in ["BACKPACK","INVENTORY_PANEL"] and pending.get("first_secret",false) and visible_reaction:
+			game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod((pending.elapsed-SECRET_SILENCE)/3.2,1.);game.hud.hud.queue_redraw()
 		if pending.elapsed>=pending.duration:_finish()
 		return
 	if bonk.hit_ready:

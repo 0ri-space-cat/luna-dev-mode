@@ -23,7 +23,7 @@ func test():
  set_luna(Vector2(640,455));await frames(hz/2)
  assert(host.set_display_mode("WINDOWED"));await frames(3)
  var d:Node=g.direct_hack;face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(outer(o+Vector2(d._screen_reach()*.7,0.)));await frames(2);tap(KEY_E);await frames(ceili(hz*2.7))
+ motion(outer(o+Vector2(d._screen_reach()*.7,0.)));await frames(2);key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  real_click(ui.editor.controls.WINDOW_LIMIT.get_global_rect().get_center());await frames(2)
  real_click(ui.editor.global_position+Vector2(226,ui.editor.size.y-41));await frames(3)

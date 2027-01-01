@@ -40,7 +40,7 @@ func test():
  w.player.position=Stage.ground_point(Vector2(810.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
  motion(outer(o+Vector2(d._screen_reach()*.7,0.)));await frames(3);assert(d._cursor_near(),str([g.mouse_pos,o,d._screen_reach()]))
- tap(KEY_E);await frames(ceili(hz*2.65));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR",str([d.pending,ui.editor.id]))
+ key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR",str([d.pending,ui.editor.id]))
  assert(ui.editor.controls.has("WINDOW_LIMIT") and d.flags.WINDOW_LIMIT)
  var flag:CheckButton=ui.editor.controls["WINDOW_LIMIT"];var scroll:ScrollContainer=ui.editor._scroll
  scroll.scroll_vertical=maxi(0,roundi(flag.get_parent().position.y-scroll.size.y*.42));await process_frame

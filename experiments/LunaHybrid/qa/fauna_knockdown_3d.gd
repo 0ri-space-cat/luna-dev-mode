@@ -18,7 +18,7 @@ func test():
  for b:RigidBody3D in g.foxes.values():b.capture()
  set_luna(Vector2(640,475));assert(host.set_display_mode("WINDOWED"));await frames(hz/2)
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(outer(o+Vector2(g.direct_hack._screen_reach()*.7,0.)));await frames(3);tap(KEY_E);await frames(ceili(hz*2.7));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
+ motion(outer(o+Vector2(g.direct_hack._screen_reach()*.7,0.)));await frames(3);key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  real_click(ui.editor.controls.WINDOW_LIMIT.get_global_rect().get_center());await frames(2)
  real_click(ui.editor.global_position+Vector2(226,ui.editor.size.y-41));await frames(3);assert(host.desktop_unlocked())
  var creatures:Array[RigidBody3D]=[];var rids:Array[RID]=[];var healths:Array[int]=[]

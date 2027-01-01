@@ -61,7 +61,7 @@ func test():
  w.player.position=Stage.ground_point(Vector2(810.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2);face(Vector3.RIGHT)
  var d:Node=g.direct_hack;var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
  motion(o+Vector2(d._screen_reach()*.70,0.));await frames(3);assert(d._cursor_near())
- tap(KEY_E);await frames(ceili(hz*2.6));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
+ key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  click(ui.editor.controls.HACK_VIA_CURSOR.get_global_rect().get_center());await save();assert(d.flags.HACK_VIA_CURSOR and not ui.editor.visible)
  var aim:Vector2=w.camera.unproject_position(b.global_position+Vector3.UP*2.05)
  assert(d._pointed_body(aim)==b and not g.ordinary_hack_reachable(b),str([aim,b.global_position,w.player.global_position]))

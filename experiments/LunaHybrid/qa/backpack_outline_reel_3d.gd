@@ -21,7 +21,7 @@ func check_bag(id:String,first:bool):
  var at:Vector2=ui.hud.slot_visual_rect(2).get_center() if id=="INVENTORY_PANEL" else ui.hud.hack_contact_rect(id).get_center()
  assert(ui.hud.hack_hit(at)==id,str([id,ui.hud.hack_hit(at)]))
  motion(at);await cap(5);button(at,true);await frames(1)
- var duration:float=5. if first else 3.
+ var duration:float=6. if first else 3.
  for i in ceili(hz*(duration-.15)):
   assert(ui._hud_contact_previews.is_empty() and not fx.hud_glitch.outline_active() and not fx.hud_glitch.active() and not ui.editor.visible)
   if i%2==0:await cap(1)
@@ -46,7 +46,7 @@ func test():
  for b:RigidBody3D in g.foxes.values():b.capture()
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);tap(KEY_E);await frames(ceili(hz*4.2))
+ motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);key(KEY_E,true);await frames(ceili(hz*6.15));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  await toggle_field("HACK_VIA_CURSOR");await save();assert(d.flags.HACK_VIA_CURSOR)
  await frames(ceili(hz*3.0))

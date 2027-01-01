@@ -55,9 +55,10 @@ func test():
  motion(o+Vector2(d._screen_reach()*.70,0.));await frames(3)
  assert(d._cursor_near() and d.highlighted==null and not ui.editor.visible and not d.feedback.cursor_feedback.active())
  var saved_mouse_mode:=Input.mouse_mode
- tap(KEY_E);await frames(3)
+ tap(KEY_E);await frames(hz);assert(d.pending.is_empty() and not ui.editor.visible and not d.feedback.cursor_feedback.active())
+ key(KEY_E,true);await frames(ceili(hz*.65))
  assert(d.pending.get("id","")=="PLAYER_CURSOR" and d.feedback.cursor_feedback.active(),str(d.pending))
- await frames(ceili(hz*2.6))
+ await frames(ceili(hz*2.5));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR" and not d.flags.HACK_VIA_CURSOR and g.script_recovery.report.access_id=="PLAYER_CURSOR")
  assert(d.feedback.cursor_feedback.active() and d.last_bonk.id=="PLAYER_CURSOR" and d.last_bonk.get("screen_error",INF)<7.)
  assert(g.script_recovery.report.rows.all(func(row):return row[0].modulate==Color.WHITE))

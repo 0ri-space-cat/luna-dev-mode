@@ -59,9 +59,9 @@ func test():
    if found:break
   if found:break
  assert(found,"No real physically reachable PORTRAIT edge with locked camera")
- motion(Vector2(930,640));tap(KEY_E);await frames(ceili(hz*.3))
+ motion(Vector2(930,640));key(KEY_E,true);await frames(ceili(hz*.6))
  assert(d.pending.get("id","")=="PORTRAIT" and ui._hud_contact_previews==["PORTRAIT"])
- await frames(ceili(hz*2.6));assert(ui.editor.visible and ui.editor.id=="PORTRAIT" and not d.flags.HACK_VIA_CURSOR,str([d.pending,d.last_bonk_failure,d.last_bonk,ui.editor.id]))
+ await frames(ceili(hz*2.55));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PORTRAIT" and not d.flags.HACK_VIA_CURSOR,str([d.pending,d.last_bonk_failure,d.last_bonk,ui.editor.id]))
  assert(is_equal_approx(float(ui.editor.controls["size"].value),1.) and is_equal_approx(float(ui.editor.controls["speed"].value),initial_speed))
  assert(not ui.editor.get_global_rect().intersects(ui.hud.hack_contact_rect("PORTRAIT")))
  await screenshot("01-portrait-local-E")
@@ -73,7 +73,7 @@ func test():
  g.camera_runtime.return_to_luna();tap(KEY_1);await frames(hz)
  w.player.position=Stage.ground_point(Vector2(810.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);tap(KEY_E);await frames(ceili(hz*2.65));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
+ motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  await toggle_field("HACK_VIA_CURSOR");await save();assert(d.flags.HACK_VIA_CURSOR)
  click(portrait_pin());await frames(3);assert(not ui.editor.visible)
  var point:=portrait_pin();motion(point);button(point,true);await frames(hz);motion(Vector2(650,350),true);await frames(ceili(hz*2.3));button(Vector2(650,350),false);await frames(2)

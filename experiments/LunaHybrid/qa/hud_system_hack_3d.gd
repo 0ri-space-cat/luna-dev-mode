@@ -23,7 +23,7 @@ func test():
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
  # Repeat-route fixture: knowledge only, never grants cursor authority.
- g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=false
  var d:Node=g.direct_hack
  for b:RigidBody3D in g.foxes.values():b.capture()
  await frames(3)
@@ -54,9 +54,13 @@ func test():
    if found:break
   if found:break
  assert(found,"No physically reachable MANA edge with actual locked camera")
- motion(Vector2(900,650));tap(KEY_E);await frames(ceili(hz*.3))
- assert(d.pending.get("id","")=="VITALS" and ui._hud_contact_previews==["VITALS"])
- await frames(ceili(hz*2.4));assert(ui.editor.visible and ui.editor.id=="VITALS" and ui.editor.get_node("TargetPortrait").texture.resource_path.ends_with("health.webp"))
+ motion(Vector2(900,650));tap(KEY_E);await frames(hz);assert(d.pending.is_empty() and not ui.editor.visible and not d.discoveries.interface)
+ key(KEY_E,true);await frames(ceili(hz*2.8))
+ assert(d.pending.get("id","")=="VITALS" and ui._hud_contact_previews.is_empty() and d.focus_amount<.01 and not ui.editor.visible)
+ key(KEY_E,false);await frames(hz);assert(d.pending.is_empty() and not d.discoveries.interface)
+ key(KEY_E,true);await frames(ceili(hz*3.3))
+ assert(d.pending.get("id","")=="VITALS" and ui._hud_contact_previews==["VITALS"] and d.focus_amount>0. and not ui.editor.visible)
+ await frames(ceili(hz*2.85));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="VITALS" and ui.editor.get_node("TargetPortrait").texture.resource_path.ends_with("health.webp"))
  await screenshot("01-local-E-mana")
  g.apply_hack("VITALS",{"MANA":37});await frames(2)
  assert(not ui.editor.visible and g.mana>=37. and g.mana<38.)
@@ -65,7 +69,7 @@ func test():
  w.player.position=Stage.ground_point(Vector2(810.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  face(Vector3.RIGHT)
  var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);tap(KEY_E);await frames(ceili(hz*2.6))
+ motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  await toggle_field("HACK_VIA_CURSOR");await save();assert(d.flags.HACK_VIA_CURSOR)
  # The minimap short click STILL opens the actual map; moved hold doesn't.

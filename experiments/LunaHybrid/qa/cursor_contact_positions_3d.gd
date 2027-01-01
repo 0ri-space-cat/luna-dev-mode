@@ -37,8 +37,8 @@ func check_position(which:String,first:bool):
  var before:Vector3=w.player.global_position
  motion(point);await frames(3)
  assert(d._cursor_near() and d._choose().get("id","")=="PLAYER_CURSOR",str([which,point,body,d._choose()]))
- tap(KEY_E);await frames(1)
- var duration:float=4. if first else 1.5
+ key(KEY_E,true);await frames(1)
+ var duration:float=6. if first else 3.
  assert(d.pending.get("id","")=="PLAYER_CURSOR" and is_equal_approx(d.pending.duration,duration),str([which,d.pending,d.discoveries]))
  await cap(ceili(hz*(duration-.20)))
  assert(not ui.editor.visible,str([which,d.pending,d.last_bonk_failure]))
@@ -47,7 +47,7 @@ func check_position(which:String,first:bool):
  assert(d.last_bonk.get("screen_error",INF)<7.,str([which,d.last_bonk]))
  print("POSITION ",which," moved ",w.player.global_position.distance_to(before)," drive ",d.cursor_step_distance," error ",d.last_bonk.screen_error)
  if which=="CHEST":assert(d.cursor_step_distance>0. and w.player.global_position.distance_to(before)>.025)
- await cap(8)
+ await cap(8);key(KEY_E,false)
  ui.close_hack();await frames(hz)
 func test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60

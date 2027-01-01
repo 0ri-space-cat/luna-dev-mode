@@ -61,7 +61,7 @@ func test():
  assert(not runtime.outside and runtime.solid and w.player.get_rid()==rid)
  assert(runtime.frame_rect().grow(-41.).has_point(w.camera.unproject_position(w.player.global_position)),str(w.camera.unproject_position(w.player.global_position)))
  face(heading);await frames(2)
- tap(KEY_E);await frames(ceili(hz*2.7))
+ key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false)
  assert(ui.editor.visible and ui.editor.id=="GAME_FRAME",str([d.pending,ui.editor.id,runtime.local_contact()]))
  await screenshot("01-frame-editor")
  var toggle:CheckButton=ui.editor.controls["GAME_FRAME"]
@@ -104,7 +104,7 @@ func test():
  var luna_origin:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
  motion(outer(luna_origin+Vector2(d._screen_reach()*.7,0.)));await frames(3)
  assert(d._cursor_near())
- tap(KEY_E);await frames(ceili(hz*2.7));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR",str(ui.editor.id))
+ key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR",str(ui.editor.id))
  for flag_id:String in ["HACK_VIA_CURSOR","DRAG_PLAYER","WINDOW_LIMIT"]:
   var flag:CheckButton=ui.editor.controls[flag_id];var scroll:ScrollContainer=ui.editor._scroll
   scroll.scroll_vertical=maxi(0,roundi(flag.get_parent().position.y-scroll.size.y*.42));await process_frame

@@ -64,9 +64,9 @@ func test():
    if found:break
   if found:break
  assert(found,"No real physically reachable inventory slot with locked camera")
- motion(Vector2(900,300));tap(KEY_E);await frames(ceili(hz*.3))
+ motion(Vector2(900,300));key(KEY_E,true);await frames(ceili(hz*.3))
  assert(d.pending.get("id","")==held_item and ui._hud_contact_previews==[held_item])
- await frames(ceili(hz*2.4));assert(ui.editor.visible and ui.editor.id==held_item and d.system_lease_valid(held_item))
+ await frames(ceili(hz*2.85));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id==held_item and d.system_lease_valid(held_item))
  await screenshot("01-local-E-stored-donut")
  await set_portions("2");assert(donut.portions==2 and not ui.editor.visible and donut.body.get_rid()==donut_id)
  # Unlock the cursor, real short clicks and drag still own the item.
@@ -74,7 +74,7 @@ func test():
  g.camera_runtime.return_to_luna();tap(KEY_1);await frames(hz)
  w.player.position=Stage.ground_point(Vector2(810.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  face(Vector3.RIGHT);var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
- motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);tap(KEY_E);await frames(ceili(hz*2.65));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
+ motion(o+Vector2(d._screen_reach()*.7,0.));await frames(3);key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false);assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR")
  await toggle_field("HACK_VIA_CURSOR");await save();assert(d.flags.HACK_VIA_CURSOR)
  tap(KEY_I);await frames(2);assert(ui.hud.bag_open)
  click(item_pin(held_item));await frames(3);assert(p.active_id()=="DONUT" and p.drag.is_empty() and not ui.editor.visible)

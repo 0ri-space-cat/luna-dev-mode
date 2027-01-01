@@ -14,6 +14,8 @@ func click(p:Vector2):
 	var m:=InputEventMouseMotion.new();m.position=p;root.push_input(m,true)
 	for down in [true,false]:
 		var e:=InputEventMouseButton.new();e.position=p;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=down;root.push_input(e,true)
+func key(k:Key,down:bool):
+	var e:=InputEventKey.new();e.physical_keycode=k;e.keycode=k;e.pressed=down;root.push_input(e,true)
 func tap(k:Key):
 	for down in [true,false]:
 		var e:=InputEventKey.new();e.physical_keycode=k;e.keycode=k;e.pressed=down;root.push_input(e,true)
@@ -32,7 +34,7 @@ func unlock_pointer():
 	var o:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
 	var p:Vector2=o+Vector2(g.direct_hack._screen_reach()*.7,0.)
 	var m:=InputEventMouseMotion.new();m.position=p;root.push_input(m,true);await frames(3)
-	tap(KEY_E);await frames(ceili(hz*2.6))
+	key(KEY_E,true);await frames(ceili(hz*3.15));key(KEY_E,false)
 	assert(g.hud.editor.visible and g.hud.editor.id=="PLAYER_CURSOR")
 	var sw:CheckButton=g.hud.editor.controls["HACK_VIA_CURSOR"]
 	click(sw.get_global_rect().get_center());await save()
