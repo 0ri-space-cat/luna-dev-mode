@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -30,6 +30,7 @@ var gameplay:Node
 var roots:Node3D
 var item_glow:Node
 var cold_surfaces:Node3D
+var electro:Node3D
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -56,6 +57,7 @@ func setup(g:Node):
 	roots=preload("res://mechanics/alchemy_roots_3d.gd").new();add_child(roots);roots.setup(g)
 	item_glow=preload("res://mechanics/alchemy_item_glow_3d.gd").new();add_child(item_glow);item_glow.setup(g)
 	cold_surfaces=preload("res://mechanics/alchemy_cold_surface_3d.gd").new();add_child(cold_surfaces);cold_surfaces.setup(g)
+	electro=preload("res://mechanics/alchemy_electric_3d.gd").new();add_child(electro);electro.setup(g,self)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -116,6 +118,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="ELECTRO"):return Color("#ffe783")
 	if effects.any(func(e):return e.id=="ICE"):return Color("#83c8f3")
 	if effects.any(func(e):return e.id=="CHILL"):return Color("#c1e9ff")
 	if effects.any(func(e):return e.id=="HYDRO"):return Color("#94d8ff")
@@ -142,7 +145,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -187,7 +190,7 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
@@ -228,6 +231,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"HYDRO":_hydro(body,float(e.value))
 			"CHILL":_chill(body,float(e.value))
 			"ICE":_ice(body,float(e.value),thrown)
+			"ELECTRO":electro.pulse(body,at,int(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -400,6 +404,7 @@ func _step_flights(dt:float):
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45);cold_surfaces.melt_at(at)
 		elif f.effects.size()==1 and f.effects[0].id in ["CHILL","ICE"] and body is StaticBody3D and hit.normal.y>=.65:cold_surfaces.freeze_at(at,float(f.effects[0].value))
+		elif f.effects.size()==1 and f.effects[0].id=="ELECTRO" and body is StaticBody3D and hit.normal.y>=.65:electro.pulse(null,at,int(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
 		_end_flight(i)
 func _end_flight(i:int):
@@ -563,17 +568,18 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt))
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt))
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		electro.advance_body(body,s,pace)
 		if s.has("ice_remaining") and body.has_meta("alchemy_ice_thaw"):_finish_ice(body,s)
 		if s.has("ice_remaining"):
 			if body.has_meta("alchemy_ice_extend"):
@@ -632,7 +638,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 
