@@ -76,6 +76,13 @@ func _boundary_cel_at(foot:Vector2):
   boundary_cel=source.duplicate(0) as Sprite2D
   driver.host.add_child(boundary_cel);boundary_cel.z_index=10
   boundary_cel.use_parent_material=false;boundary_cel.material=material2
+  driver.host.get_tree().process_frame.connect(_refresh_boundary_cel)
+ _refresh_boundary_cel()
+func _refresh_boundary_cel():
+ # The old actor can update its true cel later in the same fixed tick.
+ # Copy the final source cel at render time too: never hold an earlier pose.
+ if not is_instance_valid(boundary_cel) or not is_instance_valid(boundary_source):return
+ var source:=boundary_source;var r:Rect2=driver.content_rect()
  source.hide();boundary_cel.show()
  boundary_cel.texture=source.texture;boundary_cel.flip_h=source.flip_h;boundary_cel.flip_v=source.flip_v
  boundary_cel.region_enabled=source.region_enabled;boundary_cel.region_rect=source.region_rect
@@ -84,6 +91,7 @@ func _boundary_cel_at(foot:Vector2):
  var project:=Transform2D(Vector2(stretch.x,0.),Vector2(0.,stretch.y),r.position)
  boundary_cel.global_transform=project*source.get_global_transform_with_canvas()
 func _clear_boundary_cel():
+ if is_instance_valid(driver) and is_instance_valid(driver.host) and driver.host.get_tree().process_frame.is_connected(_refresh_boundary_cel):driver.host.get_tree().process_frame.disconnect(_refresh_boundary_cel)
  if is_instance_valid(boundary_source):boundary_source.visible=saved_cel_visible
  if is_instance_valid(boundary_cel):boundary_cel.hide();boundary_cel.queue_free()
  boundary_cel=null;boundary_source=null

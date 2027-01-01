@@ -81,7 +81,7 @@ func test():
  if variant in [1,7] and a.scene.active:
   var cel:Sprite2D=a.visual_transfer.boundary_cel
   var orig:Sprite2D=a.scene.moon._sprite
-  assert(is_instance_valid(cel) and cel.visible and not orig.visible and not model.visible and cel.texture==orig.texture)
+  assert(is_instance_valid(cel) and cel.visible and not orig.visible and not model.visible and cel.texture==orig.texture,str([is_instance_valid(cel),cel.visible if is_instance_valid(cel) else false,orig.visible,model.visible,a.transition,a.visual_transfer.kind,a.visual_transfer.point,a._screen_foot(),a.content_rect()]))
   var scale_factor:Vector2=a.content_rect().size/Vector2(a.viewport.size)
   var expected:Vector2=a.content_rect().position+orig.get_global_transform_with_canvas().origin*scale_factor
   assert(cel.global_position.distance_to(expected)<.1,"exact shell projection of the native cel")
