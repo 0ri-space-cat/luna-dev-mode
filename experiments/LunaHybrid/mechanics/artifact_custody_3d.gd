@@ -153,6 +153,13 @@ func drop_at_screen(id:String,screen:Vector2,from_ui:=false)->bool:
 		var sweep:=PhysicsShapeQueryParameters3D.new();sweep.shape=r.collider.shape;sweep.transform=Transform3D(Basis.IDENTITY,at);sweep.collision_mask=1|2|4|8;sweep.exclude=[r.body.get_rid()];sweep.motion=Vector3.UP*.16
 		var clear:=world.get_world_3d().direct_space_state.cast_motion(sweep)
 		if clear.size()!=2 or clear[0]<.997:last_rejection="clearance";return false
+	# The original showcase pickup law uses actual reach/elevation, not
+	# landing. Never let a self-stopped Luna strand her only clock control
+	# at a release lift outside that same physical reach or line.
+	if id=="hourglass" and gameplay.world_clock.simulation_scale()<=0. and gameplay.world_clock.luna_scale()<=0.:
+		var suspended:=at+Vector3.UP*.16 if from_ui else at
+		if suspended.distance_to(world.player.global_position)>REACH or not _clear_line(suspended):
+			last_rejection="stopped_reach";return false
 	commit_ground(physical_id(id),at,from_ui)
 	return true
 
@@ -215,7 +222,12 @@ func pick_pointed(screen:Vector2)->bool:
 	# An actual settled body within reach and unobstructed. A point on a
 	# far item consumes E in the existing pickup context, not another tool.
 	var sim_v:Vector3=StopMotion.linear(body,float(r.pace))
-	if body.has_meta("alchemy_rooted") or body.global_position.distance_to(world.player.global_position)>REACH or Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r) or not _clear_line(body.global_position):return true
+	# F6 _pick_showcase_tool only uses actual physical gap and a clear
+	# line. A native clock-held release cannot meet the ordinary landing
+	# gate until STOP ends; this authority is never granted to stasis.
+	var stopped_reach:bool=gameplay.world_clock.simulation_scale()<=0. and StopMotion.owns(body)
+	if body.has_meta("alchemy_rooted") or body.global_position.distance_to(world.player.global_position)>REACH or not _clear_line(body.global_position):return true
+	if not stopped_reach and (Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r)):return true
 	take_record(id)
 	ui.projection.carried=carried("wand")
 	gameplay.select_tool(id)
