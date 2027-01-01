@@ -4,6 +4,7 @@ extends RefCounted
 ## This does not reinterpret elapsed time or preserve process-local RIDs:
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
+const CameraProfile=preload("res://shell/profile_camera_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const CONTRACT:="quiet_core_1"
 var last_rejection:=""
@@ -14,9 +15,10 @@ static func _integer(v:Variant)->bool:return (v is int or v is float) and is_fin
 static func _number(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
 
 static func valid_payload(data:Dictionary)->bool:
- if data.keys().size()!=3 or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
+ if data.keys().size() not in [3,4] or (data.size()==4 and not data.has("camera")) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
  var raw:Dictionary=data.core
  if raw.get("version")!=1 or not raw.get("player") is Dictionary or not raw.get("fauna") is Dictionary or not raw.get("artifacts") is Dictionary or not raw.get("pockets") is Dictionary or not raw.get("extensions") is Dictionary:return false
+ if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
  if raw.player.has("instance") or not raw.pockets.get("items") is Array:return false
  for section:Dictionary in [raw.fauna,raw.artifacts]:
   for id in section:
@@ -46,15 +48,17 @@ func _fail(reason:String)->bool:
 func capture(game:Node)->Dictionary:
  last_rejection=""
  var core:RefCounted=game.world_history.restore_core
- var raw:Dictionary=core.capture()
- if raw.is_empty() or core._validate(raw).is_empty():
+ var camera:=CameraProfile.capture(game)
+ if camera.is_empty():last_rejection="camera_contract";return {}
+ var raw:Dictionary=core.capture(true)
+ if raw.is_empty() or core._validate(raw,true).is_empty():
   last_rejection="core_"+core.last_rejection;return {}
  # Disk uses logical ids only; no process-local identity or model handle.
  raw=raw.duplicate(true);raw.player.erase("instance")
  for section:Dictionary in [raw.fauna,raw.artifacts]:
   for id:String in section:section[id].erase("instance")
  for row:Dictionary in raw.pockets.items:row.erase("instance");row.erase("model")
- var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot()}
+ var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
  if not valid_payload(result):last_rejection="payload";return {}
  return result
 
@@ -65,7 +69,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not game.has_meta(&"profile_import_staging") or game.get_meta(&"profile_import_staging")!=true:return _fail("not_staging")
  if not valid_payload(payload):return _fail("payload")
  var w:Node=game.world;var core:RefCounted=game.world_history.restore_core
- var fresh:Dictionary=core.capture()
+ var fresh:Dictionary=core.capture(true)
  if fresh.is_empty():return _fail("fresh_not_quiet")
  var raw:Dictionary=payload.core.duplicate(true)
  # This first slice covers the actual authored base roster and physical
@@ -106,8 +110,9 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
  # Existing core still performs full schema, geometry, custody, status,
  # identity, and module preflight. It is not weakened for a disk import.
- if not core.restore(raw):return _fail("core_"+core.last_rejection)
+ if not core.restore(raw,true):return _fail("core_"+core.last_rejection)
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
+ if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
  game.remove_meta(&"profile_import_staging")
  return true
 

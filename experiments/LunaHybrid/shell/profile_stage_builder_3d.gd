@@ -15,6 +15,7 @@ var staging_world:Node3D
 var staging_game:Node
 signal staging_started
 signal staging_validated
+signal staging_restored
 
 func _fail(reason:String)->bool:
  last_rejection=reason;_dispose();busy=false;return false
@@ -47,6 +48,37 @@ func _construct(source:Node)->bool:
  staging_game.set_meta(&"profile_import_staging",true)
  return true
 
+# Only the two actual authored regions are permitted in a portable record.
+# To stage a Lake snapshot, move the *new* staging actor to the authentic
+# meadow gate and run the existing transition (stage, camera, HUD and
+# support). The source is not touched. No secret location is fabricated.
+func _prepare_region(payload:Dictionary,source:Node)->bool:
+ var destination:Variant=payload.core.get("region")
+ if destination not in ["MEADOWS","DUPLICATION_LAKE"]:last_rejection="profile_region";return false
+ var lake:Node=staging_world.lake
+ var wanted:bool=destination=="DUPLICATION_LAKE"
+ if lake.inside==wanted:return true
+ # Builder always starts in Meadows; use the real gate transition.
+ if not wanted or lake.inside:last_rejection="profile_region";return false
+ var gate:Vector3=lake.gate_point()
+ if not staging_world.stage.is_walkable(gate) or staging_world.stage.in_water(gate):last_rejection="profile_gate_support";return false
+ staging_game.spatial_wand._move_player(gate+Vector3.UP*.1)
+ for i in 45:
+  await get_tree().physics_frame
+  await get_tree().process_frame
+  if not is_instance_valid(source) or get_tree().paused:last_rejection="staging_interrupted";return false
+  if lake.near_gate():break
+ if not lake.near_gate() or not lake.travel():last_rejection="profile_gate";return false
+ for i in 90:
+  await get_tree().physics_frame
+  await get_tree().process_frame
+  if not is_instance_valid(source) or get_tree().paused:last_rejection="staging_interrupted";return false
+  var core:RefCounted=staging_game.world_history.restore_core
+  var fresh:Dictionary=core.capture(true)
+  if not fresh.is_empty() and not core._validate(fresh,true).is_empty():return lake.inside and fresh.region==destination
+ last_rejection="profile_region_ground"
+ return false
+
 func _try_validate(source:Node,payload:Dictionary)->bool:
  last_rejection=""
  var profile:=Profile.new()
@@ -65,9 +97,11 @@ func _try_validate(source:Node,payload:Dictionary)->bool:
   var fresh:Dictionary=core.capture()
   if not fresh.is_empty() and not core._validate(fresh).is_empty():ready=true;break
  if not ready:last_rejection="staging_ground";_dispose();return false
+ if not await _prepare_region(payload,source):_dispose();return false
  staging_validated.emit()
  var ok:bool=profile.restore_staging(staging_game,payload)
  last_rejection=profile.last_rejection
+ if ok:staging_restored.emit()
  _dispose()
  return ok
 
