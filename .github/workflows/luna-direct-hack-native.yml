@@ -1,0 +1,55 @@
+name: LUNA 04 world-space density and native depth proof
+on:
+  push:
+    branches: [experiment/luna-direct-hack-proof-elio]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30, 60]
+    timeout-minutes: 18
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot and virtual display
+        run: |
+          sudo apt-get update -qq -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15
+          sudo apt-get install -y -o Acquire::Retries=2 -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15 xvfb xauth libgl1-mesa-dri
+          command -v ffmpeg || sudo apt-get install -y ffmpeg
+          curl -fsSL --connect-timeout 15 --max-time 120 --retry 2 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Native approved 04 comparison and moving-camera depth proof
+        working-directory: experiments/LunaHybrid
+        env:
+          HZ: ${{ matrix.hz }}
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/frames" "$GITHUB_WORKSPACE/raw_frames"
+          export LUNA_STRUCTURE_SLICE=1 LUNA_MODULE_FPS="$HZ"
+          export LUNA_WORLD_STREAM_PROOF="$GITHUB_WORKSPACE/raw_frames"
+          godot --headless --import > "$RUNNER_TEMP/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1600x1000x24' timeout 540 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$HZ" --script res://qa/underlayer_world_stream_3d.gd > "$GITHUB_WORKSPACE/frames/proof.log" 2>&1
+          cat "$GITHUB_WORKSPACE/frames/proof.log"
+          grep -q 'PASS WORLD-SPACE 04' "$GITHUB_WORKSPACE/frames/proof.log"
+          grep -q 'DENSITY PIXEL WITNESS' "$GITHUB_WORKSPACE/frames/proof.log"
+          grep -q 'DEPTH PIXEL WITNESS' "$GITHUB_WORKSPACE/frames/proof.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$GITHUB_WORKSPACE/frames/proof.log"
+          cp -a "$GITHUB_WORKSPACE/raw_frames/shots" "$GITHUB_WORKSPACE/frames/shots"
+          ffmpeg -y -v error -framerate "$HZ" -i "$GITHUB_WORKSPACE/raw_frames/frames/frame_%04d.png" -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart -an "$GITHUB_WORKSPACE/frames/LUNA-world-space-04-${HZ}Hz.mp4"
+          ffprobe -v error -show_entries format=duration -of default=nw=1 "$GITHUB_WORKSPACE/frames/LUNA-world-space-04-${HZ}Hz.mp4"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: world-stream-${{ matrix.hz }}
+          path: frames/
+          retention-days: 3
