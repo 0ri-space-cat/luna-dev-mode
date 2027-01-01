@@ -1,5 +1,4 @@
-extends "res://qa/artifact_custody.gd"
-const Stage=preload("res://world/hybrid_stage.gd")
+extends "res://qa/physical_hook_drag_3d.gd"
 func point_body(body:RigidBody3D)->Vector2:
 	var base:Vector2=w.camera.unproject_position(body.global_position)
 	for x in range(-12,13,2):
@@ -9,8 +8,13 @@ func point_body(body:RigidBody3D)->Vector2:
 	return Vector2.INF
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
-	Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
-	w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
+	Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_GRAVITY_ITEM_PROOF")
+	if OS.get_environment("LUNA_HOOK_SHELL")=="1":
+		host=Session.instantiate();host.preferences_path="user://gravity_items_%d.cfg"%hz
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path));root.add_child(host);current_scene=host;await frames(hz/2)
+		assert(host.set_display_mode("WINDOWED"));w=host.world;await frames(3)
+	else:
+		w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
 	g=w.gameplay;inv=g.inventory;ui=g.hud
 	for b in g.foxes.values():b.capture()
 	w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
@@ -19,6 +23,7 @@ func _test():
 	var r:Dictionary=inv.records["remote"];var body:RigidBody3D=r.body;var rid:RID=body.get_rid();var model:Node3D=r.model
 	await open_ring();await drag(wheel_point("remote"),valid_drop("remote"));await frames(hz)
 	assert(not inv.carried("remote") and body.get_contact_count()>0)
+	await shot("01-remote-ground")
 	tap(KEY_5);await frames(2)
 	var screen:=point_body(body);assert(screen.is_finite())
 	var start:Vector3=body.global_position;var p0:Vector3=w.player.global_position
@@ -29,10 +34,27 @@ func _test():
 	var shift_cursor:Vector2=w.camera.unproject_position(p0+Vector3(0.,0.,.78))
 	motion(shift_cursor,true);await frames(ceili(hz*.65))
 	assert(g.pull_held and absf(body.global_position.z-p0.z)>.24)
-	button(shift_cursor,false);await frames(hz)
+	await shot("02-held-by-gravity")
+	var released_at:Vector3=body.global_position
+	button(shift_cursor,false)
+	var lowest:=INF
+	for i in hz:
+		await physics_frame
+		var b:Basis=body.global_basis;var half:Vector3=r.collider.shape.size*.5
+		var extent:=absf(b.x.y)*half.x+absf(b.y.y)*half.y+absf(b.z.y)*half.z
+		var ground:float=w.stage.height_at(Vector2(body.global_position.x,body.global_position.z),-4.)
+		lowest=minf(lowest,body.global_position.y-extent-ground)
+		if i%maxi(1,hz/10)==0:await shot("fall-%03d"%i)
+	await process_frame
+	# A rescue teleport to the original drop point counts as FAILURE,
+	# even if the body happens to be grounded by the time E is pressed.
+	assert(lowest>-.09 and Vector2(body.global_position.x-released_at.x,body.global_position.z-released_at.z).length()<.45,str([lowest,body.global_position,released_at]))
+	print("Native gravity release lowest support gap=",lowest," same RID=",body.get_rid()==rid)
+	await shot("03-settled-where-released")
 	assert(not g.pull_held and inv._grounded(r) and body.get_rid()==rid)
 	# Same item can be picked up through original E.
 	await pickup("remote");assert(body.get_rid()==rid and g.held_mesh==model)
+	await shot("04-E-same-remote-in-hand")
 	# Real physical pocket object, test Q latch and release plus preservation
 	# of finite portions; fixture only creates a legal grounded item.
 	var p:Node=g.pockets
@@ -75,4 +97,4 @@ func _test():
 	var shape:=BoxShape3D.new();shape.size=Vector3(.4,1.4,.4);var c:=CollisionShape3D.new();c.shape=shape;wall.add_child(c);wall.global_position=(body.global_position+w.player.global_position)*.5+Vector3.UP*.5;await frames(2)
 	g.start_pull(body);assert(not g.pull_held)
 	wall.free();assert(p.portions("QA_GROUND_DONUT")==3 and body.get_rid()==rid)
-	print("PASS real physical remote and donut, same RID and model, cursor follow, Q latched and release, mass reverse anchor, pause and wall guards ",hz);quit()
+	print("PASS real physical remote and donut, same RID and model, cursor follow, Q latched and release, mass reverse anchor, pause and wall guards ",hz," shell=",is_instance_valid(host));quit()

@@ -55,11 +55,11 @@ func record(id:String)->Dictionary:
 	body.rest_enabled=id!="tamagotchi"
 	var placed:=Transform3D(orientation,Vector3.ZERO)*local_bounds
 	var shape:=BoxShape3D.new();shape.size=placed.size.max(Vector3.ONE*.045)
-	# Very flat wands can cross the one-sided triangulated lake support
-	# during a 30 Hz contact solve. Keep the actual bottom of the model on
-	# the contact plane, but give its invisible envelope enough thickness
-	# that the solver never swaps to the triangle's back side.
-	if id in ["wand","wand-copy"]:shape.size.y=maxf(.20,shape.size.y)
+	# Thin wands and the remote can cross a triangulated support during
+	# a 30 Hz drop solve, causing a physically false below-floor bounce.
+	# Use the existing wand envelope minimum; keep the art bottom and
+	# original mass, so a gravity release remains native without rescue.
+	if id in ["wand","wand-copy","remote"]:shape.size.y=maxf(.20,shape.size.y)
 	var collider:=CollisionShape3D.new();collider.shape=shape;body.add_child(collider)
 	var legacy_size:Vector3=(Transform3D(legacy_orientation,Vector3.ZERO)*local_bounds).size.max(Vector3.ONE*.045)
 	if id in ["wand","wand-copy"]:legacy_size.y=maxf(.20,legacy_size.y)
