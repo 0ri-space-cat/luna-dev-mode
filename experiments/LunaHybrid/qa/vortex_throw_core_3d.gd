@@ -33,7 +33,7 @@ func run():
  assert(not field.open_at(center+Vector3.UP*2.,9.))
  assert(field.open_at(center,9.) and not field.open_at(center,9.))
  await shot("01-open")
- for i in range(hz*4):
+ for i in range(hz*8):
   field.tick(1./hz,g.foxes)
   await frames(1)
   if i%hz==0:await shot("pull-%02d"%i)
@@ -53,5 +53,25 @@ func run():
  assert(not field.busy() and not b.vortex_captured and not b.stored and b.visible and b.get_rid()==rid)
  assert(b.global_position.distance_to(capture)<.06,str([capture,b.global_position]))
  await shot("03-restored")
+ # Capacity uses actual bodies, not mock identities. Four small fauna
+ # fit on the capture ring, fifth stays physical when all slots are occupied.
+ b.capture();await frames(3)
+ var group:Array[RigidBody3D]=[]
+ for i in range(5):
+  var a:=TAU*float(i)/4.
+  var p:=center+Vector3(cos(a),0.,sin(a))*(.21 if i<4 else .73)
+  var c:RigidBody3D=g.spawn_fox(p,{"size":.5,"ai_enabled":false})
+  assert(is_instance_valid(c),str(i));group.append(c)
+ await frames(hz)
+ for c in group:assert(c.grounded and c.can_vortex_capture())
+ assert(field.open_at(center,1.))
+ field.tick(1./hz,g.foxes);await frames(1)
+ assert(field.captured.size()==4 and not group[4].vortex_captured,str(field.captured.keys()))
+ await shot("04-capacity")
+ for i in range(hz+2):
+  field.tick(1./hz,g.foxes);await frames(1)
+ assert(not field.busy())
+ for c in group:assert(c.visible and not c.vortex_captured and not c.stored)
+ await shot("05-capacity-restored")
  print("PASS disabled R42 thrown core ",hz," shell ",is_instance_valid(host)," displacement ",before.distance_to(capture)," exact restore ",b.global_position.distance_to(capture))
  quit()
