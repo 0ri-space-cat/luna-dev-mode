@@ -1,0 +1,3800 @@
+{
+  "banks": {
+    "wand/aim/south": {
+      "status": "active_f6",
+      "source": "empty/idle/south.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/south",
+      "depth_reach": 47,
+      "sheet": "wand/facings/south.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            125.39,
+            212.5
+          ],
+          "grip": [
+            114,
+            170
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            131.34,
+            209.53
+          ],
+          "grip": [
+            118,
+            163
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            124.19,
+            216.11
+          ],
+          "grip": [
+            116,
+            174
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            136.5,
+            280
+          ],
+          "tip": [
+            130.35,
+            209.66
+          ],
+          "grip": [
+            117,
+            166
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/south_east": {
+      "status": "active_f6",
+      "source": "empty/idle/south_east.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "wand/aim/south_east/registered",
+      "depth_reach": 68,
+      "sheet": "wand/facings/south-east-whole-cels.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            175.68,
+            206.4
+          ],
+          "grip": [
+            135.36,
+            178.08
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            241.92,
+            136.32
+          ],
+          "grip": [
+            193.92,
+            137.76
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            203.04,
+            166.08
+          ],
+          "grip": [
+            154.56,
+            160.8
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140.5,
+            280
+          ],
+          "tip": [
+            197.28,
+            136.8
+          ],
+          "grip": [
+            151.2,
+            153.6
+          ],
+          "wand_visible": true
+        }
+      ],
+      "previous_sheet": "wand/facings/south_east.webp",
+      "palette_per_cel": true
+    },
+    "wand/aim/south_west": {
+      "status": "active_f6",
+      "source": "empty/idle/south_west.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/south_west",
+      "depth_reach": 68,
+      "sheet": "wand/facings/south_west.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            111,
+            133
+          ],
+          "grip": [
+            111,
+            133
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            27.41,
+            156.37
+          ],
+          "grip": [
+            81,
+            144
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            28.45,
+            200.99
+          ],
+          "grip": [
+            63,
+            172
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            140,
+            280
+          ],
+          "tip": [
+            48.45,
+            183.39
+          ],
+          "grip": [
+            89,
+            155
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/west": {
+      "status": "active_f6",
+      "source": "empty/idle/west.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/west",
+      "depth_reach": 0,
+      "sheet": "wand/facings/west.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            129,
+            133
+          ],
+          "grip": [
+            129,
+            133
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            20,
+            132
+          ],
+          "grip": [
+            75,
+            132
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            38.45,
+            200.99
+          ],
+          "grip": [
+            73,
+            172
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            139,
+            280
+          ],
+          "tip": [
+            43.29,
+            175.24
+          ],
+          "grip": [
+            87,
+            152
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/north_east": {
+      "status": "active_f6",
+      "source": "empty/idle/north_east.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/north_east",
+      "depth_reach": 66,
+      "sheet": "wand/facings/north_east.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            212.52,
+            172.25
+          ],
+          "grip": [
+            171,
+            152
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            248.43,
+            94.89
+          ],
+          "grip": [
+            199,
+            119
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            204.19,
+            190.69
+          ],
+          "grip": [
+            170,
+            163
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            237.05,
+            134
+          ],
+          "grip": [
+            187,
+            134
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/north_west": {
+      "status": "active_f6",
+      "source": "empty/idle/north_west.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/north_west",
+      "depth_reach": 66,
+      "sheet": "wand/facings/north_west.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            158,
+            134
+          ],
+          "grip": [
+            158,
+            134
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            35.45,
+            109.09
+          ],
+          "grip": [
+            80,
+            128
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            158,
+            134
+          ],
+          "grip": [
+            158,
+            134
+          ],
+          "wand_visible": false
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            137,
+            280
+          ],
+          "tip": [
+            44.07,
+            144.07
+          ],
+          "grip": [
+            89,
+            148
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/aim/north": {
+      "status": "active_f6",
+      "source": "empty/idle/north.webp",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/north",
+      "depth_reach": 39,
+      "sheet": "wand/facings/north.webp",
+      "frames": [
+        {
+          "phase": "ready",
+          "rect": [
+            0,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            221.79,
+            151.73
+          ],
+          "grip": [
+            180,
+            151
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "aim",
+          "rect": [
+            280,
+            0,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            217.13,
+            80.25
+          ],
+          "grip": [
+            190,
+            119
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "lower",
+          "rect": [
+            0,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            212.76,
+            174.11
+          ],
+          "grip": [
+            174,
+            160
+          ],
+          "wand_visible": true
+        },
+        {
+          "phase": "middle",
+          "rect": [
+            280,
+            280,
+            280,
+            280
+          ],
+          "foot": [
+            134,
+            280
+          ],
+          "tip": [
+            223.51,
+            117.38
+          ],
+          "grip": [
+            182,
+            135
+          ],
+          "wand_visible": true
+        }
+      ]
+    },
+    "wand/east-master": {
+      "status": "active_f6",
+      "source": "empty/idle/east.webp; corrected horizontal aim approved on 12 December; transition cels use the same anchored master",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 280,
+      "palette_key": "empty/idle/east",
+      "frames": [
+        {
+          "phase": "ready",
+          "file": "wand/east-master/ready.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            162.89,
+            219.33
+          ],
+          "grip": [
+            121.78,
+            179.65
+          ]
+        },
+        {
+          "phase": "aim",
+          "file": "wand/east-master/aim.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            204,
+            129
+          ],
+          "grip": [
+            147,
+            133
+          ]
+        },
+        {
+          "phase": "lower",
+          "file": "wand/east-master/lower.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            151.16,
+            228.51
+          ],
+          "grip": [
+            115.19,
+            184.11
+          ]
+        },
+        {
+          "phase": "middle",
+          "file": "wand/east-master/middle.png",
+          "foot": [
+            75,
+            280
+          ],
+          "tip": [
+            192.15,
+            180.47
+          ],
+          "grip": [
+            138.8,
+            160
+          ]
+        }
+      ]
+    },
+    "wand/recovered/east": {
+      "status": "archive_motion_reference",
+      "source": "Right Hand v3, 2026-12-09; East archive cels with masked pigment cleanup approved for F6 trial",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 478,
+      "frames": [
+        {
+          "file": "wand/recovered/east/cast_00.png",
+          "foot": [
+            395,
+            549
+          ],
+          "tip": [
+            522,
+            189
+          ],
+          "grip": [
+            472,
+            265
+          ]
+        },
+        {
+          "file": "wand/recovered/east/cast_01.png",
+          "foot": [
+            394,
+            549
+          ],
+          "tip": [
+            624,
+            237
+          ],
+          "grip": [
+            537,
+            269
+          ]
+        },
+        {
+          "file": "wand/recovered/east/cast_02.png",
+          "foot": [
+            395,
+            549
+          ],
+          "tip": [
+            568,
+            404
+          ],
+          "grip": [
+            508,
+            355
+          ]
+        }
+      ]
+    },
+    "wand/spell/east": {
+      "status": "inactive_preview",
+      "hand": "anatomical_right",
+      "allow_mirror": false,
+      "drawn_height": 473,
+      "frames": [
+        {
+          "file": "wand/spell/east/ready.webp",
+          "foot": [
+            243,
+            490
+          ],
+          "tip": [
+            365,
+            156
+          ],
+          "grip": [
+            317,
+            211
+          ]
+        },
+        {
+          "file": "wand/spell/east/level.webp",
+          "foot": [
+            243,
+            490
+          ],
+          "tip": [
+            438,
+            191
+          ],
+          "grip": [
+            360,
+            204
+          ]
+        },
+        {
+          "file": "wand/spell/east/lower.webp",
+          "foot": [
+            243,
+            490
+          ],
+          "tip": [
+            387,
+            325
+          ],
+          "grip": [
+            320,
+            284
+          ]
+        },
+        {
+          "file": "wand/spell/east/up.webp",
+          "foot": [
+            243,
+            490
+          ],
+          "tip": [
+            415,
+            138
+          ],
+          "grip": [
+            353,
+            177
+          ]
+        },
+        {
+          "file": "wand/spell/east/down.webp",
+          "foot": [
+            243,
+            490
+          ],
+          "tip": [
+            418,
+            290
+          ],
+          "grip": [
+            345,
+            265
+          ]
+        }
+      ],
+      "width_calibration": 1.09
+    },
+    "empty/walk/east": {
+      "atlas": "empty/motion-review/walk/east.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/east.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 207
+        }
+      ],
+      "stride_scale": 1.022
+    },
+    "empty/walk/north": {
+      "atlas": "empty/walk/registered/north.webp",
+      "status": "hand_verified",
+      "source_canvas": [
+        484,
+        638
+      ],
+      "pivot": [
+        242,
+        596
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            0,
+            484,
+            638
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            0,
+            638,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            638,
+            484,
+            638
+          ],
+          "ms": 183
+        }
+      ],
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
+      "retired_atlas": "review/empty/walk/north.webp",
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/north-whole.webp",
+      "pixel_density": 3.44,
+      "stride_scale": 1.01
+    },
+    "empty/walk/north_east": {
+      "atlas": "empty/walk/registered/north_east.webp",
+      "status": "hand_verified",
+      "source_canvas": [
+        484,
+        638
+      ],
+      "pivot": [
+        242,
+        596
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            0,
+            484,
+            638
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            0,
+            638,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            638,
+            484,
+            638
+          ],
+          "ms": 183
+        }
+      ],
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
+      "retired_atlas": "review/empty/walk/north_east.webp",
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/north_east-whole.webp",
+      "pixel_density": 3.44,
+      "stride_scale": 1.01
+    },
+    "empty/walk/north_west": {
+      "atlas": "empty/walk/registered/north_west.webp",
+      "status": "hand_verified",
+      "source_canvas": [
+        484,
+        638
+      ],
+      "pivot": [
+        242,
+        596
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            0,
+            484,
+            638
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            0,
+            638,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            638,
+            484,
+            638
+          ],
+          "ms": 183
+        }
+      ],
+      "hand_review_note": "Verified complete unarmed pose. Limb overlaps are authored in the source cel; only alignment and opaque microcontrast are prepared offline.",
+      "retired_atlas": "review/empty/walk/north_west.webp",
+      "registration": "whole_registered_f6",
+      "art_source": "empty/walk/north_east-whole.webp",
+      "pixel_density": 3.44,
+      "stride_scale": 1.01
+    },
+    "empty/walk/south": {
+      "atlas": "empty/motion-review/walk/south.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/south.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 273
+        }
+      ],
+      "stride_scale": 1.029
+    },
+    "empty/walk/south_east": {
+      "atlas": "empty/motion-review/walk/south_east.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        484,
+        638
+      ],
+      "pivot": [
+        242,
+        596
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 3.44,
+      "previous_atlas": "empty/walk/registered/south_east.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            0,
+            484,
+            638
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            0,
+            638,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            638,
+            484,
+            638
+          ],
+          "ms": 183
+        }
+      ],
+      "stride_scale": 1.02
+    },
+    "empty/walk/south_west": {
+      "atlas": "empty/motion-review/walk/south_west.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        484,
+        638
+      ],
+      "pivot": [
+        242,
+        596
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 3.44,
+      "previous_atlas": "empty/walk/registered/south_west.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            0,
+            484,
+            638
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            0,
+            638,
+            484,
+            638
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            484,
+            638,
+            484,
+            638
+          ],
+          "ms": 183
+        }
+      ],
+      "stride_scale": 1.02
+    },
+    "empty/walk/west": {
+      "atlas": "empty/motion-review/walk/west.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "empty/walk/registered/west.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 207
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 183
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 207
+        }
+      ],
+      "stride_scale": 1.022
+    },
+    "empty/run/east": {
+      "atlas": "empty/run/east.webp",
+      "status": "hand_verified",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        294,
+        385.0
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            588,
+            434
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            588,
+            0,
+            588,
+            434
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            434,
+            588,
+            434
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            588,
+            434,
+            588,
+            434
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting.",
+      "pixel_density": 2
+    },
+    "empty/run/north": {
+      "atlas": "empty/motion-review/run/north.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/north.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/north_east": {
+      "atlas": "empty/motion-review/run/north_east.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/north_east.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/north_west": {
+      "atlas": "empty/motion-review/run/north_west.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/north_west.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/south": {
+      "atlas": "empty/motion-review/run/south.webp",
+      "status": "playtest_f6",
+      "source_canvas": [
+        242,
+        319
+      ],
+      "pivot": [
+        121,
+        298
+      ],
+      "allow_mirror": false,
+      "registration": "whole_registered_f6",
+      "pixel_density": 1.72,
+      "previous_atlas": "review/empty/run/south.webp",
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            0,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            242,
+            319,
+            242,
+            319
+          ],
+          "ms": 120
+        }
+      ]
+    },
+    "empty/run/south_east": {
+      "atlas": "review/empty/run/south_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/run/south_west": {
+      "atlas": "review/empty/run/south_west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/run/west": {
+      "atlas": "empty/run/west.webp",
+      "status": "hand_verified",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        294,
+        385.0
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            588,
+            434
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            588,
+            0,
+            588,
+            434
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            434,
+            588,
+            434
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            588,
+            434,
+            588,
+            434
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "Original unarmed profile run explicitly approved from the archive comparison; frames restored without repainting.",
+      "pixel_density": 2
+    },
+    "wand/walk/east": {
+      "atlas": "review/wand/walk/east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/south_east": {
+      "atlas": "review/wand/walk/south_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/south": {
+      "atlas": "review/wand/walk/south.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/south_west": {
+      "atlas": "review/wand/walk/south_west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/west": {
+      "atlas": "review/wand/walk/west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/north_west": {
+      "atlas": "review/wand/walk/north_west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/north": {
+      "atlas": "review/wand/walk/north.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/walk/north_east": {
+      "atlas": "review/wand/walk/north_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 125,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/east": {
+      "atlas": "review/wand/run/east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/south_east": {
+      "atlas": "review/wand/run/south_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/south": {
+      "atlas": "review/wand/run/south.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/south_west": {
+      "atlas": "review/wand/run/south_west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/west": {
+      "atlas": "review/wand/run/west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/north_west": {
+      "atlas": "review/wand/run/north_west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 67,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 83,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 100,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/north": {
+      "atlas": "review/wand/run/north.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 91,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/run/north_east": {
+      "atlas": "review/wand/run/north_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 67,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 117,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 83,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 100,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "wand/cast/east": {
+      "atlas": "wand/cast/east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/south_east": {
+      "atlas": "wand/cast/south_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/south": {
+      "atlas": "wand/cast/south.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/south_west": {
+      "atlas": "wand/cast/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": false
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/west": {
+      "atlas": "wand/cast/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": false
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/north_west": {
+      "atlas": "wand/cast/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/north": {
+      "atlas": "wand/cast/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "wand/cast/north_east": {
+      "atlas": "wand/cast/north_east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 185,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 155,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 150,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "release_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "item/prism/east": {
+      "atlas": "item/prism/east.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "item/prism/south_east": {
+      "atlas": "review/item/prism/south_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "secondary empty fist in front"
+    },
+    "item/prism/south": {
+      "atlas": "review/item/prism/south.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "secondary empty fist in front"
+    },
+    "item/prism/south_west": {
+      "atlas": "item/prism/south_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "item/prism/west": {
+      "atlas": "item/prism/west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "item/prism/north_west": {
+      "atlas": "item/prism/north_west.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": false
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": false
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "item/prism/north": {
+      "atlas": "item/prism/north.webp",
+      "status": "source",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "casting phases / supported hold; leave unchanged"
+    },
+    "item/prism/north_east": {
+      "atlas": "review/item/prism/north_east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 85,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 365,
+          "prop_visible": true
+        },
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 110,
+          "prop_visible": true
+        }
+      ],
+      "hand": "anatomical_right",
+      "hold_frame": 0,
+      "use_frame": 1,
+      "hand_review_note": "rear diagonal prop visible; review occlusion and support"
+    }
+  },
+  "idle": {
+    "files": {
+      "north": "empty/idle/north.webp",
+      "north_east": "empty/idle/north_east.webp",
+      "north_west": "empty/idle/north_west.webp",
+      "south": "empty/idle/south.webp",
+      "east": "empty/idle/east.webp",
+      "west": "empty/idle/west.webp",
+      "south_east": "empty/idle/south_east.webp",
+      "south_west": "empty/idle/south_west.webp"
+    },
+    "anchor": "bottom_center",
+    "review": {
+      "south_east": {
+        "atlas": "review/empty/idle/south_east.webp",
+        "reason": "legacy raised empty fist"
+      },
+      "south_west": {
+        "atlas": "review/empty/idle/south_west.webp",
+        "reason": "legacy raised empty fist"
+      }
+    }
+  },
+  "cast_inbetweens": {
+    "space_scale": 0.4,
+    "directions": [
+      "east",
+      "west"
+    ],
+    "status": "preview_review"
+  },
+  "hand_state_contract": "hand_states.json",
+  "legacy_banks": {
+    "empty/run/east": {
+      "atlas": "review/empty/run/east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/run/west": {
+      "atlas": "review/empty/run/west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 120
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/walk/east": {
+      "atlas": "review/empty/walk/east.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    },
+    "empty/walk/west": {
+      "atlas": "review/empty/walk/west.webp",
+      "status": "review_hand_pose",
+      "source_canvas": [
+        840,
+        620
+      ],
+      "pivot": [
+        147,
+        192.5
+      ],
+      "allow_mirror": false,
+      "frames": [
+        {
+          "rect": [
+            0,
+            0,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            0,
+            294,
+            217
+          ],
+          "ms": 273
+        },
+        {
+          "rect": [
+            0,
+            217,
+            294,
+            217
+          ],
+          "ms": 117
+        },
+        {
+          "rect": [
+            294,
+            217,
+            294,
+            217
+          ],
+          "ms": 273
+        }
+      ],
+      "hand_review_note": "legacy movement draws a lifted empty hand; entire clip excluded pending new cels"
+    }
+  }
+}

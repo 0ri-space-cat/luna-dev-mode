@@ -1,0 +1,707 @@
+{
+  "schema": 1,
+  "run_stride_factor": 1.48,
+  "landing_seconds": 0.12,
+  "frames": {
+    "south/air": {
+      "file": "oni/jump/south-air.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/air": {
+      "file": "oni/jump/south_east-air.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/air": {
+      "file": "oni/jump/east-air.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/air": {
+      "file": "oni/jump/north_east-air.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/air": {
+      "file": "oni/jump/north-air.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/crouch": {
+      "file": "oni/jump/south-crouch.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/crouch": {
+      "file": "oni/jump/south_east-crouch.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/crouch": {
+      "file": "oni/jump/east-crouch.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/crouch": {
+      "file": "oni/jump/north_east-crouch.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/crouch": {
+      "file": "oni/jump/north-crouch.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/run-0": {
+      "file": "oni/run/south-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/run-0": {
+      "file": "oni/run/south_east-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/run-0": {
+      "file": "oni/run/east-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/run-0": {
+      "file": "oni/run/north_east-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/run-0": {
+      "file": "oni/run/north-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/run-1": {
+      "file": "oni/run/south-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/run-1": {
+      "file": "oni/run/south_east-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/run-1": {
+      "file": "oni/run/east-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/run-1": {
+      "file": "oni/run/north_east-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/run-1": {
+      "file": "oni/run/north-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/run-2": {
+      "file": "oni/run/south-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/run-2": {
+      "file": "oni/run/south_east-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/run-2": {
+      "file": "oni/run/east-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/run-2": {
+      "file": "oni/run/north_east-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/run-2": {
+      "file": "oni/run/north-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/run-3": {
+      "file": "oni/run/south-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/run-3": {
+      "file": "oni/run/south_east-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/run-3": {
+      "file": "oni/run/east-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/run-3": {
+      "file": "oni/run/north_east-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/run-3": {
+      "file": "oni/run/north-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/swim-0": {
+      "file": "oni/swim/south-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/swim-0": {
+      "file": "oni/swim/south_east-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/swim-0": {
+      "file": "oni/swim/east-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/swim-0": {
+      "file": "oni/swim/north_east-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/swim-0": {
+      "file": "oni/swim/north-0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/swim-1": {
+      "file": "oni/swim/south-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/swim-1": {
+      "file": "oni/swim/south_east-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/swim-1": {
+      "file": "oni/swim/east-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/swim-1": {
+      "file": "oni/swim/north_east-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/swim-1": {
+      "file": "oni/swim/north-1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/swim-2": {
+      "file": "oni/swim/south-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/swim-2": {
+      "file": "oni/swim/south_east-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/swim-2": {
+      "file": "oni/swim/east-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/swim-2": {
+      "file": "oni/swim/north_east-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/swim-2": {
+      "file": "oni/swim/north-2.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south/swim-3": {
+      "file": "oni/swim/south-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "south_east/swim-3": {
+      "file": "oni/swim/south_east-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "east/swim-3": {
+      "file": "oni/swim/east-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north_east/swim-3": {
+      "file": "oni/swim/north_east-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    "north/swim-3": {
+      "file": "oni/swim/north-3.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    }
+  }
+}
