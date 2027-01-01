@@ -60,7 +60,7 @@ var camera_pan:=Vector2.ZERO
 const UnderlayerActorStyle=preload("res://rendering/underlayer_actor_style_3d.gd")
 var _underlayer_actor_active:=false
 var _underlayer_glow:ColorRect
-var underlayer_data_stream:CanvasLayer
+var underlayer_data_stream:Node3D
 var _underlayer_actor_refresh:=0.
 func _refresh_underlayer_actors(dt:float,force:=false):
 	if not is_instance_valid(stage):return

@@ -4,6 +4,8 @@ extends CanvasLayer
 const FONT=preload("res://assets/meadows_slice/ui/font/CodeMono.ttf")
 const INK=Color("#4bc7ea")
 const GLYPHS="0123456789ABCDEF<>+=:/"
+const Stream=preload("res://rendering/underlayer_data_stream_3d.gd")
+var selected_stream:Node3D
 var world:Node3D
 var art:Node2D
 var mode:=0
@@ -14,8 +16,10 @@ var rng:=RandomNumberGenerator.new()
 func setup(w:Node3D):
  world=w;name="UnderlayerCodeConcepts";layer=1
  art=Node2D.new();add_child(art);art.draw.connect(_draw_code)
+ selected_stream=Stream.new();add_child(selected_stream);selected_stream.setup(w);selected_stream.enabled=false
 func choose(value:int):
  mode=clampi(value,0,5);clock=0.;art.queue_redraw()
+ selected_stream.enabled=mode==4;selected_stream.clock=0.;selected_stream._refresh_visibility()
 func _process(dt:float):
  if not is_instance_valid(world) or not is_instance_valid(world.stage):return
  if world.stage!=source_stage:_build_anchors()
@@ -80,8 +84,8 @@ func _draw_code():
    var c:=INK;c.a=.12
    art.draw_line(Vector2(0.,sweep),Vector2(size.x,sweep),c,1.0,true)
    art.draw_line(Vector2(0.,sweep+2.),Vector2(size.x,sweep+2.),Color(.12,.53,.73,.045),3.,true)
-  4: # The production renderer is exactly the selected concept.
-   preload("res://rendering/underlayer_data_stream_3d.gd").draw_strands(art,size,clock)
+  4: # The production renderer is the same true 3D stream instance.
+   pass
   5: # The living simulation broadcasts tiny state signals near real actors.
    var actors:Array[Node3D]=[world.player]
    for body in world.gameplay.foxes.values():
