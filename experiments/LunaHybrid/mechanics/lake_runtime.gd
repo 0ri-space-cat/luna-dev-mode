@@ -63,6 +63,7 @@ func arrive_via_portal(destination:Node3D):
 	world.gameplay.hud.set_location("DUPLICATION_LAKE" if inside else "MEADOWS")
 
 func _input(e:InputEvent):
+	if is_instance_valid(world) and is_instance_valid(world.temporal_realm) and world.temporal_realm.busy():return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay.phantom_wand) and world.gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return

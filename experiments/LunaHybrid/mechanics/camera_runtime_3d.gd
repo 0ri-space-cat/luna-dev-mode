@@ -29,12 +29,14 @@ func setup(g:Node):
  rng.seed=3017
 
 func region()->String:
+ if is_instance_valid(world.temporal_realm) and is_instance_valid(world.temporal_realm.realm) and world.temporal_realm.realm.active:return world.temporal_realm.realm.ID
  return "DUPLICATION_LAKE" if is_instance_valid(world.lake) and world.lake.inside else "MEADOWS"
 
 func allows_phantom_focus()->bool:
  return mode==FOLLOW and target_id.is_empty() and not released_luna
 
 func _candidate(id:String)->Node3D:
+ if region()=="META_WHITE_VOID":return null
  var body:Node3D=gameplay.foxes.get(id)
  if not is_instance_valid(body) and is_instance_valid(world.lake):body=world.lake.clones.get(id)
  if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree():return null

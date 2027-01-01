@@ -37,10 +37,10 @@ func _test():
  button(normal,true);motion(beyond);button(beyond,false);await frames(3)
  assert(g.world_clock.scale()==.1 and ui.hud.hourglass_secret_side()==0)
  await rate(1.)
- # Original right endpoint remains ordinary until complete superposition.
+ # The deliberate right overpull now enters the complete original secret.
  var right:Vector2=ui.hud.hourglass_arc_point(8.)
  button(right,true);motion(ui.hud.hourglass_secret_point(1));button(ui.hud.hourglass_secret_point(1),false);await frames(3)
- assert(g.world_clock.scale()==8. and not g.world_clock.superposition_active())
+ assert(g.world_clock.scale()==8. and g.world_clock.superposition_active())
  await rate(1.)
  await put_fox_at(Stage.ground_point(Vector2(725,455)))
  fox.record.set_parameter("behavior_mode","IDLE");fox.record.set_parameter("ai_enabled",true)

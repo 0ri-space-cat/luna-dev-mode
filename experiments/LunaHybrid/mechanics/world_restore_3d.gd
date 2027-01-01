@@ -232,6 +232,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet(portable_profile:=false)->bool:
+	if (g.world_clock.superposition_active() and not portable_profile) or (is_instance_valid(w.temporal_realm) and w.temporal_realm.busy()):return false
 	if is_instance_valid(g.time_forward) and g.time_forward.active():return false
 	if is_instance_valid(g.luna_nap) and g.luna_nap.active():return false
 	if w.player_outside:return false
@@ -356,6 +357,9 @@ func capture(portable_profile:=false)->Dictionary:
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
 	var saved:Dictionary={"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	# Ordinary F6 disk snapshots do retain the special clock flag. History
+	# still leaves a real gap and cannot use this portable-only witness.
+	if portable_profile and g.world_clock.superposition_active():saved.clock.superposition=true
 	if not g.wands.upgrade_witness.is_empty():saved.wand_upgrade=g.wands.upgrade_witness.duplicate(true)
 	var mist_clouds:Array=g.alchemy.mist.snapshot()
 	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
@@ -782,8 +786,9 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		luna_motion_plan=LunaMotion.plan(w,player,raw.get("temporal_luna_motion"),historical,history._active_luna_witness)
 		if luna_motion_plan.is_empty():return _fail("temporal_luna_motion")
 	var clock:Dictionary=raw.clock
-	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
+	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]) or not clock.get("superposition",false) is bool:return _fail("clock_schema")
 	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,0.,8.) or not bound(clock.effective,0.,8.) or not clock.affects_luna is bool:return _fail("clock")
+	if bool(clock.get("superposition",false)) and (not portable_profile or not is_equal_approx(float(clock.rate),8.)):return _fail("superposition_clock")
 	var stopped:bool=float(clock.rate)==0.
 	if stopped and float(clock.effective)!=0. or not stopped and (float(clock.rate)<.10 or float(clock.effective)<.10):return _fail("clock")
 	var luna_base:Variant=clock.get("luna_base",clock.effective if clock.affects_luna else 1.)
@@ -925,7 +930,7 @@ func _apply(plan:Dictionary):
 		# History only samples FOLLOW. Do not trigger the ordinary first
 		# visit opening-shot lock when this is an actual historical return.
 		g.camera_runtime.previous_region=raw.region
-	g.world_clock._rate=float(clock.rate);g.world_clock._effective_rate=float(clock.effective);g.world_clock.world_seconds=float(clock.seconds);g.world_clock.day_minute=float(clock.minute);g.world_clock.affects_luna=clock.affects_luna;g.world_clock._luna_base_rate=float(clock.get("luna_base",clock.effective if clock.affects_luna else 1.))
+	g.world_clock._rate=float(clock.rate);g.world_clock._superposition=bool(clock.get("superposition",false));g.world_clock._effective_rate=float(clock.effective);g.world_clock.world_seconds=float(clock.seconds);g.world_clock.day_minute=float(clock.minute);g.world_clock.affects_luna=clock.affects_luna;g.world_clock._luna_base_rate=float(clock.get("luna_base",clock.effective if clock.affects_luna else 1.))
 	g.gravity_index=int(raw.gravity_index);g.gravity_groups=raw.gravity_groups.duplicate(true);g.reverse_pull_threshold=float(raw.get("reverse_pull_threshold",3.))
 	var player:Dictionary=raw.player
 	w._write_body_size(float(player.size));w.size_goal=float(player.size_goal);w.size_velocity=float(player.size_velocity)
@@ -1091,7 +1096,7 @@ func _matches(plan:Dictionary)->bool:
 	if _canon(g.alchemy.supports.snapshot())!=_canon(raw.get("alchemy_supports",[])):return false
 	if not g.alchemy.supports.quiet():return false
 	if _canon(g.alchemy.item_glow.snapshot())!=_canon(raw.get("item_glows",ItemGlow.empty_state())):return false
-	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna:return false
+	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna or g.world_clock.superposition_active()!=bool(raw.clock.get("superposition",false)):return false
 	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false
 	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
 	var player_factor:float=float(raw.player.size)*w.BASE_SCALE/1.05

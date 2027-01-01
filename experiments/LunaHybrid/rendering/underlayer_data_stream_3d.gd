@@ -63,6 +63,7 @@ func _build_anchors():
   fall_spans.append((source.y+150.)*Stage.UNIT/Stage.C)
 func _refresh_visibility():
  if not is_instance_valid(world) or not is_instance_valid(world.stage) or not is_instance_valid(art):return
+ if is_instance_valid(world.temporal_realm) and world.temporal_realm.busy():art.hide();return
  if world.stage!=source_stage:_build_anchors()
  art.visible=enabled and world.stage.underlayer_visible and not world.stage.projection_debug
 func _process(dt:float):

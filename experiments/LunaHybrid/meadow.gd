@@ -27,6 +27,7 @@ var player_outside:=false
 var stage:Node3D
 var daylight:Node
 var gameplay:Node3D
+var temporal_realm:Node3D
 var lake:Node3D
 var camera:Camera3D
 var player:CharacterBody3D
@@ -152,6 +153,7 @@ func _ready():
 			add_child(tree);tree.name=tree.entity_id;tree.global_position=Stage.ground_point([Vector2(350,525),Vector2(1060,380)][i]);tree.authored_position=tree.global_position;tree.set_clock_source(gameplay);maples[tree.entity_id]=tree
 	daylight=preload("res://world/daylight_3d.gd").new();add_child(daylight);daylight.setup(self)
 	contact_shadow_renderer=preload("res://rendering/contact_shadows_3d.gd").new();add_child(contact_shadow_renderer);contact_shadow_renderer.setup(self)
+	temporal_realm=preload("res://mechanics/temporal_superposition_3d.gd").new();add_child(temporal_realm);temporal_realm.setup(self)
 
 func _element_magic_landed(kind:int,at:Vector3,size_value:float):
 	if kind in [13,14,15]:
@@ -259,6 +261,9 @@ func reset_visual_motion():
 	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
+	if is_instance_valid(temporal_realm) and temporal_realm.busy():
+		if temporal_realm.route_input(e):get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if player_outside:return
@@ -283,6 +288,9 @@ func _unhandled_key_input(e:InputEvent):
 	if e.keycode==KEY_F12 and e.pressed and not e.echo:gameplay.cycle_fox_body()
 
 func _unhandled_input(e:InputEvent):
+	if is_instance_valid(temporal_realm) and temporal_realm.busy():
+		if temporal_realm.route_input(e):get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if profile_staging:return
 	if player_outside:return
@@ -295,6 +303,16 @@ var _forward_before:=Vector3.ZERO
 var _forward_region:Node3D
 func _physics_process(real_dt:float):
 	if not is_instance_valid(player):return
+	if is_instance_valid(temporal_realm):
+		if temporal_realm.escaping():temporal_realm.tick_escape(real_dt);return
+		if is_instance_valid(temporal_realm.realm) and temporal_realm.realm.active:temporal_realm.realm.tick(real_dt);return
+		# F6 escape intent precedes all world-clock advancement on that tick.
+		if gameplay.world_clock.superposition_active() and gameplay.world_clock.affects_luna and not profile_staging:
+			var intention:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
+			if intention.length_squared()<.04 and gameplay.click_goal.is_finite() and gameplay.eyes_open():
+				var d:Vector3=gameplay.click_goal-player.global_position
+				if Vector2(d.x,d.z).length()>.09:intention=Vector2(d.x,d.z).normalized()
+			if temporal_realm.try_escape(intention):return
 	var pace:=1.
 	_forward_before=player.global_position;_forward_region=stage
 	if is_instance_valid(gameplay):
@@ -302,7 +320,8 @@ func _physics_process(real_dt:float):
 		pace=gameplay.world_clock.luna_scale()
 	var dt:=real_dt*pace
 	steps+=1
-	clock+=dt
+	clock+=gameplay.world_clock.idle_visual_delta(real_dt,dt) if is_instance_valid(gameplay) else dt
+	if is_instance_valid(temporal_realm):temporal_realm.sample(real_dt)
 	if player_outside:
 		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		_finish_outside_world(real_dt);return

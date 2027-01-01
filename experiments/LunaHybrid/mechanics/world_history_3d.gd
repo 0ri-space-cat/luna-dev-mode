@@ -36,7 +36,9 @@ func setup(g:Node):
 func count()->int:return _records.size()
 func reset():
 	_records.clear();bytes=0;now=0.;_next=0.;branch+=1
-func address(p:Vector3)->String:return "DUPLICATION_LAKE" if p.x>20. else "MEADOWS"
+func address(p:Vector3)->String:
+	if is_instance_valid(world.temporal_realm) and is_instance_valid(world.temporal_realm.realm) and world.temporal_realm.realm.is_walkable(p):return world.temporal_realm.realm.ID
+	return "DUPLICATION_LAKE" if p.x>20. else "MEADOWS"
 func _v(p:Vector3)->Variant:return [p.x,p.y,p.z] if p.is_finite() else null
 func _stage(p:Vector3)->Node3D:return world.lake.cave if p.x>20. else world.lake.meadow
 func _permanent_ground(b:Node3D)->bool:
@@ -123,6 +125,8 @@ func observe():
 	now=stamp;_trim()
 	if now+0.000001<_next:return
 	_next=now+INTERVAL
+	# Original F6 leaves a genuine history gap in superposition or White Void.
+	if gameplay.world_clock.superposition_active() or (is_instance_valid(world.temporal_realm) and world.temporal_realm.busy()):return
 	var captured:=_capture()
 	var encoded:=JSON.stringify(captured.state,"",true,true).to_utf8_buffer()
 	var witnesses:Dictionary=captured.witnesses
@@ -144,6 +148,7 @@ func checkpoint(seconds:float)->Dictionary:
 		return {"stamp":row.stamp,"age":now-float(row.stamp),"branch":branch,"state":state} if state is Dictionary else {}
 	return {}
 func echo_position(b:Node3D,seconds:float)->Vector3:
+	if gameplay.world_clock.superposition_active() or (is_instance_valid(world.temporal_realm) and world.temporal_realm.busy()):return Vector3.INF
 	if not is_instance_valid(b) or not is_finite(seconds) or seconds<=0. or seconds>60. or now<seconds:return Vector3.INF
 	var desired:=now-seconds
 	var previous:=now
@@ -173,6 +178,7 @@ func echo_position(b:Node3D,seconds:float)->Vector3:
 # copy, can authorize an atomic restore. Full-world UI remains disabled.
 func restore_checkpoint(choice:Dictionary)->bool:
 	last_restore_rejection=""
+	if gameplay.world_clock.superposition_active() or (is_instance_valid(world.temporal_realm) and world.temporal_realm.busy()):last_restore_rejection="superposition";return false
 	if choice.get("branch")!=branch or not (choice.get("stamp") is float or choice.get("stamp") is int):
 		last_restore_rejection="stale_choice";return false
 	var selected:Dictionary={}
