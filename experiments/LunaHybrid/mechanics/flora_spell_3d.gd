@@ -93,7 +93,7 @@ func _leaf(m:ImmediateMesh,at:Vector3,axis:Vector3,width:Vector3,length:float,in
  # A thin raised central vein in the leaf's own volume.
  _tube(m,PackedVector3Array([at+n*.003,top+n*.003,at+f*length*.92+n*.003]),length*.028,GREENS[4])
 # Cupped petals share the same stem anchor and open only at the growing tip.
-func _flower(m:ImmediateMesh,at:Vector3,face:Vector3,size:float):
+func _flower(m:ImmediateMesh,at:Vector3,face:Vector3,size:float,petal:=Color("#ff699c"),pollen:=Color("#ffda60")):
  if size<.01:return
  var axes:=_frame(face)
  var heart:=at+face*size*.86
@@ -103,7 +103,7 @@ func _flower(m:ImmediateMesh,at:Vector3,face:Vector3,size:float):
   var x:=face.cross(f)
   var base:=heart+f*size*.54 if i<5 else heart+face*size*.24
   var top:=base+face*size*.24
-  var color:=Color("#ff699c") if i<5 else Color("#ffda60")
+  var color:=petal if i<5 else pollen
   for j in 10:
    var a:=TAU*float(j)/10.;var b:=a+TAU/10.
    var d1:=x*sin(a)*.40+f*cos(a)*(.52 if i<5 else .36)

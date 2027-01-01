@@ -11,7 +11,7 @@ func run():
  fox.relocate_local(origin+Vector3.RIGHT*.90);turtle.relocate_local(origin+Vector3.FORWARD*1.1);axo.relocate_local(origin+Vector3.RIGHT*2.7);await frames(hz/2)
  g.health=70.;fox.hp=70;fox.record.set_parameter("health",70);turtle.hp=70;turtle.record.set_parameter("health",70);axo.hp=70;axo.record.set_parameter("health",70)
  var id:String=await brew(["Eterna","Flora","Hydro"]);await drink(id)
- assert(a.garden.active() and a.garden.calm(w.player) and a.garden.calm(fox) and a.garden.calm(turtle) and not a.garden.calm(axo))
+ assert(a.garden.active() and is_instance_valid(a.garden.art) and is_instance_valid(a.garden.field) and a.garden.art.mesh.get_surface_count()==1 and a.garden.field.mesh.get_surface_count()==1 and a.garden.calm(w.player) and a.garden.calm(fox) and a.garden.calm(turtle) and not a.garden.calm(axo))
  # A physical wall excludes one nearby target even inside radius.
  var wall:=StaticBody3D.new();wall.collision_layer=8;w.add_child(wall)
  var col:=CollisionShape3D.new();var sh:=BoxShape3D.new();sh.size=Vector3(.65,1.3,.12);col.shape=sh;wall.add_child(col);wall.global_position=(turtle.global_position+origin)*.5+Vector3.UP*.3
