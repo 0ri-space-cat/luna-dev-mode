@@ -363,6 +363,8 @@ func capture(portable_profile:=false)->Dictionary:
 	if not g.wands.upgrade_witness.is_empty():saved.wand_upgrade=g.wands.upgrade_witness.duplicate(true)
 	var mist_clouds:Array=g.alchemy.mist.snapshot()
 	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
+	var potion_puddles:Array=g.alchemy.puddles.snapshot()
+	if not potion_puddles.is_empty():saved.potion_puddles=potion_puddles
 	var garden:Dictionary=g.alchemy.garden.snapshot()
 	if not garden.is_empty():saved.garden=garden
 	var supports:Array=g.alchemy.supports.snapshot()
@@ -661,6 +663,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not g.alchemy.supports.valid_snapshot(raw.get("alchemy_supports",[]),portal_rows):return _fail("alchemy_support_schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
+	if not g.alchemy.puddles.valid_snapshot(raw.get("potion_puddles",[]),bodies):return _fail("potion_puddle_schema")
 	if portable_profile and not g.alchemy.ghost.valid_profile(raw.get("profile_ghost",{}),raw):return _fail("portable_ghost_schema")
 	if portable_profile and not g.alchemy.sink.valid_profile(raw.get("profile_sink",{}),raw,self):return _fail("portable_sink_schema")
 	var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
@@ -957,7 +960,7 @@ func _apply(plan:Dictionary):
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
 		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
 		if b.stored:g.capsule=b
-	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.supports.restore([]);g.alchemy.garden.restore(raw.get("garden",{}));g.alchemy.supports.restore(raw.get("alchemy_supports",[]))
+	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.supports.restore([]);g.alchemy.garden.restore(raw.get("garden",{}));g.alchemy.supports.restore(raw.get("alchemy_supports",[]));g.alchemy.puddles.restore(raw.get("potion_puddles",[]))
 	g.alchemy.configure_clock()
 	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained;g.wands.modes=raw.wand_modes.duplicate(true);g.wands.upgrade_witness=raw.get("wand_upgrade",{}).duplicate(true)
 	for id:String in raw.artifacts:
@@ -1092,6 +1095,7 @@ func _matches(plan:Dictionary)->bool:
 	var actual_statuses:=_status_capture()
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
 	if _canon(g.alchemy.mist.snapshot())!=_canon(raw.get("mist_clouds",[])):return false
+	if _canon(g.alchemy.puddles.snapshot())!=_canon(raw.get("potion_puddles",[])):return false
 	if _canon(g.alchemy.garden.snapshot())!=_canon(raw.get("garden",{})):return false
 	if _canon(g.alchemy.supports.snapshot())!=_canon(raw.get("alchemy_supports",[])):return false
 	if not g.alchemy.supports.quiet():return false
