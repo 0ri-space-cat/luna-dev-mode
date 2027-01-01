@@ -58,12 +58,12 @@ func test():
  # Actual reverse mouse carry across the boundary while held. The old
  # cel stays visible beyond clipping during the first half of the fairy.
  var native_pick:=alpha_outer(a,a.scene._self_click_bounds().get_center())
- var offset:=a._screen_foot()-native_pick
+ var offset:Vector2=a._screen_foot()-native_pick
  # The selected foot is outside Alpha, but completely on the real screen.
  # No video-only cursor trick, no invisible clipping at the display edge.
  var target_foot:=Vector2(140.,minf(host.size.y-18.,maxf(a.content_rect().end.y+12.,host.game_rect().end.y+8.)))
  assert(not a.contains(target_foot) and Rect2(Vector2.ZERO,host.size).has_point(target_foot))
- var outside:=target_foot-offset
+ var outside:Vector2=target_foot-offset
  motion(native_pick);button(native_pick,true)
  await held_path(native_pick,outside,ceili(hz*.34),"reverse-approach")
  assert(a.transition>=0. and not a.entering and a.held_transfer)
