@@ -46,7 +46,7 @@ func _facing(at:Vector3)->bool:
 func _valid_body(b:Node3D)->bool:
 	if not is_instance_valid(b) or b.is_queued_for_deletion() or not b.is_visible_in_tree() or (b.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
 	if b is Fox:return game.foxes.get(b.entity_id)==b and not b.stored and not b.portal_pending() and not b.earth_encased and not b.hand_carried and not b.mounted
-	return game.registered_hack_clone(b) and not b.portal_in_transit
+	return game.registered_hack_tree(b) or (game.registered_hack_clone(b) and not b.portal_in_transit)
 func _screen_of(b:Node3D)->Vector2:
 	return game.world.camera.unproject_position(b.global_position+Vector3.UP*b.collider.shape.height*.55)
 func _screen_reach()->float:
@@ -144,9 +144,9 @@ func _artifact_candidates()->Array[Dictionary]:
 	return out
 func _choose()->Dictionary:
 	var candidates:Array[Dictionary]=_artifact_candidates()
-	for b:Node3D in game.foxes.values()+game.world.lake.clones.values():
+	for b:Node3D in game.foxes.values()+game.world.lake.clones.values()+game.world.maples.values():
 		if _valid_body(b) and _facing(b.global_position) and game.ordinary_hack_reachable(b):
-			candidates.append({"kind":"body","id":b.entity_id,"body":b,"duration":COMPLEX})
+			candidates.append({"kind":"body","id":b.entity_id,"body":b,"duration":SIMPLE if game.registered_hack_tree(b) else COMPLEX})
 	var origin:Vector3=game.world.player.global_position
 	candidates.sort_custom(func(a,b):return a.body.global_position.distance_squared_to(origin)<b.body.global_position.distance_squared_to(origin))
 	if not candidates.is_empty():return candidates.front()
@@ -274,7 +274,7 @@ func _finish():
 				"compass","hourglass":_open_utility(row)
 func _pointed_body(screen:Vector2)->Node3D:
 	if game.hud.is_pointer_over_ui(screen):return null
-	var h:Dictionary=game.cursor_ray(screen,1|2|4)
+	var h:Dictionary=game.hack_scene_ray(screen)
 	var b:Node3D=h.get("collider")
 	return b if _valid_body(b) else null
 # Physical same-region cursor drag. The actual model is temporarily

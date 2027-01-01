@@ -5,6 +5,7 @@ extends RefCounted
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
+const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
@@ -217,6 +218,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
  if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
+ if not MapleProfile.restore_staging(w,raw.get("profile_maples",MapleProfile.default_state(w))):return _fail("maple_restore")
  if not DoorProfile.restore_staging(game.door_runtime,raw.get("profile_door",DoorProfile.empty_state(raw.region))):return _fail("door_restore")
  if not PortalProfile.restore_staging(game,raw.get("profile_portals",PortalProfile.empty_state())):return _fail("portal_restore")
  game.remove_meta(&"profile_import_staging")

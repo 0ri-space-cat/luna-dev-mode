@@ -7,7 +7,7 @@ const Maple=preload("res://world/maple_organic.gd")
 var world:Node3D
 var tree:CharacterBody3D
 func _ready():
- world=Meadow.instantiate();add_child(world)
+ world=Meadow.instantiate();world.authored_maples_enabled=false;add_child(world)
  set_variant(0)
  world.gameplay.hud.hack_commit.disconnect(world.gameplay.apply_hack)
  world.gameplay.hud.hack_commit.connect(_commit)

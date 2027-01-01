@@ -306,9 +306,19 @@ func aim_point(screen:Vector2)->Vector3:
 	if absf(ray.y)<.001:return origin+ray*10.
 	var dist:=maxf(0.,-origin.y/ray.y)
 	return origin+ray*dist
+# Same visible solid/crown contact for the cursor and travelling HACK.
+func hack_scene_ray(screen:Vector2)->Dictionary:
+	if not screen.is_finite():return {}
+	var origin:Vector3=world.camera.project_ray_origin(screen)
+	var ray:=PhysicsRayQueryParameters3D.create(origin,origin+world.camera.project_ray_normal(screen)*70.,1|2|4|16)
+	ray.exclude=[world.player.get_rid()];ray.collide_with_areas=true
+	var hit:=world.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not hit.is_empty() and hit.collider is Area3D and registered_hack_tree(hit.collider.get_parent()):hit.collider=hit.collider.get_parent()
+	return hit
 func spell_aim(screen:Vector2)->Vector3:
-	var hit:=cursor_ray(screen)
-	if not hit.is_empty() and (hit.collider is FoxBody or (spell==11 and registered_hack_clone(hit.collider)) or (hit.normal as Vector3).y<.60 or not world.player.is_on_floor()):
+	var hack_aim:bool=(cast_id if cast_button else spell)==11
+	var hit:=hack_scene_ray(screen) if hack_aim else cursor_ray(screen)
+	if not hit.is_empty() and (hit.collider is FoxBody or (hack_aim and (registered_hack_clone(hit.collider) or registered_hack_tree(hit.collider))) or (hit.normal as Vector3).y<.60 or not world.player.is_on_floor()):
 		return hit.position
 	# Ice may deliberately be aimed at visible ground, using the existing
 	# cursor (no new modifier). Upward/horizontal targeting remains intact:
@@ -347,6 +357,8 @@ func ordinary_hack_target(screen:Vector2)->RigidBody3D:
 	var hit:=cursor_ray(screen)
 	if not hit.is_empty() and hit.collider is FoxBody and ordinary_hack_reachable(hit.collider):return hit.collider
 	return null
+func registered_hack_tree(body:Node)->bool:
+	return is_instance_valid(body) and "entity_id" in body and world.maples.get(body.entity_id)==body
 func registered_hack_clone(body:Node)->bool:
 	return is_instance_valid(body) and "entity_id" in body and is_instance_valid(world.lake) and world.lake.clones.get(body.entity_id)==body
 func ordinary_hack_reachable(body:Node3D)->bool:
@@ -356,7 +368,7 @@ func ordinary_hack_reachable(body:Node3D)->bool:
 		if "earth_encased" in body and bool(body.earth_encased):return false
 	elif registered_hack_clone(body):
 		if body.portal_in_transit:return false
-	else:return false
+	elif not registered_hack_tree(body):return false
 	var p:Vector3=world.player.global_position
 	var b:Vector3=body.global_position
 	if (p.x>20.)!=(b.x>20.):return false
@@ -487,6 +499,11 @@ func _commit_luna_physics(values:Dictionary)->bool:
 	if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
 	hud.close_hack();return true
 func apply_hack(id:String,values:Dictionary):
+	if world.maples.has(id):
+		var tree:Node3D=world.maples[id]
+		var authorized:bool=hidden_hack.lease_valid(tree) if hidden_hack.owns_editor(id) else direct_hack.body_lease_valid(tree)
+		if not authorized or not tree.apply_changes(values):hud.editor.reject_value("size","Недостаточно места или недопустимое значение.");return
+		hud.close_hack();return
 	if id.begins_with("ITEM_"):pockets.commit_hud_item(id,values);return
 	if id=="BACKPACK":
 		if not direct_hack.system_lease_valid(id):return

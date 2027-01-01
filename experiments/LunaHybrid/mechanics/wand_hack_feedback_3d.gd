@@ -58,6 +58,7 @@ func setup(g:Node):
 func _resolve(id:String)->Node3D:
  if id=="LUNA":return game.world.player
  if game.foxes.has(id):return game.foxes[id]
+ if game.world.maples.has(id):return game.world.maples[id]
  if is_instance_valid(game.world.lake) and game.world.lake.clones.has(id):return game.world.lake.clones[id]
  if is_instance_valid(game.pockets) and game.pockets.owns(id):return game.pockets.records[id].get("body")
  if game.door_runtime.owns(id):return game.door_runtime._row(id).get("body")
@@ -74,6 +75,7 @@ func _resolve(id:String)->Node3D:
 
 func model_for(body:Node3D)->Node3D:
  if body==game.world.player:return game.world.girl
+ if game.registered_hack_tree(body):return body.rig
  return body.model if "model" in body else body.girl if "girl" in body else body
 
 func _subject_present(body:Node3D)->bool:
@@ -87,6 +89,7 @@ func _subject_present(body:Node3D)->bool:
 
 func allowed_mesh(body:Node3D,mesh:MeshInstance3D)->bool:
  if mesh.is_queued_for_deletion() or mesh.mesh==null:return false
+ if game.registered_hack_tree(body) and mesh==body.outline:return false
  # The player's separate real held artifact is not part of Luna's
  # silhouette. If a stamp owns material_overlay, leave that layer alone.
  if body==game.world.player and is_instance_valid(game.held_mesh) and (mesh==game.held_mesh or game.held_mesh.is_ancestor_of(mesh)):return false

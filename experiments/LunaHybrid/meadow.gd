@@ -3,6 +3,7 @@ signal luna_jumped
 signal magic_landed(kind:int,at:Vector3,size_value:float)
 const Stage=preload("res://world/hybrid_stage.gd")
 const LakeRuntime=preload("res://mechanics/lake_runtime.gd")
+const Maple=preload("res://world/maple_organic.gd")
 const Playtest=preload("res://mechanics/playtest_mechanics.gd")
 const BASE_SCALE:=.70
 const LunaModel=preload("res://luna/luna.gd")
@@ -14,6 +15,8 @@ const GRAVITY:=19.0
 const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
+var authored_maples_enabled:=true
+var maples:Dictionary={}
 var shell_host:Node
 var profile_staging:=false
 var player_outside:=false
@@ -107,6 +110,10 @@ func _ready():
 	add_child(gameplay)
 	gameplay.setup(self)
 	lake=LakeRuntime.new();add_child(lake);lake.setup(self)
+	if authored_maples_enabled:
+		for i in 2:
+			var tree:=Maple.new();tree.variant=i;tree.entity_id=["MEADOWS_MAPLE_ROUND","MEADOWS_MAPLE_TIERED"][i]
+			add_child(tree);tree.name=tree.entity_id;tree.global_position=Stage.ground_point([Vector2(350,525),Vector2(1060,380)][i]);tree.authored_position=tree.global_position;tree.set_clock_source(gameplay);maples[tree.entity_id]=tree
 	daylight=preload("res://world/daylight_3d.gd").new();add_child(daylight);daylight.setup(self)
 
 func _element_magic_landed(kind:int,at:Vector3,size_value:float):

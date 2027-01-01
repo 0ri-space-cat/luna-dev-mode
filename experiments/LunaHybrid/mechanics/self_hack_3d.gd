@@ -71,6 +71,7 @@ func other_target(screen:Vector2)->bool:
 	# A front/lateral physical target must win; don't rely on the player's
 	# collision capsule, which excludes tall hat/hair from the visible zone.
 	var hit:Dictionary=game.cursor_ray(screen,1|2|4)
+	if is_instance_valid(game.direct_hack) and game.registered_hack_tree(game.direct_hack._pointed_body(screen)):return true
 	if not hit.is_empty() and (hit.collider is RigidBody3D or hit.collider is CharacterBody3D):return true
 	return not game.inventory.pointed_tool(screen).is_empty() or not game.pockets.pointed(screen).is_empty()
 func can_hold(screen:Vector2)->bool:

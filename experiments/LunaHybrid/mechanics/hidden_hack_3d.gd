@@ -74,10 +74,12 @@ func _signal(at:Vector3,seconds:float,normal:=Vector3.ZERO)->Node3D:
 func _valid_body(body:Node)->bool:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or (body.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
 	if body is Fox:return not body.stored and not body.portal_pending() and not ("earth_encased" in body and bool(body.earth_encased)) and game.foxes.get(body.entity_id)==body
-	return game.registered_hack_clone(body) and not body.portal_in_transit
+	return game.registered_hack_tree(body) or (game.registered_hack_clone(body) and not body.portal_in_transit)
 func _leased_body(id:String)->Node:
 	var b:Node=game.foxes.get(id)
-	return b if is_instance_valid(b) else game.world.lake.clones.get(id)
+	if is_instance_valid(b):return b
+	b=game.world.lake.clones.get(id)
+	return b if is_instance_valid(b) else game.world.maples.get(id)
 func lease_valid(body:Node)->bool:
 	return not lease.is_empty() and not authority_lost and _authority() and _valid_body(body) and body.get_instance_id()==int(lease.get("instance",0)) and body.entity_id==str(lease.get("target","")) and body.global_position.distance_to(game.world.player.global_position)<=LEASE_REACH and is_instance_valid(game.hud.editor) and game.hud.editor.visible and game.hud.editor.id==body.entity_id
 func self_lease_valid()->bool:
@@ -114,8 +116,9 @@ func _flight(dt:float):
 	var a:Vector3=shot.global_position
 	var length:=minf(remaining,SPEED*dt)
 	var b:=a+heading*length
-	var mask:int=game.BODY_MASK|(2 if bounced else 0)
+	var mask:int=game.BODY_MASK|16|(2 if bounced else 0)
 	var ray:=PhysicsRayQueryParameters3D.create(a,b,mask)
+	ray.collide_with_areas=true
 	if not bounced:ray.exclude=[game.world.player.get_rid()]
 	var hit:=get_world_3d().direct_space_state.intersect_ray(ray)
 	if hit.is_empty():
@@ -124,6 +127,7 @@ func _flight(dt:float):
 		return
 	var point:Vector3=hit.position;var normal:Vector3=hit.normal
 	var body:Node=hit.collider
+	if body is Area3D and game.registered_hack_tree(body.get_parent()):body=body.get_parent()
 	remaining-=a.distance_to(point)
 	# Only explicitly authored reflective wall contacts may rebound; floor,
 	# invisible scene borders and the second wall contact are terminal.

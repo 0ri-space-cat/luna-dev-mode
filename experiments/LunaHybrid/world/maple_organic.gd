@@ -28,6 +28,7 @@ var anchor:=Vector3.ZERO
 var heading:=1.0
 var alive_time:=0.0
 var reorient_timer:=0.0
+var authored_position:=Vector3.INF
 var entity_id:="ITEM_MAPLE"
 var clock_source:Node
 var has_world_clock:=false
@@ -83,10 +84,11 @@ func set_alive(value:bool):
  if value==alive:return
  alive=value
  if alive:
-  anchor=global_position;heading=-1.;alive_time=0.
+  anchor=global_position;heading=-1.;alive_time=0.;reorient_timer=0.
   if not is_instance_valid(gait):
    gait=Gait.new();gait.name="RootArticulation";rig.add_child(gait);gait.build(Shape if variant==0 else TieredShape,variant)
   if not rig_active:
+   gait.phase=0.;gait.blend=0.
    gait.attach_to(model);gait.attach_to(outline);rig_active=true
 func set_tree_size(value:float)->bool:
  if value<.7 or value>1.3 or not is_finite(value):return false
@@ -100,12 +102,7 @@ func _physics_process(dt:float):
  dt*=sim
  spring_speed+=(requested_size-current_size)*165.*dt;spring_speed*=exp(-dt*15.0)
  current_size=clampf(current_size+spring_speed*dt,.68,1.32)
- var scale_factor:=current_size*BASE_SCALE
- rig.scale=Vector3.ONE*scale_factor
- pick.scale=Vector3.ONE*current_size
- var shape:=collider.shape as CapsuleShape3D
- shape.radius=stem_radius*scale_factor;shape.height=1.48*scale_factor
- collider.position=Vector3(.06,.74,0.)*scale_factor
+ _apply_size()
  if rig_active:
   var target_speed:=0.0
   if alive:
@@ -127,3 +124,37 @@ func _physics_process(dt:float):
   if not alive and gait.blend<=0.:
    velocity=Vector3.ZERO;gait.restore(model);gait.restore(outline);rig_active=false
  else:velocity=Vector3.ZERO
+
+func _apply_size():
+ var scale_factor:=current_size*BASE_SCALE
+ rig.scale=Vector3.ONE*scale_factor
+ pick.scale=Vector3.ONE*current_size
+ var shape:=collider.shape as CapsuleShape3D
+ shape.radius=stem_radius*scale_factor;shape.height=1.48*scale_factor
+ collider.position=Vector3(.06,.74,0.)*scale_factor
+func target_schema()->Dictionary:
+ var fields:Array[Dictionary]=[
+  {"id":"size","label":"SCALE","kind":"float","value":requested_size,"min":.7,"max":1.3,"step":.05,"caption_ru":"Размер"},
+  {"id":"color","label":"COLOR","kind":"float","value":hue,"min":0.,"max":1.,"step":.02,"caption_ru":"Оттенок листвы"},
+  {"id":"is_alive","label":"IS_ALIVE","kind":"bool","value":alive,"caption_ru":"Живой"}]
+ return {"title":"Клён","portrait":Pigment,"tabs":{"Облик":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+func _scale_clear(value:float)->bool:
+ var factor:=BASE_SCALE*value;var shape:=CapsuleShape3D.new();shape.radius=stem_radius*factor;shape.height=1.48*factor
+ var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.transform=Transform3D(Basis.IDENTITY,global_position+Vector3(.06,.74,0.)*factor+Vector3.UP*.025);q.collision_mask=1|2|4|8;q.exclude=[get_rid()]
+ return get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
+func apply_changes(values:Dictionary)->bool:
+ for key:String in values:
+  var v:Variant=values[key]
+  if key=="is_alive":
+   if not v is bool:return false
+  elif key in ["size","color"]:
+   if not (v is float or v is int) or not is_finite(float(v)):return false
+   if key=="size" and (float(v)<.7 or float(v)>1.3 or (float(v)>current_size and not _scale_clear(float(v)))):return false
+   if key=="color" and (float(v)<0. or float(v)>1.):return false
+  else:return false
+ if values.has("size"):set_tree_size(float(values.size))
+ if values.has("color"):set_tree_hue(float(values.color))
+ if values.has("is_alive"):set_alive(values.is_alive)
+ return true
+func quiet_root()->bool:return not alive and not rig_active and velocity.is_zero_approx() and absf(requested_size-current_size)<.0001 and absf(spring_speed)<.001
+func unchanged_root()->bool:return quiet_root() and global_position.distance_to(authored_position)<.002 and is_equal_approx(requested_size,1.) and is_zero_approx(hue)
