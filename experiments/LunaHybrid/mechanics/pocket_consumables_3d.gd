@@ -203,8 +203,8 @@ func install_food_size(r:Dictionary,value:float)->bool:
 # Shared authorized mutation: both the actual editor and absent Luna have
 # the same physical wand, same food, reach, support and target geometry.
 func request_food_size(r:Dictionary,value:float)->bool:
- if r.is_empty() or records.get(r.id,{})!=r or not gameplay.wands.hack_wand_developer() or selected() or busy() or not gameplay.eyes_open() or not valid_food_size(value) or r.slot<0 and not _reachable(r):return false
- var ordinary:bool=ui.editor.visible and (ui.editor.id==r.id and gameplay.active_tool=="wand" and r.slot<0 or ui.editor.id=="ITEM_"+r.id and gameplay.direct_hack.system_lease_valid(ui.editor.id) and r.slot>=0)
+ if r.is_empty() or records.get(r.id,{})!=r or not gameplay.wands.hack_wand_basic() or selected() or busy() or not gameplay.eyes_open() or not valid_food_size(value) or r.slot<0 and not _reachable(r):return false
+ var ordinary:bool=ui.editor.visible and (ui.editor.id==r.id and food_editor_valid(r.id) or ui.editor.id=="ITEM_"+r.id and gameplay.direct_hack.system_lease_valid(ui.editor.id) and r.slot>=0)
  var absent:bool=is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active() and gameplay.time_forward.subject==world.player and gameplay.active_tool=="time-button"
  if not ordinary and not absent:return false
  if is_equal_approx(value,float(r.size)) and not size_busy(r):return true
@@ -580,11 +580,15 @@ func deferred_slot_pointer(target:String,instance:int,origin:Vector2,at:Vector2,
   _finish_drag(at);_cancel_gestures()
  return true
 
+var food_editor_lease:Dictionary={}
+func food_editor_valid(id:String)->bool:
+ var r:Dictionary=records.get(id,{})
+ return not food_editor_lease.is_empty() and food_editor_lease.id==id and not r.is_empty() and r.kind=="food" and r.body.get_instance_id()==food_editor_lease.instance and gameplay.wands.hack_wand_token()==food_editor_lease.token and world.reset_count==food_editor_lease.reset and gameplay.direct_hack.authority() and gameplay.eyes_open() and _reachable(r) and not selected() and ui.editor.visible and ui.editor.id==id
 func open_editor(screen:Vector2)->bool:
  var id:=pointed(screen)
  if not owns(id):return false
  var r:Dictionary=records[id]
- if r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_developer() or gameplay.active_tool!="wand" or not gameplay.eyes_open():return true
+ if r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_basic() or gameplay.active_tool!="wand" or not gameplay.eyes_open():return true
  var fields:Array[Dictionary]=[{"id":"size","label":"SCALE","caption_ru":"Размер","kind":"float","min":FOOD_SIZE_MIN,"max":FOOD_SIZE_MAX,"step":.02,"value":r.size},{"id":"edible","label":"EDIBLE","caption_ru":"Съедобность","kind":"bool","value":r.edible},{"id":"portions","label":"PORTIONS","caption_ru":"Количество","kind":"int","min":0,"max":16,"step":1,"value":r.portions}]
  var has_heal:bool=not r.effects.is_empty()
  var dose:int=int(r.effects[0].value) if has_heal else 1
@@ -592,11 +596,12 @@ func open_editor(screen:Vector2)->bool:
  fields.append({"id":"HEAL_ENABLED","label":"HEAL","kind":"bool","value":has_heal})
  fields.append({"id":"HEAL_AMOUNT","label":"HEAL · AMOUNT","kind":"int","min":1,"max":100,"step":1,"value":dose})
  gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.show_tool(r.body.global_position)
+ food_editor_lease={"id":id,"instance":r.body.get_instance_id(),"token":gameplay.wands.hack_wand_token(),"reset":world.reset_count}
  ui.show_hack(id,{"title":"Пончик","portrait":preload("res://assets/meadows_slice/ui/inventory/items/donut.webp"),"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},screen)
  return true
 func commit(id:String,values:Dictionary)->bool:
  var r:Dictionary=records.get(id,{})
- if r.is_empty() or r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_developer() or not gameplay.eyes_open() or gameplay.active_tool!="wand" or not ui.editor.visible or ui.editor.id!=id:return false
+ if not food_editor_valid(id):return false
  var edible:bool=r.edible;var n:int=r.portions;var next_size:float=r.size
  var enabled:bool=not r.effects.is_empty()
  var value:int=int(r.effects[0].value) if enabled else 1

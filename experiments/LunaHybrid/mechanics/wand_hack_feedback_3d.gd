@@ -131,8 +131,16 @@ func allowed_mesh(body:Node3D,mesh:MeshInstance3D)->bool:
  if body==game.world.player and is_instance_valid(game.held_mesh) and (mesh==game.held_mesh or game.held_mesh.is_ancestor_of(mesh)):return false
  return true
 
+func _authorized(id:String)->bool:
+ if game.direct_hack.slot_lease_valid(id):return true
+ var body:Node3D=_resolve(id)
+ if game.direct_hack.owns_editor(id) and is_instance_valid(body) and (game.foxes.has(id) or game.world.maples.has(id)):
+  return game.direct_hack.body_lease_valid(body)
+ if game.hidden_hack.owns_editor(id) and is_instance_valid(body):return game.hidden_hack.lease_valid(body) if id!="LUNA" else game.hidden_hack.self_lease_valid()
+ if game.pockets.owns(id):return game.pockets.food_editor_valid(id)
+ return game.self_hack.authority()
 func _valid()->bool:
- if editor_id.is_empty() or not is_instance_valid(game) or not (game.self_hack.authority() or game.direct_hack.slot_lease_valid(editor_id)) or not game.eyes_open():return false
+ if editor_id.is_empty() or not is_instance_valid(game) or not _authorized(editor_id) or not game.eyes_open():return false
  if not game.hud.editor.visible or game.hud.editor.id!=editor_id:return false
  if game.wands.hack_wand_token()!=wand_token or game.world.stage.get_instance_id()!=stage_id or game.world.reset_count!=reset_id:return false
  if target_instance!=0:return _subject_present(target) and target.get_instance_id()==target_instance and _resolve(editor_id)==target
@@ -140,7 +148,7 @@ func _valid()->bool:
 
 func start(id:String)->bool:
  stop()
- if not is_instance_valid(game) or not (game.self_hack.authority() or game.direct_hack.slot_lease_valid(id)) or not game.eyes_open() or not game.hud.editor.visible or game.hud.editor.id!=id:return false
+ if not is_instance_valid(game) or not _authorized(id) or not game.eyes_open() or not game.hud.editor.visible or game.hud.editor.id!=id:return false
  editor_id=id;visual_id=game.direct_hack.lease.get("visual",id) if game.direct_hack.lease.get("id","")==id else id;wand_token=game.wands.hack_wand_token();stage_id=game.world.stage.get_instance_id();reset_id=game.world.reset_count
  target=null if visual_id=="WAND_SLOT" else _resolve(id)
  if target!=null and not _subject_present(target):target=null

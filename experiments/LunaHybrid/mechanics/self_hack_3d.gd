@@ -66,7 +66,9 @@ func zone(screen:Vector2)->bool:
 func authority()->bool:
 	return game.active_tool=="wand" and game.tool_is_carried("wand") and game.wands.hack_wand_developer()
 func controls(carried_wand_only:=false)->bool:
-	return (game.wands.hack_wand_developer() if carried_wand_only else authority()) and not game.world.player_outside and not game.world.window_slide.knockdown.active() and not game.modal() and not game.get_tree().paused and game.eyes_open() and not game.magic_held and not Input.is_key_pressed(KEY_SHIFT) and not game.portals.player_transit.active() and not game.camera_runtime.released_luna and not game.phantom_wand.active() and not game.door_runtime.busy() and not game.world.stage.underlayer_visible and not (is_instance_valid(game.hand_carry) and game.hand_carry.busy()) and not game.pockets.selected() and not game.pockets.busy() and game.inventory.dragging_id.is_empty() and game.hud.hud.dragged_item.is_empty() and game.health>0.
+	return (game.wands.hack_wand_developer() if carried_wand_only else authority()) and common_controls()
+func common_controls()->bool:
+	return not game.world.player_outside and not game.world.window_slide.knockdown.active() and not game.modal() and not game.get_tree().paused and game.eyes_open() and not game.magic_held and not Input.is_key_pressed(KEY_SHIFT) and not game.portals.player_transit.active() and not game.camera_runtime.released_luna and not game.phantom_wand.active() and not game.door_runtime.busy() and not game.world.stage.underlayer_visible and not (is_instance_valid(game.hand_carry) and game.hand_carry.busy()) and not game.pockets.selected() and not game.pockets.busy() and game.inventory.dragging_id.is_empty() and game.hud.hud.dragged_item.is_empty() and game.health>0.
 func other_target(screen:Vector2)->bool:
 	# A front/lateral physical target must win; don't rely on the player's
 	# collision capsule, which excludes tall hat/hair from the visible zone.

@@ -93,7 +93,7 @@ func apply_hack(id:String,values:Dictionary):
 	var direct:Node=world.gameplay.direct_hack
 	var direct_leased:bool=is_instance_valid(direct) and direct.owns_editor(id)
 	var valid_reach:bool=lease.lease_valid(b) if leased else direct.body_lease_valid(b) if direct_leased else world.gameplay.ordinary_hack_reachable(b)
-	if not is_instance_valid(b) or b.portal_in_transit or not valid_reach:return
+	if not world.gameplay.self_hack.authority() or not is_instance_valid(b) or b.portal_in_transit or not valid_reach:return
 	var p:=Params.new();var valid:Dictionary={}
 	for k:String in values:
 		if k not in ["size","speed","gravity_scale"] and (leased or k!="ai_enabled"):return

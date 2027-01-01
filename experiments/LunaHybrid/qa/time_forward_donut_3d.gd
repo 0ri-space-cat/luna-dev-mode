@@ -33,7 +33,9 @@ func run():
  await frames(hz)
  var r:Dictionary=p.records.DONUT;var fid:RID=r.body.get_rid();var model:Node3D=r.model;var count:int=p.records.size()
  var hero_rid:RID=w.player.get_rid();var f:Node=g.time_forward
- assert(g.wands.hack_wand_developer() and r.slot>=0)
+ var token:String=g.wands.hack_wand_token()
+ g.wands.modes[token]="PLAYFUL"
+ assert(g.wands.hack_wand_basic() and not g.wands.hack_wand_developer() and r.slot>=0)
  await drag_donut(r)
  assert(r.size==1. and p._reachable(r))
  var at:Vector3=r.body.global_position
@@ -51,7 +53,7 @@ func run():
  await shot("01-real-giant-donut-return")
  await _quiet()
  # Make the same donor small again through the player's real physical
- # editor. Now a second hour with no developer wand has a valid small
+ # editor. Now a second hour with no hack-capable wand has a valid small
  # donut but no authority. It must not resize or manufacture anything.
  g.select_tool("wand");await frames(3)
  var offset:Vector3=r.body.global_position-w.player.global_position
@@ -64,9 +66,8 @@ func run():
  click(ui.editor.global_position+Vector2(226,ui.editor.size.y-41));await frames(hz*2)
  assert(not ui.editor.visible and r.size==1. and not p.size_busy(r))
  g.select_tool("time-button");await frames(hz/2);await _quiet()
- var token:String=g.wands.hack_wand_token()
- g.wands.modes[token]="PLAYFUL"
- assert(not g.wands.hack_wand_developer())
+ g.wands.modes[token]="ORDINARY"
+ assert(not g.wands.hack_wand_basic())
  f.rng.seed=1234
  assert(f.begin_with_episodes());await _absent_elapsed(f)
  assert(f.result=="COMPLETED" and f.last_episode!="GIANT_DONUT" and r.size==1. and r.body.get_rid()==fid and p.records.size()==count)

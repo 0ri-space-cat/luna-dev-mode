@@ -79,7 +79,7 @@ func _valid_donut(r:Dictionary,center:Vector3,minimum:=false)->bool:
  var pose:Transform3D=game.pockets._resize_pose(r,float(r.size),true)
  return pose.origin.is_finite()
 func _donut_plan()->Dictionary:
- if donut_failed or not game.wands.hack_wand_developer() or game.pockets.selected() or game.pockets.busy():return {}
+ if donut_failed or not game.wands.hack_wand_basic() or game.pockets.selected() or game.pockets.busy():return {}
  var at:Vector3=f.subject.global_position
  var selected:Dictionary={};var best:=INF
  for r:Dictionary in game.pockets.records.values():
@@ -122,7 +122,7 @@ func _pick_donut_return(r:Dictionary)->Vector3:
  return best
 func _try_enlarge()->bool:
  var r:Dictionary=game.pockets.records.get(donut_id,{})
- if not game.wands.hack_wand_developer() or r.is_empty() or r.body.get_instance_id()!=donut_instance or not _valid_donut(r,f.subject.global_position) or not game.pockets._reachable(r):return false
+ if not game.wands.hack_wand_basic() or r.is_empty() or r.body.get_instance_id()!=donut_instance or not _valid_donut(r,f.subject.global_position) or not game.pockets._reachable(r):return false
  var offset:Vector3=r.body.global_position-f.subject.global_position
  world.girl.rotation.y=atan2(offset.x,offset.z)
  # Actual facing/contact and unobstructed physical food. The same
@@ -200,7 +200,7 @@ func drive(dt:float)->Variant:
       return Vector2(donut_return_goal.x-here.x,donut_return_goal.z-here.z).normalized()
     mode="";donut_failed=true
    else:return Vector2.ZERO
-  elif r.is_empty() or r.body.get_instance_id()!=donut_instance or not _valid_donut(r,f.subject.global_position) or not game.wands.hack_wand_developer() or f.remaining<2.8:
+  elif r.is_empty() or r.body.get_instance_id()!=donut_instance or not _valid_donut(r,f.subject.global_position) or not game.wands.hack_wand_basic() or f.remaining<2.8:
    mode="";donut_failed=true
   else:
    var at:Vector3=f.subject.global_position

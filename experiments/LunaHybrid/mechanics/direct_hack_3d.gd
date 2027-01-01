@@ -52,9 +52,10 @@ func setup(g:Node):
 	if is_instance_valid(game.world.shell_host):flags["WINDOW_LIMIT"]=true
 	feedback=preload("res://mechanics/wand_hack_feedback_3d.gd").new();add_child(feedback);feedback.setup(g)
 	outline=preload("res://mechanics/wand_selection_outline_3d.gd").new();add_child(outline);outline.setup(g)
-func authority()->bool:return game.self_hack.authority()
-func controls(slot:=false)->bool:return game.self_hack.controls(slot) and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
-func cursor_enabled()->bool:return bool(flags.HACK_VIA_CURSOR) and authority()
+func authority()->bool:return game.active_tool=="wand" and game.tool_is_carried("wand") and game.wands.hack_wand_basic()
+func advanced()->bool:return game.self_hack.authority()
+func controls(slot:=false)->bool:return (game.wands.hack_wand_developer() if slot else authority()) and game.self_hack.common_controls() and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
+func cursor_enabled()->bool:return bool(flags.HACK_VIA_CURSOR) and advanced()
 func busy()->bool:return not pending.is_empty() or not mouse_candidate.is_empty() or hud_down or not drag.is_empty()
 func _forward()->Vector3:
 	var f:Vector3=game.world.girl.global_basis.z;f.y=0.;return f.normalized()
@@ -64,7 +65,7 @@ func _facing(at:Vector3)->bool:
 func _valid_body(b:Node3D)->bool:
 	if not is_instance_valid(b) or b.is_queued_for_deletion() or not b.is_visible_in_tree() or (b.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
 	if b is Fox:return game.foxes.get(b.entity_id)==b and not b.stored and not b.portal_pending() and not b.earth_encased and not b.hand_carried and not b.mounted
-	return game.registered_hack_tree(b) or (game.registered_hack_clone(b) and not b.portal_in_transit)
+	return game.registered_hack_tree(b) or (advanced() and game.registered_hack_clone(b) and not b.portal_in_transit)
 func _screen_of(b:Node3D)->Vector2:
 	return game.world.camera.unproject_position(b.global_position+Vector3.UP*b.collider.shape.height*.55)
 func _screen_reach()->float:
@@ -200,6 +201,7 @@ func _choose()->Dictionary:
 	var origin:Vector3=game.world.player.global_position
 	candidates.sort_custom(func(a,b):return a.body.global_position.distance_squared_to(origin)<b.body.global_position.distance_squared_to(origin))
 	if not candidates.is_empty():return candidates.front()
+	if not advanced():return {}
 	var hud_target:=_near_hud()
 	if not hud_target.is_empty():return hud_target
 	var frame_point:=_frame_contact()
@@ -237,7 +239,7 @@ func begin_e()->bool:
 	# not a hidden wind-up timer, supplies the contact event.
 	return true
 func begin_self()->bool:
-	if not controls() or not e_down or not _choose().is_empty():return false
+	if not advanced() or not controls() or not e_down or not _choose().is_empty():return false
 	_stamp({"kind":"self_e","id":"LUNA","duration":SECRET_DISCOVERY});return true
 func self_progress()->float:
 	if pending.get("kind","") in ["self_e","self_mouse"]:
@@ -279,8 +281,16 @@ func cancel():
 	pending.clear();mouse_candidate.clear();mouse_down=false;hud_down=false;hud_press.clear()
 	_clear_hud_ink()
 	_clear_ink()
+# Only local ordinary bodies and physical food can retain basic authority.
+# Remote cursor, self, cloned avatars, tool-system and HUD leases remain advanced.
+func _row_basic(row:Dictionary)->bool:
+	if row.get("remote",false) or row.has("slot_tool"):return false
+	var kind:String=row.get("kind","")
+	var b:Node3D=row.get("body")
+	if kind=="food":return true
+	return (kind=="body" or row.get("ordinary_body",false)) and is_instance_valid(b) and (b is Fox or game.registered_hack_tree(b))
 func _same(row:Dictionary)->bool:
-	return (game.wands.hack_wand_developer() if row.has("slot_tool") else authority()) and _slot_same(row) and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
+	return (game.wands.hack_wand_developer() if row.has("slot_tool") else authority() if _row_basic(row) else advanced()) and _slot_same(row) and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
 func _valid_pending()->bool:
 	if not controls(pending.has("slot_tool")) or not _same(pending) or not _same_hud_item(pending):return false
 	var kind:String=pending.kind
@@ -305,7 +315,7 @@ func _open_body(b:Node3D,remote:bool):
 	if not _valid_body(b) or not controls():return
 	var spec:Dictionary=game.world.lake.clone_spec(b) if game.registered_hack_clone(b) else b.target_schema()
 	if remote and not game.ordinary_hack_reachable(b):spec["can_copy"]=false;spec["can_delete"]=false;spec["hide_identity_actions"]=true
-	lease={"id":b.entity_id,"instance":b.get_instance_id(),"body":b,"remote":remote,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	lease={"id":b.entity_id,"instance":b.get_instance_id(),"body":b,"ordinary_body":b is Fox or game.registered_hack_tree(b),"remote":remote,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 	game.click_goal=Vector3.INF;game.click_run=false
 	game.hud.show_hack(b.entity_id,spec,_screen_of(b))
 	last_target=b.entity_id
@@ -410,7 +420,7 @@ func _pointed_body(screen:Vector2)->Node3D:
 # location. Only a real checked dry landing commits a move. No substitute
 # sprite, body creation, hidden cross-region transport or early mutation.
 func _drag_allowed(b:Node3D)->bool:
-	if not controls() or not is_instance_valid(b) or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_sink_active"):return false
+	if not advanced() or not controls() or not is_instance_valid(b) or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_sink_active"):return false
 	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor() and not game.world.window_slide.active()
 	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b):return false
 	if b is Fox:return b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))
@@ -523,7 +533,7 @@ func route_world(e:InputEvent)->bool:
 			if not selected.is_empty() and not e.canceled and cursor_enabled() and controls() and _pointed_body(e.position)==selected.body:_open_body(selected.body,true)
 			return true
 		return false
-	if not controls() or game.hud.is_pointer_over_ui(e.position) or e.shift_pressed:return false
+	if not advanced() or not controls() or game.hud.is_pointer_over_ui(e.position) or e.shift_pressed:return false
 	if not cursor_enabled() and not flags.DRAG_ENTITIES and not flags.DRAG_PLAYER:return false
 	var b:=_pointed_body(e.position)
 	if is_instance_valid(b) and (cursor_enabled() or _drag_allowed(b)):
@@ -732,14 +742,18 @@ func end_editor_feedback():
 	if is_instance_valid(feedback):feedback.stop()
 	_clear_ink();_clear_hud_ink()
 func _process(dt:float):
-	if wand_pulse.active() and (wand_pulse.model!=game.held_mesh or not game.wands.hack_wand_developer()):wand_pulse.stop()
+	if wand_pulse.active() and (wand_pulse.model!=game.held_mesh or not game.wands.hack_wand_basic()):wand_pulse.stop()
 	wand_pulse.step(dt)
 	if is_instance_valid(outline):outline.step(dt)
 	if hud_flash>0.:
 		hud_flash-=dt
 		if hud_flash<=0.:_clear_hud_ink()
+	if game.hud.editor.visible and game.pockets.owns(game.hud.editor.id) and not game.pockets.food_editor_valid(game.hud.editor.id):game.hud.close_hack()
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
-	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not (game.wands.hack_wand_developer() if pending.has("slot_tool") else authority())):cancel()
+	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or (not pending.is_empty() and not _same(pending)) or (not drag.is_empty() and not _same(drag))):cancel()
+	if not lease.is_empty() and lease.has("ordinary_body") and not body_lease_valid(lease.body):
+		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
+		lease.clear()
 	if not lease.is_empty() and (lease.id in ["LUNA","VITALS","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID,FRAME_ID] or String(lease.id).begins_with("ITEM_")) and not system_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()

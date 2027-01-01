@@ -74,7 +74,7 @@ func _signal(at:Vector3,seconds:float,normal:=Vector3.ZERO)->Node3D:
 func _valid_body(body:Node)->bool:
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or (body.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
 	if body is Fox:return not body.stored and not body.portal_pending() and not ("earth_encased" in body and bool(body.earth_encased)) and game.foxes.get(body.entity_id)==body
-	return game.registered_hack_tree(body) or (game.registered_hack_clone(body) and not body.portal_in_transit)
+	return game.registered_hack_tree(body) or (launch_developer and _developer() and game.registered_hack_clone(body) and not body.portal_in_transit)
 func _leased_body(id:String)->Node:
 	var b:Node=game.foxes.get(id)
 	if is_instance_valid(b):return b

@@ -211,6 +211,8 @@ func pickup(body_id:String)->bool:
 # Hidden-effect transport consumes authority from the actual physical
 # instance and bank slot, never a transient legacy visual preview.
 func hack_wand_token()->String:return identity(retained_body)
+func hack_wand_basic()->bool:
+	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"]
 func hack_wand_developer()->bool:
 	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token())=="DEVELOPER"
 func can_cast_profile_spell(id:int)->bool:

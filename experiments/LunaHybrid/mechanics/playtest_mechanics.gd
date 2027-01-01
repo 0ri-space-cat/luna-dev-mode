@@ -401,7 +401,7 @@ func ordinary_hack_reachable(body:Node3D)->bool:
 		if not world.get_world_3d().direct_space_state.intersect_ray(step_ray).is_empty():return false
 	return true
 func open_hack(body:RigidBody3D):
-	if not tool_is_carried("wand") or not ordinary_hack_reachable(body) or not is_instance_valid(hud):return
+	if not direct_hack.authority() or not ordinary_hack_reachable(body) or not is_instance_valid(hud):return
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.45)
 	hud.show_hack(body.entity_id,body.target_schema(),world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
@@ -588,7 +588,7 @@ func apply_hack(id:String,values:Dictionary):
 	var body:RigidBody3D=foxes.get(id)
 	var leased:bool=is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id)
 	var direct_leased:bool=is_instance_valid(direct_hack) and direct_hack.owns_editor(id)
-	var valid:bool=hidden_hack.lease_valid(body) if leased else direct_hack.body_lease_valid(body) if direct_leased else ordinary_hack_reachable(body)
+	var valid:bool=hidden_hack.lease_valid(body) if leased else direct_hack.body_lease_valid(body) if direct_leased else direct_hack.authority() and ordinary_hack_reachable(body)
 	if not valid or not body.apply_changes(values):
 		rejected_edits+=1
 		if is_instance_valid(hud.editor):hud.editor.validation_error="Недостаточно места или недопустимое значение."
@@ -597,7 +597,7 @@ func apply_hack(id:String,values:Dictionary):
 	show_tool(body.global_position+Vector3.UP*.40)
 func copy_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not ordinary_hack_reachable(b) or b.in_stasis() or b.hand_carried or b.mounted:return
+	if not direct_hack.authority() or not ordinary_hack_reachable(b) or b.in_stasis() or b.hand_carried or b.mounted:return
 	for i in 10:
 		var a:=float(i)*TAU/10.
 		var target:Vector3=b.global_position+Vector3(cos(a),0.,sin(a))*(.65+b.size_current*.45)
@@ -610,7 +610,7 @@ func copy_entity(id:String):
 			hud.close_hack();return
 func delete_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
-	if not ordinary_hack_reachable(b) or b.hand_carried or b.mounted:return
+	if not direct_hack.authority() or not ordinary_hack_reachable(b) or b.hand_carried or b.mounted:return
 	if capsule==b:return
 	if pull_target==b:release_pull()
 	# A successful actual editor deletion of an authored identity creates
