@@ -152,11 +152,11 @@ func _artifact_at(b:CollisionObject3D)->Vector2:
 		var h:Dictionary=game.cursor_ray(p)
 		if h.get("collider")==b:return p
 	return Vector2.INF
-func _artifact_candidates()->Array[Dictionary]:
+func _artifact_candidates(require_facing:=true)->Array[Dictionary]:
 	var out:Array[Dictionary]=[]
 	for id:String in game.inventory.records:
 		var r:Dictionary=game.inventory.records[id];var b:RigidBody3D=r.body
-		if r.carried or not is_instance_valid(b) or not _facing(b.global_position):continue
+		if r.carried or not is_instance_valid(b) or (require_facing and not _facing(b.global_position)):continue
 		var can:bool=false
 		match id:
 			"wand","wand-copy":can=game.wands.can_edit(id)
@@ -168,13 +168,13 @@ func _artifact_candidates()->Array[Dictionary]:
 		if screen.is_finite():out.append({"kind":"tool","id":id,"body":b,"point":screen,"duration":INSTANT})
 	for id:String in game.pockets.records:
 		var r:Dictionary=game.pockets.records[id];var b:RigidBody3D=r.body
-		if r.kind!="food" or not is_instance_valid(b) or not _facing(b.global_position) or not game.pockets._reachable(r):continue
+		if r.kind!="food" or not is_instance_valid(b) or (require_facing and not _facing(b.global_position)) or not game.pockets._reachable(r):continue
 		var screen:=_artifact_at(b)
 		if screen.is_finite():out.append({"kind":"food","id":id,"body":b,"point":screen,"duration":INSTANT})
 	for row:Dictionary in [game.door_runtime.root_row]+game.door_runtime.ends:
 		if row.is_empty():continue
 		var b:CollisionObject3D=row.body
-		if not is_instance_valid(b) or not _facing(b.global_position) or not game.door_runtime._can_edit(row):continue
+		if not is_instance_valid(b) or (require_facing and not _facing(b.global_position)) or not game.door_runtime._can_edit(row):continue
 		var screen:=_artifact_at(b)
 		if screen.is_finite():out.append({"kind":"door","id":row.id,"body":b,"point":screen,"duration":INSTANT})
 	return out
@@ -267,9 +267,9 @@ func _valid_pending()->bool:
 	var kind:String=pending.kind
 	if kind=="body":
 		var b:Node3D=pending.body
-		return _valid_body(b) and _facing(b.global_position) and game.ordinary_hack_reachable(b)
+		return _valid_body(b) and game.ordinary_hack_reachable(b)
 	if kind in ["tool","food","door"]:
-		for c:Dictionary in _artifact_candidates():
+		for c:Dictionary in _artifact_candidates(false):
 			if c.id==pending.id and c.body==pending.body:pending.point=c.point;return true
 		return false
 	if kind=="cursor":return _cursor_near() and game.mouse_pos.distance_to(pending.point)<8.
