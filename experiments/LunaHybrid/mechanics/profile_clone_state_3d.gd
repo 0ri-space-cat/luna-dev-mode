@@ -49,10 +49,11 @@ static func validate(data:Variant,lake_serial:Variant,max_luna:int)->bool:
   var r:Variant=data.rows[id]
   if not r is Dictionary or r.size()!=26 or not r.has_all(["position","velocity","yaw","size","goal","spring","speed","gravity","ai","age","phase","amount","birth_exit","roaming_goal","first","curious","linger","region","rng","turn_time","action","portal_origin","portal_flee_goal","color","strength","epoch"]):return false
   var portal:bool=String(id).begins_with("LUNA_PORTAL_COPY_");var index:=_serial(id,"LUNA_PORTAL_COPY_" if portal else "LUNA_LAKE_COPY_")
-  # The first portable slice is Lake-born doubles. Interrupted-portal
-  # provenance and flight deserve their own actual gameplay test.
-  if portal:return false
-  if id=="LUNA_LAKE_COPY":
+  # The actual interrupted portal has its own persistent serial. The
+  # ordinary Lake counter cannot authorize a portal copy or vice versa.
+  if portal:
+   if index<=0 or index>int(data.portal_serial):return false
+  elif id=="LUNA_LAKE_COPY":
    if int(lake_serial)<1:return false
   elif index<2 or index>int(lake_serial):return false
   if not r.portal_origin is bool or not r.first is bool or not r.curious is bool or r.portal_origin!=portal or r.first!=(id=="LUNA_LAKE_COPY") or r.curious!=(not bool(r.first) and id.get_slice("_",3).to_int()%5==3):return false
