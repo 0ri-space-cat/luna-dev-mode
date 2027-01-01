@@ -149,7 +149,7 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	var decoded:Variant=JSON.parse_string(selected.encoded.get_string_from_utf8())
 	if not decoded is Dictionary or not decoded.get("core_restore_ready",false):
 		last_restore_rejection="unsupported_checkpoint";return false
-	if not restore_core.restore(decoded.core):
+	if not restore_core.restore(decoded.core,false,true):
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are
 	# destroyed only now. Process witnesses never cross the time branch.

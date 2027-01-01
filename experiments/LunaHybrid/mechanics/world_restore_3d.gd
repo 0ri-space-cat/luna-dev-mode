@@ -566,10 +566,12 @@ func _pockets_match(plan:Dictionary)->bool:
 		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (b.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (b.angular_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
 		if _canon(vec(r.last_support))!=_canon(state.last_support):return false
 	return true
-func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
+func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink"))):return _fail("region_or_schema")
+	var current_address:String=history.address(w.player.global_position)
+	var target_address:Variant=raw.get("region")
+	if raw.is_empty() or raw.get("version")!=1 or target_address not in ["MEADOWS","DUPLICATION_LAKE"] or (target_address!=current_address and (portable_profile or not cross_address)) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
@@ -677,6 +679,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	var planned:Array[Dictionary]=[]
 	g.alchemy.supports.append_geometry(raw.get("alchemy_supports",[]),planned)
 	var p:=read_vec(player.position)
+	if not p.is_finite() or history.address(p)!=raw.region:return _fail("player_region")
 	var factor:float=float(player.size)*w.BASE_SCALE/1.05
 	if not _capsule_geometry(planned,p,.21*factor,1.42*factor,excluded):return _fail("player_geometry")
 	var stored_ids:Array[String]=[]
@@ -771,6 +774,15 @@ func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vec
 func _apply(plan:Dictionary):
 	var raw:Dictionary=plan.raw;var clock:Dictionary=raw.clock
 	g.cancel_pointer();g._retire_held();g.held_name="";g.tool_show=0.;g.tool_blend=0.
+	if g.camera_runtime.region()!=raw.region:
+		# The entire destination is already resident in this world, and
+		# preflight validated its actual geometry. Reframe the existing
+		# region like a genuine portal, not travel() which resets Luna.
+		w.lake.arrive_via_portal(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow)
+		g.camera_runtime.return_to_luna()
+		# History only samples FOLLOW. Do not trigger the ordinary first
+		# visit opening-shot lock when this is an actual historical return.
+		g.camera_runtime.previous_region=raw.region
 	g.world_clock._rate=float(clock.rate);g.world_clock._effective_rate=float(clock.effective);g.world_clock.world_seconds=float(clock.seconds);g.world_clock.day_minute=float(clock.minute);g.world_clock.affects_luna=clock.affects_luna;g.world_clock._luna_base_rate=float(clock.get("luna_base",clock.effective if clock.affects_luna else 1.))
 	g.gravity_index=int(raw.gravity_index);g.gravity_groups=raw.gravity_groups.duplicate(true);g.reverse_pull_threshold=float(raw.get("reverse_pull_threshold",3.))
 	var player:Dictionary=raw.player
@@ -878,6 +890,7 @@ func _finish_structure(tx:Dictionary):
 
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
+	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
@@ -922,11 +935,17 @@ func _matches(plan:Dictionary)->bool:
 		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
 		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (r.body.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false
 	return true
-func restore(immutable:Dictionary,portable_profile:=false)->bool:
+func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)->bool:
 	if portable_profile and not g.get_meta(&"profile_import_staging",false):
 		last_rejection="profile_camera_not_staging";return false
-	var plan:=_validate(immutable,portable_profile)
+	# Only the immutable history selector opts into cross-address.
+	# Normal restore and staged portable profiles remain unchanged.
+	var cross:bool=cross_address and not portable_profile and immutable.get("region")!=history.address(w.player.global_position)
+	var plan:=_validate(immutable,portable_profile,cross)
 	if plan.is_empty():return false
+	var old_camera:Dictionary={}
+	if cross:
+		old_camera={"transform":w.camera.global_transform,"size":w.camera.size,"pan":w.camera_pan,"start":w.start_pos,"previous_region":g.camera_runtime.previous_region,"flash":g.camera_runtime.mode_flash,"reset":w.reset_count}
 	# Capture and validate current rollback before any mutation. A refused
 	# rollback means no mutation is attempted, even if target was valid.
 	var rollback:=_validate(capture(portable_profile),portable_profile)
@@ -938,7 +957,11 @@ func restore(immutable:Dictionary,portable_profile:=false)->bool:
 	if not _matches(plan):
 		_rollback_structure(tx)
 		_apply(rollback)
+		if cross:
+			w.camera.global_transform=old_camera.transform;w.camera.size=old_camera.size;w.camera_pan=old_camera.pan;w.start_pos=old_camera.start
+			g.camera_runtime.previous_region=old_camera.previous_region;g.camera_runtime.mode_flash=old_camera.flash;w.reset_count=int(old_camera.reset)
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
+	if cross:w.reset_count+=1
 	return true
