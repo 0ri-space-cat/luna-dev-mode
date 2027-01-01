@@ -50,6 +50,7 @@ func _status_capture()->Dictionary:
 	for id:String in sources:
 		var b:Node3D=sources[id];var player:bool=b==w.player
 		if not is_instance_valid(b) or b.is_queued_for_deletion():return {}
+		if not player and (not bound(b.life_suspended_remaining,0.,DoseProfile.DORMANT_LIMIT) or b.life_suspended_remaining>0. and (bool(b.get_parameter("alive")) or b.hp<=0)):return {}
 		var a:Dictionary=g.alchemy.state.get(b.get_instance_id(),{})
 		var social:Variant=b.get_meta("alchemy_social","")
 		var music:float=0. if player else b.music_sleep_remaining
@@ -303,7 +304,9 @@ func _extension_fingerprint()->Dictionary:
 	return out
 
 func _fauna_snapshot(b:RigidBody3D)->Dictionary:
-	return {"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"spawn_origin":str(b.get_meta(&"profile_spawn_origin","")),"spawn_parent":str(b.get_meta(&"profile_spawn_parent","")),"lake_copy_index":int(b.get_meta(&"profile_lake_copy_index",0)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+	var row:Dictionary={"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"spawn_origin":str(b.get_meta(&"profile_spawn_origin","")),"spawn_parent":str(b.get_meta(&"profile_spawn_parent","")),"lake_copy_index":int(b.get_meta(&"profile_lake_copy_index",0)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.angular_velocity/b.time_pace),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+	if b.life_suspended_remaining>0.:row.life_suspended=b.life_suspended_remaining
+	return row
 
 # Physical records are lazily allocated for tools already logically carried.
 # Retain a materialized hidden cache only if its current logical custody
@@ -679,6 +682,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 			var n:Dictionary=registry.normalize(state.species,key,value)
 			if not n.get("ok",false):return _fail("parameter_"+key)
 			params[key]=float(value) if record.parameters[key] is float else n.value
+		if state.has("life_suspended") and (not bound(state.life_suspended,.000000001,DoseProfile.DORMANT_LIMIT) or params.alive or not number(state.get("hp")) or float(state.hp)<=0.):return _fail("life_suspended")
 		if not Pursuit.valid_state(state.get("attack_cycle",{"phase":"","remaining":0.})):return _fail("attack_cycle")
 		if not state.get("attack_cycle",{}).get("phase","").is_empty() and (params.behavior_mode!="ATTACK" or not params.ai_enabled or state.stored):return _fail("attack_cycle")
 		normalized[id]=params
@@ -756,7 +760,7 @@ func _apply(plan:Dictionary):
 	g.capsule=null
 	for id:String in raw.fauna:
 		var state:Dictionary=raw.fauna[id];var b:RigidBody3D=g.foxes[id]
-		b.record.parameters=plan.normalized[id].duplicate(true);b.hp=int(state.hp);b.size_goal=float(state.goal);b.size_velocity=float(state.spring);b._write_size(float(state.size))
+		b.record.parameters=plan.normalized[id].duplicate(true);b.hp=int(state.hp);b.life_suspended_remaining=float(state.get("life_suspended",0.));b.size_goal=float(state.goal);b.size_velocity=float(state.spring);b._write_size(float(state.size))
 		b._world_restore_pending.clear();b.stored=state.stored;b.held=false;b.freeze=b.stored;b.collision_layer=0 if b.stored else 4;b.collision_mask=0 if b.stored else MASK;b.visible=not b.stored
 		b.set_time_pace(float(clock.effective)*_tempo_factor(raw.get("temporary_statuses",{}),id));b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 		var at:=read_vec(state.position);var vel:Vector3=read_vec(state.velocity)*b.time_pace;var ang:Vector3=read_vec(state.angular)*b.time_pace
@@ -879,6 +883,7 @@ func _matches(plan:Dictionary)->bool:
 		if b.paint_color!=Color.html(s.color) or absf(b.remote_hue-float(s.hue))>.001 or absf(b.size_goal-float(s.goal))>.001 or absf(b.size_velocity-float(s.spring))>.001 or absf(wrapf(b.model.rotation.y-float(s.yaw),-PI,PI))>.01 or (b.angular_velocity/b.time_pace).distance_to(read_vec(s.angular))>.02:return false
 		var shape:CapsuleShape3D=b.shape_at(float(s.size))
 		if absf(b.collider.shape.radius-shape.radius)>.001 or absf(b.collider.shape.height-shape.height)>.001:return false
+		if not is_equal_approx(b.life_suspended_remaining,float(s.get("life_suspended",0.))):return false
 		if b.global_position.distance_to(read_vec(s.position))>.003 or b.hp!=int(s.hp) or b.stored!=s.stored or absf(b.size_current-float(s.size))>.001 or b.sim_velocity().distance_to(read_vec(s.velocity))>.02 or _canon(_params(b))!=_canon(s.parameters) or b.collision_layer!=(0 if s.stored else 4):return false
 	if not _pockets_match(plan.pockets):return false
 	if not _same_keys(raw.artifacts,g.inventory.records):return false

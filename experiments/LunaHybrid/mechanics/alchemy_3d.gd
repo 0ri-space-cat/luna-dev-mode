@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["DORMANT","MAGNET","ANGEL_AURA","MIST","JET","GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -129,7 +129,7 @@ func dose_color(effects:Array)->Color:
 	if effects.any(func(e):return e.id=="GLIDE"):return Color("#bde4f5")
 	if effects.any(func(e):return e.id=="TITAN"):return Color("#f9b9a2")
 	if effects.any(func(e):return e.id=="STONE"):return Color("#e8cdb5")
-	if effects.any(func(e):return e.id=="MORI"):return Color("#a49ab8")
+	if effects.any(func(e):return e.id in ["MORI","DORMANT"]):return Color("#a49ab8")
 	if effects.any(func(e):return e.id=="ELECTRO"):return Color("#ffe783")
 	if effects.any(func(e):return e.id=="ICE"):return Color("#83c8f3")
 	if effects.any(func(e):return e.id=="CHILL"):return Color("#c1e9ff")
@@ -157,7 +157,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","MIST"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","DORMANT","MIST"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -366,7 +366,8 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 	var result:Dictionary={"ok":true}
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
-		if effect.id=="MORI" and not _mori_eligible(body):return {}
+		if effect.id in ["MORI","DORMANT"] and not _mori_eligible(body):return {}
+		if effect.id=="DORMANT" and (body.freeze or body.frozen>0. or body.has_meta("water_bubble") or body.has_meta("flora_rooted") or body.has_meta("alchemy_rooted")):return {}
 		if effect.id=="MIST" and not mist.valid_at(body.global_position):return {}
 		if effect.id=="STONE" and (gameplay.ride.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
 		if effect.id=="SHIFT":
@@ -408,6 +409,10 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"ICE":_ice(body,float(e.value),thrown)
 			"ELECTRO":electro.pulse(body,at,int(e.value))
 			"MORI":return _mori(body)
+			"DORMANT":
+				if not _mori(body):return false
+				body.life_suspended_remaining=float(e.value)
+				return true
 			"STONE":_start_stone(body,float(e.value))
 			"GLIDE":_start_glide(body,float(e.value))
 			"JET":_start_jet(body,float(e.value))
@@ -579,7 +584,9 @@ func _step_flights(dt:float):
 				roots.apply_at(roots.point_for(body,at),float(f.effects[0].value))
 			elif body is StaticBody3D and hit.normal.y>=.65:roots.apply_ground(at,float(f.effects[0].value))
 		elif _alive(body):_apply(body,f.effects,at,f.heading,true)
-		elif f.effects==[{"id":"CLEAR"}]:roots.release_body(body);item_glow.clear_body(body)
+		elif f.effects==[{"id":"CLEAR"}]:
+			if "life_suspended_remaining" in body and body.life_suspended_remaining>0. and body.resume_suspended_life():_clear(body)
+			roots.release_body(body);item_glow.clear_body(body)
 		elif f.effects.size()==1 and f.effects[0].id=="GLOW":item_glow.start_ground(body,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45);cold_surfaces.melt_at(at)

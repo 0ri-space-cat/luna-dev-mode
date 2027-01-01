@@ -58,6 +58,8 @@ var previous:=Vector3.ZERO
 var illusion_goal:=Vector3.INF
 var music_goal:=Vector3.INF
 var music_sleep_remaining:=0.
+# A reversible suspension is an ALIVE parameter lease, not magic stasis.
+var life_suspended_remaining:=0.
 var wander_dir:=Vector3.ZERO
 var wander_timer:=0.
 var pursuit=preload("res://mechanics/fauna_pursuit_3d.gd").new()
@@ -272,7 +274,13 @@ func apply_changes(changes:Dictionary)->bool:
 	if normalized.has("size"):size_goal=float(normalized.size)
 	if normalized.has("max_health"):hp=mini(hp,int(normalized.max_health))
 	if not bool(record.get_parameter("alive")):end_magic_stasis()
+	elif normalized.has("alive"):life_suspended_remaining=0.
 	_sync_physics()
+	return true
+func resume_suspended_life()->bool:
+	if life_suspended_remaining<=0. or stored or portal_pending() or held or hand_carried or mounted:return false
+	if not apply_changes({"alive":true}):return false
+	life_suspended_remaining=0.
 	return true
 func try_music_sleep(seconds:float)->bool:
 	if stored or held or portal_pending() or in_stasis() or not grounded or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<=0.:return false
@@ -445,6 +453,10 @@ func _physics_process(real_dt:float):
 		if is_instance_valid(model) and model.has_method("present_aggression"):model.present_aggression(false,"")
 		return
 	var dt:=real_dt*time_pace
+	if life_suspended_remaining>0.:
+		if bool(record.get_parameter("alive")):life_suspended_remaining=0.
+		elif life_suspended_remaining<=dt:resume_suspended_life()
+		else:life_suspended_remaining-=dt
 	phase_time+=dt
 	pursuit.social_shove_cooldown=maxf(0.,pursuit.social_shove_cooldown-dt)
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
