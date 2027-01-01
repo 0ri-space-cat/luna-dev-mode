@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["GLIDE","TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -118,6 +118,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="GLIDE"):return Color("#bde4f5")
 	if effects.any(func(e):return e.id=="TITAN"):return Color("#f9b9a2")
 	if effects.any(func(e):return e.id=="STONE"):return Color("#e8cdb5")
 	if effects.any(func(e):return e.id=="MORI"):return Color("#a49ab8")
@@ -193,8 +194,37 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s)
 	if s.has("baseline"):s.remaining=0.;_set_titan(body,false)
+func _glide_dry(body:Node3D)->bool:
+	var stage:Node3D=world.lake.cave if body.global_position.x>20. else world.lake.meadow
+	return not stage.liquid_contact(body.global_position)
+func _glide_attached(body:Node3D)->bool:
+	return gameplay.ride.busy() or gameplay.hand_carry.busy() if body==world.player else body.held or body.mounted or body.hand_carried
+func _start_glide(body:Node3D,seconds:float,restore:=false):
+	var s:=_binding(body);var fresh:=not s.has("glide_remaining")
+	s.glide_remaining=maxf(float(s.get("glide_remaining",0.)),seconds);body.set_meta("alchemy_glide_active",true)
+	if body!=world.player:body._sync_physics()
+	if not is_instance_valid(s.get("glide_art")):
+		var art:=preload("res://mechanics/alchemy_glide_art_3d.gd").new();body.add_child(art);s.glide_art=art
+	if fresh and not restore and not _glide_attached(body) and _glide_dry(body):
+		# Preserve F6's lift/jump speed ratio in this native movement scale.
+		if body==world.player and body.is_on_floor():body.set_meta("alchemy_glide_lift",true)
+		elif body!=world.player and body.grounded:body.sim_impulse(Vector3.UP*body.mass*world.JUMP*(90./295.))
+	_present_glide(body,s)
+func _present_glide(body:Node3D,s:Dictionary):
+	if not is_instance_valid(s.get("glide_art")):return
+	var is_luna:bool=body==world.player;var shape:CapsuleShape3D=world.collider.shape if is_luna else body.collider.shape
+	var airborne:bool=(not body.is_on_floor() if is_luna else not body.grounded) and not _glide_attached(body) and _glide_dry(body)
+	s.glide_art.present(shape.radius,shape.height,airborne,world.girl.rotation.y if is_luna else body.model.rotation.y)
+func _finish_glide(body:Node3D,s:Dictionary):
+	if is_instance_valid(s.get("glide_art")):s.glide_art.hide();s.glide_art.queue_free()
+	s.erase("glide_art");s.erase("glide_remaining")
+	if is_instance_valid(body):
+		var had_glide:=body.has_meta("alchemy_glide_active")
+		for meta in ["alchemy_glide_active","alchemy_glide_lift"]:
+			if body.has_meta(meta):body.remove_meta(meta)
+		if had_glide and body!=world.player:body._sync_physics()
 func _set_titan(body:Node3D,active:bool):
 	if not is_instance_valid(body):return
 	if active:body.set_meta("alchemy_titan_active",true)
@@ -284,6 +314,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"ELECTRO":electro.pulse(body,at,int(e.value))
 			"MORI":return _mori(body)
 			"STONE":_start_stone(body,float(e.value))
+			"GLIDE":_start_glide(body,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -627,11 +658,15 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_set_titan(body,false)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_set_titan(body,false)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
 		electro.advance_body(body,s,pace)
+		if s.has("glide_remaining"):
+			s.glide_remaining=maxf(0.,float(s.glide_remaining)-pace)
+			if s.glide_remaining<=.00001:_finish_glide(body,s)
+			else:_present_glide(body,s)
 		if s.has("stone_remaining"):
 			s.stone_remaining=maxf(0.,float(s.stone_remaining)-pace)
 			if s.stone_remaining<=.00001:_finish_stone(body,s)
@@ -695,7 +730,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining") and not s.has("ice_remaining") and not s.has("charge") and not s.has("stone_remaining") and not s.has("glide_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 

@@ -193,9 +193,15 @@ func apply_portal_size(value:float):
 var rider_load:=0.
 func own_mass()->float:return float(record.get_parameter("mass"))*(5. if has_meta("alchemy_titan_active") else 4. if has_meta("alchemy_stone_active") else 1.)
 func sync_effective_mass():mass=own_mass()+rider_load
+func glide_air()->bool:
+	if not has_meta("alchemy_glide_active") or held or hand_carried or mounted or stored or not is_instance_valid(brain):return false
+	var w:Node=brain.get_parent()
+	if not is_instance_valid(w) or not "lake" in w or not is_instance_valid(w.lake):return false
+	var stage:Node3D=w.lake.cave if global_position.x>20. else w.lake.meadow
+	return not stage.liquid_contact(global_position)
 func _sync_physics():
 	sync_effective_mass()
-	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace*(.24 if glide_air() else 1.)
 	physics_material_override.bounce=float(record.get_parameter("bounciness"))
 func set_time_pace(rate:float):
 	if is_equal_approx(rate,time_pace):return
@@ -207,7 +213,7 @@ func set_time_pace(rate:float):
 	time_pace=rate
 	linear_damp=_base_linear_damp*rate
 	angular_damp=_base_angular_damp*rate
-	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate*(.24 if glide_air() else 1.)
 
 func sim_velocity()->Vector3:return linear_velocity/time_pace
 func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)*(.52 if has_meta("alchemy_titan_active") else 1.)
@@ -447,7 +453,7 @@ func _physics_process(real_dt:float):
 	window_knockdown.tick(dt)
 	window_brace*=exp(-dt*9.)
 	if window_brace.length_squared()<.0001:window_brace=Vector3.ZERO
-	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
+	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace*(.24 if glide_air() else 1.)
 	# A critically near-damped spring with a small overshoot. Every visible
 	# step is also the actual capsule; growth never enters occupied geometry.
 	if absf(size_current-size_goal)>.001 or absf(size_velocity)>.005:
@@ -474,6 +480,7 @@ func _physics_process(real_dt:float):
 	query.exclude=[get_rid()]
 	var contact:=get_world_3d().direct_space_state.intersect_ray(query)
 	var canonical:=sim_velocity()
+	if glide_air():sim_force(Vector3.DOWN*canonical.y*4.*mass)
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
 	if _portal_grace<=0. and comic_nudge_grace<=0. and not window_knockdown.active() and not held and not has_meta("lake_birth_active") and not has_meta("flora_rooted") and not has_meta("alchemy_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:

@@ -308,8 +308,12 @@ func _physics_process(real_dt:float):
 	var was_on_floor:=player.is_on_floor()
 	if magic_jump_kind>=0 and (not is_instance_valid(gameplay) or not gameplay.magic_held or gameplay.active_tool!="wand" or gameplay.spell!=magic_jump_kind):
 		magic_jump_kind=-1
+	var glide:bool=player.has_meta("alchemy_glide_active") and not rooted and not ice_statue and not fallen_before and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)) and not gameplay.hand_carry.busy()
+	var glide_lift:bool=player.has_meta("alchemy_glide_lift")
+	if glide_lift:player.remove_meta("alchemy_glide_lift")
 	if was_on_floor and (portal_flight<=0. or player.velocity.y<=0.):
 		player.velocity.y=0.
+		if glide and glide_lift and not jump_queued:player.velocity.y=JUMP*(90./295.)
 		if jump_queued:
 			player.velocity.y=JUMP
 			luna_jumped.emit()
@@ -317,7 +321,9 @@ func _physics_process(real_dt:float):
 			if magic_jump_kind in [13,14,15]:_triad_jump_art(magic_jump_kind,player.global_position,physical_size,false)
 	else:
 		var g:float=gameplay.gravity_for("AFFECTS_LUNA")*gameplay.luna_gravity if is_instance_valid(gameplay) else 1.
-		player.velocity.y-=GRAVITY*g*dt
+		var vertical_accel:float=-GRAVITY*g
+		if glide:vertical_accel=vertical_accel*.24-player.velocity.y*4.
+		player.velocity.y+=vertical_accel*dt
 		# Hybrid presentation does not support a character leaving the image's physical layer.
 		if player.position.y>1.16 and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=0.
 	jump_queued=false
