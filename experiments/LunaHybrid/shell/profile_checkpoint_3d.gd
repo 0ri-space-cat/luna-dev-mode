@@ -5,6 +5,7 @@ extends RefCounted
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
+const Catalog=preload("res://mechanics/catalog_runtime_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const CONTRACT:="quiet_core_1"
 var last_rejection:=""
@@ -26,6 +27,48 @@ static func valid_payload(data:Dictionary)->bool:
  for row in raw.pockets.items:
   if not row is Dictionary or not row.get("id") is String or row.has("instance") or row.has("model"):return false
  return not _technical_plan(data.technical).is_empty()
+
+static func _catalog_serial(id:String,species:String)->int:
+ if not Catalog.FORMS.has(species):return -1
+ var prefix:="MEADOWS_"+species.to_upper()+"_"
+ if not id.begins_with(prefix):return -1
+ var suffix:=id.trim_prefix(prefix)
+ if not suffix.is_valid_int():return -1
+ var index:=suffix.to_int()
+ return index if index>0 and str(index)==suffix else -1
+
+static func _known_catalog(value:Variant)->bool:
+ return value is Dictionary and value.keys().all(func(k):return k is String and Catalog.FORMS.has(k) and value[k] is bool and value[k])
+
+# New logical ids are accepted only from the actual ordinary Catalog
+# contract. Base authored identities cannot vanish or be renamed here.
+# The native Core performs geometry, parameters and transactional creation.
+func _catalog_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
+ if not _integer(raw.get("serial")) or float(raw.serial)<float(fresh.serial) or float(raw.serial)>2147483647.:return {}
+ if raw.fauna.size()>Catalog.LIMIT or not raw.get("module_phases") is Dictionary:return {}
+ for id:String in fresh.fauna:
+  if not raw.fauna.has(id) or raw.fauna[id].get("species")!=fresh.fauna[id].species:return {}
+ var known:Variant=raw.extensions.get("catalog",{})
+ if not _known_catalog(known):return {}
+ var core:RefCounted=game.world_history.restore_core
+ var additions:Array[String]=[];var serials:Dictionary={}
+ for id:String in raw.fauna:
+  if fresh.fauna.has(id):continue
+  var row:Dictionary=raw.fauna[id];var species:Variant=row.get("species")
+  if not species is String or not known.has(species) or not row.get("components") is Dictionary or not row.get("roles") is Array or not row.get("tags") is Array or row.get("stored")!=false or row.get("catalog_printed")!=true:return {}
+  var index:=_catalog_serial(id,species)
+  if index<=int(fresh.serial) or index>int(raw.serial) or serials.has(index) or raw.module_phases.has(id):return {}
+  var at:Vector3=core.read_vec(row.get("position"))
+  if not at.is_finite() or not core._ordinary_catalog(id,row,game.world_history.address(at)):return {}
+  serials[index]=id;additions.append(id)
+ var last:Variant=raw.get("catalog_last_id","")
+ if not last is String:return {}
+ if not last.is_empty():
+  var last_serial:=-1
+  for species:String in Catalog.FORMS:
+   if known.has(species):last_serial=maxi(last_serial,_catalog_serial(last,species))
+  if last_serial<=int(fresh.serial) or last_serial>int(raw.serial) or (serials.has(last_serial) and serials[last_serial]!=last):return {}
+ return {"additions":additions,"known":known}
 
 static func _technical_plan(raw:Dictionary)->Dictionary:
  # Values pass the original reserve/history validator after JSON's numeric
@@ -72,14 +115,21 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  var fresh:Dictionary=core.capture(true)
  if fresh.is_empty():return _fail("fresh_not_quiet")
  var raw:Dictionary=payload.core.duplicate(true)
- # This first slice covers the actual authored base roster and physical
- # item custody. Other region/clone/portal/roster extensions remain
- # refused until their portable reconstruction has its own validator.
- if raw.get("region")!=fresh.region or raw.get("wand_duplicate")!=fresh.wand_duplicate or not _same(raw.get("wand_modes"),fresh.wand_modes) or not _same(raw.get("module_stock"),fresh.module_stock) or not _keys(raw.fauna,fresh.fauna):return _fail("portable_roster_or_progression")
- # Compare everything except the independently validated interface flags.
+ # Match authored base identities, then validate any ordinary additions
+ # against the real Catalog provenance, serial and known-form contract.
+ if raw.get("region")!=fresh.region or raw.get("wand_duplicate")!=fresh.wand_duplicate or not _same(raw.get("wand_modes"),fresh.wand_modes) or not _same(raw.get("module_stock"),fresh.module_stock):return _fail("portable_roster_or_progression")
+ var catalog_plan:=_catalog_additions(game,raw,fresh)
+ if catalog_plan.is_empty():return _fail("portable_roster_or_progression")
+ # Compare everything except the independently validated interface flags,
+ # discovered forms and default care metadata of actual ordinary additions.
  var ext:Dictionary=raw.extensions.duplicate(true);var live:Dictionary=fresh.extensions.duplicate(true)
  var want_cursor:Variant=ext.get("cursor",{});ext.erase("cursor");live.erase("cursor")
  var want_frame:Variant=ext.get("game_frame",true);ext.erase("game_frame");live.erase("game_frame")
+ ext.erase("catalog");live.erase("catalog")
+ if not ext.get("tama") is Dictionary or not ext.tama.get("pets") is Dictionary or not live.get("tama") is Dictionary or not live.tama.get("pets") is Dictionary or not _keys(ext.tama.pets,raw.fauna):return _fail("portable_extension")
+ for id:String in catalog_plan.additions:
+  if not ext.tama.pets.get(id) is Dictionary or not core._default_care(ext.tama.pets[id]):return _fail("portable_extension")
+  ext.tama.pets.erase(id)
  if not _same(ext,live) or not want_cursor is Dictionary or not want_frame is bool:return _fail("portable_extension")
  if not want_cursor.is_empty() and (not _keys(want_cursor,game.direct_hack.flags) or not want_cursor.values().all(func(v):return v is bool)):return _fail("cursor_schema")
  if not want_frame and not is_instance_valid(w.shell_host):return _fail("frame_context")
@@ -97,8 +147,11 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
   if id not in Tools.IDS and (id!="wand-copy" or not game.wands.duplicate_exists):return _fail("artifact_id")
   if not raw.artifacts[id] is Dictionary:return _fail("artifact_row")
  for id:String in raw.fauna:
-  if raw.fauna[id].get("species")!=fresh.fauna[id].species:return _fail("fauna_species")
-  raw.fauna[id].instance=fresh.fauna[id].instance
+  if fresh.fauna.has(id):raw.fauna[id].instance=fresh.fauna[id].instance
+  else:
+   # Explicit absent native instance sentinel, not a stored or forged RID.
+   # The strict construction path allocates a new actual body at commit.
+   raw.fauna[id].instance="0"
  raw.player.instance=fresh.player.instance
  # Rebuild legitimate lazy artifact bodies by their authored type, then
  # bind only those actual native instances to the existing strict core.
@@ -106,6 +159,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
   var live_record:Dictionary=game.inventory.record(id)
   if live_record.is_empty():return _fail("artifact_materialization")
   raw.artifacts[id].instance=str(live_record.body.get_instance_id())
+ game.catalog.known=catalog_plan.known.duplicate(true)
  for id:String in game.direct_hack.flags:game.direct_hack.flags[id]=want_cursor.get(id,false)
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
  # Existing core still performs full schema, geometry, custody, status,

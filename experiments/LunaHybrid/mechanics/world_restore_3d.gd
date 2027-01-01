@@ -157,7 +157,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 	return max_factor
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
-func _quiet(profile_camera:=false)->bool:
+func _quiet(portable_profile:=false)->bool:
 	if w.player_outside:return false
 	if w.window_slide.transient_active() or is_instance_valid(w.shell_host) and w.shell_host.window_inertia.active():return false
 	if is_instance_valid(g.hud) and g.hud.map_drag.busy():return false
@@ -176,7 +176,7 @@ func _quiet(profile_camera:=false)->bool:
 	if not g.time_echo.request.is_empty() or not g.spatial_wand.request.is_empty() or g.slap.age>=0. or g.camera_runtime.released_luna:return false
 	# A disk profile can explicitly preserve a player-only static camera.
 	# The history/rewind contract remains strictly FOLLOW, unchanged.
-	if g.camera_runtime.mode!=g.camera_runtime.FOLLOW and (not profile_camera or g.camera_runtime.mode!=g.camera_runtime.LOCKED or not g.camera_runtime.target_id.is_empty()):return false
+	if g.camera_runtime.mode!=g.camera_runtime.FOLLOW and (not portable_profile or g.camera_runtime.mode!=g.camera_runtime.LOCKED or not g.camera_runtime.target_id.is_empty()):return false
 	# CharacterBody floor-contact itself is not serializable yet. Only
 	# grounded Luna is accepted here; airborne rigid fauna retain momentum.
 	if not w.player.is_on_floor():return false
@@ -250,8 +250,8 @@ func _lazy_carried_record(id:String,r:Dictionary)->bool:
 	if b.get_parent()!=g.inventory or b.get_meta("artifact_id","")!=id or m.get_meta("artifact_id","")!=id or b.visible or not b.freeze or b.collision_layer!=0 or b.collision_mask!=0:return false
 	if m.get_parent()==b:return not m.visible
 	return m.get_parent()==w.girl.rig and m==g.held_mesh and g.held_name==id and g.active_tool==id
-func capture(profile_camera:=false)->Dictionary:
-	if not _quiet(profile_camera):return {}
+func capture(portable_profile:=false)->Dictionary:
+	if not _quiet(portable_profile):return {}
 	var p:CharacterBody3D=w.player
 	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
 	var tint:Variant=mat.get_shader_parameter("fabric_tint")
@@ -422,9 +422,9 @@ func _pockets_match(plan:Dictionary)->bool:
 		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (b.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (b.angular_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
 		if _canon(vec(r.last_support))!=_canon(state.last_support):return false
 	return true
-func _validate(raw:Dictionary,profile_camera:=false)->Dictionary:
+func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
-	if not _quiet(profile_camera):return _fail("unsupported_active_state")
+	if not _quiet(portable_profile):return _fail("unsupported_active_state")
 	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
@@ -457,7 +457,12 @@ func _validate(raw:Dictionary,profile_camera:=false)->Dictionary:
 	var creating:Array[String]=[];var removing:Array[String]=[]
 	for id:String in bodies:
 		if g.foxes.has(id):continue
-		if not bodies[id] is Dictionary or not _ordinary_catalog(id,bodies[id],raw.region) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
+		if not bodies[id] is Dictionary:return _fail("roster")
+		# A portable profile is not an in-world rewind. Its isolated,
+		# explicitly validated roster may have real printed fauna in either
+		# authored region. The ordinary temporal law stays same-region.
+		var address:String=history.address(read_vec(bodies[id].get("position"))) if portable_profile else raw.region
+		if not _ordinary_catalog(id,bodies[id],address) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
 		creating.append(id)
 	for id:String in g.foxes:
 		if bodies.has(id):continue
@@ -728,14 +733,14 @@ func _matches(plan:Dictionary)->bool:
 		var r:Dictionary=g.inventory.records[id];var s:Dictionary=raw.artifacts[id]
 		if r.carried!=s.carried or r.body.global_position.distance_to(read_vec(s.position))>.003 or r.body.collision_layer!=(0 if s.carried else 4) or (r.body.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(s.velocity))>.02:return false
 	return true
-func restore(immutable:Dictionary,profile_camera:=false)->bool:
-	if profile_camera and not g.get_meta(&"profile_import_staging",false):
+func restore(immutable:Dictionary,portable_profile:=false)->bool:
+	if portable_profile and not g.get_meta(&"profile_import_staging",false):
 		last_rejection="profile_camera_not_staging";return false
-	var plan:=_validate(immutable,profile_camera)
+	var plan:=_validate(immutable,portable_profile)
 	if plan.is_empty():return false
 	# Capture and validate current rollback before any mutation. A refused
 	# rollback means no mutation is attempted, even if target was valid.
-	var rollback:=_validate(capture(profile_camera),profile_camera)
+	var rollback:=_validate(capture(portable_profile),portable_profile)
 	if rollback.is_empty():last_rejection="rollback_preflight";return false
 	var tx:=_prepare_structure(plan)
 	if tx.is_empty():last_rejection="construction_preflight";return false
