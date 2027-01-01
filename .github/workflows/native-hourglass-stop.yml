@@ -1,0 +1,41 @@
+name: Native hourglass STOP parity
+on:
+  push:
+    branches: [proof/luna-hourglass-stop-elio]
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30, 60]
+        qa: [hourglass_stop_3d, hourglass_stop_restore_3d, hybrid_hourglass, world_restore_airborne_luna_3d, world_restore_consumed_pockets_3d, notebook_multi_3d]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y xvfb libgl1-mesa-dri
+          curl -fL --retry 4 https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip -o /tmp/godot.zip
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+          ln -s /tmp/godot/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          cd experiments/LunaHybrid
+          godot --headless --editor --import --path . >/tmp/import.log 2>&1
+      - env:
+          LUNA_MODULE_FPS: ${{ matrix.hz }}
+          LUNA_STOP_PROOF: ${{ github.workspace }}/proof
+          LUNA_NOTEBOOK_MULTI_PROOF: ${{ github.workspace }}/proof
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/proof"
+          cd experiments/LunaHybrid
+          set -o pipefail
+          timeout 300 xvfb-run -a -s '-screen 0 1280x720x24' godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps ${{ matrix.hz }} --script res://qa/${{ matrix.qa }}.gd 2>&1 | tee "$GITHUB_WORKSPACE/proof/run.log"
+          grep -q PASS "$GITHUB_WORKSPACE/proof/run.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stop-${{ matrix.qa }}-${{ matrix.hz }}
+          path: proof/
