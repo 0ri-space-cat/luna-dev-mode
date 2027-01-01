@@ -1,0 +1,64 @@
+name: F6 Physical item carrier final native proof
+on:
+  push:
+    branches: [proof/luna-3d-notebook-item-carrier-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Run actual Crystal workbench and prior independent programs
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_NOTEBOOK_F6_EDITOR_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 360 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_f6_editor_3d.gd > "$out/editor.log" 2>&1
+          cat "$out/editor.log"
+          grep -q 'PASS original Crystal workbench actual tools' "$out/editor.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/editor.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 7
+          grep -q "Crystal drag gesture dispatched actual card" "$out/editor.log"
+      - name: Real pocket host release contact pickup and consumed identity
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          export LUNA_NOTEBOOK_ITEM_PROOF="$out/item"
+          mkdir -p "$out/item"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 360 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_item_carrier_3d.gd > "$out/item.log" 2>&1
+          cat "$out/item.log"
+          grep -q 'PASS F6 native item host actual drop landing pickup consumption' "$out/item.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/item.log"
+          test "$(find "$out/item" -name '*.png' | wc -l)" = 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-3d-${{ matrix.fps }}-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
