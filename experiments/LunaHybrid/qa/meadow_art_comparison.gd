@@ -25,7 +25,7 @@ func _test():
 	await frames(24)
 	var shapes:Array[RID]=[]
 	for body:StaticBody3D in w.stage.collision_bodies:shapes.append(body.get_rid())
-	assert(w.stage.art_variant==3 and w.stage.alternative_plate.visible and not w.shadow.visible)
+	assert(w.stage.art_variant==3 and w.stage.alternative_plate.visible and w.shadow.visible)
 	await shot("00-new-default")
 	tap(KEY_F9);await frames(3)
 	assert(w.stage.art_variant==0)
@@ -37,7 +37,7 @@ func _test():
 	assert(w.stage.art_variant==2 and w.stage.alternative_plate.visible)
 	await shot("01b-adapted-2")
 	tap(KEY_F9);await frames(3)
-	assert(w.stage.art_variant==3 and w.stage.alternative_plate.visible and not w.shadow.visible)
+	assert(w.stage.art_variant==3 and w.stage.alternative_plate.visible and w.shadow.visible)
 	await shot("01c-adapted-3")
 	var base_face:int=w.gameplay.fox_face_variant
 	var fox:RigidBody3D=w.gameplay.foxes.values()[0]
@@ -63,10 +63,10 @@ func _test():
 			await shot("01f-blink-open");break
 	assert(closed and reopened)
 	tap(KEY_F10);await frames(3)
-	assert(w.contact_shadows_enabled and w.shadow.visible and w.fox_shadows.size()==1)
-	await shot("01d-contact-shadows")
+	assert(not w.contact_shadows_enabled and not w.shadow.visible and w.fox_shadows.values().all(func(n):return not n.visible))
+	await shot("01d-debug-no-contact-shadows")
 	tap(KEY_F10);await frames(3)
-	assert(not w.shadow.visible and not w.fox_shadows.values()[0].visible)
+	assert(w.contact_shadows_enabled and w.shadow.visible and not w.fox_shadows.is_empty())
 	# Point selected independently for each accessible side of the art.
 	for px:Vector2 in [Vector2(268,302),Vector2(1072,303),Vector2(546,175),Vector2(385,630)]:
 		var p:Vector3=w.stage.ground_point(px)
