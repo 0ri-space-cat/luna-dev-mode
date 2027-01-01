@@ -316,6 +316,7 @@ func spell_contact(spell:int,axis:Vector3):
 		0:
 			damage(8)
 			# A single real thermal status, never two simultaneous fire ticks.
+			if has_meta("alchemy_wet_active"):return
 			if has_meta("alchemy_burn_active"):set_meta("alchemy_burn_extend",2.2)
 			else:burned=2.2;burn_clock=.62
 		1:frozen=3.0
@@ -476,7 +477,8 @@ func _physics_process(real_dt:float):
 			mode={"FRIEND":"FOLLOW","LOVE":"FOLLOW","HOSTILE":"CHASE","AFRAID":"FLEE"}.get(record.get_parameter("luna_relation"),"WANDER")
 		var desired:=Vector3.ZERO
 		var speed:=drive_speed()
-		if social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
+		if has_meta("alchemy_wet_active") and (social=="RAGE" or mode in ["CHASE","ATTACK"]):pursuit.clear()
+		elif social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
 			desired=pursuit.alchemy_social(social,dt,speed)
 		elif mode=="WANDER":
 			pursuit.clear()

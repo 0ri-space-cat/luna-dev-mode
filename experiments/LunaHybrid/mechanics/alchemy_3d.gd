@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -111,6 +111,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="HYDRO"):return Color("#94d8ff")
 	if effects.any(func(e):return e.id=="ROOTS"):return Color("#b4df80")
 	if effects.any(func(e):return e.id=="GLOW"):return Color("#fff0ac")
 	if effects.any(func(e):return e.id=="HEAL" or e.id=="REGEN"):return Color("#e9add1")
@@ -134,7 +135,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -179,7 +180,7 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
@@ -217,6 +218,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"ENERGY":_start_energy(body,float(e.value))
 			"GLOW":_start_glow(body,float(e.value))
 			"ROOTS":roots.apply_at(body.global_position,float(e.value))
+			"HYDRO":_hydro(body,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -453,12 +455,36 @@ func _pyro(body:Node3D,seconds:float):
 	# invented free damage burst and fire at the same instant.
 	if body!=world.player and body.frozen>0.:
 		body.frozen=0.;return
-	if _in_water(body):return
+	if _in_water(body) or body.has_meta("alchemy_wet_active"):return
 	var s:=_binding(body)
 	var prior:float=body.burned if body!=world.player else 0.
 	if body!=world.player:body.burned=0.
 	s.burn_remaining=maxf(maxf(float(s.get("burn_remaining",0.)),seconds),prior)
 	body.set_meta("alchemy_burn_active",true)
+# F6 Thermal: a first Hydro dose extinguishes; a later clean dose
+# applies wetness. Frozen receivers are unaffected, never thawed with water.
+func _hydro(body:Node3D,seconds:float):
+	if body!=world.player and body.frozen>0.:return
+	var s:Dictionary=state.get(body.get_instance_id(),{})
+	if s.has("burn_remaining") or (body!=world.player and body.burned>0.):
+		if not s.is_empty():_finish_burn(body,s)
+		if body!=world.player:body.burned=0.;body.burn_smoke.clear_smoke()
+		elif is_instance_valid(luna_burn_visual):luna_burn_visual.clear_smoke()
+		gameplay.water_spell._new_splash(body.global_position+Vector3.UP*.27*_size(body),Vector3.UP)
+		return
+	_start_wet(body,seconds)
+func _start_wet(body:Node3D,seconds:float):
+	var s:=_binding(body)
+	s.wet_remaining=maxf(float(s.get("wet_remaining",0.)),seconds)
+	if not is_instance_valid(s.get("wet_art")):
+		var art:=preload("res://mechanics/alchemy_wet_art_3d.gd").new();body.add_child(art);art.setup(gameplay,body);s.wet_art=art
+	body.set_meta("alchemy_wet_active",true)
+	s.wet_art.present(float(s.wet_remaining),0.)
+	if body!=world.player:body.pursuit.clear()
+func _finish_wet(body:Node3D,s:Dictionary):
+	if is_instance_valid(s.get("wet_art")):s.wet_art.hide();s.wet_art.queue_free()
+	s.erase("wet_art");s.erase("wet_remaining")
+	if is_instance_valid(body) and body.has_meta("alchemy_wet_active"):body.remove_meta("alchemy_wet_active")
 func _finish_burn(body:Node3D,s:Dictionary):
 	if is_instance_valid(body):
 		if body.has_meta("alchemy_burn_active"):body.remove_meta("alchemy_burn_active")
@@ -474,10 +500,14 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		if s.has("wet_remaining"):
+			s.wet_remaining=maxf(0.,float(s.wet_remaining)-pace)
+			if s.wet_remaining<=.00001 or (body!=world.player and body.frozen>0.):_finish_wet(body,s)
+			elif is_instance_valid(s.wet_art):s.wet_art.present(float(s.wet_remaining),pace)
 		if s.has("glow_remaining"):
 			s.glow_remaining=maxf(0.,float(s.glow_remaining)-pace)
 			if s.glow_remaining<=.00001:_finish_glow(body,s)
@@ -519,7 +549,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 
