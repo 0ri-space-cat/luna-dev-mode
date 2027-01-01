@@ -21,7 +21,7 @@ func _player_radius()->float:return world.collider.shape.radius
 func _body_radius(b:RigidBody3D)->float:return b.collider.shape.radius
 func _body_height(b:RigidBody3D)->float:return b.collider.shape.height
 func _allowed()->bool:
- if world.player.has_meta("alchemy_ghost_active") or world.player.has_meta("alchemy_rooted") or world.player.has_meta("alchemy_titan_active") or game.modal() or not game.eyes_open() or game.portals.player_transit.active() or game.door_runtime.busy() or game.flute.playing or game.camera_runtime.released_luna or game.slap.busy() or game.pull_held or game.cast_button or game.pending_spell>=0 or game.magic_held or not game.capsule_flight.is_empty() or game.phantom_wand.active() or not game.inventory.dragging_id.is_empty() or not game.inventory.candidate_id.is_empty():return false
+ if world.player.has_meta("alchemy_sink_active") or world.player.has_meta("alchemy_ghost_active") or world.player.has_meta("alchemy_rooted") or world.player.has_meta("alchemy_titan_active") or game.modal() or not game.eyes_open() or game.portals.player_transit.active() or game.door_runtime.busy() or game.flute.playing or game.camera_runtime.released_luna or game.slap.busy() or game.pull_held or game.cast_button or game.pending_spell>=0 or game.magic_held or not game.capsule_flight.is_empty() or game.phantom_wand.active() or not game.inventory.dragging_id.is_empty() or not game.inventory.candidate_id.is_empty():return false
  if "pockets" in game and is_instance_valid(game.pockets) and (game.pockets.busy() or not game.pockets.active_id().is_empty() or not game.pockets.candidate.is_empty() or not game.pockets.drag.is_empty()):return false
  return true
 func _relative_size(b:RigidBody3D)->float:

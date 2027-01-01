@@ -411,7 +411,7 @@ func _clear_position(point:Vector3,stage:Node3D,sh:CapsuleShape3D,body:Node3D)->
 	return true
 
 func _transfer(body:Node3D,previous:Vector3,incoming:Vector3,deferred:=false)->Dictionary:
-	if body.has_meta("alchemy_ghost_active") or (body.has_method("in_stasis") and body.in_stasis()):return {}
+	if body.has_meta("alchemy_sink_active") or body.has_meta("alchemy_ghost_active") or (body.has_method("in_stasis") and body.in_stasis()):return {}
 	if not pair_ready() or locks.has(body.get_instance_id()):return {}
 	var collider:=_shape(body)
 	if not is_instance_valid(collider) or not collider.shape is CapsuleShape3D:return {}

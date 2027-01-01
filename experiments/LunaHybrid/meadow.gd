@@ -161,7 +161,7 @@ func _can_fit_size(value:float)->bool:
 	return player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
 
 func set_body_size(value:float)->bool:
-	if not is_finite(value) or value<.55 or value>1.55:return false
+	if player.has_meta("alchemy_sink_active") or not is_finite(value) or value<.55 or value>1.55:return false
 	if value>physical_size and not _can_fit_size(value):return false
 	size_goal=value
 	return true
@@ -196,6 +196,7 @@ func set_fabric_color(value:Color,strength:float):
 
 func reset_player():
 	if is_instance_valid(gameplay):
+		if is_instance_valid(gameplay.alchemy) and is_instance_valid(gameplay.alchemy.sink):gameplay.alchemy.sink.clear_body(player,true)
 		if is_instance_valid(gameplay.hand_carry):gameplay.hand_carry.force_detach()
 		if is_instance_valid(gameplay.ride):gameplay.ride.force_detach()
 		gameplay.portals.player_transit.cancel();gameplay.portals.player_transit.reset_flip()
@@ -281,6 +282,9 @@ func _physics_process(real_dt:float):
 		player.velocity=Vector3.ZERO;jump_queued=false
 		_finish_frame(real_dt)
 		return
+	if player.has_meta("alchemy_sink_active"):
+		player.velocity=Vector3.ZERO;jump_queued=false;magic_jump_kind=-1
+		_finish_frame(real_dt);return
 	_step_body_size(dt)
 	var fallen_before:=window_slide.knockdown.active()
 	var input:=Vector2.ZERO if profile_staging else Input.get_vector("walk_left","walk_right","walk_forward","walk_back")

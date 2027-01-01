@@ -13,7 +13,7 @@ var watched:Dictionary={}
 func setup(g:Node):game=g;w=g.world;name="AlchemyGhost"
 func active()->bool:return not rows.is_empty()
 func eligible(b:Node3D)->bool:
- if not game.alchemy._alive(b) or not b.visible:return false
+ if not game.alchemy._alive(b) or b.has_meta("alchemy_sink_active") or not b.visible:return false
  if b==w.player:
   return not w.player_outside and not game.ride.busy() and not game.hand_carry.busy() and not game.portals.player_transit.active() and not game.door_runtime.busy() and not game.camera_runtime.released_luna and not b.has_meta("alchemy_rooted") and not b.has_meta("alchemy_ice_active")
  return game.foxes.get(b.entity_id)==b and not b.held and not b.hand_carried and not b.mounted and not b.freeze and not b.earth_encased and b.frozen<=0. and not b.has_meta("flora_rooted") and not b.has_meta("alchemy_rooted") and not b.has_meta("water_bubble")

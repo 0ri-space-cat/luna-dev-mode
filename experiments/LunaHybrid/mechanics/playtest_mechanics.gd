@@ -837,7 +837,7 @@ func start_capsule(screen:Vector2):
 	if not capsule_flight.is_empty():return
 	var occupied:bool=is_instance_valid(capsule) and capsule.stored
 	var body:RigidBody3D=capsule if occupied else target_fox(screen)
-	if not is_instance_valid(body) or body.has_meta("alchemy_ghost_active") or body.in_stasis() or (not occupied and (body.has_meta("alchemy_rooted") or not _near(body) or not bool(body.get_parameter("alive")))):return
+	if not is_instance_valid(body) or body.has_meta("alchemy_sink_active") or body.has_meta("alchemy_ghost_active") or body.in_stasis() or (not occupied and (body.has_meta("alchemy_rooted") or not _near(body) or not bool(body.get_parameter("alive")))):return
 	var aim:=aim_point(screen)
 	var landing:=floor_point(aim)
 	if occupied and (not landing.is_finite() or not body.can_place(landing,body.size_current) or landing.distance_to(world.player.global_position)>REACH*1.45):return
@@ -864,7 +864,7 @@ func _tick_capsule(dt:float):
 	if capsule_flight.release:
 		if b.release_at(dest):capsule=null
 	else:
-		if _near(b) and bool(b.get_parameter("alive")) and not b.has_meta("alchemy_ghost_active") and not b.in_stasis() and not b.has_meta("alchemy_rooted"):release_pull();b.capture();capsule=b
+		if _near(b) and bool(b.get_parameter("alive")) and not b.has_meta("alchemy_sink_active") and not b.has_meta("alchemy_ghost_active") and not b.in_stasis() and not b.has_meta("alchemy_rooted"):release_pull();b.capture();capsule=b
 	var e:=FX.new();add_child(e);e.burst(12,dest)
 	_cancel_ball()
 	hud.set_ball_occupied(is_instance_valid(capsule))
@@ -1109,7 +1109,7 @@ func _notification(what:int):
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
 	if is_instance_valid(world) and world.profile_staging:return
-	if is_instance_valid(world.player) and world.player.has_meta("alchemy_ice_active"):magic_held=false;return
+	if is_instance_valid(world.player) and (world.player.has_meta("alchemy_ice_active") or world.player.has_meta("alchemy_sink_active")):magic_held=false;return
 	if is_instance_valid(direct_hack) and direct_hack.route_world(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.
@@ -1129,6 +1129,9 @@ func _input(e:InputEvent):
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
 	if world.player_outside:return true
+	if world.player.has_meta("alchemy_sink_active"):
+		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_E and pockets.selected() and not pockets.busy():pockets.consume_active()
+		return e is InputEventMouseButton or e is InputEventKey
 	if world.player.has_meta("alchemy_ice_active"):return e is InputEventMouseButton or e is InputEventKey
 	if world.window_slide.knockdown.active():return e is InputEventMouseButton or e is InputEventKey
 	if is_instance_valid(ride) and ride.busy():

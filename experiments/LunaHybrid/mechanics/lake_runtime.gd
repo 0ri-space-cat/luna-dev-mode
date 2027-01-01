@@ -31,7 +31,7 @@ func setup(owner:Node3D):
 func gate_point()->Vector3:return Lake.ground_point(Lake.GATE) if inside else Stage.ground_point(MEADOW_GATE)
 func near_gate()->bool:return not world.player_outside and world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
 func travel():
-	if world.player.has_meta("alchemy_ice_active"):return false
+	if world.player.has_meta("alchemy_ice_active") or world.player.has_meta("alchemy_sink_active"):return false
 	if is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return false
 	if not near_gate():return false
 	world.gameplay.cancel_pointer()

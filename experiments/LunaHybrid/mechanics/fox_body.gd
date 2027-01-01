@@ -83,7 +83,7 @@ var stasis_angular_velocity:=Vector3.ZERO
 var _stasis_release_pending:=false
 func in_stasis()->bool:return magic_stasis_remaining>0. or _stasis_release_pending
 func begin_magic_stasis(seconds:float)->bool:
-	if has_meta("alchemy_ghost_active") or in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
+	if has_meta("alchemy_sink_active") or has_meta("alchemy_ghost_active") or in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
 	stasis_velocity=sim_velocity();stasis_angular_velocity=angular_velocity/time_pace
 	magic_stasis_remaining=seconds;freeze=true
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -256,7 +256,7 @@ func target_schema()->Dictionary:
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
-	if earth_encased:return false
+	if earth_encased or has_meta("alchemy_sink_active"):return false
 	if stored or portal_in_transit or hand_carried or mounted or changes.is_empty():return false
 	var normalized:Dictionary={}
 	for raw in changes:
@@ -447,6 +447,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	_portal_pending.clear()
 
 func _physics_process(real_dt:float):
+	if has_meta("alchemy_sink_active"):return
 	if not collision_ready or stored or portal_in_transit or in_stasis() or earth_encased:
 		if stored or portal_in_transit or earth_encased:window_brace=Vector3.ZERO;window_knockdown.clear()
 		pursuit.clear()

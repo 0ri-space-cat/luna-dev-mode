@@ -18,7 +18,7 @@ func _line(a:Vector3,b:Vector3,ids:Array[RID])->bool:
  return w.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func _target_region(source:Node3D,target:Node3D)->bool:return (source.global_position.x>20.)==(target.global_position.x>20.)
 func _free_luna()->bool:
- return not w.player_outside and not game.ride.busy() and not game.hand_carry.busy() and not game.portals.player_transit.active() and not game.door_runtime.busy() and not game.camera_runtime.released_luna and not game.direct_hack.dragging_player() and not w.player.has_meta("alchemy_rooted") and not w.player.has_meta("alchemy_ice_active") and game.health>0.
+ return not w.player.has_meta("alchemy_sink_active") and not w.player_outside and not game.ride.busy() and not game.hand_carry.busy() and not game.portals.player_transit.active() and not game.door_runtime.busy() and not game.camera_runtime.released_luna and not game.direct_hack.dragging_player() and not w.player.has_meta("alchemy_rooted") and not w.player.has_meta("alchemy_ice_active") and game.health>0.
 func _free_fauna(b:RigidBody3D)->bool:
  return is_instance_valid(b) and b.visible and not b.stored and not b.held and not b.hand_carried and not b.mounted and not b.freeze and not b.portal_pending() and not b.in_stasis() and not b.earth_encased and b.frozen<=0. and not b.has_meta("flora_rooted") and not b.has_meta("alchemy_rooted") and not b.has_meta("water_bubble")
 func _box_extents(r:Dictionary)->Vector3:

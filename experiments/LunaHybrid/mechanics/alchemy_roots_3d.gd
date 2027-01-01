@@ -48,7 +48,7 @@ func _info(b:Node3D,retain:=false)->Dictionary:
  var shape:Shape3D
  var pace:float=1.
  if b==w.player:
-  if g.health<=0. or w.player_outside or not b.is_on_floor() or b.velocity.y>.1 or w.portal_flight>0. or g.portals.player_transit.active() or g.door_runtime.busy() or g.ride.busy() or g.hand_carry.busy() or g.camera_runtime.released_luna:return {}
+  if b.has_meta("alchemy_sink_active") or g.health<=0. or w.player_outside or not b.is_on_floor() or b.velocity.y>.1 or w.portal_flight>0. or g.portals.player_transit.active() or g.door_runtime.busy() or g.ride.busy() or g.hand_carry.busy() or g.camera_runtime.released_luna:return {}
   kind="luna";shape=w.collider.shape;pace=g.world_clock.luna_scale()
  elif g.registered_hack_clone(b):
   if not b.is_on_floor() or b.velocity.y>.1 or b.action=="BIRTH" or b.portal_in_transit or b.portal_flight>0. or b.in_stasis():return {}

@@ -282,7 +282,7 @@ func _pointed_body(screen:Vector2)->Node3D:
 # location. Only a real checked dry landing commits a move. No substitute
 # sprite, body creation, hidden cross-region transport or early mutation.
 func _drag_allowed(b:Node3D)->bool:
-	if not controls() or not is_instance_valid(b) or b.has_meta("alchemy_rooted"):return false
+	if not controls() or not is_instance_valid(b) or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_sink_active"):return false
 	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor() and not game.world.window_slide.active()
 	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b):return false
 	if b is Fox:return b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))

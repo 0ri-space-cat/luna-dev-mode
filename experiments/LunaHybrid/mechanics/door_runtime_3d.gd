@@ -42,7 +42,7 @@ func _stage(id:String)->Node3D:
 func _address_ok(value:Variant)->bool:
 	return value is String and value.is_valid_identifier() and value.length()<=96 and is_instance_valid(_stage(value))
 func _valid()->bool:
-	return not busy() and not gameplay.modal() and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and not get_tree().paused and world.player.is_on_floor() and (not ("phantom_wand" in gameplay) or not gameplay.phantom_wand.active()) and (not ("camera_runtime" in gameplay) or not gameplay.camera_runtime.released_luna)
+	return not world.player.has_meta("alchemy_sink_active") and not busy() and not gameplay.modal() and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and not get_tree().paused and world.player.is_on_floor() and (not ("phantom_wand" in gameplay) or not gameplay.phantom_wand.active()) and (not ("camera_runtime" in gameplay) or not gameplay.camera_runtime.released_luna)
 func _floor(stage:Node3D,p:Vector3)->Vector3:
 	if not is_instance_valid(stage):return Vector3.INF
 	p.y=stage.height_at(Vector2(p.x,p.z),-99.)
