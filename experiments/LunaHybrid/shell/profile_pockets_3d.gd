@@ -33,6 +33,8 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
   if not row is Dictionary or not row.get("id") is String or rows.has(row.id) or not _valid_id(row.id,serial) or not row.get("kind") is String or not row.get("effects") is Array or not row.get("edible") is bool or not Dose.whole_in_range(row.get("portions"),0,16) or not Dose.whole_in_range(row.get("slot"),-1,snapshot.slots.size()-1):return {}
   var id:String=row.id;var kind:String=row.kind;var effects:Array=row.effects
   if not p._supports(kind,effects):return {}
+  var size:Variant=row.get("size",1.)
+  if not p.valid_food_size(size) or kind!="food" and float(size)!=1.:return {}
   if id=="DONUT":
    if kind!="food":return {}
   else:
@@ -48,7 +50,7 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
    var copy:=effect.duplicate(true)
    if copy.has("value"):copy.value=int(copy.value)
    normalized.append(copy)
-  rows[id]={"kind":kind,"effects":normalized,"edible":row.edible,"portions":int(row.portions),"row":row};order.append(id)
+  rows[id]={"size":float(size),"kind":kind,"effects":normalized,"edible":row.edible,"portions":int(row.portions),"row":row};order.append(id)
  for i in snapshot.slots.size():
   var id:Variant=snapshot.slots[i]
   if not id is String or (id!="" and (not rows.has(id) or int(rows[id].row.slot)!=i)):return {}
@@ -80,6 +82,7 @@ static func rebuild_staging(game:Node,prepared:Dictionary)->bool:
   var id:String=prepared.order[i];var data:Dictionary=prepared.rows[id]
   if not p.create_consumable(id,data.kind,data.effects,i,Vector3.INF,maxi(1,data.portions)):return false
   var actual:Dictionary=p.records[id];actual.edible=data.edible;actual.portions=data.portions
+  if data.kind=="food" and not p.install_food_size(actual,float(data.size)):return false
   data.row.instance=str(actual.body.get_instance_id());data.row.model=str(actual.model.get_instance_id())
  a.learned=prepared.learned.duplicate(true);a.serial=prepared.serial;a.rng.state=prepared.rng
  p._sync()

@@ -10,7 +10,7 @@ func hold_item(id:String):
  assert(not ui.editor.visible and ui._hud_contact_previews.is_empty())
  await frames(ceili(hz*.4))
  assert(ui.editor.visible and ui.editor.id==id and g.direct_hack.system_lease_valid(id) and g.script_recovery.report.access_id==id)
- assert(ui.editor.controls.has("portions") and ui.editor.controls.size()==1)
+ assert(ui.editor.controls.has("portions") and (ui.editor.controls.size()==2 and ui.editor.controls.has("size") if p.hud_edit_record(id).kind=="food" else ui.editor.controls.size()==1 and not ui.editor.controls.has("size")))
  button(at,false);await frames(2)
 func capacity(value:int):
  var point:Vector2=ui.hud.hack_contact_rect("BACKPACK").get_center()

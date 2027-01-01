@@ -9,6 +9,8 @@ const DRAG_SLOP:=12.
 const REACH:=1.6
 const BITE_TIME:=.26
 const END_TIME:=.49
+const FOOD_SIZE_MIN:=.5
+const FOOD_SIZE_MAX:=2.
 var world:Node3D
 var gameplay:Node
 var ui:Node
@@ -89,7 +91,7 @@ func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:
  body.mass=.78 if kind=="food" else 1.55
  var transform:=Transform3D(orientation,-placed.get_center()+Vector3.DOWN*(shape.size.y-placed.size.y)*.5)
  model.transform=transform
- var row:Dictionary={"id":id,"kind":kind,"effects":effects.duplicate(true),"edible":true,"portions":portions_value,"slot":slot,"body":body,"model":model,"collider":c,"ground_transform":transform,"pace":1.,"last_support":Vector3.INF}
+ var row:Dictionary={"id":id,"kind":kind,"effects":effects.duplicate(true),"edible":true,"portions":portions_value,"slot":slot,"body":body,"model":model,"collider":c,"ground_transform":transform,"base_ground_transform":transform,"base_box":shape.size,"size":1.,"size_current":1.,"size_velocity":0.,"pace":1.,"last_support":Vector3.INF}
  records[id]=row
  if slot>=0:slots[slot]=id
  else:
@@ -98,6 +100,134 @@ func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:
   _place(row,anchor)
  _sync()
  return true
+
+# Physical food scale is the same bounded F6 parameter (not a visual skin
+# or a new consumable). All poses and transactions use this base geometry.
+func valid_food_size(value:Variant)->bool:
+ return (value is float or value is int) and is_finite(float(value)) and float(value)>=FOOD_SIZE_MIN and float(value)<=FOOD_SIZE_MAX
+func size_busy(r:Dictionary)->bool:
+ return r.kind=="food" and (absf(float(r.size_current)-float(r.size))>.001 or absf(float(r.size_velocity))>.005)
+func food_box(r:Dictionary,value:float)->Vector3:return Vector3(r.base_box)*value
+func _shape_for(r:Dictionary,value:float)->BoxShape3D:
+ var shape:=BoxShape3D.new();shape.size=food_box(r,value);return shape
+
+# A grounded resize keeps the actual lowest point above its supporting
+# surface, checking the volume and every footprint sample rather than
+# merely changing the model scale or pushing neighbouring bodies away.
+# Same conservative envelopes as the full rewind transaction. Leave a
+# small cushion so a settling rotated food cannot become impossible to
+# serialize simply because a neighbouring capsule grazes its box corner.
+func _occupied_growth_envelope(r:Dictionary,bounds:AABB)->bool:
+ var participants:Array[Node3D]=[world.player]
+ participants.append_array(gameplay.foxes.values())
+ participants.append_array(world.lake.clones.values())
+ participants.append_array(world.maples.values())
+ for record:Dictionary in gameplay.inventory.records.values():
+  if not record.carried and is_instance_valid(record.body):participants.append(record.body)
+ for record:Dictionary in records.values():
+  if record.id!=r.id and record.slot<0 and is_instance_valid(record.body):participants.append(record.body)
+ for actor:Node3D in participants:
+  if not is_instance_valid(actor) or not actor.is_visible_in_tree() or not actor is CollisionObject3D or actor.collision_layer==0:continue
+  for c:CollisionShape3D in actor.find_children("*","CollisionShape3D",true,false):
+   if c.disabled or c.shape==null:continue
+   var size:=Vector3.ZERO
+   if c.shape is CapsuleShape3D:size=Vector3(c.shape.radius*2.,c.shape.height,c.shape.radius*2.)
+   elif c.shape is BoxShape3D:size=c.shape.size
+   elif c.shape is SphereShape3D:size=Vector3.ONE*c.shape.radius*2.
+   elif c.shape is CylinderShape3D:size=Vector3(c.shape.radius*2.,c.shape.height,c.shape.radius*2.)
+   if size.is_zero_approx():continue
+   var other:=c.global_transform*AABB(-size*.5,size)
+   if bounds.grow(.08).intersects(other):return true
+ return false
+func _resize_pose(r:Dictionary,value:float,require_support:bool)->Transform3D:
+ if r.is_empty() or r.kind!="food" or not valid_food_size(value) or not is_instance_valid(r.body):return Transform3D(Basis.IDENTITY,Vector3.INF)
+ var b:RigidBody3D=r.body
+ if int(r.slot)>=0:return b.global_transform if b.freeze and not b.visible and r.model.get_parent()==b else Transform3D(Basis.IDENTITY,Vector3.INF)
+ if b.freeze or not b.visible or b.has_meta("alchemy_rooted") or r.model.get_parent()!=b or not _same_region(b.global_position):return Transform3D(Basis.IDENTITY,Vector3.INF)
+ var basis:=b.global_basis.orthonormalized()
+ var old_size:Vector3=r.collider.shape.size
+ var new_size:=food_box(r,value)
+ var old_bounds:=Transform3D(basis,b.global_position)*AABB(-old_size*.5,old_size)
+ var next_bounds:=Transform3D(basis,b.global_position)*AABB(-new_size*.5,new_size)
+ var stage:=_stage_for(b.global_position)
+ var at:=b.global_position
+ var space:=world.get_world_3d().direct_space_state
+ var q:=PhysicsRayQueryParameters3D.create(Vector3(at.x,old_bounds.position.y+.16,at.z),Vector3(at.x,old_bounds.position.y-.15,at.z),1)
+ q.exclude=[b.get_rid()]
+ var hit:=space.intersect_ray(q)
+ var supported:bool=not hit.is_empty() and hit.collider is StaticBody3D and not hit.collider.has_meta("temporary_alchemy_support") and hit.normal.y>.65 and absf(float(hit.position.y)-old_bounds.position.y)<.13 and not stage.in_water(hit.position)
+ if require_support and not supported:return Transform3D(Basis.IDENTITY,Vector3.INF)
+ if supported:
+  at.y+=old_bounds.position.y-next_bounds.position.y
+  var floor_y:float=hit.position.y
+  if next_bounds.position.y+at.y-b.global_position.y<floor_y+.008:at.y+=floor_y+.008-(next_bounds.position.y+at.y-b.global_position.y)
+  var footprint:=Transform3D(basis,at)*AABB(-new_size*.5,new_size)
+  var extent:=Vector2(footprint.size.x,footprint.size.z)*.42
+  for x:float in [-extent.x,0.,extent.x]:
+   for z:float in [-extent.y,0.,extent.y]:
+    var p:=Vector3(at.x+x,floor_y,at.z+z)
+    if not stage.is_walkable(p) or stage.in_water(p):return Transform3D(Basis.IDENTITY,Vector3.INF)
+    var ray:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.13,p-Vector3.UP*.14,1)
+    ray.exclude=[b.get_rid()]
+    var h:=space.intersect_ray(ray)
+    if h.is_empty() or not h.collider is StaticBody3D or h.normal.y<.65 or absf(float(h.position.y)-floor_y)>.10:return Transform3D(Basis.IDENTITY,Vector3.INF)
+ if value>float(r.size_current)+.001:
+  var bounds:=Transform3D(basis,at)*AABB(-new_size*.5,new_size)
+  if _occupied_growth_envelope(r,bounds):return Transform3D(Basis.IDENTITY,Vector3.INF)
+ var box:=_shape_for(r,value);box.size=(box.size-Vector3.ONE*.012).max(Vector3.ONE*.025)
+ var check:=PhysicsShapeQueryParameters3D.new();check.shape=box;check.transform=Transform3D(basis,at);check.collision_mask=1|2|4|8;check.exclude=[b.get_rid()];check.margin=.001
+ if not space.intersect_shape(check,1).is_empty():return Transform3D(Basis.IDENTITY,Vector3.INF)
+ return Transform3D(basis,at)
+func can_resize_food(r:Dictionary,value:float)->bool:
+ return not r.is_empty() and r.kind=="food" and not size_busy(r) and _resize_pose(r,value,true).origin.is_finite()
+func _write_food_size(r:Dictionary,value:float,pose:Transform3D):
+ var b:RigidBody3D=r.body
+ var base:Transform3D=r.base_ground_transform
+ r.collider.shape=_shape_for(r,value)
+ r.ground_transform=Transform3D(base.basis.scaled(Vector3.ONE*value),base.origin*value)
+ r.size_current=value
+ if r.model.get_parent()==b:r.model.transform=r.ground_transform
+ if r.slot<0:
+  var dy:=pose.origin.y-b.global_position.y
+  b.global_transform=pose
+  if r.last_support.is_finite():r.last_support+=Vector3.UP*dy
+  b.sleeping=false
+# The true restore transaction has already checked all final geometry.
+# Never use this for ordinary play or an episode.
+func install_food_size(r:Dictionary,value:float)->bool:
+ if r.kind!="food" or not valid_food_size(value):return false
+ var b:RigidBody3D=r.body
+ _write_food_size(r,value,b.global_transform)
+ r.size=value;r.size_velocity=0.
+ return true
+# Shared authorized mutation: both the actual editor and absent Luna have
+# the same physical wand, same food, reach, support and target geometry.
+func request_food_size(r:Dictionary,value:float)->bool:
+ if r.is_empty() or records.get(r.id,{})!=r or not gameplay.wands.hack_wand_developer() or selected() or busy() or not gameplay.eyes_open() or not valid_food_size(value) or r.slot<0 and not _reachable(r):return false
+ var ordinary:bool=ui.editor.visible and (ui.editor.id==r.id and gameplay.active_tool=="wand" and r.slot<0 or ui.editor.id=="ITEM_"+r.id and gameplay.direct_hack.system_lease_valid(ui.editor.id) and r.slot>=0)
+ var absent:bool=is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active() and gameplay.time_forward.subject==world.player and gameplay.active_tool=="time-button"
+ if not ordinary and not absent:return false
+ if is_equal_approx(value,float(r.size)) and not size_busy(r):return true
+ if not can_resize_food(r,value):return false
+ r.size=value;r.size_velocity=0.
+ return true
+func _tick_food_size(r:Dictionary,dt:float):
+ if not size_busy(r):
+  if not is_equal_approx(float(r.size_current),float(r.size)):
+   var final_pose:=_resize_pose(r,float(r.size),false)
+   if final_pose.origin.is_finite():_write_food_size(r,float(r.size),final_pose)
+   else:r.size=r.size_current
+  r.size_velocity=0.;return
+ var current:float=r.size_current;var goal_size:float=r.size
+ r.size_velocity=(float(r.size_velocity)+(goal_size-current)*175.*dt)*exp(-15.*dt)
+ var next:=clampf(current+float(r.size_velocity)*dt,FOOD_SIZE_MIN,FOOD_SIZE_MAX)
+ var pose:=_resize_pose(r,next,false)
+ if pose.origin.is_finite():_write_food_size(r,next,pose)
+ else:
+  r.size_velocity=0.
+  var final_pose:=_resize_pose(r,goal_size,false)
+  if final_pose.origin.is_finite():_write_food_size(r,goal_size,final_pose)
+  else:r.size=r.size_current
 
 func _stage_for(point:Vector3)->Node3D:return world.lake.cave if point.x>20. else world.lake.meadow
 func _same_region(p:Vector3)->bool:return (p.x>20.)==(world.player.global_position.x>20.)
@@ -143,7 +273,7 @@ func _place(r:Dictionary,p:Vector3):
  b.linear_velocity=Vector3.DOWN*8.*Stage.UNIT;b.angular_velocity=Vector3.ZERO
  if ui.hud.slot_selected>=0 and not selected():ui.hud.slot_selected=-1
 func _store(r:Dictionary,slot:int)->bool:
- if slot<0 or slot>=capacity or not slots[slot].is_empty() or not _reachable(r):return false
+ if slot<0 or slot>=capacity or not slots[slot].is_empty() or not _reachable(r) or size_busy(r):return false
  _finish_pickup()
  var b:RigidBody3D=r.body;var m:Node3D=r.model
  var origin:Transform3D=m.global_transform
@@ -174,7 +304,7 @@ func deselect():
 func _available()->bool:
  return (not world.player.has_meta("alchemy_ice_active") or (busy() and eating.get("bitten",false))) and gameplay.eyes_open() and not gameplay.modal() and (not is_instance_valid(gameplay.camera_runtime) or not gameplay.camera_runtime.released_luna) and not gameplay.magic_held and not Input.is_key_pressed(KEY_SHIFT) and not gameplay.portals.player_transit.active() and not gameplay.door_runtime.busy() and not gameplay.phantom_wand.active() and not gameplay.slap.busy() and gameplay.inventory.dragging_id.is_empty() and gameplay.health>0. and not ui.hud.wheel_open and not ui.hud.catalog_open and not ui.hud.map_large
 func _valid_dose(r:Dictionary)->bool:
- return not r.is_empty() and bool(r.edible) and int(r.portions)>0 and _supports(r.kind,r.effects) and (r.slot>=0 and slots[r.slot]==r.id and active_id()==r.id or _reachable(r))
+ return not r.is_empty() and not size_busy(r) and bool(r.edible) and int(r.portions)>0 and _supports(r.kind,r.effects) and (r.slot>=0 and slots[r.slot]==r.id and active_id()==r.id or _reachable(r))
 func consume_active()->bool:return _begin_consume(active_id())
 func _begin_consume(id:String)->bool:
  var r:Dictionary=records.get(id,{})
@@ -249,7 +379,7 @@ func tick_pose(dt:float)->bool:
  if not r.is_empty() and is_instance_valid(r.model):
   var m:Node3D=r.model
   var basis:=Basis(Vector3.RIGHT,lerpf(.25,1.25,u)) if eating.kind=="food" else Basis(Vector3.RIGHT,lerpf(.06,-.88,u))
-  m.basis=basis.scaled(Vector3.ONE/maxf(.25,girl.scale.x));m.position=wrist+dir*.095
+  m.basis=basis.scaled(Vector3.ONE*float(r.size_current)/maxf(.25,girl.scale.x));m.position=wrist+dir*.095
  return true
 
 func sync_field(dt:float):
@@ -264,6 +394,7 @@ func sync_field(dt:float):
    m.global_transform=Transform3D(origin.basis.scaled(Vector3.ONE*maxf(.05,1.-u*.85)),origin.origin.lerp(target,u)+Vector3.UP*.20*sin(PI*u))
    if u>=1.:_finish_pickup()
  for r:Dictionary in records.values():
+  if r.kind=="food" and not (busy() and r.id==eating.id):_tick_food_size(r,minf(.035,dt*gameplay.world_clock.simulation_scale()))
   if r.slot>=0 or (busy() and r.id==eating.id):continue
   var b:RigidBody3D=r.body
   var pace:float=gameplay.world_clock.simulation_scale()
@@ -315,7 +446,7 @@ func _start_drag():
  ui.hud.dragged_item=drag.id;ui.hud.drag_screen=pointer;ui.hud.drag_world_blend=0.;ui.hud.queue_redraw()
 func _finish_drag(screen:Vector2):
  var r:Dictionary=records.get(drag.get("id",""),{})
- if r.is_empty() or not _available():return
+ if r.is_empty() or not _available() or size_busy(r):return
  _finish_pickup()
  var to:=_slot_at(screen)
  var from:int=drag.slot
@@ -417,15 +548,24 @@ func hud_hack_spec(target:String)->Dictionary:
  if r.is_empty():return {}
  var title:String="Пончик" if r.kind=="food" else "Зелье лечения" if r.id=="HEALTH_POTION" else "Зелье"
  var field:Dictionary={"id":"portions","label":"PORTIONS","kind":"int","min":0,"max":16,"step":1,"value":r.portions,"strict_integer":true}
- return {"title":title,"portrait":ui.hud.pocket_art(r.id),"tabs":{"Расходник":[field]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+ var fields:Array[Dictionary]=[field]
+ if r.kind=="food":fields.append({"id":"size","label":"SCALE","kind":"float","min":FOOD_SIZE_MIN,"max":FOOD_SIZE_MAX,"step":.02,"value":r.size})
+ return {"title":title,"portrait":ui.hud.pocket_art(r.id),"tabs":{"Расходник":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 func commit_hud_item(target:String,values:Dictionary)->bool:
  if not gameplay.direct_hack.system_lease_valid(target):return false
  var r:=hud_edit_record(target)
  if r.is_empty():return false
  if values.is_empty():ui.close_hack();return true
- if values.size()!=1 or not Profile.whole_in_range(values.get("portions"),0,16):
-  ui.editor.reject_value("portions","Введите целое число от 0 до 16.");return false
- r.portions=int(values.portions);ui.close_hack();_sync();return true
+ var portions_value:int=r.portions
+ var next_size:float=r.size
+ for k:String in values:
+  if k=="portions" and Profile.whole_in_range(values[k],0,16):portions_value=int(values[k])
+  elif k=="size" and r.kind=="food" and valid_food_size(values[k]):next_size=float(values[k])
+  else:ui.editor.reject_value(k,"Недопустимое значение.");return false
+ # The HUD item is still the actual stored body. It is not selected when
+ # the genuine HUD hack editor is opened.
+ if r.kind=="food" and not is_equal_approx(next_size,float(r.size)) and not request_food_size(r,next_size):ui.editor.reject_value("size","Предмет сейчас нельзя изменить.");return false
+ r.portions=portions_value;ui.close_hack();_sync();return true
 # Transfer an undecided cursor-held HUD action into the existing physical
 # slot gesture. No synthetic second mouse event and no duplicate item.
 func deferred_slot_pointer(target:String,instance:int,origin:Vector2,at:Vector2,dragging:bool,release:bool)->bool:
@@ -445,7 +585,7 @@ func open_editor(screen:Vector2)->bool:
  if not owns(id):return false
  var r:Dictionary=records[id]
  if r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_developer() or gameplay.active_tool!="wand" or not gameplay.eyes_open():return true
- var fields:Array[Dictionary]=[{"id":"edible","label":"EDIBLE","caption_ru":"Съедобность","kind":"bool","value":r.edible},{"id":"portions","label":"PORTIONS","caption_ru":"Количество","kind":"int","min":0,"max":16,"step":1,"value":r.portions}]
+ var fields:Array[Dictionary]=[{"id":"size","label":"SCALE","caption_ru":"Размер","kind":"float","min":FOOD_SIZE_MIN,"max":FOOD_SIZE_MAX,"step":.02,"value":r.size},{"id":"edible","label":"EDIBLE","caption_ru":"Съедобность","kind":"bool","value":r.edible},{"id":"portions","label":"PORTIONS","caption_ru":"Количество","kind":"int","min":0,"max":16,"step":1,"value":r.portions}]
  var has_heal:bool=not r.effects.is_empty()
  var dose:int=int(r.effects[0].value) if has_heal else 1
  fields.append({"id":"FOOD_EFFECTS","label":"Эффекты","kind":"group"})
@@ -457,11 +597,14 @@ func open_editor(screen:Vector2)->bool:
 func commit(id:String,values:Dictionary)->bool:
  var r:Dictionary=records.get(id,{})
  if r.is_empty() or r.kind!="food" or not _reachable(r) or selected() or not gameplay.wands.hack_wand_developer() or not gameplay.eyes_open() or gameplay.active_tool!="wand" or not ui.editor.visible or ui.editor.id!=id:return false
- var edible:bool=r.edible;var n:int=r.portions
+ var edible:bool=r.edible;var n:int=r.portions;var next_size:float=r.size
  var enabled:bool=not r.effects.is_empty()
  var value:int=int(r.effects[0].value) if enabled else 1
  for k:String in values:
   match k:
+   "size":
+    if not valid_food_size(values[k]):return false
+    next_size=float(values[k])
    "edible":
     if not values[k] is bool:return false
     edible=values[k]
@@ -477,15 +620,18 @@ func commit(id:String,values:Dictionary)->bool:
    _:return false
  var effects:Array=[{"id":"HEAL","value":value}] if enabled else []
  if not _supports("food",effects):return false
+ if not is_equal_approx(next_size,float(r.size)) and not request_food_size(r,next_size):ui.editor.reject_value("size","Недостаточно места для этого размера.");return false
  r.edible=edible;r.portions=n;r.effects=effects;ui.close_hack();_sync();return true
 
 func snapshot()->Dictionary:
  var items:Array=[]
+ var resizing:=false
  for r:Dictionary in records.values():
+  resizing=resizing or size_busy(r)
   var b:RigidBody3D=r.body
   var p:Vector3=b.global_position;var rot:Vector3=b.rotation;var v:Vector3=b.linear_velocity/maxf(.1,float(r.pace));var av:Vector3=b.angular_velocity/maxf(.1,float(r.pace))
-  items.append({"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z],"model":str(r.model.get_instance_id()),"last_support":[r.last_support.x,r.last_support.y,r.last_support.z] if r.last_support.is_finite() else null})
- return {"slots":slots.duplicate(),"capacity":capacity,"items":items,"busy":busy() or not candidate.is_empty() or not drag.is_empty() or not pickup_flight.is_empty() or not throw_press.is_empty() or not offer_press.is_empty() or switch_press}
+  items.append({"size":r.size,"id":r.id,"instance":str(b.get_instance_id()),"kind":r.kind,"effects":r.effects.duplicate(true),"edible":r.edible,"portions":r.portions,"slot":r.slot,"position":[p.x,p.y,p.z],"rotation":[rot.x,rot.y,rot.z],"velocity":[v.x,v.y,v.z],"angular_velocity":[av.x,av.y,av.z],"model":str(r.model.get_instance_id()),"last_support":[r.last_support.x,r.last_support.y,r.last_support.z] if r.last_support.is_finite() else null})
+ return {"slots":slots.duplicate(),"capacity":capacity,"items":items,"busy":resizing or busy() or not candidate.is_empty() or not drag.is_empty() or not pickup_flight.is_empty() or not throw_press.is_empty() or not offer_press.is_empty() or switch_press}
 
 func _notification(what:int):
  if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT and is_instance_valid(ui):

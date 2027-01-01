@@ -499,6 +499,8 @@ func _pocket_plan(snapshot:Variant)->Dictionary:
 		var r:Dictionary=pockets.records[id];var b:RigidBody3D=r.body;var m:Node3D=r.model
 		if not is_instance_valid(b) or not is_instance_valid(m) or b.is_queued_for_deletion() or m.is_queued_for_deletion() or b.get_parent()!=pockets or m.get_parent()!=b or b.get_meta("pocket_id","")!=id:return {}
 		if state.instance!=str(b.get_instance_id()) or state.kind!=r.kind or not state.edible is bool or state.edible!=r.edible or not DoseProfile.whole_in_range(state.portions,0,16) or int(state.portions)!=r.portions or _canon(state.effects)!=_canon(r.effects):return {}
+		var size:Variant=state.get("size",1.)
+		if not pockets.valid_food_size(size) or r.kind!="food" and float(size)!=1. or pockets.size_busy(r):return {}
 		if not DoseProfile.whole_in_range(state.slot,-1,slots.size()-1):return {}
 		if r.slot>=0:
 			if pockets.slots[r.slot]!=id or not b.freeze or b.visible or b.collision_layer!=0 or b.collision_mask!=0:return {}
@@ -508,6 +510,7 @@ func _pocket_plan(snapshot:Variant)->Dictionary:
 		var slot:=int(state.slot)
 		if slot>=0 and (slots[slot]!=id or not read_vec(state.velocity).is_zero_approx() or not read_vec(state.angular_velocity).is_zero_approx()):return {}
 		var row:Dictionary=state.duplicate(true)
+		row.size=float(size)
 		# Version-1 snapshots without the recovery anchor are usable only
 		# when the entire legacy row is unchanged from the current body.
 		if not row.has("last_support") or not row.has("model"):
@@ -531,7 +534,7 @@ func _pocket_geometry(plan:Dictionary,planned:Array[Dictionary],excluded:Array[R
 		var state:Dictionary=plan.rows[id]
 		if int(state.slot)>=0:continue
 		var r:Dictionary=g.pockets.records[id];var at:=read_vec(state.position)
-		var box:=BoxShape3D.new();box.size=(r.collider.shape.size-Vector3.ONE*.016).max(Vector3.ONE*.02)
+		var box:=BoxShape3D.new();box.size=(g.pockets.food_box(r,float(state.size))-Vector3.ONE*.016).max(Vector3.ONE*.02)
 		var tr:=Transform3D(Basis.from_euler(read_vec(state.rotation)),at)
 		var bounds:=tr*AABB(-box.size*.5,box.size)
 		var local_excluded:Array[RID]=excluded.duplicate()
@@ -547,6 +550,7 @@ func _apply_pockets(plan:Dictionary,pace:float):
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
 		r.slot=int(state.slot);r.pace=pace;r.last_support=read_vec(state.last_support)
+		if r.kind=="food":p.install_food_size(r,float(state.size))
 		p._park(r);b.freeze=true;b.collision_layer=0 if r.slot>=0 else 4;b.collision_mask=0 if r.slot>=0 else MASK
 		b.visible=r.slot<0;b.freeze=r.slot>=0
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*pace,read_vec(state.angular_velocity)*pace)
@@ -557,7 +561,7 @@ func _pockets_match(plan:Dictionary)->bool:
 	if p.slots!=plan.slots or p.capacity!=plan.capacity or p.selected() or p.busy() or not _same_keys(p.records,plan.rows):return false
 	for id:String in plan.rows:
 		var state:Dictionary=plan.rows[id];var r:Dictionary=p.records[id];var b:RigidBody3D=r.body
-		if str(b.get_instance_id())!=state.instance or str(r.model.get_instance_id())!=state.model or r.model.get_parent()!=b or r.slot!=int(state.slot) or r.portions!=int(state.portions) or r.kind!=state.kind or r.edible!=state.edible or _canon(r.effects)!=_canon(state.effects):return false
+		if str(b.get_instance_id())!=state.instance or str(r.model.get_instance_id())!=state.model or r.model.get_parent()!=b or r.slot!=int(state.slot) or r.portions!=int(state.portions) or r.kind!=state.kind or r.edible!=state.edible or _canon(r.effects)!=_canon(state.effects) or not is_equal_approx(float(r.size),float(state.size)) or p.size_busy(r):return false
 		if b.freeze!=(r.slot>=0) or b.visible!=(r.slot<0) or b.collision_layer!=(0 if r.slot>=0 else 4) or b.collision_mask!=(0 if r.slot>=0 else MASK):return false
 		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (b.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (b.angular_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
 		if _canon(vec(r.last_support))!=_canon(state.last_support):return false
