@@ -84,7 +84,7 @@ func _test():
 		click(ui.remote.submit.get_global_rect().get_center());await frames(ceili(.52*hz))
 		assert(not ui.remote.visible and body.color_progress>0. and body.color_progress<1.)
 		await shot("05-paint-rain-"+species)
-		await frames(hz)
+		await frames(ceili(hz*1.25))
 		assert(body.color_progress>=1. and body.paint_color!=body.original_color)
 		await shot("06-painted-"+species)
 	# Deliberate six-second self-hack and continuous physical spring.

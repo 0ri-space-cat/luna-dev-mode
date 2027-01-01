@@ -537,8 +537,7 @@ func remote_action(action:String,payload:Dictionary):
 		if hue>=0.:
 			var p:=hue*10.;var i:=mini(9,floori(p))
 			target=Color(PAINT_COLORS[i]).lerp(Color(PAINT_COLORS[i+1]),p-i)
-		body.begin_recolor(target,hue)
-		var rain:=Rain.new(body);add_child(rain)
+		var rain:=Rain.new(body,target,hue);add_child(rain)
 	elif action=="spawn_selected":
 		var id:=str(payload.get("id","")).to_lower()
 		if id in ["fox","turtle","axolotl"]:

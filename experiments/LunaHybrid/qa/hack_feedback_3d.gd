@@ -1,5 +1,6 @@
 extends "res://qa/direct_hack_3d.gd"
 # Time-resolved native proof of the actual editor and real material lease.
+const Profile=preload("res://rendering/pink_rain_profile_3d.gd")
 var reel:=""
 var reel_index:=0
 func shown_materials(b:Node3D)->Array[ShaderMaterial]:
@@ -12,12 +13,7 @@ func param_f(m:ShaderMaterial,id:String)->float:
  var v:Variant=m.get_shader_parameter(id)
  return float(v) if v is float or v is int else 0.
 func outline_on(b:Node3D)->bool:
- for mat:ShaderMaterial in shown_materials(b):
-  var row:Material=mat
-  while is_instance_valid(row):
-   if row is ShaderMaterial and row.shader.resource_path in g.direct_hack.OUTLINES and param_f(row,"hack_highlight")>.5:return true
-   row=row.next_pass
- return false
+ return g.direct_hack.outline.active_for(b)
 func paint_on(b:Node3D)->bool:
  for mat:ShaderMaterial in shown_materials(b):
   if mat.shader.resource_path in g.direct_hack.feedback.PAINTS and param_f(mat,"wand_glitch_wash")>.1:return true
@@ -64,6 +60,12 @@ func test():
  assert(not ui.editor.visible and not fx.active() and not outline_on(fox))
  face(Vector3.RIGHT);tap(KEY_E);await frames(3)
  assert(d.pending.get("id","")==fox.entity_id and outline_on(fox) and not outline_on(turtle) and not outline_on(other) and not fx.active())
+ assert(d.outline.color.is_equal_approx(Profile.editor_ink(d.outline.clock)) and is_equal_approx(d.outline.radius,4.8))
+ for m:MeshInstance3D in d.outline.meshes():assert((m.layers&d.outline.MASK_LAYER)!=0)
+ if DisplayServer.get_name()!="headless":
+  await RenderingServer.frame_post_draw
+  var mask_image:Image=d.outline.mask.get_texture().get_image()
+  assert(mask_image.get_used_rect().has_area() and mask_image.get_used_rect().size.x<240,str(mask_image.get_used_rect()))
  await screenshot("02-rainbow-A")
  await frames(ceili(hz*.65));await screenshot("03-rainbow-B")
  assert(outline_on(fox) and not paint_on(fox) and not paint_on(turtle) and not paint_on(other))
@@ -81,6 +83,7 @@ func test():
  check_clean(fx,fox)
  assert(fx.active() and outline_on(fox) and not outline_on(turtle))
  await screenshot("05-editor-rainbow")
+ await grab_reel(ceili(hz*2.7))
  # Real ordinary editor remains open; an isolated periodic pulse follows
  # the same live subject again, without ever altering unrelated turtle.
  var prev_bursts:int=fx.bursts
@@ -138,16 +141,35 @@ func test():
  var center:Vector2=ui.remote.hue_wheel.get_global_rect().get_center()
  var radius:float=minf(ui.remote.hue_wheel.size.x,ui.remote.hue_wheel.size.y)*.425
  click(center+Vector2.from_angle(-PI*.5+TAU*.66)*radius);await frames(3)
- var old:Color=fox.paint_color;click(ui.remote.submit.get_global_rect().get_center());await frames(3)
- var rain:Node
- for child:Node in g.get_children():
-  if child.get_script()!=null and child.get_script().resource_path=="res://mechanics/color_rain.gd":rain=child;break
+ var old:Color=fox.paint_color;var old_hue:float=fox.remote_hue
+ click(ui.remote.submit.get_global_rect().get_center());await frames(1)
+ var rain:Node=fox.rain_fx
  assert(is_instance_valid(rain) and rain.target==fox and not ui.remote.visible and not paint_on(fox))
- await frames(ceili(hz*.3));assert(fox.color_progress>0. and fox.color_progress<1.)
- await screenshot("10-color-rain")
  if not reel.is_empty():reel+="-rain";reel_index=0
- await grab_reel(ceili(hz*.8));await frames(hz/2)
- assert(fox.color_progress>=1. and fox.paint_color!=old and fox.get_rid()==identity)
+ var milestones:=[.22,.60,.90,1.05,1.22,1.50]
+ for i in milestones.size():
+  while is_instance_valid(rain) and not rain.finished and rain.t<milestones[i]:
+   await grab_reel(1)
+  assert(is_instance_valid(rain) and not rain.finished)
+  if i<=2:assert(not rain.committed and fox.paint_color==old and fox.remote_hue==old_hue)
+  else:assert(rain.committed and fox.paint_color!=old)
+  assert(rain.ink_color==Profile.print_color(Profile.ink_time(rain.t)))
+  assert(rain.rows.size()>0)
+  if i>=1:assert(rain.rows.all(func(m):return bool(m.get_shader_parameter("rain_inking"))))
+  await screenshot("10-rain-phase-%d"%i)
+ while is_instance_valid(rain) and not rain.finished:await grab_reel(1)
+ await grab_reel(ceili(hz*.4))
+ assert(fox.color_progress>=1. and fox.paint_color!=old and fox.get_rid()==identity and not is_instance_valid(fox.rain_fx))
+ for m:ShaderMaterial in shown_materials(fox):
+  var row:Material=m
+  while is_instance_valid(row):
+   if row is ShaderMaterial and row.shader.resource_path in ["res://fox/paint.gdshader","res://fox/line.gdshader"]:assert(not bool(row.get_shader_parameter("rain_inking")))
+   row=row.next_pass
  await screenshot("11-real-repaint")
+ assert(Profile.OUTLINE_INKS==[Color("#ed78c4"),Color("#82d3f0"),Color("#fae6a1"),Color("#b49bef")])
+ for i:int in 4:
+  assert(Profile.editor_ink(float(i)*.8).is_equal_approx(Profile.OUTLINE_INKS[i]))
+  assert(Profile.editor_ink(float(i)*.8+.4).is_equal_approx(Profile.OUTLINE_INKS[i].lerp(Profile.OUTLINE_INKS[(i+1)%4],.5)))
+ assert(Profile.editor_ink(3.2).is_equal_approx(Profile.OUTLINE_INKS[0]))
  print("PASS genuine rainbow input scopes, original-pose chromatic burst, repeated lease, restore exact material chains, real cursor and self, no passive secret, no third-party body leak ",hz)
  quit()

@@ -22,6 +22,7 @@ void vertex() {
 }
 #include "res://rendering/toon_style_3d.gdshaderinc"
 #include "res://rendering/wand_hack_feedback_3d.gdshaderinc"
+#include "res://rendering/pink_rain_mix_3d.gdshaderinc"
 void fragment() {
  vec3 n=normalize(world_n);
  vec3 luma=vec3(.2126,.7152,.0722);
@@ -42,4 +43,5 @@ void fragment() {
 
  ALBEDO*=daylight_ambient;
  ALBEDO=luna_hack_wash(ALBEDO,FRAGCOORD.xy);
+ ALBEDO=luna_rain_mix(ALBEDO,SCREEN_UV);
 }

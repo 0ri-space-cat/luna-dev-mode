@@ -79,7 +79,7 @@ func _test():
 	click(ui.remote.submit.get_global_rect().get_center());await frames(ceili(.52*hz))
 	assert(not ui.remote.visible and axo.color_progress>0. and axo.color_progress<1.)
 	await shot("04-color-wave")
-	await frames(hz)
+	await frames(ceili(hz*1.25))
 	assert(axo.color_progress>=1. and axo.paint_color!=axo.original_color)
 	await shot("05-blue-world")
 	p=point(axo);assert(p.is_finite());click(p);await frames(3)

@@ -24,12 +24,14 @@ var hud_down:=false
 var hud_press:Dictionary={}
 var hud_flash:=0.
 var highlighted:Node3D
-var inks:Array[ShaderMaterial]=[]
+var inks:Array[MeshInstance3D]=[]
+var outline:Node
 var last_target:=""
 var feedback:Node
 func setup(g:Node):
 	game=g;name="DirectHack";process_mode=Node.PROCESS_MODE_ALWAYS
 	feedback=preload("res://mechanics/wand_hack_feedback_3d.gd").new();add_child(feedback);feedback.setup(g)
+	outline=preload("res://mechanics/wand_selection_outline_3d.gd").new();add_child(outline);outline.setup(g)
 func authority()->bool:return game.self_hack.authority()
 func controls()->bool:return game.self_hack.controls() and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
 func cursor_enabled()->bool:return bool(flags.HACK_VIA_CURSOR) and authority()
@@ -415,35 +417,22 @@ func tick(dt:float):
 		game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod(pending.elapsed*.70,1.)
 	if pending.elapsed>=pending.duration:_finish()
 func _clear_ink():
-	for mat in inks:
-		if is_instance_valid(mat):mat.set_shader_parameter("hack_highlight",0.)
+	if is_instance_valid(outline):outline.stop()
 	inks.clear();highlighted=null
 func _set_ink(b:Node3D):
 	if b==highlighted:return
 	_clear_ink()
 	if not is_instance_valid(b):return
-	var model:Node3D=feedback.model_for(b)
-	var seen:Dictionary={}
-	for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-		if not feedback.allowed_mesh(b,mesh):continue
-		var materials:Array[Material]=[]
-		if mesh.material_override!=null:materials.append(mesh.material_override)
-		elif mesh.mesh!=null:
-			for i in mesh.mesh.get_surface_count():materials.append(mesh.get_active_material(i))
-		for mat in materials:
-			var m:=mat
-			while is_instance_valid(m):
-				if m is ShaderMaterial and is_instance_valid(m.shader) and m.shader.resource_path in OUTLINES and not seen.has(m.get_instance_id()):
-					seen[m.get_instance_id()]=true;inks.append(m);m.set_shader_parameter("hack_highlight",1.)
-				m=m.next_pass
-	highlighted=b
+	outline.start(b);inks=outline.meshes();highlighted=b
 func begin_editor_feedback(id:String):
 	if feedback.start(id):
+		outline.reset_clock()
 		if is_instance_valid(feedback.target):_set_ink(feedback.target)
 func end_editor_feedback():
 	if is_instance_valid(feedback):feedback.stop()
 	_clear_ink();_clear_hud_ink()
 func _process(dt:float):
+	if is_instance_valid(outline):outline.step(dt)
 	if hud_flash>0.:
 		hud_flash-=dt
 		if hud_flash<=0.:_clear_hud_ink()

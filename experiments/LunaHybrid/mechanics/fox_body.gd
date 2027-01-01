@@ -62,6 +62,7 @@ var paint_color:=COLOR_ORIGINAL
 var remote_hue:=-1.
 var color_from:=COLOR_ORIGINAL
 var color_progress:=1.
+var rain_fx:Node
 var gravity_multiplier:=1.
 # Real-space velocity = canonical simulation velocity times the local rate.
 var time_pace:=1.
@@ -266,13 +267,14 @@ func try_music_sleep(seconds:float)->bool:
 	music_sleep_remaining=maxf(music_sleep_remaining,minf(seconds,30.));music_goal=Vector3.INF
 	return true
 func begin_recolor(tint:Color,hue:float):
+	if is_instance_valid(rain_fx):rain_fx.finish()
 	color_from=paint_color
 	paint_color=tint
 	remote_hue=hue
 	color_progress=-.19
 	model.set_color_wave(color_from,paint_color,0.)
 func _step_recolor(dt:float):
-	if color_progress>=1.:return
+	if color_progress>=1. or is_instance_valid(rain_fx):return
 	color_progress=minf(1.,color_progress+dt/1.12)
 	model.set_color_wave(color_from,paint_color,clampf(color_progress,0.,1.))
 func take_comic_nudge(impulse:Vector3)->bool:

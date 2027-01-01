@@ -2,11 +2,6 @@
 // spectrum at selection, and a brief pale cyan register-error on the real
 // painted target. Zero visual state leaves the authored shader unchanged.
 uniform float wand_glitch_wash : hint_range(0.0,1.0) = 0.0;
-vec3 luna_hack_rainbow(vec2 screen,float clock) {
- float hue=fract((screen.y*.0085+screen.x*.0045)-clock*.56);
- vec3 wheel=clamp(abs(fract(hue+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);
- return mix(vec3(1.),wheel,.68);
-}
 vec3 luna_hack_wash(vec3 painted,vec2 screen) {
  if(wand_glitch_wash<=.001) return painted;
  // The approved 2D silhouette burst retained its exact form, briefly

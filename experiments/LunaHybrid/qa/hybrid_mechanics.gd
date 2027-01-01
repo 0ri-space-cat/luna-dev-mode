@@ -98,9 +98,9 @@ func _test():
 	await shot("03-original-remote")
 	click(ui.remote.submit.get_global_rect().get_center())
 	await frames(ceili(.54*hz))
-	assert(fox.color_progress>0. and fox.color_progress<1. and fox.remote_hue>=0.)
+	assert(fox.color_progress>0. and fox.color_progress<1. and is_instance_valid(fox.rain_fx) and not fox.rain_fx.committed)
 	await shot("04-color-rain")
-	await frames(hz)
+	await frames(ceili(hz*1.25))
 	assert(fox.color_progress>=1. and fox.paint_color!=fox.COLOR_ORIGINAL)
 	await shot("05-painted-fox")
 	# Real compass settings: actual click on original compass mark 4.

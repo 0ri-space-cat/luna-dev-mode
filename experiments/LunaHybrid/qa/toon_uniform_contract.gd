@@ -34,9 +34,12 @@ func _initialize():
   var effect_field:Dictionary={"hint":1,"hint_string":"0.0,1.0,0.0010000000475","type":3}
   fields["wand_glitch_wash"]=effect_field
   expected_declarations.append("floatwand_glitch_wash:hint_range(0.0,1.0)=0.0")
-  if str(p).ends_with("line.gdshader"):
-   fields["hack_highlight"]=effect_field
-   expected_declarations.append("floathack_highlight:hint_range(0.0,1.0)=0.0")
+  if str(p) in ["fox/paint.gdshader","fox/line.gdshader"]:
+   fields["rain_inking"]={"hint":0,"hint_string":"","type":1}
+   fields["rain_ink"]={"hint":0,"hint_string":"","type":20}
+   fields["rain_rows"]={"hint":0,"hint_string":"","type":5}
+   fields["rain_edge"]={"hint":0,"hint_string":"","type":3}
+   expected_declarations.append_array(["boolrain_inking=false","vec4rain_ink:source_color=vec4(1.,.44,.76,1.)","vec2rain_rows=vec2(1.1,1.1)","floatrain_edge=.003"])
   expected_declarations.sort()
   var parsed:=material_shader.get_shader_uniform_list()
   assert(parsed.size()==fields.size(),p+" uniform count")
