@@ -80,6 +80,7 @@ var hidden_hack:Node3D
 var temporal_wand:Node3D
 var world_history:Node
 var time_echo:Node3D
+var time_forward:Node
 var phantom_wand:Node3D
 var illusion_wand:Node3D
 var script_recovery:Node
@@ -199,6 +200,7 @@ func setup(owner:Node3D):
 	notebook=preload("res://mechanics/notebook_runtime_3d.gd").new();add_child(notebook);notebook.setup(self)
 	hand_carry=preload("res://mechanics/hand_carry_3d.gd").new();add_child(hand_carry);hand_carry.setup(self)
 	ride=preload("res://mechanics/ride_3d.gd").new();add_child(ride);ride.setup(self)
+	time_forward=preload("res://mechanics/time_forward_3d.gd").new();add_child(time_forward);time_forward.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10),{"rideable":true})
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -215,6 +217,7 @@ func _exit_tree():
 	world_clock.dispose()
 
 func begin_world_tick(real_dt:float):
+	if is_instance_valid(time_forward):time_forward.pre_tick()
 	if is_instance_valid(alchemy):alchemy.configure_clock()
 	world_clock.begin_tick(real_dt)
 	if is_instance_valid(inventory):inventory.sync_field()
@@ -273,6 +276,7 @@ func floor_point(at:Vector3)->Vector3:
 	return p
 func tool_is_carried(id:String)->bool:return inventory.carried(id) if is_instance_valid(inventory) else id in Tools.IDS
 func select_tool(id:String):
+	if is_instance_valid(time_forward) and time_forward.active():return
 	if is_instance_valid(world.player) and world.player.has_meta("alchemy_ice_active"):return
 	if id not in Tools.IDS or not tool_is_carried(id):return
 	if is_instance_valid(pockets):pockets.deselect()
@@ -599,6 +603,7 @@ func delete_entity(id:String):
 	if profile_authored_fauna.has(id):profile_deleted_authored[id]=b.species
 	foxes.erase(id);b.queue_free();hud.close_hack()
 func handle_hud_action(action:String):
+	if is_instance_valid(time_forward) and time_forward.active():return
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
 	if action in ["CLOCK","PORTRAIT"]:return # ordinary HUD click never opens a hidden editor
@@ -1108,6 +1113,7 @@ func _notification(what:int):
 		magic_held=false;cancel_pointer()
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
+	if is_instance_valid(time_forward) and time_forward.active():get_viewport().set_input_as_handled();return
 	if is_instance_valid(world) and world.profile_staging:return
 	if is_instance_valid(world.player) and (world.player.has_meta("alchemy_ice_active") or world.player.has_meta("alchemy_sink_active")):magic_held=false;return
 	if is_instance_valid(direct_hack) and direct_hack.route_world(e):get_viewport().set_input_as_handled();return
@@ -1128,6 +1134,7 @@ func _input(e:InputEvent):
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if is_instance_valid(time_forward) and time_forward.active():return true
 	if world.player_outside:return true
 	if world.player.has_meta("alchemy_sink_active"):
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_E and pockets.selected() and not pockets.busy():pockets.consume_active()
@@ -1285,6 +1292,7 @@ func _portal_shot(screen:Vector2,slot:int):
 		if not candidate.is_empty():show_tool(candidate.center)
 
 func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
+	if is_instance_valid(time_forward) and time_forward.active():return time_forward.drive(dt)
 	if is_instance_valid(hud) and hud.map_drag.busy():return Vector2.ZERO
 	if is_instance_valid(flute) and flute.playing:return Vector2.ZERO
 	if is_instance_valid(phantom_wand) and phantom_wand.active():return Vector2.ZERO

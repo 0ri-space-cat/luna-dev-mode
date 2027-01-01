@@ -221,6 +221,7 @@ func reset_visual_motion():
 	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if player_outside:return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.phantom_wand) and gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:return
@@ -245,9 +246,12 @@ func _unhandled_input(e:InputEvent):
 		get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and gameplay.handle_input(e):get_viewport().set_input_as_handled()
 
+var _forward_before:=Vector3.ZERO
+var _forward_region:Node3D
 func _physics_process(real_dt:float):
 	if not is_instance_valid(player):return
 	var pace:=1.
+	_forward_before=player.global_position;_forward_region=stage
 	if is_instance_valid(gameplay):
 		gameplay.begin_world_tick(real_dt)
 		pace=gameplay.world_clock.luna_scale()
@@ -297,7 +301,7 @@ func _physics_process(real_dt:float):
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001
-	var wants_run:bool=not profile_staging and (Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run))
+	var wants_run:bool=not profile_staging and not (is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active()) and (Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run))
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:wants_run=false;jump_queued=false
 	sprint=move_toward(sprint,1. if active and wants_run else 0.,dt*5.5)
 	var base_speed:float=gameplay.luna_speed if is_instance_valid(gameplay) else WALK
@@ -320,7 +324,7 @@ func _physics_process(real_dt:float):
 	var was_on_floor:=player.is_on_floor()
 	if magic_jump_kind>=0 and (not is_instance_valid(gameplay) or not gameplay.magic_held or gameplay.active_tool!="wand" or gameplay.spell!=magic_jump_kind):
 		magic_jump_kind=-1
-	var jet:bool=player.has_meta("alchemy_jet_active") and not profile_staging and Input.is_action_pressed("jump") and not rooted and not ice_statue and not fallen_before and not gameplay.modal() and not gameplay.camera_runtime.released_luna and not gameplay.hand_carry.busy() and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position))
+	var jet:bool=player.has_meta("alchemy_jet_active") and not profile_staging and not (is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active()) and Input.is_action_pressed("jump") and not rooted and not ice_statue and not fallen_before and not gameplay.modal() and not gameplay.camera_runtime.released_luna and not gameplay.hand_carry.busy() and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position))
 	if jet:player.set_meta("alchemy_jet_thrust",true)
 	elif player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 	var glide:bool=not jet and (player.has_meta("alchemy_glide_active") or player.has_meta("alchemy_ghost_flight")) and not rooted and not ice_statue and not fallen_before and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)) and not gameplay.hand_carry.busy()
@@ -442,7 +446,9 @@ func _finish_frame(dt:float):
 	stage.animate(gameplay.world_clock.world_seconds if is_instance_valid(gameplay) else clock)
 	if is_instance_valid(lake):lake.tick(dt,gameplay.world_clock.simulation_scale() if is_instance_valid(gameplay) else 1.)
 	if is_instance_valid(daylight):daylight.present(dt)
-	if is_instance_valid(gameplay):gameplay.world_history.observe()
+	if is_instance_valid(gameplay):
+		if is_instance_valid(gameplay.time_forward):gameplay.time_forward.finish_tick(dt,_forward_before,_forward_region)
+		gameplay.world_history.observe()
 	_update_camera(dt)
 
 func _update_fox_shadows():

@@ -217,6 +217,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet(portable_profile:=false)->bool:
+	if is_instance_valid(g.time_forward) and g.time_forward.active():return false
 	if w.player_outside:return false
 	for tree:Node3D in w.maples.values():
 		if (not (tree.quiet_root() or tree.portable_motion()) if portable_profile else not tree.unchanged_root()):return false

@@ -182,6 +182,7 @@ func _clip_pointer(event:InputEventMouse)->bool:
 func _input(event:InputEvent):
 	if profile_staging:return
 	if not is_instance_valid(world):return
+	if is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if event is InputEventMouse:
 		if frame_runtime.route_pointer(event):get_viewport().set_input_as_handled();return
 		if _clip_pointer(event):get_viewport().set_input_as_handled();return

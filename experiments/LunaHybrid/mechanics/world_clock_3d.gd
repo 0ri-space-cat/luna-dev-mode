@@ -1,6 +1,6 @@
 extends RefCounted
-## Ordinary Hourglass law. A separate world clock; OS/process time and
-## Engine.time_scale are never modified. Short simulation steps are maintained
+## Ordinary Hourglass law. A separate world clock; no Engine.time_scale
+## change except the separately owned player-absence lease. Short steps are maintained
 ## by increasing solver frequency, not by feeding a scaled timestep globally.
 const MAX_PACE_SCALE:=8.0
 const MIN_PACE_SCALE:=.10
@@ -21,6 +21,13 @@ var _owned_ticks:=60
 var _owned_steps:=8
 var _active:=false
 var _owns_solver:=true
+var _absence_factor:=1
+var _absence_saved_scale:=0.
+const ABSENCE_MAX_HZ:=960
+const ABSENCE_MAX_FACTOR:=16
+const ABSENCE_TARGET_RATE:=12.
+const ABSENCE_MAX_STEPS:=18000
+static var _absence_owner:WeakRef
 
 func install(owns_solver:=true):
 	if _active:return
@@ -33,6 +40,7 @@ func install(owns_solver:=true):
 
 func dispose():
 	if not _active:return
+	end_absence()
 	# Don't overwrite another owner's later configuration.
 	if _owns_solver and Engine.physics_ticks_per_second==_owned_ticks:Engine.physics_ticks_per_second=_base_ticks
 	if _owns_solver and Engine.max_physics_steps_per_frame==_owned_steps:Engine.max_physics_steps_per_frame=_base_steps
@@ -52,23 +60,56 @@ func set_pace_scale(value:float)->bool:
 	_rate=value
 	return true
 
-func begin_tick(real_dt:float):
-	if not _active:install(_owns_solver)
-	# Max effective simulation dt ~1/30s, at the authored 8x endpoint.
-	# Higher physics frequency keeps springs, collision sweeps and steering
-	# stable; each tick still consumes its real, unscaled amount of time.
+# Private absence accelerator. The public Hourglass remains unchanged.
+# Multiply both native tick frequency and Engine scale, retaining the
+# normal native delta; staging instances cannot acquire this lease.
+func _gear_ticks()->int:
 	var requested_world:=_rate*_world_haste
 	var requested_luna:=_rate if affects_luna else 1.
-	var needed:=maxi(_base_ticks,ceili(maxf(requested_world*_fauna_local_max,requested_luna*_luna_local)*30.0))
-	# Three coarse bands avoid reconfiguring the solver on every mouse pixel.
-	var ticks:=_base_ticks*ceili(float(needed)/_base_ticks)
-	var steps:=maxi(_base_steps,ceili(float(ticks)/30.0)+4)
+	var needed:=maxi(_base_ticks,ceili(maxf(requested_world*_fauna_local_max,requested_luna*_luna_local)*30.))
+	return _base_ticks*ceili(float(needed)/_base_ticks)
+func _set_solver(ticks:int,steps:int):
 	if _owns_solver and ticks!=_owned_ticks:
 		Engine.physics_ticks_per_second=ticks
 		_owned_ticks=ticks
 	if _owns_solver and steps!=_owned_steps:
 		Engine.max_physics_steps_per_frame=steps
 		_owned_steps=steps
+func _ordinary_steps(ticks:int)->int:return maxi(_base_steps,ceili(float(ticks)/30.)+4)
+func absence_active()->bool:return _absence_saved_scale>0.
+func absence_factor()->int:return _absence_factor
+func begin_absence(duration:float)->bool:
+	if not _active or not _owns_solver or absence_active() or not is_finite(duration) or duration<=0. or not is_finite(Engine.time_scale) or Engine.time_scale<=0.:return false
+	if _absence_owner!=null and _absence_owner.get_ref()!=null:return false
+	var gear:=_gear_ticks()
+	var pace:=_rate*_world_haste
+	if duration*float(gear)/(pace*Engine.time_scale)>ABSENCE_MAX_STEPS:return false
+	var factor:=mini(ABSENCE_MAX_FACTOR,mini(floori(float(ABSENCE_MAX_HZ)/gear),ceili(ABSENCE_TARGET_RATE/pace)))
+	if factor<1:return false
+	_absence_saved_scale=Engine.time_scale
+	_absence_factor=factor
+	_absence_owner=weakref(self)
+	Engine.time_scale=_absence_saved_scale*factor
+	_set_solver(gear*factor,maxi(_ordinary_steps(gear*factor),factor*2))
+	return true
+func end_absence():
+	if not absence_active():return
+	# Only the owning lease may release process-global solver state.
+	if _absence_owner!=null and _absence_owner.get_ref()==self:
+		Engine.time_scale=_absence_saved_scale
+		_absence_owner=null
+		var gear:=_gear_ticks()
+		_set_solver(gear,_ordinary_steps(gear))
+	_absence_saved_scale=0.;_absence_factor=1
+func begin_tick(real_dt:float):
+	if not _active:install(_owns_solver)
+	# Ordinary world timing and local rate policy remain authoritative.
+	var requested_world:=_rate*_world_haste
+	var requested_luna:=_rate if affects_luna else 1.
+	var ticks:=_gear_ticks()*_absence_factor
+	if absence_active():ticks=mini(ticks,ABSENCE_MAX_HZ)
+	var steps:=maxi(_ordinary_steps(ticks),_absence_factor*2)
+	_set_solver(ticks,steps)
 	# The next solver step may still be using the old frequency during a
 	# gear change. Never feed an oversized sim timestep to that step.
 	var limit:float=(1./30.)/maxf(real_dt,.00001)
