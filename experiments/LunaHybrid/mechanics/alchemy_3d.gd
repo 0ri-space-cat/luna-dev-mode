@@ -209,7 +209,26 @@ func _start_angel(body:Node3D,seconds:float):
 func _present_angel(body:Node3D,s:Dictionary):
 	if not is_instance_valid(s.get("angel_art")):return
 	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
-	s.angel_art.present(shape.radius,shape.height,body==world.player,gameplay.world_clock.world_seconds)
+	var top:float=body.global_position.y+shape.height+.10
+	if body==world.player:
+		# The animated hat extends beyond the physical walking capsule.
+		var rig:Skeleton3D=world.girl.rig
+		for bone_name in ["HatRoot","HatCurl","HatTip"]:
+			var joint:=rig.find_bone(bone_name)
+			if joint>=0:top=maxf(top,rig.to_global(rig.get_bone_global_pose(joint).origin).y)
+		top+=.15*_size(body)
+	else:
+		# Inspect the actual authored head geometry, including visible ears;
+		# leave room for the existing injury-health label above its pin.
+		var head:Node3D=body.model.head
+		var meshes:Array=head.find_children("*","MeshInstance3D",true,false)
+		if head is MeshInstance3D:meshes.append(head)
+		for mesh:MeshInstance3D in meshes:
+			if not mesh.is_visible_in_tree() or mesh.mesh==null:continue
+			var bounds:=mesh.get_aabb()
+			for corner in 8:top=maxf(top,(mesh.global_transform*bounds.get_endpoint(corner)).y)
+		top=maxf(top+.10,body.collider.global_position.y+shape.height*.5+.34)
+	s.angel_art.present(shape.radius,top-body.global_position.y,gameplay.world_clock.world_seconds)
 func _finish_angel(body:Node3D,s:Dictionary):
 	if is_instance_valid(s.get("angel_art")):s.angel_art.hide();s.angel_art.queue_free()
 	s.erase("angel_art");s.erase("angel_remaining")
