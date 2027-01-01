@@ -13,7 +13,7 @@ func run():
 	assert(Recipes.ELEMENTS.size()==15 and Recipes.RECIPES.size()==64 and Recipes.NAMES.size()==64)
 	assert(Recipes.resolve(["Cryo","Geo"])=="ALC-R46" and Recipes.resolve(["Geo","Cryo"])=="ALC-R46")
 	assert(Recipes.resolve(["Hydro","Limbo"])=="" and Recipes.resolve(["Geo","Geo"])=="" and Recipes.effects("ALC-R46").is_empty())
-	assert(not a.supports_dose([]) and not a.supports_dose([{"id":"MORI"}]) and not a.supports_dose([{"id":"HEAL","value":101}]))
+	assert(not a.supports_dose([]) and a.supports_dose([{"id":"MORI"}]) and not a.apply_dose([{"id":"MORI"}]) and not a.supports_dose([{"id":"HEAL","value":101}]))
 	var health:float=g.health;g.health=40.
 	assert(a.apply_dose(Recipes.effects("ALC-R12")));assert(g.health==65.)
 	await frames(hz+2);assert(g.health>=66. and g.health<=67.)
