@@ -161,6 +161,7 @@ func _can_fit_size(value:float)->bool:
 	return player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
 
 func set_body_size(value:float)->bool:
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active():return false
 	if player.has_meta("alchemy_sink_active") or not is_finite(value) or value<.55 or value>1.55:return false
 	if value>physical_size and not _can_fit_size(value):return false
 	size_goal=value
@@ -175,6 +176,7 @@ func _write_body_size(value:float):
 	collider.position.y=capsule.height*.5
 
 func _step_body_size(dt:float):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active():return
 	if absf(physical_size-size_goal)<.001 and absf(size_velocity)<.005:
 		if physical_size!=size_goal:_write_body_size(size_goal)
 		size_velocity=0.
@@ -196,6 +198,7 @@ func set_fabric_color(value:Color,strength:float):
 
 func reset_player():
 	if is_instance_valid(gameplay):
+		if is_instance_valid(gameplay.luna_nap):gameplay.luna_nap.interrupt("RESET")
 		if is_instance_valid(gameplay.alchemy) and is_instance_valid(gameplay.alchemy.sink):gameplay.alchemy.sink.clear_body(player,true)
 		if is_instance_valid(gameplay.hand_carry):gameplay.hand_carry.force_detach()
 		if is_instance_valid(gameplay.ride):gameplay.ride.force_detach()
@@ -221,6 +224,7 @@ func reset_visual_motion():
 	girl.reset_motion()
 
 func _unhandled_key_input(e:InputEvent):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if player_outside:return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.phantom_wand) and gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
@@ -239,6 +243,7 @@ func _unhandled_key_input(e:InputEvent):
 	if e.keycode==KEY_F12 and e.pressed and not e.echo:gameplay.cycle_fox_body()
 
 func _unhandled_input(e:InputEvent):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if profile_staging:return
 	if player_outside:return
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
@@ -296,7 +301,8 @@ func _physics_process(real_dt:float):
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry):input=gameplay.hand_carry.filter_direction(input,dt)
 	var rooted:=player.has_meta("alchemy_rooted")
 	var ice_statue:=player.has_meta("alchemy_ice_active")
-	if fallen_before or rooted or ice_statue:input=Vector2.ZERO;jump_queued=false
+	var napping:bool=is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active()
+	if fallen_before or rooted or ice_statue or napping:input=Vector2.ZERO;jump_queued=false
 	if (rooted or ice_statue) and is_instance_valid(gameplay):gameplay.click_goal=Vector3.INF;gameplay.click_run=false
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
@@ -385,6 +391,7 @@ func _physics_process(real_dt:float):
 	var real_velocity:Vector3=player.velocity if teleported else (player.position-prev)/maxf(.001,dt)
 	var travel:=Vector2(real_velocity.x,real_velocity.z)
 	if ice_statue:pass
+	elif napping:pass # nap owns presentation yaw
 	elif window_slide.knockdown.active():girl.rotation.y=window_slide.knockdown.yaw
 	elif travel.length()>.12:
 		# The BODY follows the physical travel direction. A mild neck
@@ -410,7 +417,7 @@ func _physics_process(real_dt:float):
 	if not ice_statue:
 		girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
 		if window_slide.knockdown.active():girl.present_knockdown(window_slide.knockdown)
-		else:girl.present_window_brace(window_slide.velocity)
+		elif not napping:girl.present_window_brace(window_slide.velocity)
 		if fallen_before and not window_slide.knockdown.active():girl.reset_motion()
 	if is_instance_valid(gameplay):gameplay.portals.player_transit.update_flight(dt)
 	_finish_frame(real_dt)

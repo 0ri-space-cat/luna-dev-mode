@@ -480,6 +480,11 @@ func _block(body:Node3D,slot:int,reason:String):
 	blocked_until[slot]=clock+.20
 
 func step_player(previous:Vector3,incoming:Vector3)->bool:
+	# A prone capsule is never passed to the upright portal fit law.
+	# Waking restores its original actual footprint before travel.
+	if is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active():
+		if _near_any(world.player):gameplay.luna_nap.request_wake()
+		return false
 	if (is_instance_valid(gameplay.hand_carry) and gameplay.hand_carry.busy()) or (is_instance_valid(gameplay.ride) and gameplay.ride.busy()):return false
 	player_transit.consider_reentry(previous,incoming)
 	var result:=_transfer(world.player,previous,incoming,true)

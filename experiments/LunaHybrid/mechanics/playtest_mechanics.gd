@@ -81,6 +81,7 @@ var temporal_wand:Node3D
 var world_history:Node
 var time_echo:Node3D
 var time_forward:Node
+var luna_nap:RefCounted
 var phantom_wand:Node3D
 var illusion_wand:Node3D
 var script_recovery:Node
@@ -201,6 +202,7 @@ func setup(owner:Node3D):
 	hand_carry=preload("res://mechanics/hand_carry_3d.gd").new();add_child(hand_carry);hand_carry.setup(self)
 	ride=preload("res://mechanics/ride_3d.gd").new();add_child(ride);ride.setup(self)
 	time_forward=preload("res://mechanics/time_forward_3d.gd").new();add_child(time_forward);time_forward.setup(self)
+	luna_nap=preload("res://mechanics/luna_nap_3d.gd").new();luna_nap.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10),{"rideable":true})
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -220,6 +222,7 @@ func begin_world_tick(real_dt:float):
 	if is_instance_valid(time_forward):time_forward.pre_tick()
 	if is_instance_valid(alchemy):alchemy.configure_clock()
 	world_clock.begin_tick(real_dt)
+	if is_instance_valid(luna_nap):luna_nap.pre_tick(world_clock.luna_delta(real_dt))
 	if is_instance_valid(inventory):inventory.sync_field()
 	if is_instance_valid(pockets):pockets.sync_field(world_clock.sim_delta(real_dt))
 	if is_instance_valid(hand_carry):hand_carry.advance(real_dt)
@@ -277,6 +280,7 @@ func floor_point(at:Vector3)->Vector3:
 func tool_is_carried(id:String)->bool:return inventory.carried(id) if is_instance_valid(inventory) else id in Tools.IDS
 func select_tool(id:String):
 	if is_instance_valid(time_forward) and time_forward.active():return
+	if is_instance_valid(luna_nap) and luna_nap.active():return
 	if is_instance_valid(world.player) and world.player.has_meta("alchemy_ice_active"):return
 	if id not in Tools.IDS or not tool_is_carried(id):return
 	if is_instance_valid(pockets):pockets.deselect()
@@ -341,7 +345,7 @@ func spell_aim(screen:Vector2)->Vector3:
 	var height:float=world.player.global_position.y+.76*world.physical_size
 	if absf(ray.y)<.001:return origin+ray*10.
 	return origin+ray*maxf(0.,(height-origin.y)/ray.y)
-func eyes_open()->bool:return not eye_hold
+func eyes_open()->bool:return not eye_hold and not (is_instance_valid(luna_nap) and luna_nap.active())
 func target_fox(screen:Vector2)->RigidBody3D:
 	if not eyes_open():return null
 	var hit:=cursor_ray(screen)
@@ -615,6 +619,7 @@ func delete_entity(id:String):
 	foxes.erase(id);b.queue_free();hud.close_hack()
 func handle_hud_action(action:String):
 	if is_instance_valid(time_forward) and time_forward.active():return
+	if is_instance_valid(luna_nap) and luna_nap.active():return
 	if action in ["PORTAL_SIZE_DEC","PORTAL_SIZE_INC"]:
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
 	if action in ["CLOCK","PORTRAIT"]:return # ordinary HUD click never opens a hidden editor
@@ -1127,6 +1132,7 @@ func _notification(what:int):
 		magic_held=false;cancel_pointer()
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
+	if is_instance_valid(luna_nap) and luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(time_forward) and time_forward.active():get_viewport().set_input_as_handled();return
 	if is_instance_valid(world) and world.profile_staging:return
 	if is_instance_valid(world.player) and (world.player.has_meta("alchemy_ice_active") or world.player.has_meta("alchemy_sink_active")):magic_held=false;return
@@ -1149,6 +1155,7 @@ func _input(e:InputEvent):
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
 	if is_instance_valid(time_forward) and time_forward.active():return true
+	if is_instance_valid(luna_nap) and luna_nap.active():return true
 	if world.player_outside:return true
 	if world.player.has_meta("alchemy_sink_active"):
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode==KEY_E and pockets.selected() and not pockets.busy():pockets.consume_active()
@@ -1306,6 +1313,7 @@ func _portal_shot(screen:Vector2,slot:int):
 		if not candidate.is_empty():show_tool(candidate.center)
 
 func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
+	if is_instance_valid(luna_nap) and luna_nap.active():return Vector2.ZERO
 	if is_instance_valid(time_forward) and time_forward.active():return time_forward.drive(dt)
 	if is_instance_valid(direct_hack):
 		var hack_motion:Variant=direct_hack.hack_drive(raw,dt)
@@ -1339,6 +1347,14 @@ func _ensure_held():
 	held_mesh=inventory.equip(active_tool,world.girl.rig)
 	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
+	if is_instance_valid(luna_nap) and luna_nap.active():
+		if is_instance_valid(held_mesh):held_mesh.hide()
+		grip.restore(world.girl,true);tool_blend=0.;tool_show=0.
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,false)
+		magic_stance.star.hide()
+		world.girl.present_nap(luna_nap.amount,world.clock)
+		return
 	if world.player.has_meta("alchemy_ice_active"):
 		# The bottle's accepted bite finishes its existing custody animation;
 		# no new tool action or skeletal idle is started inside the statue.

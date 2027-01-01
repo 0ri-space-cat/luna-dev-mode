@@ -453,6 +453,7 @@ func _notification(what:int):
 
 func _input(event: InputEvent) -> void:
 	var forward_game:Node=get_parent().gameplay
+	if is_instance_valid(forward_game) and is_instance_valid(forward_game.luna_nap) and forward_game.luna_nap.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(forward_game) and is_instance_valid(forward_game.time_forward) and forward_game.time_forward.active():get_viewport().set_input_as_handled();return
 	if not is_instance_valid(hud): return
 	if _clock_pause:

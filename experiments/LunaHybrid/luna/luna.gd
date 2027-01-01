@@ -13,6 +13,7 @@ var joints: Dictionary
 var wand: MeshInstance3D
 var lids := []
 var held_eye_amount:=0.
+var nap_eye_amount:=0.
 var natural_lid_index:=0
 var gait:RefCounted
 var secondary:RefCounted
@@ -166,6 +167,34 @@ func present_knockdown(state:RefCounted):
 		pelvis.y+=clampf(.012-min_y,-.55,.55)*smoothstep(0.,.35,mix_value)
 		rig.set_bone_pose_position(joints.Pelvis,pelvis)
 
+# Voluntary rest is a separate pose, not a replay of the impact animation.
+# The same skeleton, hair/hat, face and real skin envelope are retained.
+# Applied over the ordinary tick pose, then anchored to the real floor.
+func present_nap(amount:float,time:float):
+	var t:=smoothstep(0.,1.,clampf(amount,0.,1.))
+	set_nap_eye_amount(t)
+	if t<=.001:return
+	var pelvis:Vector3=rig.get_bone_pose_position(joints.Pelvis)
+	pelvis.y=lerpf(pelvis.y,.24,t)
+	rig.set_bone_pose_position(joints.Pelvis,pelvis)
+	# Side-curled sleeper, facing the ordinary camera plane, gently breathing.
+	_down_rotate("Pelvis",Vector3(0.,0.,1.40),t)
+	_down_rotate("Spine",Vector3(.06+sin(time*2.7)*.012,.05,.22),t)
+	_down_rotate("Head",Vector3(-.12,-.12,-.20),t)
+	for side:int in [-1,1]:
+		var suffix:="L" if side<0 else "R"
+		_down_rotate("Thigh"+suffix,Vector3(-.63 if side<0 else -.78,0.,side*.10),t)
+		_down_rotate("Shin"+suffix,Vector3(1.09,0.,0.),t)
+		_down_rotate("Foot"+suffix,Vector3(-.22,0.,0.),t)
+		_down_rotate("Shoulder"+suffix,Vector3(-.38,.05*side,side*.5),t)
+		_down_rotate("Elbow"+suffix,Vector3(-1.16 if side<0 else -.92,0.,side*.08),t)
+		_down_rotate("Wrist"+suffix,Vector3(.12,0.,side*.12),t)
+	var min_y:=knockdown_contact_y()
+	if is_finite(min_y):
+		pelvis=rig.get_bone_pose_position(joints.Pelvis)
+		pelvis.y+=clampf(.012-min_y,-.55,.55)*t
+		rig.set_bone_pose_position(joints.Pelvis,pelvis)
+
 func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
 	var a = phase*TAU
 	var swing = sin(a)
@@ -275,7 +304,11 @@ func set_held_eye_amount(value:float):
 	held_eye_amount=clampf(value,0.,1.)
 	_update_lids()
 
+func set_nap_eye_amount(value:float):
+	nap_eye_amount=clampf(value,0.,1.)
+	_update_lids()
+
 func _update_lids():
 	if lids.size()!=6:return
-	var lid:=maxi(natural_lid_index,roundi(held_eye_amount*5.))
+	var lid:=maxi(natural_lid_index,roundi(maxf(held_eye_amount,nap_eye_amount)*5.))
 	for i in 6:lids[i].visible=i==lid

@@ -182,6 +182,7 @@ func _desired(body:Node3D,mode:String)->float:
 	var limit:Dictionary={"min":.55,"max":1.55} if body==world.player else body.parameters.get_spec(body.species,"size")
 	return clampf(minf(baseline*.5,.5) if mode=="SHRINK" else maxf(baseline,baseline*(1.8 if mode=="TITAN" else 1.6)),float(limit.min),minf(float(limit.max),3.))
 func _can_resize(body:Node3D,value:float)->bool:
+	if body==world.player and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active():return false
 	return value<=_size(body)+.001 or (world._can_fit_size(value) if body==world.player else body.can_place(body.global_position,value))
 func _set_goal(body:Node3D,value:float):
 	if body==world.player:world.set_body_size(value)

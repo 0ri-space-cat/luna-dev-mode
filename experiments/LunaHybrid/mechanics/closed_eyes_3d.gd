@@ -60,6 +60,7 @@ func release(immediate:=false):
 		_update_render()
 
 func _input(event:InputEvent):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.phantom_wand) and gameplay.phantom_wand.route(event):get_viewport().set_input_as_handled();return
 	if not is_instance_valid(gameplay) or not event is InputEventKey:return

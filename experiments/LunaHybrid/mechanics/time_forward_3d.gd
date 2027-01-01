@@ -33,19 +33,27 @@ var started:=0
 var watchdog:Timer
 var cover:CanvasLayer
 var rng:=RandomNumberGenerator.new()
+var episodes_enabled:=false
+var episode:=""
+var last_episode:=""
 func setup(game:Node):
  g=game;w=g.world;name="TimeForward3D"
  rng.randomize()
 func active()->bool:return is_instance_valid(subject)
 func _eligible()->bool:
  return active() and subject==w.player and g.health>0. and not w.player_outside and w.stage==region and reset_id==w.reset_count and g.active_tool=="time-button" and g.tool_is_carried("time-button") and not g.modal() and not g.world_clock.superposition_active() and not g.portals.player_transit.active() and not g.door_runtime.busy() and not g.ride.busy() and not g.hand_carry.busy() and not g.camera_runtime.released_luna and not g.direct_hack.dragging_player()
-func begin()->bool:
+func begin()->bool:return _begin(false)
+# The production button will use this explicit real episode controller.
+# The independent core validation remains able to exercise pure walking.
+func begin_with_episodes()->bool:return _begin(true)
+func _begin(with_episodes:bool)->bool:
  if active() or w.profile_staging or get_tree().paused or not is_instance_valid(w.player) or not w.player.is_on_floor() or g.active_tool!="time-button" or not g.tool_is_carried("time-button") or w.player.has_meta("alchemy_sink_active") or w.player.has_meta("alchemy_ghost_active") or w.player.has_meta("alchemy_rooted") or w.player.has_meta("alchemy_ice_active") or not g.world_history.restore_core._quiet(true):return false
  var scene:Node=get_tree().current_scene
  if not is_instance_valid(scene) or (scene!=w and not scene.is_ancestor_of(w)):return false
  if not g.world_clock.begin_absence(DURATION):result="REFUSED";return false
  subject=w.player;region=w.stage;reset_id=w.reset_count
  remaining=DURATION;elapsed_world=0.;start_seconds=g.world_clock.world_seconds
+ episodes_enabled=with_episodes;episode="";last_episode=""
  goal=Vector3.INF;previous=subject.global_position;rest=0.;stuck=0.;hopped=false;tried_gate=false;gate=false;gates_crossed=0;walked_distance=0.;steps=0;max_delta=0.;started=Time.get_ticks_msec();result="RUNNING"
  g.cancel_pointer();g.click_goal=Vector3.INF;g.click_run=false;g.magic_held=false;w.jump_queued=false;w.magic_jump_kind=-1
  watchdog=Timer.new();watchdog.process_mode=Node.PROCESS_MODE_ALWAYS;watchdog.ignore_time_scale=true;watchdog.wait_time=.1;add_child(watchdog);watchdog.timeout.connect(_watch);watchdog.start()
@@ -67,6 +75,8 @@ func stop(why:="INTERRUPTED"):
  if is_instance_valid(cover):cover.hide();cover.queue_free()
  cover=null
  end_seconds=g.world_clock.world_seconds;end_minute=g.world_clock.day_minute
+ last_episode=episode if why=="COMPLETED" and episode=="SOLO_NAP" and g.luna_nap.asleep() else ""
+ episodes_enabled=false;episode=""
  result=why;subject=null;goal=Vector3.INF;gate=false
  if is_instance_valid(w.player):w.jump_queued=false;w.last_input=Vector2.ZERO
  g.click_goal=Vector3.INF;g.click_run=false
@@ -126,6 +136,13 @@ func _cross_gate()->bool:
 func drive(dt:float)->Vector2:
  if not active():return Vector2.ZERO
  if not _eligible():stop();return Vector2.ZERO
+ if episodes_enabled and episode.is_empty() and remaining<=2.5 and remaining>0.:
+  # First slow to a genuine stop. Only an actually safe floor pose is
+  # allowed; a failed check delegates back to ordinary movement if unsafe.
+  if Vector2(subject.velocity.x,subject.velocity.z).length()>.15:return Vector2.ZERO
+  var duration:float=remaining*g.world_clock.luna_scale()/maxf(.001,g.world_clock.simulation_scale())+3.0
+  if g.luna_nap.begin(duration):episode="SOLO_NAP";return Vector2.ZERO
+ if g.luna_nap.active():return Vector2.ZERO
  if subject.has_meta("alchemy_sink_active") or subject.has_meta("alchemy_ice_active") or subject.has_meta("alchemy_rooted") or w.window_slide.knockdown.active() or not subject.is_on_floor():return Vector2.ZERO
  if elapsed_world>1.6 and remaining>1.4 and not gate:_choose_gate()
  if gate and _cross_gate():return Vector2.ZERO
