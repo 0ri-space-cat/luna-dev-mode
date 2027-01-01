@@ -34,6 +34,7 @@ var electro:Node3D
 var mist:Node3D
 var magnet:Node3D
 var garden:Node3D
+var puddles:Node3D
 var supports:Node3D
 var ghost:Node
 var sink:Node
@@ -68,6 +69,7 @@ func setup(g:Node):
 	magnet=preload("res://mechanics/alchemy_magnet_3d.gd").new();add_child(magnet);magnet.setup(g)
 	garden=preload("res://mechanics/alchemy_garden_3d.gd").new();add_child(garden);garden.setup(g)
 	supports=preload("res://mechanics/alchemy_supports_3d.gd").new();add_child(supports);supports.setup(g)
+	puddles=preload("res://mechanics/alchemy_puddles_3d.gd").new();add_child(puddles);puddles.setup(g,self)
 	ghost=preload("res://mechanics/alchemy_ghost_3d.gd").new();add_child(ghost);ghost.setup(g)
 	sink=preload("res://mechanics/alchemy_sink_3d.gd").new();add_child(sink);sink.setup(g)
 	rng.seed=18021
@@ -577,8 +579,10 @@ func _dose_model(effects:Array)->Node3D:
 	var p:=pockets()
 	if is_instance_valid(p) and p.has_method("make_dose_model"):return p.make_dose_model(effects)
 	return null # no invisible/fabricated projectile on absent custody
-func launch_dose(effects:Array,aim:Vector3)->bool:
+func launch_dose(effects:Array,aim:Vector3,source: String="")->bool:
 	if world.player.has_meta("alchemy_sink_active") or not supports_dose(effects) or flights.size()>=MAX_FLIGHTS or not aim.is_finite() or not gameplay.eyes_open() or gameplay.modal() or gameplay.portals.player_transit.active() or gameplay.door_runtime.busy() or gameplay.phantom_wand.active() or gameplay.camera_runtime.released_luna or gameplay.health<=0.:return false
+	var spill:bool=puddles.supported_effects(effects)
+	if spill and not puddles.can_reserve(flights):return false
 	var rig:Skeleton3D=world.girl.rig
 	var wrist:Vector3=rig.to_global(rig.get_bone_global_pose(world.girl.joints.WristR).origin)
 	var start:Vector3=wrist+Vector3.UP*.04
@@ -592,7 +596,7 @@ func launch_dose(effects:Array,aim:Vector3)->bool:
 	var distance:=Vector2(aim.x-model.global_position.x,aim.z-model.global_position.z).length()
 	var t:=clampf(distance/FLIGHT_SPEED,.14,.80)
 	var rise:=clampf((aim.y-model.global_position.y)/t+.5*FLIGHT_GRAVITY*t,-FLIGHT_SPEED,FLIGHT_RISE)
-	flights.append({"node":model,"pos":model.global_position,"velocity":flat*FLIGHT_SPEED+Vector3.UP*rise,"age":0.,"effects":effects.duplicate(true),"heading":flat,"bounced":false,"region":start.x>20.})
+	flights.append({"node":model,"pos":model.global_position,"velocity":flat*FLIGHT_SPEED+Vector3.UP*rise,"age":0.,"effects":effects.duplicate(true),"heading":flat,"bounced":false,"region":start.x>20.,"source":source,"puddle":spill})
 	return true
 func _step_flights(dt:float):
 	for i in range(flights.size()-1,-1,-1):
@@ -636,6 +640,7 @@ func _step_flights(dt:float):
 		elif f.effects.size()==1 and f.effects[0].id=="GARDEN" and body is StaticBody3D and hit.normal.y>=.65:garden.grow_at(at,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id in ["MAGMA","TREE_SUPPORT"] and body is StaticBody3D and hit.normal.y>=.65:supports.place(supports.plan(f.effects[0].id,at,float(f.effects[0].value)))
 		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
+		if f.get("puddle",false):puddles.spill_throw(f.source,f.effects,at+Vector3(hit.normal)*.025 if hit.normal.y<.65 else at,body if _alive(body) else null)
 		_end_flight(i)
 func _end_flight(i:int):
 	if is_instance_valid(flights[i].node):flights[i].node.queue_free()
@@ -798,7 +803,7 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt));magnet.begin_tick();garden.tick(gameplay.world_clock.sim_delta(dt));supports.tick(gameplay.world_clock.sim_delta(dt));ghost.tick(dt);sink.tick(dt)
+	bind_pockets();_step_shift_visuals(dt);puddles.tick(gameplay.world_clock.sim_delta(dt));_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt));electro.tick(gameplay.world_clock.sim_delta(dt));mist.tick(gameplay.world_clock.sim_delta(dt));magnet.begin_tick();garden.tick(gameplay.world_clock.sim_delta(dt));supports.tick(gameplay.world_clock.sim_delta(dt));ghost.tick(dt);sink.tick(dt)
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
