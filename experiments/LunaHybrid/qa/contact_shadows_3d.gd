@@ -14,7 +14,7 @@ func test():
  g=w.gameplay
  var origin:Vector3=Stage.ground_point(Vector2(640,455))
  var fox:RigidBody3D
- var positions:Dictionary={"fox":Vector3(-1.05,0,.3),"turtle":Vector3(1.,0,.35),"axolotl":Vector3(-.25,0,-1.15),"cat":Vector3(1.7,0,-.8)}
+ var positions:Dictionary={"fox":Vector3(-1.05,0,.3),"turtle":Vector3(1.,0,.35),"axolotl":Vector3(-1.55,0,-1.15),"cat":Vector3(1.7,0,-.8)}
  for b:RigidBody3D in g.foxes.values():
   b.record.set_parameter("ai_enabled",false);b.record.set_parameter("behavior_mode","IDLE");b.capture()
   if b.species=="fox":fox=b
@@ -46,15 +46,21 @@ func test():
  for style in range(1,6):
   w.contact_shadows_enabled=true;w.contact_shadow_style=style;renderer.update()
   await screenshot("0%d-contact-shadow"%style)
- paused=false
+ paused=false;await frames(3)
  # Moving real actor: broad, fading mark while airborne; stored entities and
  # water/underlayer never retain a dark decal.
  var key:String="fauna:"+fox.entity_id
  var before:float=renderer.metrics[key].fade
  var start:Vector3=fox.global_position
- fox.global_position=start+Vector3.UP*.95;fox.linear_velocity=Vector3.ZERO
- await frames(2)
- assert(renderer.metrics.has(key) and renderer.metrics[key].fade<before)
+ fox.sleeping=false;fox.apply_central_impulse(Vector3.UP*fox.mass*5.0)
+ var lifted:=false
+ for i in ceili(hz*.65):
+  await frames(1)
+  if renderer.metrics.has(key) and renderer.metrics[key].fade<before-.04:
+   lifted=true;break
+ if not lifted:
+  push_error("Physical launch did not reach measurable airborne fade: "+str([fox.global_position,start,fox.linear_velocity,renderer.metrics.get(key,{})]))
+  quit(1);return
  await screenshot("06-airborne-fade")
  fox.capture();await frames(2);assert(not renderer.entries[key].visible)
  assert(fox.release_at(start));await frames(hz/3)
