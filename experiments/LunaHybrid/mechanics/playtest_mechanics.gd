@@ -37,6 +37,7 @@ var ice_paint_previous:=Vector3.INF
 var world_clock:=WorldClock.new()
 var _clock_hack_lease:Dictionary={}
 var hud:CanvasLayer
+var dialogue:Node
 var portals:Node3D
 var foxes:Dictionary={}
 # Fixed authored startup witness, not inferred from the current roster.
@@ -203,6 +204,7 @@ func setup(owner:Node3D):
 	ride=preload("res://mechanics/ride_3d.gd").new();add_child(ride);ride.setup(self)
 	time_forward=preload("res://mechanics/time_forward_3d.gd").new();add_child(time_forward);time_forward.setup(self)
 	luna_nap=preload("res://mechanics/luna_nap_3d.gd").new();luna_nap.setup(self)
+	dialogue=preload("res://mechanics/dialogue_runtime_3d.gd").new();add_child(dialogue);dialogue.setup(self)
 	# Place the fox beside, not underneath, Luna, on real playable ground.
 	spawn_fox(world.start_pos+Vector3(1.05,.0,-1.10),{"rideable":true})
 	spawn_fox(world.start_pos+Vector3(-1.35,0.,-.50),{},FoxBody.COLOR_ORIGINAL,-1.,"turtle")
@@ -304,7 +306,7 @@ func set_gravity_index(idx:int):
 	if active_tool=="compass":show_tool(world.player.global_position+world.girl.global_basis.z)
 func gravity_for(group:String)->float:
 	return float(GRAVITY_STRENGTHS[gravity_index]) if gravity_groups.get(group,false) and is_instance_valid(hud) and hud.tool_is_carried("compass") else 1.
-func modal()->bool:return is_instance_valid(hud) and hud.is_modal_open()
+func modal()->bool:return (is_instance_valid(dialogue) and dialogue.active()) or (is_instance_valid(hud) and hud.is_modal_open())
 func cursor_ray(screen:Vector2,mask:int=PICK_MASK)->Dictionary:
 	if not screen.is_finite():return {}
 	var p:Vector3=world.camera.project_ray_origin(screen)
