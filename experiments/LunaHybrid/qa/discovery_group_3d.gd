@@ -4,7 +4,7 @@ func hold_hud(point:Vector2,first:bool,visual:String,identity:String):
  motion(point);button(point,true);await frames(ceili(hz*1.1))
  assert(not ui.editor.visible and d.pending.get("id","")==visual and d.pending.first_secret==first)
  if first:
-  await frames(ceili(hz*1.4));assert(d.focus_amount>0. and not ui.editor.visible and ui._hud_contact_previews==[visual])
+  await frames(ceili(hz*1.4));assert(d.focus_amount>0. and not ui.editor.visible and (ui._hud_contact_previews.is_empty() if visual in ["BACKPACK","INVENTORY_PANEL"] else ui._hud_contact_previews==[visual]))
   await frames(ceili(hz*2.7))
  else:
   assert(d.focus_amount<.01);await frames(ceili(hz*2.1))
@@ -21,7 +21,7 @@ func test():
  face(Vector3.RIGHT);var point:Vector2=w.camera.unproject_position(w.player.global_position+Vector3.UP*.12)
  motion(point+Vector2(d._screen_reach()*.7,0.));await frames(3);tap(KEY_E)
  await frames(ceili(hz*2.6));assert(d.pending.get("id","")=="PLAYER_CURSOR" and d.focus_amount>0. and not ui.editor.visible and not d.discoveries.cursor)
- await frames(ceili(hz*2.65));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR" and d.discoveries.cursor and d.feedback.cursor_feedback.active(),str([d.pending,d.last_bonk_failure]))
+ await frames(ceili(hz*1.65));assert(ui.editor.visible and ui.editor.id=="PLAYER_CURSOR" and d.discoveries.cursor and d.feedback.cursor_feedback.active(),str([d.pending,d.last_bonk_failure]))
  await toggle_field("HACK_VIA_CURSOR");await save();assert(d.flags.HACK_VIA_CURSOR);await frames(hz)
  var h:Vector2=ui.hud.hack_contact_rect("HEALTH").get_center();var m:Vector2=ui.hud.hack_contact_rect("MANA").get_center();var s:Vector2=ui.hud.hack_contact_rect("STAMINA").get_center()
  for v:Vector2 in [h,m,s]:assert(ui.hud.hack_hit(v)=="VITALS")

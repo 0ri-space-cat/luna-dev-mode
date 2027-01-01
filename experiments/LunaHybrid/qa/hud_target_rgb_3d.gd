@@ -36,6 +36,7 @@ func capture_rgb(id:String):
  # No leaked lease after the pulse, even with editor still open.
  await frames(ceili(hz*.4))
  assert(not fx.hud_glitch.active() and ui.hud._hack_art_suppressed.is_empty())
+ if id=="BACKPACK":assert(fx.hud_glitch.outline_active() and fx.hud_glitch.mat.get_shader_parameter("outline_only"))
  # Exact saved state and rectangle, no real target movement.
  assert(ui.hud.hack_contact_rect(id).is_equal_approx(before) and ui.hud.hack_hit(point)==id)
  button(point,false);ui.close_hack();await frames(ceili(hz*report_wait))

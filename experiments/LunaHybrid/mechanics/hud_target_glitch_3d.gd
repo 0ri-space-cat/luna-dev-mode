@@ -13,6 +13,8 @@ var bounds:=Rect2()
 var age:=-1.
 var warm:=0
 var active_cel:=-1
+var keep_outline:=false
+var outline_clock:=0.
 var palette:Node
 var child_copies:Array[Dictionary]=[]
 func setup(h:Control,profile:Node):
@@ -22,7 +24,7 @@ func begin(target:String)->bool:
  if not is_instance_valid(hud) or not hud.supports_hack_art(target):return false
  var r:Rect2=hud.hack_contact_rect(target)
  if not r.has_area():return false
- id=target;bounds=Rect2(r.position.floor()-Vector2.ONE*PAD,r.size.ceil()+Vector2.ONE*PAD*2.)
+ id=target;keep_outline=target in ["BACKPACK","INVENTORY_PANEL"];outline_clock=0.;bounds=Rect2(r.position.floor()-Vector2.ONE*PAD,r.size.ceil()+Vector2.ONE*PAD*2.)
  capture=SubViewport.new();capture.name="ActualHudTargetCapture";capture.transparent_bg=true;capture.disable_3d=true;capture.world_2d=World2D.new()
  capture.size=Vector2i(bounds.size);capture.render_target_clear_mode=SubViewport.CLEAR_MODE_ALWAYS;capture.render_target_update_mode=SubViewport.UPDATE_ALWAYS
  add_child(capture)
@@ -47,20 +49,41 @@ func _sync_children():
   copy.texture=source.texture;copy.position=source.get_global_rect().position;copy.size=source.size
 func _draw_target():
  if is_instance_valid(hud) and is_instance_valid(painter):hud.paint_hack_target(painter,id)
-func active()->bool:return not id.is_empty()
+func active()->bool:return not id.is_empty() and age>=0.
+func outline_active()->bool:return not id.is_empty() and keep_outline and age<0. and is_instance_valid(overlay) and overlay.visible
 func step(dt:float):
- if not active():return
+ if id.is_empty():return
  if not is_instance_valid(hud) or not hud.supports_hack_art(id) or not hud.hack_contact_rect(id).has_area():stop();return
  var r:Rect2=hud.hack_contact_rect(id)
  # A layout or resize is a new presentation, not a stale capture.
- if r.position.distance_to(bounds.position+Vector2.ONE*PAD)>3. or (r.size-bounds.size+Vector2.ONE*PAD*2.).length()>3.:stop();return
+ if r.position.distance_to(bounds.position+Vector2.ONE*PAD)>3. or (r.size-bounds.size+Vector2.ONE*PAD*2.).length()>3.:
+  var old_id:=id
+  var preserve:=keep_outline
+  stop()
+  if preserve:begin(old_id)
+  return
  _sync_children();painter.queue_redraw()
+ outline_clock+=dt
+ if outline_active():
+  mat.set_shader_parameter("outline_color",preload("res://rendering/pink_rain_profile_3d.gd").editor_ink(outline_clock))
+  return
  if warm>0:
   warm-=1
   if warm>0:return
   hud.set_hack_art_suppressed(id);overlay.show()
  else:age+=dt
- if age>=palette.BURST:stop();return
+ if age>=palette.BURST:
+  if keep_outline:
+   hud.set_hack_art_suppressed("")
+   age=-1.;active_cel=-1
+   mat.set_shader_parameter("outline_only",true)
+   mat.set_shader_parameter("whole_shift_px",Vector2.ZERO)
+   mat.set_shader_parameter("registration_px",Vector2.ZERO)
+   mat.set_shader_parameter("ghost",0.);mat.set_shader_parameter("wash",0.)
+   mat.set_shader_parameter("outline_color",preload("res://rendering/pink_rain_profile_3d.gd").editor_ink(outline_clock))
+   overlay.show()
+  else:stop()
+  return
  var u:=clampf(age/palette.BURST,0.,1.)
  active_cel=mini(7,floori(u*8.))
  var variant:=clampi(palette.style_variant,0,2)
@@ -80,5 +103,5 @@ func stop():
  if is_instance_valid(overlay):
   overlay.hide();overlay.material=null;overlay.texture=null;overlay.queue_free()
  if is_instance_valid(capture):capture.queue_free()
- child_copies.clear();overlay=null;capture=null;painter=null;mat=null;id="";age=-1.;warm=0;active_cel=-1
+ child_copies.clear();overlay=null;capture=null;painter=null;mat=null;id="";age=-1.;warm=0;active_cel=-1;keep_outline=false;outline_clock=0.
 func _exit_tree():stop()

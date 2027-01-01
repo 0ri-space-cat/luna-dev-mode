@@ -90,7 +90,7 @@ func make_hand(side:String,contact:Vector3,s:int,r:float,dual:bool):
 	if kind=="wand":hand.basis=Basis(Quaternion(Vector3.UP,Vector3(.519,.855,0.).normalized()))
 	hand.set_meta("wrist_anchor",hand.transform*(palm+Vector3(s*.023,.028,0)))
 	hands[side]=hand
-func _arm(girl:Node3D,side:String,wrist_goal:Vector3,blend:float):
+func _arm(girl:Node3D,side:String,wrist_goal:Vector3,blend:float,pole_hint:=Vector3.DOWN):
 	var rig:Skeleton3D=girl.rig
 	var shoulder_i:int=girl.joints["Shoulder"+side]
 	var elbow_i:int=girl.joints["Elbow"+side]
@@ -103,7 +103,7 @@ func _arm(girl:Node3D,side:String,wrist_goal:Vector3,blend:float):
 	if dir.length()<.001:return
 	var d:=clampf(dir.length(),absf(a.length()-b.length())+.001,a.length()+b.length()-.001)
 	dir=dir.normalized()
-	var knee:=Vector3.DOWN-dir*dir.dot(Vector3.DOWN)
+	var knee:=pole_hint-dir*dir.dot(pole_hint)
 	if knee.length()<.01:knee=Vector3.BACK
 	knee=knee.normalized()
 	var along:float=(a.length_squared()-b.length_squared()+d*d)/(2.*d)
@@ -242,7 +242,7 @@ func slap_pose(girl:Node3D,heading:Vector3,angle:float,weight:float,low:bool,sho
 # Deliberate non-damaging wand tap: the existing rigid wand and real wrist
 # meet a chosen physical surface (or a projected system surface). No scale
 # stretching, fake contact, extra limbs, or magic aim pose.
-func hack_bonk_pose(girl:Node3D,contact:Vector3,raise_amount:float,swing_amount:float,self_bonk:bool)->Dictionary:
+func hack_bonk_pose(girl:Node3D,contact:Vector3,raise_amount:float,swing_amount:float,self_bonk:bool,cursor_bonk:=false)->Dictionary:
 	if not is_instance_valid(tool) or kind!="wand" or not hands.has("R"):return {}
 	var w:=clampf(raise_amount,0.,1.);var swing:=clampf(swing_amount,0.,1.)
 	var local:=girl.to_local(contact)
@@ -271,12 +271,25 @@ func hack_bonk_pose(girl:Node3D,contact:Vector3,raise_amount:float,swing_amount:
 	var direction:=shoulder.direction_to(local)
 	if direction.length_squared()<.001:direction=Vector3.UP
 	var wind_dir:=Vector3(.42,.90,.12).normalized() if self_bonk else Vector3(.35,.91,.20).normalized()
-	var wind_wrist:=shoulder+(Vector3(.14,.46,.10) if self_bonk else Vector3(.18,.36,.15)).normalized()*arm_length*.98
+	var wind_wrist:=shoulder+(Vector3(.36,.32,.08) if self_bonk else Vector3(.18,.36,.15)).normalized()*arm_length*.98
 	var contact_wrist:=local-direction*rod_length
+	if self_bonk or cursor_bonk:
+		# Intersection of the actual arm reach sphere and the rigid wand's
+		# contact sphere. Prefer the outside of the head rather than
+		# placing the wrist on the straight shoulder-to-contact line.
+		var gap:=shoulder.distance_to(local)
+		var reach:=arm_length*.96
+		if gap>.001 and gap<reach+rod_length and gap>absf(reach-rod_length):
+			var along:float=(gap*gap+reach*reach-rod_length*rod_length)/(2.*gap)
+			var side:=Vector3.RIGHT+Vector3.BACK*.28
+			side=(side-direction*side.dot(direction)).normalized()
+			if side.is_zero_approx():side=Vector3.BACK
+			contact_wrist=shoulder+direction*along+side*sqrt(maxf(0.,reach*reach-along*along))
+		direction=contact_wrist.direction_to(local)
 	var desired_wrist:=wind_wrist.lerp(contact_wrist,swing)
 	var desired_dir:=wind_dir.lerp(direction,swing).normalized()
 	if desired_dir.length_squared()<.001:desired_dir=direction
-	_arm(girl,"R",desired_wrist,w)
+	_arm(girl,"R",desired_wrist,w,Vector3.RIGHT+Vector3.BACK*.26 if self_bonk or cursor_bonk else Vector3.DOWN)
 	rig.force_update_all_bone_transforms()
 	var wrist:Vector3=rig.get_bone_global_pose(wrist_i).origin
 	var basis:=Basis(Quaternion(axis,desired_dir))
@@ -285,4 +298,4 @@ func hack_bonk_pose(girl:Node3D,contact:Vector3,raise_amount:float,swing_amount:
 	restore(girl,w<.08)
 	tool.visible=w>.08
 	rig.force_update_all_bone_transforms()
-	return {"shoulder":girl.to_global(shoulder),"wrist":girl.to_global(wrist),"tip":girl.to_global(tool.transform*WAND_EMITTER),"contact":contact}
+	return {"shoulder":girl.to_global(shoulder),"elbow":girl.to_global(rig.get_bone_global_pose(elbow_i).origin),"wrist":girl.to_global(wrist),"tip":girl.to_global(tool.transform*WAND_EMITTER),"contact":contact}

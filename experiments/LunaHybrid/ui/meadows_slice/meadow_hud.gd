@@ -875,12 +875,9 @@ func paint_hack_cell(canvas:CanvasItem,i:int):
 func hack_contact_round(id:String)->bool:return id=="PORTRAIT" or id=="WAND_SLOT"
 
 func draw_hud_contact_outline(id:String,rect:Rect2,phase:float)->void:
-	if id=="INVENTORY_PANEL":
-		draw_hud_contact_outline("BACKPACK",hack_contact_rect("BACKPACK"),phase)
-		if bag_open:
-			for i in items.size():
-				if i not in locked_slots:draw_hud_contact_outline("SLOT",slot_visual_rect(i),phase)
-		return
+	# Backpack and whole inventory use the source's actual alpha silhouette
+	# from the real authorized HUD capture, never a rectangular hint.
+	if id in ["BACKPACK","INVENTORY_PANEL"]:return
 	var k:=vitals_scale(get_viewport_rect().size)
 	var points:=PackedVector2Array()
 	if hack_contact_round(id):

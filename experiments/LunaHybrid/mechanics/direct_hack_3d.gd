@@ -11,6 +11,8 @@ const SYSTEM_HOLD:=3.
 const SELF_SILENCE:=3.
 const SELF_TOTAL:=6.
 const FIRST_SYSTEM:=5.
+const FIRST_CURSOR:=4.
+const REPEAT_CURSOR:=1.5
 const REPEAT_SELF:=3.
 const CURSOR_REACH:=36.*Stage.UNIT
 const Fox=preload("res://mechanics/fox_body.gd")
@@ -20,6 +22,10 @@ var discoveries:Dictionary={"cursor":false,"interface":false,"self":false,"wand_
 var focus_amount:=0.
 var focus_anchor:=Vector2.INF
 var focus_base:Dictionary={}
+var cursor_camera:Dictionary={}
+var cursor_camera_mix:=0.
+var cursor_step_distance:=0.
+var cursor_step_total:=0.
 var flags:Dictionary={"HACK_VIA_CURSOR":false,"DRAG_ENTITIES":false,"DRAG_PLAYER":false}
 var pending:Dictionary={}
 var lease:Dictionary={}
@@ -40,6 +46,7 @@ var last_bonk_failure:Dictionary={}
 var recovery_left:=0.
 var recovery_target:=Vector3.INF
 var recovery_self:=false
+var recovery_cursor:=false
 var bonk=preload("res://mechanics/hack_bonk_3d.gd").new()
 var wand_pulse=preload("res://mechanics/wand_contact_pulse_3d.gd").new()
 func setup(g:Node):
@@ -76,7 +83,17 @@ func _screen_facing(point:Vector2)->bool:
 	var d:=point-origin
 	return d.length()>6. and d.length()<=_screen_reach() and d.normalized().dot(forward.normalized())>=.45
 func _cursor_near()->bool:
-	return not game.hud.is_pointer_over_ui(game.mouse_pos) and _screen_facing(game.mouse_pos)
+	var p:Vector2=game.mouse_pos
+	if not p.is_finite() or not game.get_viewport().get_visible_rect().has_point(p) or game.hud.is_pointer_over_ui(p):return false
+	if _screen_facing(p):return true
+	# Cursor may be on the actual face, hat, torso, or its immediate
+	# perimeter. A foot-origin cone alone made those positions impossible.
+	var body:Rect2=game.self_hack.bounds()
+	return body.has_area() and body.grow(_screen_reach()*.34).has_point(p)
+func _cursor_pending_reachable(point:Vector2)->bool:
+	if game.mouse_pos.distance_to(point)>=8. or game.hud.is_pointer_over_ui(point) or not game.get_viewport().get_visible_rect().has_point(point):return false
+	var body:Rect2=game.self_hack.bounds()
+	return body.has_area() and body.grow(_screen_reach()*1.68).has_point(point)
 func _hud_contact(id:String,require_facing:=true)->Vector2:
 	if id=="WAND_SLOT" and slot_record().is_empty():return Vector2.INF
 	var hud:Control=game.hud.hud
@@ -206,13 +223,15 @@ func _stamp(row:Dictionary):
 	var category:=secret_category(row)
 	if not category.is_empty():
 		row.first_secret=not discoveries[category]
-		if row.first_secret:row.duration=SELF_TOTAL if category=="self" else FIRST_SYSTEM
+		if category=="cursor":row.duration=FIRST_CURSOR if row.first_secret else REPEAT_CURSOR
+		elif row.first_secret:row.duration=SELF_TOTAL if category=="self" else FIRST_SYSTEM
 		elif category=="self":row.duration=REPEAT_SELF
 		else:row.duration=SYSTEM_HOLD if row.kind=="hud_mouse" else COMPLEX
 	pending=row.duplicate();pending.elapsed=0.;pending.token=game.wands.hack_wand_token();pending.stage=game.world.stage.get_instance_id();pending.reset=game.world.reset_count;pending.anchor=game.world.player.global_position
 	_bind_hud_item(pending)
 	game.click_goal=Vector3.INF;game.click_run=false
 	recovery_left=0.
+	if row.kind=="cursor":cursor_step_distance=0.;cursor_step_total=0.;cursor_camera.clear();cursor_camera_mix=0.
 	if row.kind!="hud_mouse":bonk.begin()
 	if row.kind=="cursor" and is_instance_valid(feedback.cursor_feedback):feedback.cursor_feedback.begin()
 func begin_e()->bool:
@@ -236,17 +255,24 @@ func restore_secret_camera(cam:Camera3D):
 	if not focus_base.is_empty():
 		cam.global_transform=focus_base.transform;cam.size=focus_base.size;focus_base.clear()
 func apply_secret_focus(cam:Camera3D,dt:float):
+	var base:Dictionary={"transform":cam.global_transform,"size":cam.size}
+	var cursor_lock:bool=not pending.is_empty() and pending.kind=="cursor" and not cursor_camera.is_empty()
+	cursor_camera_mix=move_toward(cursor_camera_mix,1. if cursor_lock else 0.,dt*(7. if cursor_lock else 4.))
+	if cursor_camera_mix>0. and not cursor_camera.is_empty():
+		cam.global_transform=base.transform.interpolate_with(cursor_camera.transform,cursor_camera_mix)
+		cam.size=lerpf(float(base.size),float(cursor_camera.size),cursor_camera_mix)
+	elif not cursor_lock:cursor_camera.clear()
 	var active_first:bool=not pending.is_empty() and pending.get("first_secret",false)
 	var target:=0.
 	if active_first:
 		var category:=secret_category(pending)
-		var lead:=SELF_SILENCE if category=="self" else 2.
+		var lead:=SELF_SILENCE if category=="self" else 1.5 if category=="cursor" else 2.
 		if float(pending.elapsed)>lead:
 			target=1.
 			focus_anchor=cam.unproject_position(game.world.player.global_position+Vector3.UP*.75*game.world.physical_size) if category=="self" else pending.get("point",Vector2.INF)
 	focus_amount=move_toward(focus_amount,target,dt*1.25)
+	if cursor_camera_mix>0. or (focus_amount>.0001 and focus_anchor.is_finite()):focus_base=base
 	if focus_amount<=.0001 or not focus_anchor.is_finite():return
-	focus_base={"transform":cam.global_transform,"size":cam.size}
 	var depth:=30.
 	var before:=cam.project_position(focus_anchor,depth)
 	cam.size*=lerpf(1.,.84,smoothstep(0.,1.,focus_amount))
@@ -272,7 +298,7 @@ func _valid_pending()->bool:
 		for c:Dictionary in _artifact_candidates(false):
 			if c.id==pending.id and c.body==pending.body:pending.point=c.point;return true
 		return false
-	if kind=="cursor":return _cursor_near() and game.mouse_pos.distance_to(pending.point)<8.
+	if kind=="cursor":return _cursor_pending_reachable(pending.point)
 	if kind=="hud":
 		var point:=_frame_contact() if pending.id==FRAME_ID else _hud_contact(pending.id,false)
 		if point.is_finite():pending.point=point;return true
@@ -591,11 +617,52 @@ func _clear_hud_ink():
 	hud_flash=0.
 	if is_instance_valid(game) and is_instance_valid(game.hud):
 		game.hud._hud_contact_previews.clear();game.hud.hud.queue_redraw()
+func _cursor_step(dt:float)->Vector2:
+	if pending.elapsed<pending.duration-.98 or pending.elapsed>pending.duration-.30 or cursor_step_total>.58:return Vector2.ZERO
+	var w:Node=game.world;var cam:Camera3D=w.camera
+	var shoulder:Vector3=w.girl.to_global(w.girl.rig.get_bone_global_pose(w.girl.joints.ShoulderR).origin)
+	var target:=bonk.contact(pending)
+	if not target.is_finite():return Vector2.ZERO
+	var projected:=cam.unproject_position(shoulder)
+	var gap:float=target.distance_to(shoulder)
+	var desired:float=.52*w.physical_size
+	var far:bool=gap>.60*w.physical_size
+	if gap>=desired and not far:return Vector2.ZERO
+	var d:=Vector3(shoulder.x-target.x,0.,shoulder.z-target.z)
+	if far:
+		# A high or otherwise distant cursor needs a step *toward* its
+		# projected position, not a backwards lean or a stretched arm.
+		var ray:=cam.project_ray_normal(pending.point)
+		var ro:=cam.project_ray_origin(pending.point)
+		if absf(ray.y)>.01:
+			var projected_target:=ro+ray*((shoulder.y-ro.y)/ray.y)
+			d=Vector3(projected_target.x-shoulder.x,0.,projected_target.z-shoulder.z)
+	if d.length()<.10:
+		# Nearly coincident cursor: choose the side opposite the aimed arm,
+		# preferring an actual lateral step over off-screen movement.
+		d=Vector3.LEFT if _forward().dot(Vector3.LEFT)<.3 else Vector3.RIGHT
+	var original:=d.normalized()
+	var speed:=clampf(absf(desired-gap)*4.,.23,.78)
+	var here:Vector3=w.player.global_position
+	var excluded:Array[RID]=[w.player.get_rid()]
+	for angle:float in [0.,.70,-.70,1.35,-1.35]:
+		var away:=original.rotated(Vector3.UP,angle)
+		var at:Vector3=here+away*.16*w.physical_size
+		at.y=w.stage.height_at(Vector2(at.x,at.z),-4.)
+		if not w.stage.is_walkable(at) or w.stage.in_water(at) or absf(at.y-here.y)>.12:continue
+		if not game.spatial_wand._space(w.collider.shape,at,excluded) or not game.spatial_wand._clear_path(w.collider.shape,here,at,excluded):continue
+		if cursor_camera.is_empty():cursor_camera=(focus_base.duplicate(true) if not focus_base.is_empty() else {"transform":cam.global_transform,"size":cam.size});cursor_camera_mix=1.
+		cursor_step_total+=dt
+		cursor_step_distance+=dt * speed
+		return Vector2(away.x,away.z)*speed
+	return Vector2.ZERO
+
 func hack_drive(raw:Vector2,dt:float)->Variant:
 	if pending.is_empty() or not bonk.active:return null
 	if raw.length_squared()>.01:
 		cancel();return raw
 	if bonk.physical(pending):return bonk.drive(pending,dt)
+	if pending.kind=="cursor":return _cursor_step(dt)
 	if pending.kind=="hud" and pending.elapsed>=pending.duration-.72 and pending.elapsed<pending.duration-.20:
 		var cam:Camera3D=game.world.camera
 		var pos:Vector3=game.world.player.global_position+Vector3.UP*.12
@@ -615,7 +682,7 @@ func pose_hack(dt:float)->bool:
 	if recovery_left>0. and authority() and game.hud.editor.visible and recovery_target.is_finite():
 		recovery_left=maxf(0.,recovery_left-dt)
 		var strength:=smoothstep(0.,.18,recovery_left)
-		game.grip.hack_bonk_pose(game.world.girl,recovery_target,strength,1.,recovery_self)
+		game.grip.hack_bonk_pose(game.world.girl,recovery_target,strength,1.,recovery_self,recovery_cursor)
 		game.tool_blend=strength
 		return true
 	recovery_left=0.
@@ -626,20 +693,23 @@ func tick(dt:float):
 	pending.elapsed+=dt
 	if pending.kind=="body":_set_ink(pending.body)
 	elif pending.kind in ["tool","food","door"]:_set_ink(pending.body)
-	elif pending.kind=="hud":
+	elif pending.kind=="hud" and pending.id not in ["BACKPACK","INVENTORY_PANEL"]:
 		game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod(pending.elapsed/3.2,1.)
 	if pending.kind=="hud_mouse":
-		if pending.get("first_secret",false) and pending.elapsed>=2.:
+		if pending.id not in ["BACKPACK","INVENTORY_PANEL"] and pending.get("first_secret",false) and pending.elapsed>=2.:
 			game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod((pending.elapsed-2.)/3.2,1.);game.hud.hud.queue_redraw()
 		if pending.elapsed>=pending.duration:_finish()
 		return
 	if bonk.hit_ready:
 		last_bonk={"id":pending.id,"error":bonk.hit_distance,"contact":bonk.hit_point,"pose":bonk.pose.duplicate(true),"elapsed":pending.elapsed}
+		if pending.kind in ["cursor","hud"]:
+			last_bonk["screen_error"]=game.world.camera.unproject_position(bonk.pose.tip).distance_to(pending.point)
+		var recovering_cursor:bool=pending.kind=="cursor"
 		var recovering_self:bool=pending.kind in ["self_e","self_mouse"]
 		var recovering_point:Vector3=bonk.hit_point
 		if game.active_tool=="wand" and is_instance_valid(game.held_mesh):wand_pulse.begin(game.held_mesh)
 		_finish()
-		if game.hud.editor.visible:recovery_left=.18;recovery_target=recovering_point;recovery_self=recovering_self
+		if game.hud.editor.visible:recovery_left=.18;recovery_target=recovering_point;recovery_self=recovering_self;recovery_cursor=recovering_cursor
 		return
 	if bonk.hit_failed or (bonk.physical(pending) and pending.elapsed>1.3) or (not bonk.physical(pending) and pending.elapsed>pending.duration+.10):
 		last_bonk_failure={"id":pending.id,"error":bonk.hit_distance,"contact":bonk.hit_point,"pose":bonk.pose.duplicate(true),"elapsed":pending.elapsed,"screen":pending.get("point",Vector2.INF)}

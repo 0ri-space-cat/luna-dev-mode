@@ -61,6 +61,16 @@ func contact(row:Dictionary)->Vector3:
   if not point.is_finite():return Vector3.INF
   var cam:Camera3D=w.camera
   var depth:float=-cam.to_local(girl.to_global(Vector3(.18,.88,.12))).z
+  if kind=="cursor":
+   # A cursor is a screen target, not a world-space plane. Pick the
+   # visible ray's closest contact to the shoulder for high points.
+   var shoulder:Vector3=girl.to_global(girl.rig.get_bone_global_pose(girl.joints.ShoulderR).origin)
+   var ray:Vector3=cam.project_ray_normal(point)
+   var at:Vector3=cam.project_position(point,depth)
+   var nearest:=at+ray*ray.dot(shoulder-at)
+   var nearest_depth:float=-cam.to_local(nearest).z
+   var high:=smoothstep(.15,.43,at.y-shoulder.y)
+   depth=lerpf(depth,nearest_depth,high)
   return cam.project_position(point,depth)
  return Vector3.INF
 func drive(row:Dictionary,dt:float)->Vector2:
@@ -111,7 +121,7 @@ func present(row:Dictionary,dt:float)->bool:
   var camera_bias:=clampf(wrapf(-heading,-PI,PI),-.78,.78)
   game.world.girl.rotation.y=lerp_angle(game.world.girl.rotation.y,heading+camera_bias,minf(1.,dt*12.))
  target=contact(row);hit_point=target
- pose=game.grip.hack_bonk_pose(game.world.girl,target,raise_amount,swing_amount,kind in ["self_e","self_mouse"])
+ pose=game.grip.hack_bonk_pose(game.world.girl,target,raise_amount,swing_amount,kind in ["self_e","self_mouse"],kind=="cursor")
  game.tool_blend=raise_amount;game.tool_show=0.
  if pose.has("tip"):
   hit_distance=Vector3(pose.tip).distance_to(target)

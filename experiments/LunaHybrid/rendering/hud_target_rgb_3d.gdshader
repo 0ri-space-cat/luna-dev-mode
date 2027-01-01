@@ -9,6 +9,7 @@ uniform float wash=0.;
 uniform float fade=1.;
 uniform vec4 outline_color : source_color=vec4(0.);
 uniform float outline_width=0.;
+uniform bool outline_only=false;
 varying vec4 tint;
 void vertex(){tint=COLOR;}
 vec4 source_at(vec2 p){
@@ -40,5 +41,5 @@ void fragment(){
  vec3 rear=(back*back_a+outline_color.rgb*edge*(1.-back_a))/max(.001,rear_a);
  float a=main.a+rear_a*(1.-main.a);
  vec3 rgb=(core*main.a+rear*rear_a*(1.-main.a))/max(.001,a);
- COLOR=vec4(rgb,a)*tint;
+ COLOR=outline_only ? vec4(outline_color.rgb,edge)*tint : vec4(rgb,a)*tint;
 }
