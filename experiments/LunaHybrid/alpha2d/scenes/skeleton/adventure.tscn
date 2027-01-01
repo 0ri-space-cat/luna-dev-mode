@@ -1,0 +1,35 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://alpha2d/scripts/skeleton/adventure.gd" id="1"]
+[ext_resource type="PackedScene" path="res://alpha2d/scenes/skeleton/start_island.tscn" id="2"]
+[ext_resource type="Script" path="res://alpha2d/scripts/runtime2d/recovery_presentation_2d.gd" id="3"]
+
+[ext_resource type="Script" path="res://alpha2d/scripts/runtime2d/system_pause_2d.gd" id="4"]
+
+[node name="Adventure" type="Node2D"]
+process_mode = 3
+script = ExtResource("1")
+
+[node name="Home" parent="." instance=ExtResource("2")]
+process_mode = 1
+ecology_fixture = true
+observation_fixture = true
+ancient_console_enabled = true
+fairy_realm_enabled = true
+forest_depths_enabled = true
+waterfall_guardian_enabled = true
+music_pavilion_enabled = true
+
+[node name="SystemPause" type="Node" parent="."]
+script = ExtResource("4")
+
+[node name="Recovery" type="CanvasLayer" parent="."]
+layer = 9
+script = ExtResource("3")
+
+[node name="Message" type="Label" parent="Recovery"]
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.85, 0.75, 0.97, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.16, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 18

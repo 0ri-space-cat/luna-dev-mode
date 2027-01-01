@@ -1,0 +1,334 @@
+{
+  "east": [
+    {
+      "closed_patch": [
+        104,
+        75,
+        10,
+        14
+      ],
+      "closed_atlas": [
+        0,
+        0,
+        10,
+        14
+      ]
+    },
+    {
+      "closed_patch": [
+        104,
+        75,
+        10,
+        14
+      ],
+      "closed_atlas": [
+        12,
+        0,
+        10,
+        14
+      ]
+    },
+    {
+      "closed_patch": [
+        104,
+        75,
+        10,
+        14
+      ],
+      "closed_atlas": [
+        24,
+        0,
+        10,
+        14
+      ]
+    },
+    {
+      "closed_patch": [
+        104,
+        75,
+        10,
+        14
+      ],
+      "closed_atlas": [
+        36,
+        0,
+        10,
+        14
+      ]
+    }
+  ],
+  "south_east": [
+    {
+      "closed_patch": [
+        146,
+        75,
+        32,
+        15
+      ],
+      "closed_atlas": [
+        48,
+        0,
+        32,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        146,
+        75,
+        32,
+        15
+      ],
+      "closed_atlas": [
+        82,
+        0,
+        32,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        146,
+        75,
+        32,
+        15
+      ],
+      "closed_atlas": [
+        116,
+        0,
+        32,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        146,
+        75,
+        32,
+        15
+      ],
+      "closed_atlas": [
+        150,
+        0,
+        32,
+        15
+      ]
+    }
+  ],
+  "south": [
+    {
+      "closed_patch": [
+        127,
+        74,
+        38,
+        15
+      ],
+      "closed_atlas": [
+        184,
+        0,
+        38,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        127,
+        74,
+        38,
+        15
+      ],
+      "closed_atlas": [
+        224,
+        0,
+        38,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        127,
+        74,
+        38,
+        15
+      ],
+      "closed_atlas": [
+        264,
+        0,
+        38,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        127,
+        74,
+        38,
+        15
+      ],
+      "closed_atlas": [
+        304,
+        0,
+        38,
+        15
+      ]
+    }
+  ],
+  "south_west": [
+    {
+      "closed_patch": [
+        100,
+        76,
+        36,
+        15
+      ],
+      "closed_atlas": [
+        344,
+        0,
+        36,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        100,
+        76,
+        36,
+        15
+      ],
+      "closed_atlas": [
+        382,
+        0,
+        36,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        100,
+        76,
+        36,
+        15
+      ],
+      "closed_atlas": [
+        420,
+        0,
+        36,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        100,
+        76,
+        36,
+        15
+      ],
+      "closed_atlas": [
+        458,
+        0,
+        36,
+        15
+      ]
+    }
+  ],
+  "west": [
+    {
+      "closed_patch": [
+        101,
+        74,
+        10,
+        15
+      ],
+      "closed_atlas": [
+        496,
+        0,
+        10,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        101,
+        74,
+        10,
+        15
+      ],
+      "closed_atlas": [
+        0,
+        17,
+        10,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        101,
+        74,
+        10,
+        15
+      ],
+      "closed_atlas": [
+        12,
+        17,
+        10,
+        15
+      ]
+    },
+    {
+      "closed_patch": [
+        101,
+        74,
+        10,
+        15
+      ],
+      "closed_atlas": [
+        24,
+        17,
+        10,
+        15
+      ]
+    }
+  ],
+  "north_west": [
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    }
+  ],
+  "north": [
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    }
+  ],
+  "north_east": [
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    },
+    {
+      "eye_free": true
+    }
+  ]
+}

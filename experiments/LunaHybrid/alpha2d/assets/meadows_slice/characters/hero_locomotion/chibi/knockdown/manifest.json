@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "chibi/knockdown/0.webp",
+      "rect": [
+        0,
+        0,
+        640,
+        560
+      ],
+      "pivot": [
+        320,
+        530
+      ],
+      "unit": 0.31049251
+    },
+    {
+      "file": "chibi/knockdown/1.webp",
+      "rect": [
+        0,
+        0,
+        640,
+        560
+      ],
+      "pivot": [
+        320,
+        530
+      ],
+      "unit": 0.31049251
+    },
+    {
+      "file": "chibi/knockdown/2.webp",
+      "rect": [
+        0,
+        0,
+        640,
+        560
+      ],
+      "pivot": [
+        320,
+        530
+      ],
+      "unit": 0.31049251
+    },
+    {
+      "file": "chibi/knockdown/3.webp",
+      "rect": [
+        0,
+        0,
+        640,
+        560
+      ],
+      "pivot": [
+        320,
+        530
+      ],
+      "unit": 0.31049251
+    }
+  ]
+}
