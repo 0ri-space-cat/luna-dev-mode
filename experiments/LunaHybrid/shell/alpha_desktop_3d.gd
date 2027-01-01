@@ -281,7 +281,7 @@ func step(dt:float):
 func _step_expressive(dt:float):
  var f:RefCounted=host.frame_runtime
  var model:Node3D=host.world.girl
- var t:=clampf(transition/TransferFX.DUR,0.,1.)
+ var t:=clampf(transition/visual_transfer.duration(),0.,1.)
  if entering:
   if t<.5:
    f.outer_point=source_point.lerp(destination,smoothstep(0.,.5,t));f._position_model()

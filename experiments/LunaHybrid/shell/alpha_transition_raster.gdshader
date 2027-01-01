@@ -59,6 +59,8 @@ void fragment(){
   out_color=vec4(flash,pix.a*reveal);
  }else if(mode==6){
   out_color.a*=1.0-smoothstep(.18,.92,q);
+ }else if(mode==7){
+  out_color.a*=1.0-smoothstep(.38,.86,q);
  }
  COLOR=out_color;
 }

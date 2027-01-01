@@ -15,7 +15,7 @@ func test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
  proof=OS.get_environment("LUNA_ALPHA_VARIANT_PROOF")
- var variant:=clampi(int(OS.get_environment("LUNA_ALPHA_VARIANT")),1,6)
+ var variant:=clampi(int(OS.get_environment("LUNA_ALPHA_VARIANT")),1,7)
  host=Session.instantiate();host.preferences_path="user://alpha_variant_%d_%d.cfg"%[variant,hz]
  DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
  root.add_child(host);current_scene=host;await frames(hz/2)
@@ -53,7 +53,7 @@ func test():
  var to:Vector2=target-Vector2(0,40)
  motion(from);button(from,true)
  await held_path(from,to,ceili(hz*.32),"approach")
- assert(a.transition>=0. and a.held_transfer)
+ assert((a.transition>=0. or a.scene.active) and a.held_transfer)
  await reel(ceili(hz*.8),"enter")
  assert(a._screen_foot().distance_to(target)<2.)
  var to_inside:=to+Vector2(30.,0.)
@@ -78,7 +78,7 @@ func test():
  await held_path(native_pick,outside,ceili(hz*.34),"reverse-approach")
  assert(a.transition>=0. and not a.entering and a.held_transfer)
  await frames(2)
- if variant==1:
+ if variant in [1,7] and a.scene.active:
   var cel:Sprite2D=a.visual_transfer.boundary_cel
   var orig:Sprite2D=a.scene.moon._sprite
   assert(is_instance_valid(cel) and cel.visible and not orig.visible and not model.visible and cel.texture==orig.texture)

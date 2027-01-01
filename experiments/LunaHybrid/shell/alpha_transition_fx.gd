@@ -2,6 +2,7 @@ extends RefCounted
 ## Expressive transfer visual. The native body handoff remains in
 ## AlphaDesktop, and only the active avatar receives this local presentation.
 const RASTER=preload("res://shell/alpha_transition_raster.gdshader")
+const Love=preload("res://mechanics/element_love_3d.gd")
 const DUR:=.7
 const PINK:=Color("#ff88ce")
 const CYAN:=Color("#76ecff")
@@ -36,6 +37,10 @@ var voxel_cell:=12.
 var voxel_width:=90.
 var voxel_height:=160.
 var captured_voxels:=false
+var puff_panel:SubViewportContainer
+var puff_view:SubViewport
+var puff_cloud:Node3D
+func duration()->float:return .36 if kind==7 else DUR
 func start(owner:RefCounted,variant:int):
  driver=owner;kind=variant;active=true;t=0.
  saved3=driver.host.frame_runtime.desktop_container.material
@@ -47,6 +52,7 @@ func start(owner:RefCounted,variant:int):
  if driver.scene.active:_bind_sprite()
  captured_voxels=false
  if kind==6 and driver.scene.active and not voxel_palette.is_empty():_build_voxels()
+ if kind==7:_build_white_puff()
 func _bind_sprite():
  if sprite_bound:return
  saved2=driver.scene.moon.material
@@ -59,7 +65,7 @@ func _bind_sprite():
 # Present the same atlas cel/flip, transform and material in the containing
 # shell, hiding the original cel. There is still exactly one visible Luna.
 func _boundary_cel_at(foot:Vector2):
- if kind!=1:return
+ if kind not in [1,7]:return
  var r:Rect2=driver.content_rect()
  var near_edge:=not r.grow(-36.).has_point(foot)
  if not near_edge:
@@ -144,9 +150,10 @@ func visual(dt:float,progress:float):
   _use_shader(material3,q,driver.host.size,Rect2(point-Vector2(w*.5,h),Vector2(w,h)))
  height=maxf(115.,f.margins.y*driver.apparent_ratio)
  if kind==6:_voxels(progress)
+ if kind==7:_white_puff(progress)
 func finish():
  if not active:return
- _clear_voxels();_clear_boundary_cel()
+ _clear_voxels();_clear_boundary_cel();_clear_white_puff()
  var moon:Node2D=driver.scene.moon
  if sprite_bound:
   moon.material=saved2;moon._sprite.use_parent_material=saved_inherit
@@ -177,7 +184,7 @@ func paint(canvas:Control):
   3:_paper(canvas,center,k)
   4:_scan(canvas,center,k)
   5:_pixel(canvas,center,k)
-  6:pass
+  6,7:pass
 func _fairy(c:Control,center:Vector2,k:float):
  # A pair of luminous ribbons spiral around the real figure, with
  # foreground/back depth implied by varying width and transparency.
@@ -267,6 +274,35 @@ func _pixel(c:Control,center:Vector2,k:float):
   c.draw_rect(Rect2(p-Vector2.ONE*block*.5,Vector2.ONE*block),_ink(tone,k*wink),true)
   if i%5==0:c.draw_rect(Rect2(p-Vector2.ONE*block*.5,Vector2.ONE*block),_ink(MILK,k*wink*.58),false,1.)
 
+# Optional concept 07 only: same native rounded white comic cloud as a
+# successful icon-to-world drop, isolated from the actor's fading viewport.
+# The actual rig/cel handoff and precise cursor custody remain unchanged.
+func _build_white_puff():
+ _clear_white_puff()
+ if Love.cloud_scene==null:
+  var source=Love.new();source._build_cloud();source.free()
+ puff_panel=SubViewportContainer.new();puff_panel.name="AlphaComicCloud";puff_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE;puff_panel.stretch=true;puff_panel.z_index=12
+ driver.host.add_child(puff_panel);puff_panel.size=Vector2.ONE*180.
+ puff_view=SubViewport.new();puff_view.size=Vector2i(256,256);puff_view.own_world_3d=true;puff_view.transparent_bg=true;puff_view.msaa_3d=Viewport.MSAA_4X;puff_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+ puff_panel.add_child(puff_view)
+ var stage:=Node3D.new();puff_view.add_child(stage)
+ var camera:=Camera3D.new();camera.projection=Camera3D.PROJECTION_ORTHOGONAL;camera.size=.94;camera.position=Vector3(0.,0.,3.);stage.add_child(camera);camera.current=true
+ puff_cloud=Love.cloud_scene.instantiate();stage.add_child(puff_cloud)
+ for child:Node in puff_cloud.get_children():
+  if child.name.begins_with("ComicStar_"):child.hide()
+ puff_cloud.hide()
+func _white_puff(progress:float):
+ if not is_instance_valid(puff_cloud):return
+ var center:=point-Vector2(0.,height*.48)
+ puff_panel.size=Vector2.ONE*height*1.35;puff_panel.position=center-puff_panel.size*.5
+ # Two-dimensional cloud bank is not stamped here: this is the same
+ # actual volumetric Love cloud, puffing around the true active avatar.
+ var swell:=smoothstep(.0,.24,progress)*(1.-smoothstep(.64,1.,progress))
+ puff_cloud.visible=swell>.015
+ puff_cloud.scale=Vector3(1.25,2.38,1.15)*maxf(.001,swell)
+func _clear_white_puff():
+ if is_instance_valid(puff_panel):puff_panel.hide();puff_panel.queue_free()
+ puff_panel=null;puff_view=null;puff_cloud=null
 func _clear_voxels():
  if is_instance_valid(voxel_root):voxel_root.queue_free()
  if is_instance_valid(voxel_container):voxel_container.queue_free()
