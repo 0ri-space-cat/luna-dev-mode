@@ -230,6 +230,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not _install_care_staging(game,care_plan):return _fail("care_materialization")
  if not game.module_bank.prepare_profile_staging(module_plan):return _fail("portable_module_custody")
  game.catalog.known=catalog_plan.known.duplicate(true)
+ game.catalog.discovery_receipts.clear()
  for id:String in game.direct_hack.flags:game.direct_hack.flags[id]=want_cursor.get(id,false)
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
  # Existing core still performs full schema, geometry, custody, status,

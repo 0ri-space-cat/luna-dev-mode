@@ -8,6 +8,7 @@ const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
 const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
+const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const LakeFauna=preload("res://mechanics/temporal_lake_fauna_3d.gd")
 const PocketHistory=preload("res://mechanics/temporal_pockets_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
@@ -364,6 +365,9 @@ func capture(portable_profile:=false)->Dictionary:
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
 	if not portable_profile:
+		var catalog_history:=CatalogHistory.capture(g)
+		if catalog_history.is_empty():return {}
+		saved.temporal_catalog=catalog_history
 		var lake_fauna:=LakeFauna.capture(g)
 		if lake_fauna.is_empty():return {}
 		saved.temporal_lake_fauna=lake_fauna
@@ -514,6 +518,9 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 		# With no intervening brew serial, recipe knowledge cannot have changed.
 		if expected.alchemy.serial==current.alchemy.serial and _canon(expected.alchemy.learned)!=_canon(current.alchemy.learned):return false
 		expected.erase("alchemy");current.erase("alchemy")
+	if historical and not history._active_catalog_witness.is_empty():
+		if not CatalogHistory.verifies(raw,history._active_catalog_witness):return false
+		expected.erase("catalog");current.erase("catalog")
 	return _canon(expected)==_canon(current)
 # Finite native pockets: immutable lifetime authorization is distinct
 # from the existing same-roster mutable custody adapter.
@@ -623,7 +630,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_pockets") or raw.has("temporal_lake_fauna")):return _fail("temporal_history_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_pockets") or raw.has("temporal_lake_fauna") or raw.has("temporal_catalog")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	var portal_plan:Dictionary={}
@@ -692,6 +699,10 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not portable_profile:
 		lake_fauna_plan=LakeFauna.plan(g,raw,historical,history._active_lake_fauna_witness)
 		if lake_fauna_plan.is_empty():return _fail("lake_fauna_identity")
+	var catalog_plan:Dictionary={}
+	if not portable_profile:
+		catalog_plan=CatalogHistory.plan(g,raw,historical,history._active_catalog_witness)
+		if catalog_plan.is_empty():return _fail("catalog_history_identity")
 	var creating:Array[String]=[];var removing:Array[String]=[]
 	for id:String in bodies:
 		if g.foxes.has(id):continue
@@ -699,13 +710,13 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		# A portable profile is not an in-world rewind. Its isolated,
 		# explicitly validated roster may have real printed fauna in either
 		# authored region. The ordinary temporal law stays same-region.
-		var address:String=history.address(read_vec(bodies[id].get("position"))) if portable_profile else raw.region
-		if not (_ordinary_catalog(id,bodies[id],address,portable_profile) or portable_profile and _ordinary_copy(id,bodies[id],address,true)) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
+		var address:String=history.address(read_vec(bodies[id].get("position"))) if portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id) else raw.region
+		if not (_ordinary_catalog(id,bodies[id],address,portable_profile) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id)) or portable_profile and _ordinary_copy(id,bodies[id],address,true)) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
 		creating.append(id)
 	for id:String in g.foxes:
 		if bodies.has(id):continue
 		var b:RigidBody3D=g.foxes[id]
-		if not (_ordinary_catalog(id,_fauna_snapshot(b),raw.region) or portable_profile and _authored_profile_removal(b,id,raw) or not lake_fauna_plan.is_empty() and lake_fauna_plan.removing.has(id) and _ordinary_copy(id,_fauna_snapshot(b),history.address(b.global_position))) or g.module_bank.phases.has(id) or b==g.capsule:return _fail("roster")
+		if not (_ordinary_catalog(id,_fauna_snapshot(b),history.address(b.global_position)) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.removing.has(id)) or portable_profile and _authored_profile_removal(b,id,raw) or not lake_fauna_plan.is_empty() and lake_fauna_plan.removing.has(id) and _ordinary_copy(id,_fauna_snapshot(b),history.address(b.global_position))) or g.module_bank.phases.has(id) or b==g.capsule:return _fail("roster")
 		removing.append(id)
 	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
 	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
@@ -861,7 +872,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"lake_fauna":lake_fauna_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"lake_fauna":lake_fauna_plan,"catalog":catalog_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -929,6 +940,7 @@ func _apply(plan:Dictionary):
 		b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 	g.active_tool=raw.active_tool;g.wands.present_profile();g._ensure_held()
 	if is_instance_valid(g.catalog):g.catalog.last_id=str(raw.get("catalog_last_id",""))
+	if not plan.catalog.is_empty():CatalogHistory.install(g,plan.catalog)
 	g.cooldowns.clear()
 	for k in raw.cooldowns:g.cooldowns[int(k)]=float(raw.cooldowns[k])
 	if raw.has("deleted_authored"):g.profile_deleted_authored=raw.deleted_authored.duplicate(true)
@@ -972,6 +984,7 @@ func _install_structure(plan:Dictionary,tx:Dictionary):
 		g.add_child(b);g.foxes[id]=b
 		if b.species=="fox":
 			b.set_body_style(int(s.model_style));b.model.set_face_variant(int(s.face_style))
+		if not plan.catalog.is_empty() and plan.catalog.creating.has(id):CatalogHistory.adopt_recreated(g,b,plan.catalog.members[id])
 		b.process_mode=Node.PROCESS_MODE_INHERIT
 	_order_registry(plan.raw.fauna_order)
 func _order_registry(order:Array):
@@ -995,6 +1008,7 @@ func _finish_structure(tx:Dictionary):
 
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
+	if not plan.catalog.is_empty() and not CatalogHistory.matches(g,plan.catalog):return false
 	if not plan.lake_fauna.is_empty() and not LakeFauna.matches(g,plan.lake_fauna):return false
 	if g.serial!=int(raw.serial) or w.lake.serial!=int(raw.lake_serial) or w.lake.fauna_count!=int(raw.lake_fauna_count) or str(w.lake.rng.state)!=raw.lake_rng or _canon(w.lake.cooldowns)!=_canon(raw.lake_cooldowns) or absf(w.lake.global_cooldown-float(raw.lake_global_cooldown))>.0001:return false
 	if not plan.clones.is_empty() and not CloneHistory.matches(w,plan.clones):return false
