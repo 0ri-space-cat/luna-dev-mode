@@ -3,6 +3,7 @@ extends RefCounted
 ## red close button until the whole 3D world has portable coverage.
 ## This does not reinterpret elapsed time or preserve process-local RIDs:
 ## stable authored logical ids are rebound only in a fresh staging scene.
+const NotebookProfile=preload("res://mechanics/notebook_profile_3d.gd")
 const ConsoleState=preload("res://mechanics/eternia_console_state_3d.gd")
 const ModuleDeath=preload("res://mechanics/profile_module_death_3d.gd")
 const Store=preload("res://shell/profile_store_3d.gd")
@@ -26,7 +27,7 @@ static func _integer(v:Variant)->bool:return (v is int or v is float) and is_fin
 static func _number(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
 
 static func valid_payload(data:Dictionary)->bool:
- if not data.keys().all(func(k):return k in ["contract","core","technical","camera","hack_discoveries","authored_cat"]) or not data.has_all(["contract","core","technical"]) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
+ if not data.keys().all(func(k):return k in ["contract","core","technical","camera","hack_discoveries","authored_cat","scripts"]) or not data.has_all(["contract","core","technical"]) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
  if not data.get("authored_cat",false) is bool:return false
  var discoveries:Variant=data.get("hack_discoveries",{})
  if not discoveries is Dictionary or not discoveries.keys().all(func(k):return k in ["cursor","interface","self","wand_slot","wand_upgrade"] and discoveries[k] is bool):return false
@@ -41,7 +42,9 @@ static func valid_payload(data:Dictionary)->bool:
    if not id is String or not section[id] is Dictionary or section[id].has("instance"):return false
  for row in raw.pockets.items:
   if not row is Dictionary or not row.get("id") is String or row.has("instance") or row.has("model"):return false
- return not _technical_plan(data.technical).is_empty()
+ var scripts:Variant=data.get("scripts",{})
+ if not scripts is Dictionary or raw.get("profile_scripts",false)!=(not scripts.is_empty()) or (raw.has("profile_scripts") and (not raw.profile_scripts is bool or raw.profile_scripts!=true)):return false
+ return NotebookProfile.valid(scripts,raw) and not _technical_plan(data.technical).is_empty()
 
 static func _catalog_serial(id:String,species:String)->int:
  if not Catalog.FORMS.has(species):return -1
@@ -150,6 +153,8 @@ func capture(game:Node)->Dictionary:
  var raw:Dictionary=core.capture(true)
  if raw.is_empty() or core._validate(raw,true).is_empty():
   last_rejection="core_"+core.last_rejection;return {}
+ var script_contract:=NotebookProfile.capture(game.notebook,raw)
+ if script_contract.is_empty():last_rejection="notebook_contract";return {}
  # Disk uses logical ids only; no process-local identity or model handle.
  raw=raw.duplicate(true);raw.player.erase("instance")
  for section:Dictionary in [raw.fauna,raw.artifacts]:
@@ -163,6 +168,7 @@ func capture(game:Node)->Dictionary:
   if death.is_empty() or not ModuleDeath.valid(raw,death):last_rejection="module_destruction_custody";return {}
   raw.profile_module_death=death
  var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
+ if not script_contract.state.is_empty():result["scripts"]=script_contract.state
  # Optional world variant; old no-cat profiles never need rewriting.
  if game.world.meadow_cat_enabled:result["authored_cat"]=true
  if game.direct_hack.discoveries.values().has(true):result["hack_discoveries"]=game.direct_hack.discoveries.duplicate(true)
@@ -282,6 +288,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not PortalProfile.restore_staging(game,raw.get("profile_portals",PortalProfile.empty_state())):return _fail("portal_restore")
  if not game.alchemy.ghost.restore_profile(raw.get("profile_ghost",{})):return _fail("ghost_restore")
  if not game.alchemy.sink.restore_profile(raw.get("profile_sink",{}),core):return _fail("sink_restore")
+ if not NotebookProfile.restore_staging(game.notebook,payload.get("scripts",{}),raw):return _fail("notebook_restore")
  # A disk logical destruction is not a native retained life. Clear
  # the fresh staging world’s seed-era records, not the source world.
  if not module_plan.death.is_empty():game.world_history.reset()

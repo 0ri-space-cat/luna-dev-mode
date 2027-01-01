@@ -15,6 +15,11 @@ const Language=preload("res://mechanics/notebook_language_3d.gd")
 const ScriptBatch=preload("res://scripts/meadows/meadow_script_batch.gd")
 const MAX_WAITING:=16*5*24
 var waiting:Dictionary={}
+# One live dispatch ticket is shared by every real recipient of a rule.
+# Its logical serial is portable; the recipient and source UIDs are not.
+var dispatch_serial:=0
+var profile_contacts:Dictionary={}
+var profile_luna_contact:=false
 var runs:=0
 var programs:Dictionary={}
 var next_id:=1
@@ -116,6 +121,18 @@ func install(source:String):
 		var id:String=parsed.bindings[alias]
 		if prior.get("id","")==id and prior.get("uid",0)!=b.get_instance_id():panel.result("Прежний участник больше недоступен");return
 		subjects[alias]={"id":id,"uid":b.get_instance_id(),"carrier":Language.carrier_value(b)}
+	var action_error:=validate_actions(parsed,available,subjects)
+	if not action_error.is_empty():panel.result(action_error);return
+	if selected_id==0:selected_id=next_id;next_id+=1
+	var old_program:Dictionary=programs.get(selected_id,{})
+	var same:bool=not old_program.is_empty() and old_program.get("rules",[])==parsed.rules and old_program.get("carrier","NOTEBOOK")==parsed.carrier and old_program.get("subjects",{})==subjects
+	if not same:_cancel_waits(selected_id)
+	if parsed.carrier!="NOTEBOOK":parsed["carrier_icon"]=game.hud.hud.pocket_art(parsed.bindings[parsed.carrier])
+	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=int(old_program.get("executions",0)) if same else 0;parsed["last"]=str(old_program.get("last","Ожидает события")) if same else "Ожидает события";parsed["timers"]=old_program.get("timers",{}).duplicate(true) if same else {}
+	# Preserve legacy single-binding observer API; authoritative records are programs.
+	if subjects.size()==1:parsed["id"]=subjects.values()[0].id
+	programs[selected_id]=parsed;panel.commit_reference();_select(selected_id);panel.refresh_programs(programs,selected_id)
+func validate_actions(parsed:Dictionary,available:Dictionary,subjects:Dictionary)->String:
 	for rule in parsed.rules:
 		for action in rule.actions+rule.get("otherwise",[]):
 			if action.op=="WAIT":continue
@@ -129,24 +146,16 @@ func install(source:String):
 			for body:Node in bodies:
 				if action.op!="HEAL":
 					var current:Variant=body.get_parameter(action.field)
-					if current==null:panel.result("Недоступное свойство");return
+					if current==null:return "Недоступное свойство"
 					# An arithmetic operand is a delta/factor, not a physical size or mass.
 					# Validate the actual result through apply_changes at execution.
 					if action.op=="=":
 						var n:Dictionary=body.parameters.normalize(body.species,action.field,action.value)
-						if not n.get("ok",false) or not _in_original_bounds(body,action.field,action.value):panel.result("Значение вне диапазона");return
-					elif typeof(current) not in [TYPE_INT,TYPE_FLOAT]:panel.result("Недопустимая операция");return
+						if not n.get("ok",false) or not _in_original_bounds(body,action.field,action.value):return "Значение вне диапазона"
+					elif typeof(current) not in [TYPE_INT,TYPE_FLOAT]:return "Недопустимая операция"
 				for condition in Language.guards(rule):
-					if _guard_read(body,condition.field)==null or not _in_original_bounds(body,condition.field,condition.value,true):panel.result("Недоступное условие");return
-	if selected_id==0:selected_id=next_id;next_id+=1
-	var old_program:Dictionary=programs.get(selected_id,{})
-	var same:bool=not old_program.is_empty() and old_program.get("rules",[])==parsed.rules and old_program.get("carrier","NOTEBOOK")==parsed.carrier and old_program.get("subjects",{})==subjects
-	if not same:_cancel_waits(selected_id)
-	if parsed.carrier!="NOTEBOOK":parsed["carrier_icon"]=game.hud.hud.pocket_art(parsed.bindings[parsed.carrier])
-	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=int(old_program.get("executions",0)) if same else 0;parsed["last"]=str(old_program.get("last","Ожидает события")) if same else "Ожидает события";parsed["timers"]=old_program.get("timers",{}).duplicate(true) if same else {}
-	# Preserve legacy single-binding observer API; authoritative records are programs.
-	if subjects.size()==1:parsed["id"]=subjects.values()[0].id
-	programs[selected_id]=parsed;panel.commit_reference();_select(selected_id);panel.refresh_programs(programs,selected_id)
+					if _guard_read(body,condition.field)==null or not _in_original_bounds(body,condition.field,condition.value,true):return "Недоступное условие"
+	return ""
 func _select(id:int):
 	selected_id=id;program=programs.get(id,{})
 	executions=int(program.get("executions",0));last_result=str(program.get("last",""))
@@ -231,7 +240,8 @@ func _cancel_waits(id:int):
 func _queue(batch:RefCounted,id:int,index:int,source:Variant):
 	var p:Dictionary=programs[id];var rule:Dictionary=p.rules[index];var origin:Variant=_origin(p,source)
 	if origin==null:return
-	var ticket:Dictionary={"counted":false}
+	dispatch_serial+=1
+	var ticket:Dictionary={"counted":false,"serial":dispatch_serial}
 	var cost:=1+Language.guards(rule).size()+maxi(Language.expanded(rule,true).size(),Language.expanded(rule,false).size())
 	for body:Node in _targets(p,rule.actions[0].target,origin):
 		if waiting.has(_wait_key(id,index,body)):continue
@@ -324,11 +334,47 @@ func _collect_item_events()->Array:
 		if hit.is_empty() or (hit.normal as Vector3).y<.65:continue
 		item_landings.erase(uid);result.append([uid,"DROP"]);result.append([uid,"LAND"])
 	return result
+func has_profile_state()->bool:
+	return not programs.is_empty() or not waiting.is_empty() or next_id>1 or runs>0 or not panel.used_references.is_empty()
+func profile_quiet()->bool:
+	if owns_pause or not pick_species.is_empty():return false
+	if not has_profile_state():return true
+	if pending_jump or not item_events.is_empty() or not item_landings.is_empty():return false
+	# The 3D event poll is one physics step behind changes. Do not lose a
+	# genuine pending event by taking a disk checkpoint in that gap.
+	if has_programs():
+		if game.world.player.is_on_floor()!=luna_ground and not profile_luna_contact:return false
+		for b:Node in game.foxes.values():
+			if not eligible(b):continue
+			var uid:=b.get_instance_id()
+			if not observations.has(uid):continue
+			var old:Dictionary=observations[uid]
+			if old.hp!=b.hp or old.sleep!=b.get_parameter("asleep") or (not profile_contacts.has(uid) and old.ground!=b.grounded):return false
+	return true
+func _native_ground(b:Node)->bool:
+	# Only the post-load observer bridge uses this exact native body contact
+	# test. Normal play keeps the original event polling and solver order.
+	var query:=PhysicsRayQueryParameters3D.create(b.global_position+Vector3.UP*.09,b.global_position-Vector3.UP*.13,1)
+	query.exclude=[b.get_rid()]
+	return not b.get_world_3d().direct_space_state.intersect_ray(query).is_empty() and absf(b.sim_velocity().y)<.8
+func profile_seed_observers():
+	observations.clear();profile_contacts.clear()
+	for b:Node in game.foxes.values():
+		if not eligible(b):continue
+		var uid:=b.get_instance_id()
+		observations[uid]={"hp":b.hp,"sleep":b.get_parameter("asleep"),"ground":_native_ground(b)}
+		profile_contacts[uid]=true
+	# The portable core admits grounded Luna only. A stale fresh-scene
+	# contact flag is not an extra LAND event; an actual Space jump still is.
+	luna_ground=true;profile_luna_contact=true;pending_jump=false;item_events.clear();item_landings.clear()
 func advance(dt:float):
 	if game.script_recovery.busy():return
 	# Called from the ordinary simulation tick only, never while the desktop owns pause.
 	var events:Array=_collect_item_events()
 	var ground:bool=game.world.player.is_on_floor()
+	if profile_luna_contact:
+		if ground or pending_jump:profile_luna_contact=false
+		else:ground=true
 	if pending_jump:events.append(["LUNA","JUMP"])
 	if ground and not luna_ground and not pending_jump:events.append(["LUNA","LAND"])
 	pending_jump=false;luna_ground=ground
@@ -336,6 +382,9 @@ func advance(dt:float):
 	for b:Node in game.foxes.values():
 		if not eligible(b)  :continue
 		var uid:=b.get_instance_id();var sample:Dictionary={"hp":b.hp,"sleep":b.get_parameter("asleep"),"ground":b.grounded}
+		if profile_contacts.has(uid):
+			sample.ground=_native_ground(b)
+			if b._world_restore_pending.is_empty() and sample.ground==b.grounded:profile_contacts.erase(uid)
 		if observations.has(uid):
 			var old:Dictionary=observations[uid]
 			if sample.hp<old.hp:events.append([uid,"HURT"])
@@ -344,6 +393,8 @@ func advance(dt:float):
 			if sample.ground and not old.ground:events.append([uid,"LAND"])
 		next[uid]=sample
 	observations=next
+	for uid in profile_contacts.keys():
+		if not next.has(uid):profile_contacts.erase(uid)
 	var batch:=ScriptBatch.new();_collect_waits(batch,dt)
 	for id in programs.keys():
 		var p:Dictionary=programs[id]
