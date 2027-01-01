@@ -659,6 +659,9 @@ func begin_editor_feedback(id:String):
 		if is_instance_valid(feedback.target):_set_ink(feedback.target)
 func end_editor_feedback():
 	recovery_left=0.
+	# Closing the actual editor releases the held-wand pulse as well.
+	# No registration material may outlive that contact lease.
+	wand_pulse.stop()
 	if is_instance_valid(feedback):feedback.stop()
 	_clear_ink();_clear_hud_ink()
 func _process(dt:float):
