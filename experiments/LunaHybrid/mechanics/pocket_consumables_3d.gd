@@ -172,7 +172,7 @@ func select_slot(slot:int)->bool:
 func deselect():
  ui.hud.slot_selected=-1;ui.hud.queue_redraw()
 func _available()->bool:
- return gameplay.eyes_open() and not gameplay.modal() and (not is_instance_valid(gameplay.camera_runtime) or not gameplay.camera_runtime.released_luna) and not gameplay.magic_held and not Input.is_key_pressed(KEY_SHIFT) and not gameplay.portals.player_transit.active() and not gameplay.door_runtime.busy() and not gameplay.phantom_wand.active() and not gameplay.slap.busy() and gameplay.inventory.dragging_id.is_empty() and gameplay.health>0. and not ui.hud.wheel_open and not ui.hud.catalog_open and not ui.hud.map_large
+ return (not world.player.has_meta("alchemy_ice_active") or (busy() and eating.get("bitten",false))) and gameplay.eyes_open() and not gameplay.modal() and (not is_instance_valid(gameplay.camera_runtime) or not gameplay.camera_runtime.released_luna) and not gameplay.magic_held and not Input.is_key_pressed(KEY_SHIFT) and not gameplay.portals.player_transit.active() and not gameplay.door_runtime.busy() and not gameplay.phantom_wand.active() and not gameplay.slap.busy() and gameplay.inventory.dragging_id.is_empty() and gameplay.health>0. and not ui.hud.wheel_open and not ui.hud.catalog_open and not ui.hud.map_large
 func _valid_dose(r:Dictionary)->bool:
  return not r.is_empty() and bool(r.edible) and int(r.portions)>0 and _supports(r.kind,r.effects) and (r.slot>=0 and slots[r.slot]==r.id and active_id()==r.id or _reachable(r))
 func consume_active()->bool:return _begin_consume(active_id())

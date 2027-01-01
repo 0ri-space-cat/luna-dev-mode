@@ -4,6 +4,8 @@ extends Node3D
 const PrisonShader=preload("res://mechanics/ice_prison_3d.gdshader")
 var target:Node3D
 var enclosed_model:Node3D
+var player_model:Node3D
+var player_game:Node
 var shell:MeshInstance3D
 var material:ShaderMaterial
 var bounds:=AABB()
@@ -11,8 +13,8 @@ var age:=0.
 var bounds_refresh:=0.
 static var _shape:ImmediateMesh
 
-func build(body:Node3D):
- target=body
+func build(body:Node3D,hero_model:Node3D=null,hero_game:Node=null):
+ target=body;player_model=hero_model;player_game=hero_game
  shell=MeshInstance3D.new();shell.name="ClosedCrystalPrison"
  shell.mesh=_mesh()
  material=ShaderMaterial.new();material.shader=PrisonShader
@@ -23,8 +25,10 @@ func build(body:Node3D):
  _refresh_bounds()
 
 func _refresh_bounds():
- enclosed_model=target.model
+ enclosed_model=player_model if is_instance_valid(player_model) else target.model
  if not is_instance_valid(enclosed_model):return
+ if is_instance_valid(player_model):
+  _refresh_player_bounds();return
  var first:=true
  var stack:Array[Node]=[enclosed_model]
  while not stack.is_empty():
@@ -41,16 +45,34 @@ func _refresh_bounds():
  # Octagonal beveled section contains the bounding box even at its corners.
  bounds=bounds.grow(.095)
 
+func _refresh_player_bounds():
+ var rig:Skeleton3D=player_model.rig;rig.force_update_all_bone_transforms()
+ var poses:Array[Transform3D]=[]
+ for bone in rig.get_bone_count():poses.append(rig.get_bone_global_pose(bone))
+ var first:=true
+ for sample:Dictionary in player_model.down_contact_samples:
+  if not is_instance_valid(sample.mesh) or not sample.mesh.is_visible_in_tree():continue
+  var point:=Vector3.ZERO
+  for weight:Dictionary in sample.points:point+=(poses[weight.bone]*Vector3(weight.point))*float(weight.weight)
+  point=player_model.to_local(rig.to_global(point))
+  if first:bounds=AABB(point,Vector3.ZERO);first=false
+  else:bounds=bounds.expand(point)
+ if first:bounds=AABB(Vector3(-.5,0.,-.5),Vector3(1.,1.5,1.))
+ bounds=bounds.grow(.095)
 func sync(dt:float):
- if not is_instance_valid(target) or not is_instance_valid(target.model):hide();return
- if target.stored or target.portal_in_transit or target.frozen<=0.:hide();return
+ if not is_instance_valid(target):hide();return
+ var hero:=is_instance_valid(player_model)
+ var model:Node3D=player_model if hero else target.model
+ if not is_instance_valid(model):hide();return
+ var remaining:float=float(target.get_meta("alchemy_ice_remaining",0.)) if hero else target.frozen
+ if remaining<=0. or (player_game.world.player_outside or player_game.portals.player_transit.active() if hero else target.stored or target.portal_in_transit):hide();return
  show()
  age+=dt;bounds_refresh-=dt
- if bounds_refresh<=0. or enclosed_model!=target.model:
+ if bounds_refresh<=0. or enclosed_model!=model:
   bounds_refresh=.12
   _refresh_bounds()
  var reveal:=smoothstep(0.,.16,age)
- var thaw:=smoothstep(0.,.20,target.frozen)
+ var thaw:=smoothstep(0.,.20,remaining)
  var half:=bounds.size*.5
  var extents:=Vector3(half.x*1.16,half.y*1.15,half.z*1.16)
  # Skin grows outward in its first 160 ms; after that it always encloses

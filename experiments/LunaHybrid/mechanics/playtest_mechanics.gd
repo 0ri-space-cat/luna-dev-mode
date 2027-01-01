@@ -273,6 +273,7 @@ func floor_point(at:Vector3)->Vector3:
 	return p
 func tool_is_carried(id:String)->bool:return inventory.carried(id) if is_instance_valid(inventory) else id in Tools.IDS
 func select_tool(id:String):
+	if is_instance_valid(world.player) and world.player.has_meta("alchemy_ice_active"):return
 	if id not in Tools.IDS or not tool_is_carried(id):return
 	if is_instance_valid(pockets):pockets.deselect()
 	active_tool=id
@@ -1108,6 +1109,7 @@ func _notification(what:int):
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
 	if is_instance_valid(world) and world.profile_staging:return
+	if is_instance_valid(world.player) and world.player.has_meta("alchemy_ice_active"):magic_held=false;return
 	if is_instance_valid(direct_hack) and direct_hack.route_world(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.
@@ -1127,6 +1129,7 @@ func _input(e:InputEvent):
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
 	if world.player_outside:return true
+	if world.player.has_meta("alchemy_ice_active"):return e is InputEventMouseButton or e is InputEventKey
 	if world.window_slide.knockdown.active():return e is InputEventMouseButton or e is InputEventKey
 	if is_instance_valid(ride) and ride.busy():
 		if modal():return false
@@ -1307,6 +1310,14 @@ func _ensure_held():
 	held_mesh=inventory.equip(active_tool,world.girl.rig)
 	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
+	if world.player.has_meta("alchemy_ice_active"):
+		# The bottle's accepted bite finishes its existing custody animation;
+		# no new tool action or skeletal idle is started inside the statue.
+		if is_instance_valid(pockets) and pockets.busy():pockets.tick_pose(dt)
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,false)
+		magic_stance.star.hide()
+		return
 	_ensure_held()
 	if world.window_slide.knockdown.active():
 		if is_instance_valid(held_mesh):held_mesh.hide()

@@ -315,11 +315,14 @@ func spell_contact(spell:int,axis:Vector3):
 	match spell:
 		0:
 			damage(8)
+			if has_meta("alchemy_ice_active"):set_meta("alchemy_ice_thaw",true);return
 			# A single real thermal status, never two simultaneous fire ticks.
 			if has_meta("alchemy_wet_active"):return
 			if has_meta("alchemy_burn_active"):set_meta("alchemy_burn_extend",2.2)
 			else:burned=2.2;burn_clock=.62
-		1:frozen=3.0
+		1:
+			if has_meta("alchemy_ice_active"):set_meta("alchemy_ice_extend",3.)
+			else:frozen=3.0
 		2:damage(8);sim_impulse(axis.normalized()*.20)
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:
@@ -459,7 +462,7 @@ func _physics_process(real_dt:float):
 				if not has_meta("alchemy_size_active"):record.set_parameter("size",size_current)
 	elif size_current!=size_goal:
 		size_velocity=0.;_write_size(size_goal)
-	frozen=maxf(0.,frozen-dt)
+	if not has_meta("alchemy_ice_active"):frozen=maxf(0.,frozen-dt)
 	if burned>0.:
 		burned=maxf(0.,burned-dt);burn_clock-=dt
 		if burn_clock<=0.:damage(2);burn_clock=.62
@@ -510,30 +513,31 @@ func _physics_process(real_dt:float):
 	else:
 		pursuit.clear()
 		if (frozen>0. or bool(get_parameter("asleep")) or has_meta("flora_rooted") or has_meta("alchemy_rooted")) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
-	if window_knockdown.active():model.rotation.y=window_knockdown.yaw
-	elif hand_carried:
-		model.rotation.y=lerp_angle(model.rotation.y,hand_yaw,1.-exp(-dt*12.))
-	elif wind_spin_elapsed<WIND_SPIN_SECONDS:
-		wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
-		var t:=wind_spin_elapsed/WIND_SPIN_SECONDS
-		var turn:=TAU*2.*smoothstep(0.,1.,t)
-		model.rotation.y=wind_spin_base+turn
-		var tangent:=wind_spin_axis.rotated(Vector3.UP,turn+PI*.5)
-		sim_force(tangent*5.8*sin(PI*t))
-	elif pursuit.angry and pursuit.heading.length_squared()>.01:
-		var yaw:=atan2(pursuit.heading.x,pursuit.heading.z)
-		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*12.))
-	elif travel.length()>.07:
-		var yaw:=atan2(travel.x,travel.y)
-		model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*9.))
-	var moved:float=Vector2(global_position.x-previous.x,global_position.z-previous.z).length()
-	phase=fposmod(phase+moved/maxf(.16,.36*size_current),1.)
-	previous=global_position
-	var strength:=clampf(travel.length()/1.25,0.,1.)
-	if hand_carried:model.motion_pose(phase,0.,phase_time,0.,1.,0.,dt,Vector3.ZERO,false)
-	else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
-	if not window_knockdown.active() and not hand_carried and model.has_method("present_window_brace") and not window_brace.is_zero_approx():model.present_window_brace(window_brace)
-	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
-	if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)
-	_present_joy(dt)
-	if window_knockdown.active() and not hand_carried and model.has_method("present_knockdown"):model.present_knockdown(window_knockdown,global_position.y)
+	if not has_meta("alchemy_ice_active"):
+		if window_knockdown.active():model.rotation.y=window_knockdown.yaw
+		elif hand_carried:
+			model.rotation.y=lerp_angle(model.rotation.y,hand_yaw,1.-exp(-dt*12.))
+		elif wind_spin_elapsed<WIND_SPIN_SECONDS:
+			wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
+			var t:=wind_spin_elapsed/WIND_SPIN_SECONDS
+			var turn:=TAU*2.*smoothstep(0.,1.,t)
+			model.rotation.y=wind_spin_base+turn
+			var tangent:=wind_spin_axis.rotated(Vector3.UP,turn+PI*.5)
+			sim_force(tangent*5.8*sin(PI*t))
+		elif pursuit.angry and pursuit.heading.length_squared()>.01:
+			var yaw:=atan2(pursuit.heading.x,pursuit.heading.z)
+			model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*12.))
+		elif travel.length()>.07:
+			var yaw:=atan2(travel.x,travel.y)
+			model.rotation.y=lerp_angle(model.rotation.y,yaw,1.-exp(-dt*9.))
+		var moved:float=Vector2(global_position.x-previous.x,global_position.z-previous.z).length()
+		phase=fposmod(phase+moved/maxf(.16,.36*size_current),1.)
+		previous=global_position
+		var strength:=clampf(travel.length()/1.25,0.,1.)
+		if hand_carried:model.motion_pose(phase,0.,phase_time,0.,1.,0.,dt,Vector3.ZERO,false)
+		else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
+		if not window_knockdown.active() and not hand_carried and model.has_method("present_window_brace") and not window_brace.is_zero_approx():model.present_window_brace(window_brace)
+		if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
+		if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)
+		_present_joy(dt)
+		if window_knockdown.active() and not hand_carried and model.has_method("present_knockdown"):model.present_knockdown(window_knockdown,global_position.y)

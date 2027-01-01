@@ -48,6 +48,34 @@ func freeze_at(at:Vector3,seconds:float)->bool:
   patches[id].remaining=maxf(float(patches[id].remaining),seconds);return true
  _make_patch(id,seconds)
  return patches.has(id)
+# F6 Ice (not Chill) drunk close to water makes the actual ice
+# support instead of freezing Luna. In this fixed-camera prototype the
+# 62 world-pixel reach is measured against the real horizontal geometry.
+func freeze_near(at:Vector3,seconds:float)->bool:
+ if not at.is_finite() or at.x>20. or at.y>TOP+.12:return false
+ if freeze_at(at,seconds):return true
+ var origin:=Vector2(at.x,at.z)
+ var best:=Vector3.INF;var distance:=62.*Stage.UNIT
+ for id:String in polygons:
+  var poly:PackedVector2Array=polygons[id];var faces:=Geometry2D.triangulate_polygon(poly)
+  for i in range(0,faces.size(),3):
+   var points:Array[Vector2]=[]
+   for j in 3:
+    var wp:=Stage.ground_point(poly[faces[i+j]]);points.append(Vector2(wp.x,wp.z))
+   var center:Vector2=(points[0]+points[1]+points[2])/3.
+   for j in 3:
+    var edge:=Geometry2D.get_closest_point_to_segment(origin,points[j],points[(j+1)%3])
+    # Step a small fraction inward from the exact boundary, whose ray
+    # could belong to the painted bank instead of the wet polygon.
+    var inside:Vector2=edge.lerp(center,.04)
+    var delta:=origin.distance_to(inside)
+    if delta>distance:continue
+    var dest:=Vector3(inside.x,0.,inside.y)
+    if area_at(dest)!=id or not _floor_observed(dest):continue
+    var q:=PhysicsRayQueryParameters3D.create(Vector3(at.x,TOP+.09,at.z),dest+Vector3.UP*(TOP+.09),8)
+    if not meadow.get_world_3d().direct_space_state.intersect_ray(q).is_empty():continue
+    distance=delta;best=dest
+ return best.is_finite() and freeze_at(best,seconds)
 func _point(p:Vector2,y:float)->Vector3:return Stage.ground_point(p)+Vector3.UP*y
 func _top(mesh:ImmediateMesh,poly:PackedVector2Array,y:float,colors:Array):
  var faces:=Geometry2D.triangulate_polygon(poly)

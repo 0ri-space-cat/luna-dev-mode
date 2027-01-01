@@ -279,8 +279,9 @@ func _physics_process(real_dt:float):
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry):input=gameplay.hand_carry.filter_direction(input,dt)
 	var rooted:=player.has_meta("alchemy_rooted")
-	if fallen_before or rooted:input=Vector2.ZERO;jump_queued=false
-	if rooted and is_instance_valid(gameplay):gameplay.click_goal=Vector3.INF;gameplay.click_run=false
+	var ice_statue:=player.has_meta("alchemy_ice_active")
+	if fallen_before or rooted or ice_statue:input=Vector2.ZERO;jump_queued=false
+	if (rooted or ice_statue) and is_instance_valid(gameplay):gameplay.click_goal=Vector3.INF;gameplay.click_run=false
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001
@@ -350,7 +351,8 @@ func _physics_process(real_dt:float):
 		return
 	var real_velocity:Vector3=player.velocity if teleported else (player.position-prev)/maxf(.001,dt)
 	var travel:=Vector2(real_velocity.x,real_velocity.z)
-	if window_slide.knockdown.active():girl.rotation.y=window_slide.knockdown.yaw
+	if ice_statue:pass
+	elif window_slide.knockdown.active():girl.rotation.y=window_slide.knockdown.yaw
 	elif travel.length()>.12:
 		# The BODY follows the physical travel direction. A mild neck
 		# turn preserves the expressive 3/4 face without lateral skating.
@@ -372,10 +374,11 @@ func _physics_process(real_dt:float):
 	if player.is_on_floor():phase=fposmod(phase+moved/cycle,1.)
 	air=move_toward(air,0. if player.is_on_floor() else 1.,dt*11.)
 	var rising:=clampf(player.velocity.y/JUMP,-1.,1.)
-	girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
-	if window_slide.knockdown.active():girl.present_knockdown(window_slide.knockdown)
-	else:girl.present_window_brace(window_slide.velocity)
-	if fallen_before and not window_slide.knockdown.active():girl.reset_motion()
+	if not ice_statue:
+		girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
+		if window_slide.knockdown.active():girl.present_knockdown(window_slide.knockdown)
+		else:girl.present_window_brace(window_slide.velocity)
+		if fallen_before and not window_slide.knockdown.active():girl.reset_motion()
 	if is_instance_valid(gameplay):gameplay.portals.player_transit.update_flight(dt)
 	_finish_frame(real_dt)
 
