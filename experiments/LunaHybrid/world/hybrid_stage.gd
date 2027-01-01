@@ -69,6 +69,7 @@ var river_polys:Array[PackedVector2Array]=[]
 var floor:StaticBody3D
 var wet_contact:MeshInstance3D
 var wet_material:ShaderMaterial
+var alchemy_ice:Node3D
 
 static func as_points(values:Array)->PackedVector2Array:
 	var pts:=PackedVector2Array()
@@ -209,6 +210,12 @@ func in_water(v:Vector3)->bool:
 		if Geometry2D.is_point_in_polygon(p,poly):return true
 	return false
 
+# Keep in_water as the authored wet footprint used by permanent dry
+# placement guards. A temporary ice surface can be walked across, but
+# is not a permanent portal/door/base support.
+func liquid_contact(v:Vector3)->bool:
+	return in_water(v) and (not is_instance_valid(alchemy_ice) or not alchemy_ice.frozen_at(v))
+
 func _make_wet_contact():
 	wet_contact=MeshInstance3D.new()
 	wet_contact.name="ShallowWaterContactRipple"
@@ -225,7 +232,7 @@ func _make_wet_contact():
 # Optional local-character contact, a surface-locked ripple rather than an
 # oversized animated water mesh that can cut the actor silhouette in half.
 func set_water_contact(v:Vector3,body_scale:=1.):
-	wet_contact.visible=in_water(v)
+	wet_contact.visible=liquid_contact(v)
 	if wet_contact.visible:
 		wet_contact.position=Vector3(v.x,WATER_Y+.016,v.z)
 		wet_contact.scale=Vector3.ONE*clampf(body_scale,.45,1.5)

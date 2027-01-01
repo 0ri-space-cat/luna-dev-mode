@@ -78,6 +78,7 @@ func _body(label:String,faces:PackedVector3Array,layer:int):
 func is_walkable(v:Vector3)->bool:return Geometry2D.is_point_in_polygon(source_point(Vector3(v.x,0,v.z)),walk_poly)
 func height_at(p:Vector2,fallback:=-4.)->float:return 0. if is_walkable(Vector3(p.x,0,p.y)) else fallback
 func in_water(v:Vector3)->bool:return v.y<=.1 and is_walkable(v) and depth_at(source_point(Vector3(v.x,0,v.z)))>0.
+func liquid_contact(v:Vector3)->bool:return in_water(v)
 func copy_water(v:Vector3)->bool:return in_water(v) and depth_at(source_point(Vector3(v.x,0,v.z)))>=COPY_DEPTH
 func set_water_contact(v:Vector3,s:=1.):
 	ripple.visible=in_water(v)

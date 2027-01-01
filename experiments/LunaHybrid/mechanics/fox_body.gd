@@ -207,7 +207,7 @@ func set_time_pace(rate:float):
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate
 
 func sim_velocity()->Vector3:return linear_velocity/time_pace
-func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)
+func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)
 func sim_force(force:Vector3):
 	if not in_stasis():apply_central_force(force*time_pace*time_pace)
 func sim_impulse(impulse:Vector3):
@@ -497,7 +497,16 @@ func _physics_process(real_dt:float):
 			desired=lure.normalized()*speed*.78 if lure.length()>.30 else Vector3.ZERO
 		if frozen>0.:desired=Vector3.ZERO;pursuit.clear()
 		var error:=desired-Vector3(canonical.x,0.,canonical.z)
-		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.))
+		var gain:=26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.
+		var drive_force:=error.limit_length(3.)*mass*gain
+		# Half drive must not become a fake full freeze because the reduced
+		# force no longer overcomes the unchanged real Coulomb friction.
+		# Compensate only the suppressed fraction of ordinary static drag,
+		# keeping the target, mass, collider and surface friction intact.
+		if has_meta("alchemy_chill_active") and not has_meta("alchemy_energy_active") and desired.length_squared()>.0001:
+			var normal_load:=mass*float(ProjectSettings.get_setting("physics/3d/default_gravity",19.))*absf(float(record.get_parameter("gravity_scale"))*gravity_multiplier)
+			drive_force+=desired.normalized()*normal_load*physics_material_override.friction*.5
+		sim_force(drive_force)
 	else:
 		pursuit.clear()
 		if (frozen>0. or bool(get_parameter("asleep")) or has_meta("flora_rooted") or has_meta("alchemy_rooted")) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)

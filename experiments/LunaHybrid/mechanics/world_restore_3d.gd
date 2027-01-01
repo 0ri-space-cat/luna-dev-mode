@@ -59,15 +59,17 @@ func _status_capture()->Dictionary:
 		var energy_active:bool=b.has_meta("alchemy_energy_active")
 		var glow_active:bool=b.has_meta("alchemy_glow_active")
 		var wet_active:bool=b.has_meta("alchemy_wet_active")
+		var chill_active:bool=b.has_meta("alchemy_chill_active")
 		if b.has_meta("alchemy_burn_extend"):return {}
 		if not a.is_empty():
-			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining","baseline","remaining","mode","expected","energy_remaining","tempo","tempo_factor","tempo_art","glow_remaining","glow_light","wet_remaining","wet_art"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
-			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining") and not a.has("baseline") and not a.has("energy_remaining") and not a.has("tempo") and not a.has("glow_remaining") and not a.has("wet_remaining"):return {}
+			if a.get("body")!=b or not a.keys().all(func(k):return k in ["body","regen","sleep_remaining","social_remaining","burn_remaining","baseline","remaining","mode","expected","energy_remaining","tempo","tempo_factor","tempo_art","glow_remaining","glow_light","wet_remaining","wet_art","chill_remaining"]) or not bound(a.get("regen"),0.,DoseProfile.REGEN_LIMIT):return {}
+			if a.regen<=0. and not a.has("sleep_remaining") and not a.has("social_remaining") and not a.has("burn_remaining") and not a.has("baseline") and not a.has("energy_remaining") and not a.has("tempo") and not a.has("glow_remaining") and not a.has("wet_remaining") and not a.has("chill_remaining"):return {}
 		if sleep_active!=a.has("sleep_remaining") or (sleep_active and b.get_meta("alchemy_sleep_active")!=true) or (social!="")!=a.has("social_remaining"):return {}
 		if burn_active!=a.has("burn_remaining") or (burn_active and b.get_meta("alchemy_burn_active")!=true):return {}
 		if energy_active!=a.has("energy_remaining") or (energy_active and b.get_meta("alchemy_energy_active")!=true):return {}
 		if glow_active!=a.has("glow_remaining") or a.has("glow_light")!=glow_active or (glow_active and (b.get_meta("alchemy_glow_active")!=true or not is_instance_valid(a.glow_light) or a.glow_light.get_parent()!=b)):return {}
 		if wet_active!=a.has("wet_remaining") or a.has("wet_art")!=wet_active or (wet_active and (b.get_meta("alchemy_wet_active")!=true or not is_instance_valid(a.wet_art) or a.wet_art.get_parent()!=b or burn_active or (not player and (b.burned>0. or b.frozen>0.)))):return {}
+		if chill_active!=a.has("chill_remaining") or (chill_active and (b.get_meta("alchemy_chill_active")!=true or wet_active or burn_active or (not player and (b.burned>0. or b.frozen>0.)))):return {}
 		if scale_active!=a.has("baseline") or (scale_active and b.get_meta("alchemy_size_active")!=true):return {}
 		if ["baseline","remaining","mode","expected"].any(func(k):return a.has(k)!=scale_active):return {}
 		var row:Dictionary={"music":music,"sleep":a.get("sleep_remaining",0.),"social":social,"social_remaining":a.get("social_remaining",0.),"shove_cooldown":cooldown}
@@ -76,6 +78,7 @@ func _status_capture()->Dictionary:
 		if energy_active:row.energy=a.energy_remaining
 		if glow_active:row.glow=a.glow_remaining
 		if wet_active:row.wet=a.wet_remaining
+		if chill_active:row.chill=a.chill_remaining
 		if ["tempo_factor","tempo_art"].any(func(k):return a.has(k)!=a.has("tempo")):return {}
 		if a.has("tempo"):
 			if not is_instance_valid(a.tempo_art) or a.tempo_art.is_queued_for_deletion() or a.tempo_art.get_parent()!=b or not is_equal_approx(a.tempo_art.rate,float(a.tempo_factor)):return {}
@@ -94,13 +97,14 @@ func _status_capture()->Dictionary:
 		if sources.get(id)!=b or not rows.has(id):return {}
 	return {"rows":rows}
 func _has_lease(row:Dictionary)->bool:
-	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease") or row.has("energy") or row.has("tempo") or row.has("glow") or row.has("wet")
+	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease") or row.has("energy") or row.has("tempo") or row.has("glow") or row.has("wet") or row.has("chill")
 func _valid_status(row:Variant,player:=false)->bool:
-	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet"]):return false
+	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet","chill"]):return false
 	if row.has("regen") and not bound(row.regen,.000000001,DoseProfile.REGEN_LIMIT):return false
 	if row.has("burn") and not bound(row.burn,.000000001,DoseProfile.PYRO_LIMIT):return false
 	if row.has("energy") and not bound(row.energy,.000000001,DoseProfile.ENERGY_LIMIT):return false
 	if row.has("glow") and not bound(row.glow,.000000001,DoseProfile.GLOW_LIMIT):return false
+	if row.has("chill") and (row.has("wet") or row.has("burn") or not bound(row.chill,.000000001,DoseProfile.CHILL_LIMIT)):return false
 	if row.has("wet") and (row.has("burn") or not bound(row.wet,.000000001,DoseProfile.HYDRO_LIMIT)):return false
 	if row.has("tempo"):
 		var tempo:Variant=row.tempo
@@ -125,12 +129,12 @@ func _apply_statuses(rows:Dictionary):
 	# A validated plan contains no unsupported alchemy state. Restore
 	# exactly once after physical identity and persistent fields are set.
 	for s:Dictionary in g.alchemy.state.values():
-		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s)
+		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s);g.alchemy._finish_chill(s.get("body"),s)
 	g.alchemy.state.clear()
 	var sources:Dictionary=g.foxes.duplicate();sources[PLAYER_STATUS_KEY]=w.player
 	for id:String in sources:
 		var b:Node3D=sources[id];var player:bool=b==w.player
-		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active"]:
+		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active","alchemy_chill_active"]:
 			if b.has_meta(meta):b.remove_meta(meta)
 		# Discard only stale cosmetic puffs; existing visual follows the
 		# restored physical effect on the next frame, without applying damage.
@@ -143,6 +147,7 @@ func _apply_statuses(rows:Dictionary):
 			if row.has("regen"):g.alchemy._binding(b).regen=float(row.regen)
 			if row.has("glow"):g.alchemy._start_glow(b,float(row.glow))
 			if row.has("wet"):g.alchemy._start_wet(b,float(row.wet))
+			if row.has("chill"):g.alchemy._start_chill(b,float(row.chill))
 			if row.has("tempo"):
 				g.alchemy._restore_tempo(b,g.alchemy._binding(b),float(row.tempo.remaining),float(row.tempo.factor))
 			if row.has("energy"):
@@ -213,7 +218,7 @@ func _quiet(portable_profile:=false)->bool:
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
-		if g.alchemy.item_glow.snapshot().is_empty() or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
+		if g.alchemy.cold_surfaces.active() or g.alchemy.item_glow.snapshot().is_empty() or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
 		if not is_equal_approx(g.world_clock._world_haste,1.):return false
 		var statuses:Dictionary=_status_capture().rows
 		if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(statuses,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(statuses)):return false
@@ -579,7 +584,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		var status:Dictionary=statuses[id]
 		var state:Dictionary=bodies[id]
 		if not bool(state.get("parameters",{}).get("alive",false)) or not _has_lease(status):return _fail("status_schema")
-		if status.has("wet") and (state.has("burned") or state.has("frozen")):return _fail("status_schema") # ordinary elemental transients are not part of this schema
+		if (status.has("wet") or status.has("chill")) and (state.has("burned") or state.has("frozen")):return _fail("status_schema") # ordinary elemental transients are not part of this schema
 		if status.has("scale_lease") and not _valid_scale_lease(status.scale_lease,state.get("goal"),_scale_limits(g.foxes[id],false)):return _fail("status_schema")
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}))
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")

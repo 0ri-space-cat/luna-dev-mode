@@ -124,10 +124,11 @@ func _materials(root:Node3D,refresh:bool)->Array:
 			if not owners.is_empty():_cache[id].shared=true
 			owners.append(id);_material_roots[mid]=owners
 	return _cache[id].materials
-func _shade(root:Node3D,at:Vector3,refresh:bool,seen:Dictionary,wet:=false):
+func _shade(root:Node3D,at:Vector3,refresh:bool,seen:Dictionary,wet:=false,chill:=false):
 	if not is_instance_valid(root):return
 	var shade:=local_shade(at)
 	if wet:shade*=Color("#82aed4")
+	elif chill:shade*=Color("#a0d7fd")
 	var v:=Vector3(shade.r,shade.g,shade.b)
 	var materials:=_materials(root,refresh)
 	var entry:Dictionary=_cache[root.get_instance_id()]
@@ -166,13 +167,13 @@ func present(real_dt:float):
 		for id in _cache.keys():
 			if not is_instance_valid(_cache[id].ref.get_ref()):_forget(id)
 	var seen:Dictionary={}
-	_shade(world.girl,world.player.global_position,refresh,seen,world.player.has_meta("alchemy_wet_active"))
+	_shade(world.girl,world.player.global_position,refresh,seen,world.player.has_meta("alchemy_wet_active"),world.player.has_meta("alchemy_chill_active"))
 	# Each clipped transit avatar stands at its own mouth and receives that region’s grade.
 	if is_instance_valid(g.portals) and is_instance_valid(g.portals.player_transit):
 		for ghost:Node3D in g.portals.player_transit.ghosts:
 			if is_instance_valid(ghost) and ghost.visible:_shade(ghost,ghost.global_position,refresh,seen)
 	for body in g.foxes.values():
-		if is_instance_valid(body):_shade(body.model,body.global_position,refresh,seen,body.has_meta("alchemy_wet_active"))
+		if is_instance_valid(body):_shade(body.model,body.global_position,refresh,seen,body.has_meta("alchemy_wet_active"),body.has_meta("alchemy_chill_active"))
 	for tree:Node3D in world.maples.values():
 		if is_instance_valid(tree):
 			_shade(tree.rig,tree.global_position,refresh,seen)

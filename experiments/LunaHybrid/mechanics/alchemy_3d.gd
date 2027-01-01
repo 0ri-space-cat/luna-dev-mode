@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -29,6 +29,7 @@ const WIND_HEIGHT:=44.*Stage.UNIT
 var gameplay:Node
 var roots:Node3D
 var item_glow:Node
+var cold_surfaces:Node3D
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -53,6 +54,7 @@ func setup(g:Node):
 	panel.recipe_changed.connect(_refresh);panel.brew_requested.connect(_request);panel.dismissed.connect(dismiss)
 	roots=preload("res://mechanics/alchemy_roots_3d.gd").new();add_child(roots);roots.setup(g)
 	item_glow=preload("res://mechanics/alchemy_item_glow_3d.gd").new();add_child(item_glow);item_glow.setup(g)
+	cold_surfaces=preload("res://mechanics/alchemy_cold_surface_3d.gd").new();add_child(cold_surfaces);cold_surfaces.setup(g)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -113,6 +115,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="CHILL"):return Color("#c1e9ff")
 	if effects.any(func(e):return e.id=="HYDRO"):return Color("#94d8ff")
 	if effects.any(func(e):return e.id=="ROOTS"):return Color("#b4df80")
 	if effects.any(func(e):return e.id=="GLOW"):return Color("#fff0ac")
@@ -137,7 +140,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -182,7 +185,7 @@ func _clear(body:Node3D):
 	var key:=body.get_instance_id()
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
-	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s)
+	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s)
 	if s.has("baseline"):s.remaining=0.
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
@@ -221,6 +224,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"GLOW":_start_glow(body,float(e.value))
 			"ROOTS":roots.apply_at(body.global_position,float(e.value))
 			"HYDRO":_hydro(body,float(e.value))
+			"CHILL":_chill(body,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -391,7 +395,8 @@ func _step_flights(dt:float):
 		elif f.effects==[{"id":"CLEAR"}]:roots.release_body(body);item_glow.clear_body(body)
 		elif f.effects.size()==1 and f.effects[0].id=="GLOW":item_glow.start_ground(body,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
-		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45)
+		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45);cold_surfaces.melt_at(at)
+		elif f.effects.size()==1 and f.effects[0].id=="CHILL" and body is StaticBody3D and hit.normal.y>=.65:cold_surfaces.freeze_at(at,float(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
 		_end_flight(i)
 func _end_flight(i:int):
@@ -451,33 +456,54 @@ func _finish_tempo(s:Dictionary):
 func _in_water(body:Node3D)->bool:
 	var at:Vector3=body.global_position
 	var scene:Node3D=world.lake.cave if at.x>20. else world.lake.meadow
-	return is_instance_valid(scene) and scene.in_water(at)
+	return is_instance_valid(scene) and (scene.liquid_contact(at) if scene.has_method("liquid_contact") else scene.in_water(at))
 func _pyro(body:Node3D,seconds:float):
 	gameplay.ice_ground.melt_at(body.global_position,.45)
+	if world.player.is_on_floor() if body==world.player else body.grounded:cold_surfaces.melt_at(body.global_position)
 	# The canonical first heat dose thaws a frozen receiver, not an
 	# invented free damage burst and fire at the same instant.
 	if body!=world.player and body.frozen>0.:
 		body.frozen=0.;return
-	if _in_water(body) or body.has_meta("alchemy_wet_active"):return
+	if body.has_meta("alchemy_wet_active"):return
+	if _in_water(body):
+		var prior_state:Dictionary=state.get(body.get_instance_id(),{})
+		if not prior_state.is_empty():_finish_chill(body,prior_state)
+		return
 	var s:=_binding(body)
+	_finish_chill(body,s)
 	var prior:float=body.burned if body!=world.player else 0.
 	if body!=world.player:body.burned=0.
 	s.burn_remaining=maxf(maxf(float(s.get("burn_remaining",0.)),seconds),prior)
 	body.set_meta("alchemy_burn_active",true)
 # F6 Thermal: a first Hydro dose extinguishes; a later clean dose
 # applies wetness. Frozen receivers are unaffected, never thawed with water.
+func _chill(body:Node3D,seconds:float):
+	# F6 first accepts the real support independently of body temperature.
+	# The prototype only has authored meadow shallow-pool areas.
+	if (body.is_on_floor() if body==world.player else body.grounded) or _in_water(body):cold_surfaces.freeze_at(body.global_position,seconds)
+	if body!=world.player and body.frozen>0.:return
+	var s:=_binding(body);_finish_wet(body,s);_finish_burn(body,s)
+	if body!=world.player:
+		body.burned=0.;body.burn_smoke.clear_smoke()
+	elif is_instance_valid(luna_burn_visual):luna_burn_visual.clear_smoke()
+	_start_chill(body,seconds)
+func _start_chill(body:Node3D,seconds:float):
+	var s:=_binding(body);s.chill_remaining=maxf(float(s.get("chill_remaining",0.)),seconds);body.set_meta("alchemy_chill_active",true)
+func _finish_chill(body:Node3D,s:Dictionary):
+	s.erase("chill_remaining")
+	if is_instance_valid(body) and body.has_meta("alchemy_chill_active"):body.remove_meta("alchemy_chill_active")
 func _hydro(body:Node3D,seconds:float):
 	if body!=world.player and body.frozen>0.:return
 	var s:Dictionary=state.get(body.get_instance_id(),{})
 	if s.has("burn_remaining") or (body!=world.player and body.burned>0.):
-		if not s.is_empty():_finish_burn(body,s)
+		if not s.is_empty():_finish_burn(body,s);_finish_chill(body,s)
 		if body!=world.player:body.burned=0.;body.burn_smoke.clear_smoke()
 		elif is_instance_valid(luna_burn_visual):luna_burn_visual.clear_smoke()
 		gameplay.water_spell._new_splash(body.global_position+Vector3.UP*.27*_size(body),Vector3.UP)
 		return
 	_start_wet(body,seconds)
 func _start_wet(body:Node3D,seconds:float):
-	var s:=_binding(body)
+	var s:=_binding(body);_finish_chill(body,s)
 	s.wet_remaining=maxf(float(s.get("wet_remaining",0.)),seconds)
 	if not is_instance_valid(s.get("wet_art")):
 		var art:=preload("res://mechanics/alchemy_wet_art_3d.gd").new();body.add_child(art);art.setup(gameplay,body);s.wet_art=art
@@ -496,17 +522,20 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt)
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt);item_glow.tick(dt);cold_surfaces.tick(gameplay.world_clock.sim_delta(dt))
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		if s.has("chill_remaining"):
+			s.chill_remaining=maxf(0.,float(s.chill_remaining)-pace)
+			if s.chill_remaining<=.00001 or (body!=world.player and (body.frozen>0. or body.burned>0.)):_finish_chill(body,s)
 		if s.has("wet_remaining"):
 			s.wet_remaining=maxf(0.,float(s.wet_remaining)-pace)
 			if s.wet_remaining<=.00001 or (body!=world.player and body.frozen>0.):_finish_wet(body,s)
@@ -552,7 +581,7 @@ func tick(dt:float):
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)
-		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining"):state.erase(key)
+		if s.regen<=0. and not s.has("baseline") and not s.has("tempo") and not s.has("burn_remaining") and not s.has("sleep_remaining") and not s.has("social_remaining") and not s.has("energy_remaining") and not s.has("glow_remaining") and not s.has("wet_remaining") and not s.has("chill_remaining"):state.erase(key)
 func _forget_size(s:Dictionary):
 	for k in ["baseline","remaining","mode","expected"]:s.erase(k)
 

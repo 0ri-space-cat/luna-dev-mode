@@ -289,8 +289,9 @@ func _physics_process(real_dt:float):
 	sprint=move_toward(sprint,1. if active and wants_run else 0.,dt*5.5)
 	var base_speed:float=gameplay.luna_speed if is_instance_valid(gameplay) else WALK
 	if player.has_meta("alchemy_energy_active"):base_speed*=2.
+	if player.has_meta("alchemy_chill_active"):base_speed*=.5
 	var speed:=lerpf(base_speed,base_speed*(RUN/WALK),sprint)
-	if stage.in_water(player.position):speed*=.58
+	if (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position)):speed*=.58
 	portal_flight=maxf(0.,portal_flight-dt)
 	window_slide.before_drive(player,dt)
 	var planar:=Vector2(player.velocity.x,player.velocity.z)
