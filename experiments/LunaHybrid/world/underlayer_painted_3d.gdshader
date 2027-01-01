@@ -6,7 +6,7 @@ uniform vec2 canvas=vec2(1280.0,720.0);
 uniform bool is_lake=false;
 uniform bool meadow_water=false;
 uniform sampler2D shore_registration:filter_nearest,repeat_disable;
-uniform sampler2D extended_registration:filter_linear,repeat_disable;
+uniform sampler2D extended_registration:filter_nearest,repeat_disable;
 #include "res://world/underlayer_art_code.gdshaderinc"
 // x, true physical shoreline Y in the projection, generated source Y.
 uniform vec3 shore_map[14];
@@ -15,13 +15,20 @@ vec2 shore_at(float x){
  return vec2(decode_shore(texture(shore_registration,vec2(clamp(x,0.0,1.0),.25)).rg),decode_shore(texture(shore_registration,vec2(clamp(x,0.0,1.0),.75)).rg));
 }
 
-float decode_uv(vec2 packed){return dot(packed,vec2(65280.,255.))/65535.;}
+float decode_uv(vec2 packed){vec2 b=round(packed*255.0);return (b.x*256.0+b.y)/65535.0;}
 vec2 meadow_extended_uv(vec2 p){
- vec2 size=vec2(textureSize(extended_registration,0));
- vec2 q=clamp((p-screen_rect.xy)/screen_rect.zw,vec2(0.),vec2(1.));
- float u=(.5+q.x*(size.x-1.))/size.x;
- float y=(.5+q.y*(size.y*.5-1.))/size.y;
- return vec2(decode_uv(texture(extended_registration,vec2(u,y)).rg),decode_uv(texture(extended_registration,vec2(u,y+.5)).rg));
+ // Decode the packed UV samples BEFORE interpolation. Filtering packed
+ // bytes quantizes the high channel on GL and visibly stair-steps ink.
+ ivec2 size=textureSize(extended_registration,0);
+ ivec2 half_size=ivec2(size.x,size.y/2);
+ vec2 q=clamp((p-screen_rect.xy)/screen_rect.zw,vec2(0.),vec2(1.))*vec2(half_size-ivec2(1));
+ ivec2 a=ivec2(floor(q)),b=min(a+ivec2(1),half_size-ivec2(1));
+ vec2 f=fract(q);ivec2 off=ivec2(0,half_size.y);
+ vec2 v00=vec2(decode_uv(texelFetch(extended_registration,a,0).rg),decode_uv(texelFetch(extended_registration,a+off,0).rg));
+ vec2 v10=vec2(decode_uv(texelFetch(extended_registration,ivec2(b.x,a.y),0).rg),decode_uv(texelFetch(extended_registration,ivec2(b.x,a.y)+off,0).rg));
+ vec2 v01=vec2(decode_uv(texelFetch(extended_registration,ivec2(a.x,b.y),0).rg),decode_uv(texelFetch(extended_registration,ivec2(a.x,b.y)+off,0).rg));
+ vec2 v11=vec2(decode_uv(texelFetch(extended_registration,b,0).rg),decode_uv(texelFetch(extended_registration,b+off,0).rg));
+ return mix(mix(v00,v10,f.x),mix(v01,v11,f.x),f.y);
 }
 void fragment(){
  vec2 p=screen_rect.xy+UV*screen_rect.zw;
