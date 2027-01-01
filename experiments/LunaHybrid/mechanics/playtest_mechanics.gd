@@ -139,7 +139,7 @@ func elemental_service(id:int)->Node3D:
 	return null
 func setup(owner:Node3D):
 	world=owner
-	world_clock.install()
+	world_clock.install(not world.profile_staging)
 	earth_spell=preload("res://mechanics/earth_spell_3d.gd").new();add_child(earth_spell);earth_spell.setup(self)
 	water_spell=preload("res://mechanics/water_spell_3d.gd").new();add_child(water_spell);water_spell.setup(self)
 	flora_spell=preload("res://mechanics/flora_spell_3d.gd").new();add_child(flora_spell);flora_spell.setup(self)
@@ -1075,6 +1075,7 @@ func _notification(what:int):
 		magic_held=false;cancel_pointer()
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
+	if is_instance_valid(world) and world.profile_staging:return
 	if is_instance_valid(direct_hack) and direct_hack.route_world(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(phantom_wand) and phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	# A release must never stick because the cursor moved over an editor.

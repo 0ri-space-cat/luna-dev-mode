@@ -20,9 +20,11 @@ var _base_steps:=8
 var _owned_ticks:=60
 var _owned_steps:=8
 var _active:=false
+var _owns_solver:=true
 
-func install():
+func install(owns_solver:=true):
 	if _active:return
+	_owns_solver=owns_solver
 	_base_ticks=Engine.physics_ticks_per_second
 	_base_steps=Engine.max_physics_steps_per_frame
 	_owned_ticks=_base_ticks
@@ -32,8 +34,8 @@ func install():
 func dispose():
 	if not _active:return
 	# Don't overwrite another owner's later configuration.
-	if Engine.physics_ticks_per_second==_owned_ticks:Engine.physics_ticks_per_second=_base_ticks
-	if Engine.max_physics_steps_per_frame==_owned_steps:Engine.max_physics_steps_per_frame=_base_steps
+	if _owns_solver and Engine.physics_ticks_per_second==_owned_ticks:Engine.physics_ticks_per_second=_base_ticks
+	if _owns_solver and Engine.max_physics_steps_per_frame==_owned_steps:Engine.max_physics_steps_per_frame=_base_steps
 	_active=false
 
 func scale()->float:return _rate
@@ -51,7 +53,7 @@ func set_pace_scale(value:float)->bool:
 	return true
 
 func begin_tick(real_dt:float):
-	if not _active:install()
+	if not _active:install(_owns_solver)
 	# Max effective simulation dt ~1/30s, at the authored 8x endpoint.
 	# Higher physics frequency keeps springs, collision sweeps and steering
 	# stable; each tick still consumes its real, unscaled amount of time.
@@ -61,10 +63,10 @@ func begin_tick(real_dt:float):
 	# Three coarse bands avoid reconfiguring the solver on every mouse pixel.
 	var ticks:=_base_ticks*ceili(float(needed)/_base_ticks)
 	var steps:=maxi(_base_steps,ceili(float(ticks)/30.0)+4)
-	if ticks!=_owned_ticks:
+	if _owns_solver and ticks!=_owned_ticks:
 		Engine.physics_ticks_per_second=ticks
 		_owned_ticks=ticks
-	if steps!=_owned_steps:
+	if _owns_solver and steps!=_owned_steps:
 		Engine.max_physics_steps_per_frame=steps
 		_owned_steps=steps
 	# The next solver step may still be using the old frequency during a

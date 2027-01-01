@@ -13,6 +13,7 @@ class PointerFrame extends SubViewportContainer:
 	func _propagate_input_event(event:InputEvent)->bool:return not event is InputEventKey
 @export var preferences_path:=Prefs.PATH
 signal display_mode_changed(mode:String)
+var profile_staging:=false
 var world:Node3D
 var display_mode:=FULLSCREEN
 var frame:SubViewportContainer
@@ -58,9 +59,9 @@ func _ready():
 	frame.mouse_exited.connect(_frame_mouse_exit)
 	mouse_exited.connect(_release_clip)
 	resized.connect(_layout)
-	display_mode=Prefs.read_mode(preferences_path)
+	display_mode=FULLSCREEN if profile_staging else Prefs.read_mode(preferences_path)
 	_layout()
-	world=WorldScene.instantiate();world.shell_host=self;world.process_mode=Node.PROCESS_MODE_PAUSABLE
+	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
 	frame_runtime.setup(self)
 	world.gameplay.hud.pause_menu.configure_virtual_display(func()->String:return display_mode,set_display_mode)
@@ -128,6 +129,7 @@ func _resize_window(extent:Vector2):
 	title_bar.position=frame.position-Vector2(0,30);title_bar.size=Vector2(frame.size.x,30);title_bar.queue_redraw()
 	desktop.present(game_rect(),true,false);_place_resize()
 func set_display_mode(mode:String)->bool:
+	if profile_staging:return false
 	if mode not in [FULLSCREEN,WINDOWED]:return false
 	if frame_runtime.outside:return false
 	if minimized:restore_window()
@@ -137,6 +139,7 @@ func set_display_mode(mode:String)->bool:
 	_layout();Prefs.write_mode(mode,preferences_path);frame.grab_focus()
 	display_mode_changed.emit(mode);return true
 func minimize_window(by_luna:=false):
+	if profile_staging:return
 	if minimized or display_mode!=WINDOWED or not (desktop_unlocked() or by_luna and frame_runtime.outside):return
 	if desktop.is_menu_open():desktop.close_menu()
 	cancel_world_capture();_release_clip();dragging=false;resizing=false
@@ -177,6 +180,7 @@ func _clip_pointer(event:InputEventMouse)->bool:
 		cursor_overlay.queue_redraw();cancel_world_capture();return true
 	_release_clip();return false
 func _input(event:InputEvent):
+	if profile_staging:return
 	if not is_instance_valid(world):return
 	if event is InputEventMouse:
 		if frame_runtime.route_pointer(event):get_viewport().set_input_as_handled();return

@@ -25,6 +25,13 @@ func run():
 	assert(axo.release_at(at));await frames(hz/2)
 	g.select_tool("wand");await frames(hz*2)
 	var h:Node=g.world_history;var choice:Dictionary=h.checkpoint(.5)
+	# At 30 Hz a Tempo lease can increase physical solver ticks; a fixed
+	# number of physics-frame waits is no longer a fixed real history span.
+	# Wait for the actual valid historical checkpoint, not a guessed count.
+	for i in hz*4:
+		if not choice.is_empty() and choice.state.get("core_restore_ready",false):break
+		await physics_frame
+		choice=h.checkpoint(.5)
 	assert(not choice.is_empty() and choice.state.get("core_restore_ready",false),str([h.restore_core._quiet(),h.restore_core._status_capture(),choice.get("stamp")]))
 	var core:Dictionary=choice.state.core.duplicate(true);var rows:Dictionary=core.temporary_statuses
 	assert(rows.has(fox.entity_id) and rows.has("@LUNA") and rows["@LUNA"].has("tempo") and rows[fox.entity_id].has("tempo"))

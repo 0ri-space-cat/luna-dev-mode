@@ -15,6 +15,7 @@ const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
 var shell_host:Node
+var profile_staging:=false
 var player_outside:=false
 var stage:Node3D
 var daylight:Node
@@ -226,6 +227,7 @@ func _unhandled_key_input(e:InputEvent):
 	if e.keycode==KEY_F12 and e.pressed and not e.echo:gameplay.cycle_fox_body()
 
 func _unhandled_input(e:InputEvent):
+	if profile_staging:return
 	if player_outside:return
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
 		if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_X:gameplay.portals.clear_pair()
@@ -266,14 +268,14 @@ func _physics_process(real_dt:float):
 		return
 	_step_body_size(dt)
 	var fallen_before:=window_slide.knockdown.active()
-	var input:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
+	var input:=Vector2.ZERO if profile_staging else Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry):input=gameplay.hand_carry.filter_direction(input,dt)
 	if fallen_before:input=Vector2.ZERO;jump_queued=false
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001
-	var wants_run:bool=Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run)
+	var wants_run:bool=not profile_staging and (Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run))
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.released_luna:wants_run=false;jump_queued=false
 	sprint=move_toward(sprint,1. if active and wants_run else 0.,dt*5.5)
 	var base_speed:float=gameplay.luna_speed if is_instance_valid(gameplay) else WALK
