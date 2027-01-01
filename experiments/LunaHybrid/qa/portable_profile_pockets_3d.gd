@@ -101,6 +101,7 @@ func test():
  await deselect_item();g.select_tool("wand");await frames(2)
  # QA unlock fixture; actual three-second stored-item editor is tested.
  g.direct_hack.flags.HACK_VIA_CURSOR=true
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  await hold_item("ITEM_"+fire);await set_portions("2");assert(p.records[fire].portions==2)
  await deselect_item()
  var heal:String=await _brew(["Eterna"]);tap(KEY_E);await frames(ceili(hz*.65));assert(not p.owns(heal) and p.consumed==2 and p.last_consumed==heal)
