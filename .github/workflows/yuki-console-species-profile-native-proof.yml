@@ -1,0 +1,97 @@
+name: Original F6 global console dials and portable plain births
+on:
+  push:
+    branches: [proof/luna-3d-yuki-console-species-profile-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Real global terminal dials, plain summons and portable reload
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out/cat"
+          export LUNA_NOTEBOOK_SPECIES_PROOF="$out"
+          export LUNA_NOTEBOOK_CAT_CONSOLE_PROOF="$out/cat"
+          godot --headless --import > "$out/import.log" 2>&1
+          for q in notebook_console_species_3d notebook_console_cat_3d notebook_console_3d; do
+            xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$q.gd" > "$out/$q.log" 2>&1
+            cat "$out/$q.log"
+            grep -q '^PASS' "$out/$q.log"
+            ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/$q.log"
+          done
+          test "$(find "$out" -maxdepth 1 -name '*.png' | wc -l)" = 6
+          test "$(find "$out/cat" -name '*.png' | wc -l)" = 2
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-3d-${{ matrix.fps }}-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
+  reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ecd0804dca77ab19a62f20956402f5c14111374c
+          sparse-checkout: game
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Real unchanged original F6 global console physics profile test
+        working-directory: game
+        run: |
+          out="$GITHUB_WORKSPACE/reference-frames"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x800x24' timeout 900 godot --audio-driver Dummy --resolution 1280x800 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://tests/test_meadows_terminal_physics.gd > "$out/reference.log" 2>&1
+          cat "$out/reference.log"
+          grep -q 'PASS F6 terminal physics: actual groups, cross-location, owned defaults, real zero gravity, save and spawn' "$out/reference.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/reference.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-f6-${{ matrix.fps }}
+          path: reference-frames/
+          retention-days: 7
