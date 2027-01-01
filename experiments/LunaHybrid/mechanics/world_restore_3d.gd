@@ -158,6 +158,7 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet()->bool:
+	if is_instance_valid(g.hud) and g.hud.map_drag.busy():return false
 	if is_instance_valid(g.direct_hack) and g.direct_hack.busy():return false
 	if is_instance_valid(g.ride) and g.ride.busy():return false
 	for service in [g.earth_spell,g.water_spell,g.flora_spell]:

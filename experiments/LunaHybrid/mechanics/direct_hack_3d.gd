@@ -393,6 +393,10 @@ func route_world(e:InputEvent)->bool:
 func route_hud(e:InputEvent)->bool:
 	if e is InputEventMouseMotion and hud_down:
 		game.mouse_pos=e.position
+		if hud_press.get("map_pin",false) and not hud_press.get("finished",false) and (e.button_mask&MOUSE_BUTTON_MASK_LEFT) and e.position.distance_to(hud_press.point)>=game.hud.map_drag.THRESHOLD:
+			var start:Vector2=hud_press.point;cancel()
+			if game.hud.map_drag.begin_at(start):game.hud.map_drag.route(e)
+			return true
 		if String(hud_press.get("id","")).begins_with("ITEM_") and not hud_press.get("finished",false) and (e.button_mask&MOUSE_BUTTON_MASK_LEFT) and e.position.distance_to(hud_press.point)>=game.pockets.DRAG_SLOP:
 			var press:=hud_press.duplicate()
 			var transfer:bool=controls() and _same_hud_item(press)
@@ -409,6 +413,9 @@ func route_hud(e:InputEvent)->bool:
 		var press:=hud_press.duplicate()
 		hud_down=false;hud_press.clear()
 		if pending.get("kind","")=="hud_mouse":pending.clear();_clear_hud_ink()
+		if press.get("map_pin",false) and not press.get("finished",false) and not e.canceled and e.position.distance_to(press.point)>=game.hud.map_drag.THRESHOLD:
+			if game.hud.map_drag.begin_at(press.point):game.hud.map_drag.route(e)
+			return true
 		if String(press.get("id","")).begins_with("ITEM_"):
 			if not e.canceled and not press.get("finished",false) and controls() and _same_hud_item(press):
 				var dragging:bool=e.position.distance_to(press.point)>=game.pockets.DRAG_SLOP
@@ -422,8 +429,9 @@ func route_hud(e:InputEvent)->bool:
 		return true
 	var id:String=game.hud.hud.hit(e.position)
 	if not cursor_enabled() or not controls() or e.shift_pressed or not _is_hud_hack_id(id):return false
+	var map_pin:bool=id=="MINIMAP" and game.hud.map_drag.can_begin(e.position)
 	_stamp({"kind":"hud_mouse","id":id,"point":e.position,"duration":SYSTEM_HOLD});hud_down=true
-	hud_press={"id":id,"point":e.position,"finished":false,"cancelled":false}
+	hud_press={"id":id,"point":e.position,"finished":false,"cancelled":false,"map_pin":map_pin}
 	_bind_hud_item(hud_press)
 	return true
 func _flash_hud(id:String):

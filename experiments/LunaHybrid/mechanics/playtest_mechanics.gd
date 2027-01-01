@@ -1046,6 +1046,7 @@ func _tick_magic(dt:float):
 	# Keep the stream straight and physically clipped, independent of cursor distance.
 	if is_instance_valid(channel_fx):channel_fx.beam(cast_id,start,end)
 func cancel_pointer():
+	if is_instance_valid(hud):hud.map_drag.cancel()
 	if is_instance_valid(direct_hack):direct_hack.cancel()
 	if is_instance_valid(ride):ride.cancel_pending()
 	if is_instance_valid(self_hack):self_hack.cancel()
@@ -1233,6 +1234,7 @@ func _portal_shot(screen:Vector2,slot:int):
 		if not candidate.is_empty():show_tool(candidate.center)
 
 func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
+	if is_instance_valid(hud) and hud.map_drag.busy():return Vector2.ZERO
 	if is_instance_valid(flute) and flute.playing:return Vector2.ZERO
 	if is_instance_valid(phantom_wand) and phantom_wand.active():return Vector2.ZERO
 	if is_instance_valid(camera_runtime) and camera_runtime.released_luna:return camera_runtime.autonomous_direction(dt)

@@ -27,11 +27,6 @@ class ProjectionReadModel extends RefCounted:
 	var carried = true
 class Spatial extends RefCounted:
 	var regions: Dictionary = {}
-class PassiveMapDrag extends RefCounted:
-	var dragging = false
-	var big = false
-	var pointer_foot = Vector2.ZERO
-	func cancel() -> void: dragging = false
 class BlindPassages extends RefCounted:
 	var active = false
 	func dark() -> bool: return active
@@ -63,7 +58,7 @@ var tool_showcase_enabled = true
 var actor := MapActor.new()
 var projection := ProjectionReadModel.new()
 var spatial := Spatial.new()
-var map_drag := PassiveMapDrag.new()
+var map_drag := preload("res://mechanics/map_drag_3d.gd").new()
 var blind_passages := BlindPassages.new()
 var eyes_closed:=false
 var script_recovery: Variant = Recovery.new()
@@ -107,6 +102,7 @@ var _clock_previous_process:=Node.PROCESS_MODE_INHERIT
 
 func _ready() -> void:
 	layer = 5
+	map_drag.setup(self)
 	add_child(actor)
 	add_child(utility_artifacts)
 	actor.position = Hud.MAP_FIELD.get_center()
@@ -152,6 +148,7 @@ func _process(dt: float) -> void:
 	if utility_artifacts.compass_dragging and not _compass_allowed():_cancel_compass_drag()
 	if utility_artifacts.hourglass_dragging and not _hourglass_allowed():_cancel_hourglass_drag(true)
 	hud.update_pointer_feedback(get_viewport().get_mouse_position(),not is_modal_open(),dt)
+	map_drag.tick()
 	hud.refresh_map_player()
 	var g:Node=get_parent().get("gameplay")
 	if is_instance_valid(g) and is_instance_valid(g.pockets):g.pockets.update_offer()
@@ -462,9 +459,13 @@ func _input(event: InputEvent) -> void:
 	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return
 	var mechanics:Node=get_parent().gameplay
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return
+	if map_drag.busy() and map_drag.route(event):get_viewport().set_input_as_handled();return
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.direct_hack):
 		if mechanics.direct_hack.mouse_down and mechanics.direct_hack.route_world(event):get_viewport().set_input_as_handled();return
 		if mechanics.direct_hack.route_hud(event):get_viewport().set_input_as_handled();return
+	if map_drag.route(event):get_viewport().set_input_as_handled();return
+	if hud.map_large and (event is InputEventMouse or event is InputEventGesture):
+		hud._world_map.route(event);get_viewport().set_input_as_handled();return
 	# Both hands are physically occupied. Escape retains the normal pause;
 	# other gameplay gestures bypass tool/food HUD and are routed by carry.
 	if is_instance_valid(mechanics) and ((is_instance_valid(mechanics.hand_carry) and mechanics.hand_carry.busy()) or (is_instance_valid(mechanics.ride) and mechanics.ride.busy())):
