@@ -9,6 +9,8 @@ const Grip=preload("res://tools3d/tool_grip.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
 const DRAG_SLOP:=12.
 const REACH:=1.6
+const LEGACY_WAND_MIN_HEIGHT:=.20
+const WAND_MIN_HEIGHT:=.34
 # The deployed dimensional door and capsule's captured-body contract
 # need their own dedicated transfer. They remain carried, never faked.
 const DROPPABLE:Array[String]=["wand","remote","compass","gravity-gun","portal-gun","camera","prism","hourglass","time-button","flute","scanner","stamp","laptop","catalog","bestiary","mia-lab","tamagotchi-care","luna-door"]
@@ -55,17 +57,18 @@ func record(id:String)->Dictionary:
 	body.rest_enabled=id!="tamagotchi"
 	var placed:=Transform3D(orientation,Vector3.ZERO)*local_bounds
 	var shape:=BoxShape3D.new();shape.size=placed.size.max(Vector3.ONE*.045)
-	# Thin wands and the remote can cross a triangulated support during
-	# a 30 Hz drop solve, causing a physically false below-floor bounce.
-	# Use the existing wand envelope minimum; keep the art bottom and
-	# original mass, so a gravity release remains native without rescue.
-	if id in ["wand","wand-copy","remote"]:shape.size.y=maxf(.20,shape.size.y)
+	# Long flat wands need the stronger native support envelope verified
+	# at both solver rates; the independently verified remote retains its
+	# own .20 minimum. Visible art bottoms, original mass and reach stay.
+	if id in ["wand","wand-copy"]:shape.size.y=maxf(WAND_MIN_HEIGHT,shape.size.y)
+	elif id=="remote":shape.size.y=maxf(.20,shape.size.y)
 	var collider:=CollisionShape3D.new();collider.shape=shape;body.add_child(collider)
 	var legacy_size:Vector3=(Transform3D(legacy_orientation,Vector3.ZERO)*local_bounds).size.max(Vector3.ONE*.045)
-	if id in ["wand","wand-copy"]:legacy_size.y=maxf(.20,legacy_size.y)
+	if id in ["wand","wand-copy"]:legacy_size.y=maxf(LEGACY_WAND_MIN_HEIGHT,legacy_size.y)
 	body.mass=clampf(legacy_size.length()*.7,.10,1.3)
 	var local_transform:=Transform3D(orientation,-placed.get_center()+Vector3.DOWN*(shape.size.y-placed.size.y)*.5)
 	records[id]={"body":body,"model":model,"collider":collider,"floor_transform":local_transform,"carried":true,"pace":1.}
+	if id in ["wand","wand-copy"]:records[id].legacy_wand_height=maxf(LEGACY_WAND_MIN_HEIGHT,placed.size.y)
 	return records[id]
 
 func equip(id:String,parent:Node3D)->Node3D:
