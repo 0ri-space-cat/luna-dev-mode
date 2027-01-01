@@ -1,4 +1,5 @@
 extends RefCounted
+const ConsoleState=preload("res://mechanics/eternia_console_state_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
@@ -360,6 +361,9 @@ func capture(portable_profile:=false)->Dictionary:
 	# Ordinary F6 disk snapshots do retain the special clock flag. History
 	# still leaves a real gap and cannot use this portable-only witness.
 	if portable_profile and g.world_clock.superposition_active():saved.clock.superposition=true
+	var console:Dictionary=g.notebook.terminal.snapshot()
+	if not ConsoleState.valid(console,bodies,g.serial):return {}
+	if not console.is_empty():saved.console_state=console
 	if not g.wands.upgrade_witness.is_empty():saved.wand_upgrade=g.wands.upgrade_witness.duplicate(true)
 	var mist_clouds:Array=g.alchemy.mist.snapshot()
 	if not mist_clouds.is_empty():saved.mist_clouds=mist_clouds
@@ -495,6 +499,14 @@ func _ordinary_copy(id:String,state:Dictionary,address:String,allow_stored:=fals
 	var at:=read_vec(state.get("position"))
 	if not at.is_finite() or history.address(at)!=address:return false
 	var record:=_catalog_defaults(id,species)
+	return _canon(state.get("roles",[]))==_canon(record.get_stored_roles()) and _canon(state.get("tags",[]))==_canon(record.get_tags())
+# Only a validated portable logical plain birth may allocate this origin.
+# Immutable rewind cannot silently reconstruct a deleted console body.
+func _ordinary_console(id:String,state:Dictionary,address:String,console:Dictionary,max_serial:Variant,allow_stored:=false)->bool:
+	if not ConsoleState.valid_birth(id,state,console.get("births",{}).get(id),max_serial) or not state.get("stored") is bool or (state.stored and not allow_stored) or not state.get("components") is Dictionary or not state.components.is_empty():return false
+	var at:=read_vec(state.get("position"))
+	if not at.is_finite() or history.address(at)!=address:return false
+	var record:=_catalog_defaults(id,state.species)
 	return _canon(state.get("roles",[]))==_canon(record.get_stored_roles()) and _canon(state.get("tags",[]))==_canon(record.get_tags())
 func _same_spawn_origin(b:RigidBody3D,state:Dictionary)->bool:
 	return state.get("catalog_printed",false)==bool(b.get_meta(&"catalog_printed",false)) and state.get("spawn_origin","")==str(b.get_meta(&"profile_spawn_origin","")) and state.get("spawn_parent","")==str(b.get_meta(&"profile_spawn_parent","")) and state.get("lake_copy_index",0)==int(b.get_meta(&"profile_lake_copy_index",0))
@@ -661,6 +673,9 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not g.alchemy.supports.valid_snapshot(raw.get("alchemy_supports",[]),portal_rows):return _fail("alchemy_support_schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
+	var console:Variant=raw.get("console_state",{})
+	if not ConsoleState.valid(console,bodies,raw.serial):return _fail("console_schema")
+	if _canon(console)!=_canon(g.notebook.terminal.snapshot()) and not (portable_profile and g.get_meta(&"profile_import_staging",false)):return _fail("unsupported_console_change")
 	if portable_profile and not g.alchemy.ghost.valid_profile(raw.get("profile_ghost",{}),raw):return _fail("portable_ghost_schema")
 	if portable_profile and not g.alchemy.sink.valid_profile(raw.get("profile_sink",{}),raw,self):return _fail("portable_sink_schema")
 	var stamp:Variant=raw.get("profile_stamp",StampProfile.empty_state())
@@ -735,7 +750,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		var retained:bool=not module_plan.is_empty() and module_plan.recovering.has(id)
 		var ordinary_row:Dictionary=bodies[id].duplicate(true)
 		if retained:ordinary_row.components={}
-		if not (_ordinary_catalog(id,ordinary_row,address,portable_profile) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id)) or portable_profile and _ordinary_copy(id,bodies[id],address,true)) or (raw.module_phases.has(id) and not retained) or (is_instance_valid(g.get_node_or_null(NodePath(id))) and not retained):return _fail("roster")
+		if not (_ordinary_catalog(id,ordinary_row,address,portable_profile) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id)) or portable_profile and (_ordinary_copy(id,bodies[id],address,true) or _ordinary_console(id,ordinary_row,address,console,raw.serial,true))) or (raw.module_phases.has(id) and not retained) or (is_instance_valid(g.get_node_or_null(NodePath(id))) and not retained):return _fail("roster")
 		if retained:
 			if not catalog_plan.has("retained"):catalog_plan.retained={}
 			catalog_plan.retained[id]=true
@@ -984,7 +999,7 @@ func _apply(plan:Dictionary):
 	g.cooldowns.clear()
 	for k in raw.cooldowns:g.cooldowns[int(k)]=float(raw.cooldowns[k])
 	if raw.has("deleted_authored"):g.profile_deleted_authored=raw.deleted_authored.duplicate(true)
-	g.serial=int(raw.serial);w.lake.serial=int(raw.lake_serial);w.lake.fauna_count=int(raw.lake_fauna_count);w.lake.cooldowns=raw.lake_cooldowns.duplicate(true);w.lake.global_cooldown=float(raw.lake_global_cooldown);w.lake.rng.state=str(raw.lake_rng).to_int()
+	g.serial=int(raw.serial);g.notebook.terminal.apply_snapshot(raw.get("console_state",{}));w.lake.serial=int(raw.lake_serial);w.lake.fauna_count=int(raw.lake_fauna_count);w.lake.cooldowns=raw.lake_cooldowns.duplicate(true);w.lake.global_cooldown=float(raw.lake_global_cooldown);w.lake.rng.state=str(raw.lake_rng).to_int()
 	if not plan.modules.is_empty():g.module_bank.temporal_install(plan.modules)
 	else:g.module_bank.phases=raw.module_phases.duplicate(true)
 	g.hud.select_tool(g.active_tool);g.hud.set_gravity_index(g.gravity_index);g.hud.set_ball_occupied(is_instance_valid(g.capsule));g.hud.projection.carried=g.inventory.carried("wand");g.hud.hud.queue_redraw()
@@ -1087,7 +1102,7 @@ func _matches(plan:Dictionary)->bool:
 	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty() and not LunaMotion.matches(w,plan.luna_motion.pose):return false
 	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
-	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
+	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()) or _canon(raw.get("console_state",{}))!=_canon(g.notebook.terminal.snapshot()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
 	var actual_statuses:=_status_capture()
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
