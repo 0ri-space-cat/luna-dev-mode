@@ -60,6 +60,9 @@ func steer(direction:Vector3,wide:=false,distance:=.25)->Vector3:
 		var d:=direction.normalized().rotated(Vector3.UP,angle)
 		if _safe(d,distance):return d
 	return Vector3.ZERO
+func garden_calm()->bool:
+	var w:=_world()
+	return is_instance_valid(w) and is_instance_valid(w.gameplay) and is_instance_valid(w.gameplay.alchemy) and w.gameplay.alchemy.garden.calm(b)
 func angel_target()->Node3D:
 	var w:=_world()
 	if not is_instance_valid(w) or not is_instance_valid(w.gameplay) or not is_instance_valid(w.gameplay.alchemy):return null
