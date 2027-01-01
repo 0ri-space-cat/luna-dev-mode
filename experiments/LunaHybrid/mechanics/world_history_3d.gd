@@ -1,4 +1,5 @@
 extends Node
+const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## One actual world checkpoint history for temporal mechanics. The immutable
 ## JSON payload stores world state, not a per-spell coordinate track. A process
 ## witness is separate solely to invalidate recycled IDs and custody changes.
@@ -61,7 +62,7 @@ func _body_snapshot(b:Node3D,id:String)->Dictionary:
 	if player:
 		state.merge({"kind":"player","size":world.physical_size,"health":gameplay.health,"max_health":gameplay.max_health,"mana":gameplay.mana,"stamina":gameplay.stamina,"speed":gameplay.luna_speed,"gravity":gameplay.luna_gravity})
 	elif rigid:
-		state.merge({"kind":b.species,"parameters":b.record.parameters.duplicate(true),"size":b.size_current,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"health":b.hp,"held":b.held,"color":b.paint_color.to_html(),"hue":b.remote_hue,"frozen":b.frozen,"burned":b.burned,"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"angular_velocity":_v(b.angular_velocity/b.time_pace),"stasis_angular_velocity":_v(b.stasis_angular_velocity),"rng_state":str(b.rng.state),"wander_timer":b.wander_timer,"wander_direction":_v(b.wander_dir)})
+		state.merge({"kind":b.species,"parameters":b.record.parameters.duplicate(true),"size":b.size_current,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"health":b.hp,"held":b.held,"color":b.paint_color.to_html(),"hue":b.remote_hue,"frozen":b.frozen,"burned":b.burned,"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"angular_velocity":_v(b.sim_angular_velocity()),"stasis_angular_velocity":_v(b.stasis_angular_velocity),"rng_state":str(b.rng.state),"wander_timer":b.wander_timer,"wander_direction":_v(b.wander_dir)})
 	else:
 		state.merge({"kind":"luna_clone","size":b.body_size,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"speed":b.speed,"gravity":b.gravity_scale_value,"ai":b.ai_enabled,"age":b.age,"action":b.action,"roaming_goal":_v(b.roaming_goal),"birth_exit":_v(b.birth_exit),"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"color":b.visual_color.to_html(),"recolor_strength":b.color_strength,"rng_state":str(b.rng.state)})
 	return state
@@ -86,7 +87,7 @@ func _capture()->Dictionary:
 		var r:Dictionary=gameplay.inventory.records[id]
 		var b:RigidBody3D=r.body
 		if not is_instance_valid(b):continue
-		tools.append({"id":id,"carried":r.carried,"position":_v(b.global_position),"rotation":_v(b.rotation),"velocity":_v(b.linear_velocity/maxf(.1,float(r.pace))),"angular_velocity":_v(b.angular_velocity/maxf(.1,float(r.pace)))})
+		tools.append({"id":id,"carried":r.carried,"position":_v(b.global_position),"rotation":_v(b.rotation),"velocity":_v(StopMotion.linear(b,float(r.pace))),"angular_velocity":_v(StopMotion.angular(b,float(r.pace)))})
 	# Capture separate native witnesses, not the serialized core's copy.
 	var portal_witnesses:Dictionary=preload("res://mechanics/temporal_portals_3d.gd").witnesses(gameplay.portals)
 	for slot:String in portal_witnesses:witnesses["PORTAL:"+slot]=portal_witnesses[slot]

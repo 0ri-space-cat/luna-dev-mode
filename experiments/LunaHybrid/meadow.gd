@@ -306,6 +306,9 @@ func _physics_process(real_dt:float):
 	if player_outside:
 		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
 		_finish_outside_world(real_dt);return
+	if pace<=0.:
+		jump_queued=false;magic_jump_kind=-1
+		_finish_frame(real_dt);return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():
 		window_slide.clear(player,true);magnetic_slide.clear(player,true)
 		if player.has_meta("alchemy_jet_thrust"):player.remove_meta("alchemy_jet_thrust")
@@ -480,7 +483,7 @@ func _finish_outside_world(dt:float):
 
 func _finish_frame(dt:float):
 	if is_instance_valid(gameplay):
-		gameplay.pose_tool(dt)
+		if gameplay.world_clock.luna_scale()>0.:gameplay.pose_tool(dt)
 		gameplay.tick(dt)
 	var ray:=PhysicsRayQueryParameters3D.create(player.position+Vector3.UP*.21,player.position-Vector3.UP*6.,1)
 	ray.exclude=[player.get_rid()]

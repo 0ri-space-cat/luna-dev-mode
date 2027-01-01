@@ -43,7 +43,7 @@ func begin_earth_encase()->bool:
 func end_earth_encase():
 	if not earth_encased:return
 	earth_encased=false;local_history_epoch+=1
-	if not stored and not portal_pending() and not in_stasis():freeze=false;sleeping=false;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	if not stored and not in_stasis():freeze=false;sleeping=false;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 const WIND_SPIN_SECONDS:=.76
 var wind_spin_elapsed:=WIND_SPIN_SECONDS
 var wind_spin_base:=0.
@@ -72,6 +72,7 @@ var color_progress:=1.
 var rain_fx:Node
 var gravity_multiplier:=1.
 # Real-space velocity = canonical simulation velocity times the local rate.
+const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 var time_pace:=1.
 var _base_linear_damp:=1.6
 var _base_angular_damp:=5.0
@@ -85,8 +86,8 @@ var stasis_angular_velocity:=Vector3.ZERO
 var _stasis_release_pending:=false
 func in_stasis()->bool:return magic_stasis_remaining>0. or _stasis_release_pending
 func begin_magic_stasis(seconds:float)->bool:
-	if has_meta("alchemy_sink_active") or has_meta("alchemy_ghost_active") or in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
-	stasis_velocity=sim_velocity();stasis_angular_velocity=angular_velocity/time_pace
+	if time_pace<=0. or has_meta("alchemy_sink_active") or has_meta("alchemy_ghost_active") or in_stasis() or stored or portal_pending() or held or freeze or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<1. or seconds>5.:return false
+	stasis_velocity=sim_velocity();stasis_angular_velocity=sim_angular_velocity()
 	magic_stasis_remaining=seconds;freeze=true
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	return true
@@ -212,18 +213,25 @@ func _sync_physics():
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace*(.24 if glide_air() else 1.)
 	physics_material_override.bounce=float(record.get_parameter("bounciness"))
 func set_time_pace(rate:float):
-	if is_equal_approx(rate,time_pace):return
-	var ratio:=rate/time_pace
-	linear_velocity*=ratio
-	angular_velocity*=ratio
-	if not _world_restore_pending.is_empty():
-		_world_restore_pending.velocity*=ratio;_world_restore_pending.angular*=ratio
+	if rate<=0.:
+		StopMotion.hold(self,time_pace);time_pace=0.
+		gravity_scale=0.;linear_damp=0.;angular_damp=0.
+		return
+	if time_pace<=0.:
+		StopMotion.resume(self,rate,not stored and not held and not in_stasis() and not earth_encased and not hand_carried and not mounted)
+	elif is_equal_approx(rate,time_pace):return
+	else:
+		var ratio:=rate/time_pace
+		linear_velocity*=ratio
+		angular_velocity*=ratio
+		if not _world_restore_pending.is_empty():
+			_world_restore_pending.velocity*=ratio;_world_restore_pending.angular*=ratio
 	time_pace=rate
 	linear_damp=_base_linear_damp*rate
 	angular_damp=_base_angular_damp*rate
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate*(.24 if glide_air() else 1.)
-
-func sim_velocity()->Vector3:return linear_velocity/time_pace
+func sim_velocity()->Vector3:return StopMotion.linear(self,time_pace)
+func sim_angular_velocity()->Vector3:return StopMotion.angular(self,time_pace)
 func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)*(.52 if has_meta("alchemy_titan_active") else 1.)
 func sim_force(force:Vector3):
 	if not in_stasis():apply_central_force(force*time_pace*time_pace)
@@ -400,6 +408,7 @@ func capture():
 	_end_joy()
 	voluntary_nap_remaining=0.
 	local_history_epoch+=1;stored=true
+	StopMotion.discard(self)
 	window_brace=Vector3.ZERO;window_knockdown.clear()
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
@@ -416,6 +425,8 @@ func release_at(point:Vector3)->bool:
 	local_history_epoch+=1;stored=false
 	collision_layer=4;collision_mask=1|2|4|8
 	freeze=false
+	StopMotion.discard(self)
+	if time_pace<=0.:StopMotion.hold(self,1.)
 	show()
 	model.reset_motion()
 	return true
@@ -465,7 +476,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	_portal_pending.clear()
 
 func _physics_process(real_dt:float):
-	if has_meta("alchemy_sink_active"):return
+	if time_pace<=0. or has_meta("alchemy_sink_active"):return
 	if not collision_ready or stored or portal_in_transit or in_stasis() or earth_encased:
 		if stored or portal_in_transit or earth_encased:window_brace=Vector3.ZERO;window_knockdown.clear()
 		pursuit.clear()

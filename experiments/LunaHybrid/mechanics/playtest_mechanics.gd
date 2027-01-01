@@ -885,6 +885,7 @@ func start_capsule(screen:Vector2):
 	click_goal=Vector3.INF
 	show_tool(capsule_flight.end)
 func _tick_capsule(dt:float):
+	if dt<=0.:return
 	if capsule_flight.is_empty():return
 	var b:RigidBody3D=capsule_flight.body
 	if not is_instance_valid(b):_cancel_ball();return
@@ -1013,6 +1014,7 @@ func _missile_outside_stage(stage:Node,at:Vector3)->bool:
 	return absf(at.y)>stage.VIEW.y*stage.UNIT or not Rect2(Vector2.ZERO,stage.VIEW).grow(96.).has_point(stage.source_point(ground))
 
 func _tick_projectiles(dt:float):
+	if dt<=0.:return
 	for i in range(projectiles.size()-1,-1,-1):
 		var r:Dictionary=projectiles[i]
 		var start:Vector3=r.pos
@@ -1479,12 +1481,13 @@ func tick(dt:float):
 	if is_instance_valid(spatial_wand):spatial_wand.tick()
 	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	var elemental_dt:float=world_clock.sim_delta(dt)
-	earth_spell.tick(elemental_dt);water_spell.tick(elemental_dt);flora_spell.tick(elemental_dt)
-	ice_ground.advance(elemental_dt)
+	if elemental_dt>0.:
+		earth_spell.tick(elemental_dt);water_spell.tick(elemental_dt);flora_spell.tick(elemental_dt)
+		ice_ground.advance(elemental_dt)
 	_sync_ice_prisons(dt)
 	portals.tick(dt)
 	if pull_held:
-		if not _pull_still_valid():release_pull()
+		if world_clock.scale()<=0. or world_clock.luna_scale()<=0. or not _pull_still_valid():release_pull()
 		else:
 			var approach:Vector3=pull_target.global_position-world.player.global_position
 			approach.y=0.

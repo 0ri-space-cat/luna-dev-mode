@@ -97,6 +97,7 @@ var _location_id:="MEADOWS"
 var world_clock=null
 var _portrait_cache:Dictionary={}
 var _owns_click = false
+var _hourglass_edge:=0
 var _hourglass_start:=1.0
 var _clock_pause:=false
 var _clock_previous_process:=Node.PROCESS_MODE_INHERIT
@@ -405,16 +406,23 @@ func _route_compass(event:InputEvent)->bool:
 func _hourglass_allowed()->bool:
 	return world_clock!=null and is_instance_valid(hud) and hud.hourglass_arc_visible() and tool_is_carried("hourglass") and not _selected_pocket() and not is_modal_open() and not get_tree().paused and not hud.surveying
 
-func _hourglass_pick(point:Vector2):
+func _hourglass_pick(point:Vector2,allow_secret:=true):
 	var fraction:float=hud.hourglass_arc_fraction(point)
-	var value:=Hud.RadialValue.speed_from_fraction(fraction,world_clock.MAX_PACE_SCALE)
-	world_clock.set_pace_scale(roundf(value*100.)/100.)
+	var overshoot:int=hud.hourglass_overpull(point)
+	# Exact F6 capture -> ordinary endpoint -> deliberate elastic overpull.
+	# The right superposition detent remains closed until its real mechanics exist.
+	if overshoot==-1 and _hourglass_edge==-1 and allow_secret:world_clock.set_pace_scale(0.)
+	elif overshoot==0 or hud.hourglass_secret_side()!=overshoot:
+		var value:=Hud.RadialValue.speed_from_fraction(fraction,world_clock.MAX_PACE_SCALE)
+		world_clock.set_pace_scale(roundf(value*100.)/100.)
+		if overshoot==0:_hourglass_edge=-1 if fraction<=.025 else (1 if fraction>=.975 else 0)
 	hud.queue_redraw()
 
 func _cancel_hourglass_drag(rollback:bool):
 	if not utility_artifacts.hourglass_dragging:return
 	if rollback:world_clock.set_pace_scale(_hourglass_start)
 	utility_artifacts.hourglass_dragging=false
+	_hourglass_edge=0
 	if is_instance_valid(hud):hud.queue_redraw()
 
 func _route_hourglass(event:InputEvent)->bool:
@@ -440,11 +448,12 @@ func _route_hourglass(event:InputEvent)->bool:
 	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and _hourglass_allowed() and hud.hourglass_arc_hit(event.position):
 		_hourglass_start=world_clock.scale()
 		utility_artifacts.hourglass_dragging=true
+		_hourglass_edge=hud.hourglass_secret_side()
 		var mechanics:Node=get_parent().gameplay
 		if is_instance_valid(mechanics):
 			mechanics.click_goal=Vector3.INF;mechanics.click_run=false
 			mechanics.cancel_pointer()
-		_hourglass_pick(event.position)
+		_hourglass_pick(event.position,false)
 		return true
 	return false
 

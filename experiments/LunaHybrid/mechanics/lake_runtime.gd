@@ -221,7 +221,7 @@ func tick(real_dt:float,pace:=1.):
 	label.position=gate_point()+Vector3.UP*2.15
 	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
 	cave.water_bodies((clones.values()+world.gameplay.foxes.values()).filter(func(b):return is_instance_valid(b) and b.visible))
-	if world.gameplay.modal():return
+	if pace<=0. or world.gameplay.modal():return
 	global_cooldown=maxf(0.,global_cooldown-dt)
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
 	for id in clones:

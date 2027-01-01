@@ -56,7 +56,7 @@ func set_alchemy_rates(world_factor:float,luna_factor:float,fauna_factor:float):
 	_fauna_local_max=clampf(fauna_factor,1.,1.7)
 func superposition_active()->bool:return false # Secret modes need their own real implementation.
 func set_pace_scale(value:float)->bool:
-	if not is_finite(value) or value<MIN_PACE_SCALE or value>MAX_PACE_SCALE:return false
+	if not is_finite(value) or value<0. or (value>0. and value<MIN_PACE_SCALE) or value>MAX_PACE_SCALE:return false
 	_rate=value
 	return true
 
@@ -83,7 +83,7 @@ func begin_absence(duration:float)->bool:
 	if _absence_owner!=null and _absence_owner.get_ref()!=null:return false
 	var gear:=_gear_ticks()
 	var pace:=_rate*_world_haste
-	if duration*float(gear)/(pace*Engine.time_scale)>ABSENCE_MAX_STEPS:return false
+	if pace<=0. or duration*float(gear)/(pace*Engine.time_scale)>ABSENCE_MAX_STEPS:return false
 	var factor:=mini(ABSENCE_MAX_FACTOR,mini(floori(float(ABSENCE_MAX_HZ)/gear),ceili(ABSENCE_TARGET_RATE/pace)))
 	if factor<1:return false
 	_absence_saved_scale=Engine.time_scale
