@@ -5,6 +5,7 @@ extends RefCounted
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
+const PocketProfile=preload("res://shell/profile_pockets_3d.gd")
 const Catalog=preload("res://mechanics/catalog_runtime_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const CONTRACT:="quiet_core_1"
@@ -101,6 +102,7 @@ func capture(game:Node)->Dictionary:
  for section:Dictionary in [raw.fauna,raw.artifacts]:
   for id:String in section:section[id].erase("instance")
  for row:Dictionary in raw.pockets.items:row.erase("instance");row.erase("model")
+ raw.pockets.progress={"consumed":game.pockets.consumed,"last_consumed":game.pockets.last_consumed}
  var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
  if not valid_payload(result):last_rejection="payload";return {}
  return result
@@ -126,6 +128,9 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  var want_cursor:Variant=ext.get("cursor",{});ext.erase("cursor");live.erase("cursor")
  var want_frame:Variant=ext.get("game_frame",true);ext.erase("game_frame");live.erase("game_frame")
  ext.erase("catalog");live.erase("catalog")
+ var pocket_plan:=PocketProfile.plan(game,raw)
+ if pocket_plan.is_empty():return _fail("portable_pockets_or_recipes")
+ ext.erase("alchemy");live.erase("alchemy")
  if not ext.get("tama") is Dictionary or not ext.tama.get("pets") is Dictionary or not live.get("tama") is Dictionary or not live.tama.get("pets") is Dictionary or not _keys(ext.tama.pets,raw.fauna):return _fail("portable_extension")
  for id:String in catalog_plan.additions:
   if not ext.tama.pets.get(id) is Dictionary or not core._default_care(ext.tama.pets[id]):return _fail("portable_extension")
@@ -133,16 +138,6 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not _same(ext,live) or not want_cursor is Dictionary or not want_frame is bool:return _fail("portable_extension")
  if not want_cursor.is_empty() and (not _keys(want_cursor,game.direct_hack.flags) or not want_cursor.values().all(func(v):return v is bool)):return _fail("cursor_schema")
  if not want_frame and not is_instance_valid(w.shell_host):return _fail("frame_context")
- if not raw.pockets.items.size()==fresh.pockets.items.size():return _fail("portable_pockets")
- var actual_ids:Dictionary={}
- for row:Dictionary in fresh.pockets.items:actual_ids[row.id]=row
- var seen:Dictionary={}
- for row:Dictionary in raw.pockets.items:
-  if seen.has(row.id) or not actual_ids.has(row.id):return _fail("pocket_id")
-  seen[row.id]=true
-  var r:Dictionary=actual_ids[row.id]
-  if row.get("kind")!=r.kind or row.get("portions")!=r.portions or row.get("edible")!=r.edible or not _same(row.get("effects"),r.effects):return _fail("pocket_contents")
-  row.instance=r.instance;row.model=r.model
  for id:String in raw.artifacts:
   if id not in Tools.IDS and (id!="wand-copy" or not game.wands.duplicate_exists):return _fail("artifact_id")
   if not raw.artifacts[id] is Dictionary:return _fail("artifact_row")
@@ -159,12 +154,14 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
   var live_record:Dictionary=game.inventory.record(id)
   if live_record.is_empty():return _fail("artifact_materialization")
   raw.artifacts[id].instance=str(live_record.body.get_instance_id())
+ if not PocketProfile.rebuild_staging(game,pocket_plan):return _fail("pocket_materialization")
  game.catalog.known=catalog_plan.known.duplicate(true)
  for id:String in game.direct_hack.flags:game.direct_hack.flags[id]=want_cursor.get(id,false)
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
  # Existing core still performs full schema, geometry, custody, status,
  # identity, and module preflight. It is not weakened for a disk import.
  if not core.restore(raw,true):return _fail("core_"+core.last_rejection)
+ if not PocketProfile.finish_staging(game,pocket_plan):return _fail("pocket_progress")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
  if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
  game.remove_meta(&"profile_import_staging")
