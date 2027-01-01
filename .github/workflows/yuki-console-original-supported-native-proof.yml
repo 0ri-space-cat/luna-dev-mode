@@ -1,0 +1,120 @@
+name: Original F6 Console UI and actual 3D world commands
+on:
+  push:
+    branches: [proof/luna-3d-yuki-console-supported-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Exercise actual original terminal and real physical world
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"
+          mkdir -p "$out"
+          export LUNA_NOTEBOOK_CONSOLE_PROOF="$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_console_3d.gd > "$out/console.log" 2>&1
+          cat "$out/console.log"
+          grep -q 'PASS original Yuki console actual UI and exact command grammar' "$out/console.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/console.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = "$((6+LUNA_PROFILE_SHELL))"
+          export LUNA_NOTEBOOK_STOP_PROOF="$out/stop"
+          mkdir -p "$out/stop"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/notebook_control_stop_3d.gd > "$out/stop.log" 2>&1
+          cat "$out/stop.log"
+          grep -q '^PASS' "$out/stop.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/stop.log"
+          test "$(find "$out/stop" -name '*.png' | wc -l)" = 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-3d-${{ matrix.fps }}-${{ matrix.shell }}
+          path: frames/
+          retention-days: 7
+  reference:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.fps }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ecd0804dca77ab19a62f20956402f5c14111374c
+          sparse-checkout: game
+          persist-credentials: false
+      - name: Install official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Capture actual unmodified reference F6 scene
+        working-directory: game
+        run: |
+          out="$GITHUB_WORKSPACE/reference-frames"
+          mkdir -p "$out"
+          export NOTEBOOK_CAPTURE="$out"
+          cat > tests/capture_f6_yuki_compare.gd <<'GDSCRIPT'
+          extends "res://tests/test_meadows_yuki_console.gd"
+          func capture(name:String):
+           await process_frame;await RenderingServer.frame_post_draw
+           assert(root.get_texture().get_image().save_png(OS.get_environment("NOTEBOOK_CAPTURE").path_join(name+".png"))==OK)
+          func _test():
+           var hz:=int(OS.get_environment("LUNA_MODULE_FPS"));Engine.physics_ticks_per_second=hz;root.content_scale_size=Vector2i(1280,720);root.size=Vector2i(1280,720)
+           Prefs.write_mode("FULLSCREEN",cfg)
+           var s=Session.instantiate();s.display_path=cfg;s.profile_path=path;root.add_child(s);current_scene=s;await frames(hz/2)
+           var w=s.world;var book=w.notebook
+           assert(w.hud.activate_tool("laptop"));key(KEY_ENTER);await frames(hz*3)
+           click(s.game_rect().position+book._controls["desktop_console"].get_global_rect().get_center());await frames(4)
+           var console=book._console;assert(console._eligible());await capture("01-original-console-empty")
+           await submit(s,console,"GET SCALE ENTITY.FOX");assert(console.status_icon.text=="✓");await capture("02-original-real-get")
+           await submit(s,console,"set  time  night");assert(w.world_clock.minute_of_day()==0);await capture("03-original-real-night")
+           console._submit("TIME NIGHT\nTIME DAY");assert(console.status_icon.text=="×");await capture("04-original-rejected")
+           print("PASS exact F6 original native console presentation ",hz);quit()
+          GDSCRIPT
+          godot --headless --import > "$out/import.log" 2>&1
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 900 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://tests/capture_f6_yuki_compare.gd > "$out/reference.log" 2>&1
+          cat "$out/reference.log"
+          grep -q 'PASS exact F6 original native console presentation' "$out/reference.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/reference.log"
+          test "$(find "$out" -name '*.png' | wc -l)" = 4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yuki-f6-${{ matrix.fps }}
+          path: reference-frames/
+          retention-days: 7
