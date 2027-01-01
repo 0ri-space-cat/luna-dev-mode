@@ -258,6 +258,17 @@ func _capture_voxels()->bool:
    var pos:=Vector2i(Vector2(used.position)+uv*Vector2(used.size))
    var color:=im.get_pixel(pos.x,pos.y)
    if color.a<.42:continue
+   # At this coarse cell resolution a single central pixel may hit an
+   # ink outline; choose a representative fill from the local footprint.
+   var best:=color
+   var best_score:=best.get_luminance()
+   for dy in [-3,0,3]:
+    for dx in [-3,0,3]:
+     var q:=Vector2i(clampi(pos.x+dx,0,im.get_width()-1),clampi(pos.y+dy,0,im.get_height()-1))
+     var sample_color:=im.get_pixel(q.x,q.y)
+     if sample_color.a>.70 and sample_color.get_luminance()>best_score:
+      best=sample_color;best_score=best.get_luminance()
+   color=best
    color.a=1.
    voxel_palette.append({"p":Vector2(uv.x-.5,uv.y-1.),"color":color,"row":uv.y})
  voxel_cell=maxf(8.,float(used.size.y)/float(rows))
@@ -281,8 +292,11 @@ func _build_voxels():
  for cell:Dictionary in voxel_palette:
   var cube:=MeshInstance3D.new()
   var mesh:=BoxMesh.new();mesh.size=Vector3.ONE;cube.mesh=mesh
-  var mat:=StandardMaterial3D.new();mat.albedo_color=cell.color;mat.roughness=1.
-  mat.emission_enabled=true;mat.emission=cell.color;mat.emission_energy_multiplier=.18
+  # Readable palette, restrained faceted shading independent of the
+  # secondary viewport environment and directional light visibility.
+  var mat:=ShaderMaterial.new();var shader:=Shader.new()
+  shader.code="shader_type spatial; render_mode unshaded, cull_back; uniform vec4 cell_color : source_color; void fragment(){ float facet=0.76+0.24*max(0.0,dot(normalize(NORMAL),normalize(vec3(-0.4,0.6,1.0)))); ALBEDO=cell_color.rgb*facet; }"
+  mat.shader=shader;mat.set_shader_parameter("cell_color",cell.color)
   cube.material_override=mat;cube.layers=1<<15;cube.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   voxel_root.add_child(cube);cube.hide();voxel_nodes.append(cube)
 func _voxels(progress:float):
