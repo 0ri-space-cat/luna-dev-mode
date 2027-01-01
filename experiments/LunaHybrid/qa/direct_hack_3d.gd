@@ -30,23 +30,20 @@ func test():
  assert(d.highlighted==null and not ui.editor.visible)
  click(target(turtle));await frames(2);assert(not ui.editor.visible and d.pending.is_empty())
  g.click_goal=Vector3.INF;w.player.velocity=Vector3.ZERO;face(Vector3.RIGHT);await frames(3)
- tap(KEY_E);await frames(3)
- assert(d.pending.get("id","")==fox.entity_id and d.highlighted==fox and not ui.editor.visible,str(d.pending))
- await frames(ceili(hz*2.2));assert(not ui.editor.visible)
- await frames(ceili(hz*.4));assert(ui.editor.visible and ui.editor.id==fox.entity_id and not g.script_recovery.report.visible)
+ tap(KEY_E)
+ assert(ui.editor.visible and ui.editor.id==fox.entity_id and d.pending.is_empty() and d.highlighted==fox and not g.script_recovery.report.visible)
+ await frames(2)
  await screenshot("01-default-facing-hack");ui.close_hack();await frames(2)
  fox.capture();turtle.capture();await frames(3)
  # Simple real food target, click through pocket UI to drop; E then takes
- # exactly the ordinary one-second local route rather than mouse hack.
+ # exactly the ordinary instantaneous local route rather than mouse hack.
  tap(KEY_I);await frames(2);var r:Dictionary=p.records.DONUT
  await drag(ui.hud.slot_visual_rect(1).get_center(),safe_drop(r))
  await frames(ceili(hz*1.1))
  if ui.hud.bag_open:tap(KEY_I);await frames(2)
  var delta:Vector3=r.body.global_position-w.player.global_position;face(delta);motion(Vector2(900,500));await frames(2)
- tap(KEY_E);await frames(2)
- assert(d.pending.get("kind","")=="food" and d.pending.duration==1.,str(d.pending))
- await frames(ceili(hz*.70));assert(not ui.editor.visible)
- await frames(ceili(hz*.4));assert(ui.editor.visible and ui.editor.id=="DONUT")
+ tap(KEY_E);assert(ui.editor.visible and ui.editor.id=="DONUT" and d.pending.is_empty())
+ await frames(2)
  ui.close_hack();await frames(2)
  # Move Luna moderately away from the donut and use true facing local
  # cursor geometry, no UI hint is visible before opening its hidden editor.
@@ -127,5 +124,5 @@ func test():
  key(KEY_E,true);await frames(ceili(hz*5.6));assert(not ui.editor.visible)
  await screenshot("04-self-wand-pose")
  await frames(ceili(hz*.5));assert(ui.editor.visible and ui.editor.id=="LUNA" and g.script_recovery.report.access_id=="LUNA");key(KEY_E,false);ui.close_hack()
- print("PASS direct E facing, simple/complex actual delays, real cursor editor, unlocked remote hover/click, both real creature/player drag, invalid drop rollback, clock and self hold, early cancel ",hz)
+ print("PASS direct E facing, instant physical and delayed system, real cursor editor, unlocked remote hover/click, both real creature/player drag, invalid drop rollback, clock and self hold, early cancel ",hz)
  quit()

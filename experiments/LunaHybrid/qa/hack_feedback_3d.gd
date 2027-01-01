@@ -60,22 +60,10 @@ func test():
  await screenshot("01-before-hack")
  click(target(fox));await frames(2)
  assert(not ui.editor.visible and not fx.active() and not outline_on(fox))
- face(Vector3.RIGHT);tap(KEY_E);await frames(3)
- assert(d.pending.get("id","")==fox.entity_id and outline_on(fox) and not outline_on(turtle) and not outline_on(other) and not fx.active())
+ face(Vector3.RIGHT);tap(KEY_E)
+ assert(ui.editor.visible and ui.editor.id==fox.entity_id and d.pending.is_empty() and fx.active() and outline_on(fox) and not outline_on(turtle) and not outline_on(other))
  assert(d.outline.color.is_equal_approx(Profile.editor_ink(d.outline.clock)) and is_equal_approx(d.outline.radius,4.8))
  for m:MeshInstance3D in d.outline.meshes():assert((m.layers&d.outline.MASK_LAYER)!=0)
- if DisplayServer.get_name()!="headless":
-  await RenderingServer.frame_post_draw
-  var mask_image:Image=d.outline.mask.get_texture().get_image()
-  assert(mask_image.get_used_rect().has_area() and mask_image.get_used_rect().size.x<240,str(mask_image.get_used_rect()))
- await screenshot("02-rainbow-A")
- await frames(ceili(hz*.65));await screenshot("03-rainbow-B")
- assert(outline_on(fox) and not paint_on(fox) and not paint_on(turtle) and not paint_on(other))
- # Record the actual 2.5s windup/instant editor and chromatic pass.
- await grab_reel(ceili(hz*1.40))
- for i in hz:
-  if ui.editor.visible:break
-  await grab_reel(1)
  assert(ui.editor.visible and ui.editor.id==fox.entity_id and fx.active() and fx.target==fox and fx.bursts==1,str([fx.editor_id,fx.bursts,d.pending]))
  assert(fx.active_cel>=0 and not fx.ghost_rows.is_empty() and paint_on(fox) and not paint_on(turtle) and not paint_on(other) and outline_on(fox) and not outline_on(other))
  assert(fox.model.get_parent()==fx.visual_registration and fx.visual_registration.get_parent()==fox)

@@ -38,9 +38,8 @@ func test():
  var local_shape:Transform3D=(body_shapes[0] as CollisionShape3D).transform
  var sibling_parent:Node=turtle.model.get_parent()
  var cels:Dictionary={}
- tap(KEY_E);await frames(2)
- assert(d.pending.get("id","")==fox.entity_id and not fx.active())
- await frames(ceili(hz*1.98))
+ tap(KEY_E)
+ assert(ui.editor.visible and ui.editor.id==fox.entity_id and d.pending.is_empty() and fx.active())
  # 1.5s, captured actual native rendered frame each iteration.
  for i in ceili(hz*1.5):
   await frames(1)

@@ -5,7 +5,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const CURSOR_ID:="PLAYER_CURSOR"
 const FRAME_ID:="GAME_FRAME"
 const HUD_IDS:=["HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK","PORTRAIT"]
-const SIMPLE:=1.
+const INSTANT:=0.
 const COMPLEX:=2.5
 const SYSTEM_HOLD:=3.
 const SELF_SILENCE:=3.
@@ -129,24 +129,24 @@ func _artifact_candidates()->Array[Dictionary]:
 			"compass","hourglass":can=game._utility_hack_allowed(id)
 		if not can:continue
 		var screen:=_artifact_at(b)
-		if screen.is_finite():out.append({"kind":"tool","id":id,"body":b,"point":screen,"duration":COMPLEX})
+		if screen.is_finite():out.append({"kind":"tool","id":id,"body":b,"point":screen,"duration":INSTANT})
 	for id:String in game.pockets.records:
 		var r:Dictionary=game.pockets.records[id];var b:RigidBody3D=r.body
 		if r.kind!="food" or not is_instance_valid(b) or not _facing(b.global_position) or not game.pockets._reachable(r):continue
 		var screen:=_artifact_at(b)
-		if screen.is_finite():out.append({"kind":"food","id":id,"body":b,"point":screen,"duration":SIMPLE})
+		if screen.is_finite():out.append({"kind":"food","id":id,"body":b,"point":screen,"duration":INSTANT})
 	for row:Dictionary in [game.door_runtime.root_row]+game.door_runtime.ends:
 		if row.is_empty():continue
 		var b:CollisionObject3D=row.body
 		if not is_instance_valid(b) or not _facing(b.global_position) or not game.door_runtime._can_edit(row):continue
 		var screen:=_artifact_at(b)
-		if screen.is_finite():out.append({"kind":"door","id":row.id,"body":b,"point":screen,"duration":COMPLEX})
+		if screen.is_finite():out.append({"kind":"door","id":row.id,"body":b,"point":screen,"duration":INSTANT})
 	return out
 func _choose()->Dictionary:
 	var candidates:Array[Dictionary]=_artifact_candidates()
 	for b:Node3D in game.foxes.values()+game.world.lake.clones.values()+game.world.maples.values():
 		if _valid_body(b) and _facing(b.global_position) and game.ordinary_hack_reachable(b):
-			candidates.append({"kind":"body","id":b.entity_id,"body":b,"duration":SIMPLE if game.registered_hack_tree(b) else COMPLEX})
+			candidates.append({"kind":"body","id":b.entity_id,"body":b,"duration":INSTANT})
 	var origin:Vector3=game.world.player.global_position
 	candidates.sort_custom(func(a,b):return a.body.global_position.distance_squared_to(origin)<b.body.global_position.distance_squared_to(origin))
 	if not candidates.is_empty():return candidates.front()
@@ -168,7 +168,16 @@ func begin_e()->bool:
 	e_down=true
 	var row:=_choose()
 	if row.is_empty():return false
-	_stamp(row);return true
+	_stamp(row)
+	if float(row.duration)==INSTANT:
+		# Same real target and authority, but normal physical hacks open on the
+		# very press. No wind-up or extra frame before the approved RGB pulse.
+		if not _valid_pending():cancel();return true
+		var at:Vector3=row.body.global_position
+		if row.kind=="body":at+=Vector3.UP*.45
+		game.show_tool(at)
+		_finish()
+	return true
 func begin_self()->bool:
 	if not controls() or not e_down or not _choose().is_empty():return false
 	_stamp({"kind":"self_e","id":"LUNA","duration":SELF_TOTAL});return true
