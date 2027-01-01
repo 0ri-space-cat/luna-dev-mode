@@ -1,4 +1,6 @@
 extends "res://qa/desktop_tear_3d.gd"
+func alpha_outer(a:RefCounted,point:Vector2)->Vector2:
+ return a.content_rect().position+point/Vector2(a.viewport.size)*a.content_rect().size
 func test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
@@ -34,13 +36,61 @@ func test():
  var from:Vector2=f.outer_point-Vector2(0,40)
  var to:Vector2=a.content_rect().get_center()-Vector2(0,40)
  motion(from);button(from,true);motion(to,true);button(to,false)
- await frames(hz)
+ await reel(hz,"entry")
  assert(a.scene.active and not model.visible and a.scene.actor.visible and a.scene.entities.get_entity(a.scene.actor.entity_id)==a.scene.actor)
  await screenshot("03-native")
  assert(a.scene.hud.available_tools==["wand","remote","tamagotchi"])
- a.request_exit();await frames(hz)
+ var native:Node=a.scene
+ var fox:Node=native._fox
+ # Position the existing fox on actual dry ground in reach for the proof.
+ fox.set_parameter("ai_enabled",false)
+ fox.position=native.actor.position+Vector2(76,0)
+ fox.motion.start_on_safe_support(fox.position,0.,native._surfaces)
+ await frames(4)
+ var hit:=alpha_outer(a,native._hack_pick_rect(fox).get_center())
+ click(hit);await frames(4)
+ assert(native.editor.visible and native._target==fox.entity_id,str([native._target,native._ordinary_item_spec(fox)]))
+ await screenshot("04-native-wand")
+ assert(native.commit_target(fox.entity_id,{"size":1.1}))
+ await frames(hz/2)
+ assert(float(fox.get_parameter("size"))>1.)
+ assert(native.hud.activate_tool("remote"))
+ click(alpha_outer(a,native._hack_pick_rect(fox).get_center()));await frames(5)
+ assert(native.remote.has_focus_mode())
+ await screenshot("05-native-remote")
+ native.remote._apply_target(.63);await frames(2*hz)
+ assert(native.remote.painted_hues.has(fox.entity_id))
+ assert(native.hud.activate_tool("tamagotchi"))
+ click(alpha_outer(a,native._hack_pick_rect(fox).get_center()));await frames(2*hz)
+ assert(native.utility_artifacts.capsule.occupied() and native.utility_artifacts.capsule.body==fox)
+ await screenshot("06-native-capsule")
+ click(alpha_outer(a,native.get_viewport().get_canvas_transform()*(native.actor.position+Vector2(95,0))));await frames(2*hz)
+ assert(not native.utility_artifacts.capsule.occupied() and not fox.stowed)
+ a.request_exit();await reel(hz,"reverse")
  assert(not a.scene.active and model.visible and f.outside and w.player.get_rid()==rid)
- await screenshot("04-return")
+ await screenshot("07-return")
+ # Test an actual separate physical walking entrance, not a second avatar.
+ f.outer_point=Vector2(90,a.content_rect().end.y+38);f._position_model()
+ Input.action_press("walk_forward");await frames(ceili(hz*.65));Input.action_release("walk_forward")
+ await frames(hz)
+ assert(a.scene.active and f.outside and not model.visible and native.entities.get_entity(fox.entity_id)==fox)
+ await screenshot("08-walk-entry")
+ # Native old engine still drives real body movement and its original sprite.
+ var before:Vector2=native.actor.position
+ native.set_test_input(Vector2.RIGHT)
+ await frames(ceili(hz*.5));native.set_test_input(Vector2.ZERO);await frames(3)
+ assert(native.actor.position.distance_to(before)>4.)
+ await screenshot("09-native-walk")
+ # A deliberate reverse drag requires both cursor rights, not mere click.
+ var old_point:=alpha_outer(a,native._self_click_bounds().get_center())
+ g.direct_hack.flags.DRAG_PLAYER=false
+ click(old_point);await frames(3);assert(a.scene.active)
+ g.direct_hack.flags.DRAG_PLAYER=true
+ old_point=alpha_outer(a,native._self_click_bounds().get_center())
+ var outside_point:=Vector2(100,650)
+ motion(old_point);button(old_point,true);motion(outside_point,true);button(outside_point,false)
+ await frames(hz)
+ assert(not native.active and model.visible and f.outside)
  assert(f.return_to_game(true,"TEST") and not f.outside and w.girl==model and w.player.get_rid()==rid)
  print("PASS Alpha native handoff ",hz)
  quit()
