@@ -48,7 +48,7 @@ func _radius()->float:return w.collider.shape.radius
 func _height()->float:return w.collider.shape.height
 func _gap(b:RigidBody3D)->float:return Vector2(w.player.global_position.x-b.global_position.x,w.player.global_position.z-b.global_position.z).length()
 func _candidate(b:RigidBody3D)->bool:
- if not is_instance_valid(b) or b.species!="fox" or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or b.earth_encased or b.window_knockdown.active() or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("water_bubble") or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or bool(b.get_parameter("asleep")) or not bool(b.get_parameter("rideable")):return false
+ if not is_instance_valid(b) or b.species!="fox" or b.stored or b.held or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or b.earth_encased or b.window_knockdown.active() or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_titan_active") or b.has_meta("water_bubble") or not b.grounded or not b.visible or not bool(b.get_parameter("alive")) or bool(b.get_parameter("asleep")) or not bool(b.get_parameter("rideable")):return false
  if absf(b.size_goal-b.size_current)>.01 or game.luna_effective_mass()>CAPACITY or _radius()>b.collider.shape.radius*RATIO:return false
  var s:=_saddle(b)
  if s.is_empty() or float(s.width)<Model.HALF_WIDTH*w.girl.scale.x*.88:return false
@@ -135,7 +135,7 @@ func advance(dt:float,real_dt:float):
  if not busy():return
  var b:=mount
  if b.is_queued_for_deletion() or b.stored or b.portal_pending() or b.global_position.y< -3.:force_detach();w.reset_player();return
- if not bool(b.get_parameter("alive")) or not bool(b.get_parameter("rideable")) or b.earth_encased or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("water_bubble") or b.in_stasis() or b.frozen>0.:
+ if not bool(b.get_parameter("alive")) or not bool(b.get_parameter("rideable")) or b.earth_encased or b.has_meta("flora_rooted") or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_titan_active") or b.has_meta("water_bubble") or b.in_stasis() or b.frozen>0.:
   b.linear_velocity=Vector3.ZERO;dismount();return
  age+=dt
  var raw:=Input.get_vector("walk_left","walk_right","walk_forward","walk_back")

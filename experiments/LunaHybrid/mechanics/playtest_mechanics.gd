@@ -696,7 +696,7 @@ func _pull_body_allowed(body:RigidBody3D)->bool:
 	var q:=PhysicsRayQueryParameters3D.create(world.player.global_position+Vector3.UP*.43,body.global_position,1|4|8)
 	q.exclude=[world.player.get_rid(),body.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
-func luna_effective_mass()->float:return 4. if world.player.has_meta("alchemy_stone_active") else 1.
+func luna_effective_mass()->float:return 5. if world.player.has_meta("alchemy_titan_active") else 4. if world.player.has_meta("alchemy_stone_active") else 1.
 func _reverse_for(body:RigidBody3D)->bool:
 	# F6 compares the total masses. Size is not a hidden mass multiplier.
 	return body.mass/luna_effective_mass()>reverse_pull_threshold

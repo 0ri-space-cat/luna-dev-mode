@@ -191,7 +191,7 @@ func apply_portal_size(value:float):
 	record.parameters["size"]=value
 	size_goal=value;size_velocity=0.;_write_size(value)
 var rider_load:=0.
-func own_mass()->float:return float(record.get_parameter("mass"))*(4. if has_meta("alchemy_stone_active") else 1.)
+func own_mass()->float:return float(record.get_parameter("mass"))*(5. if has_meta("alchemy_titan_active") else 4. if has_meta("alchemy_stone_active") else 1.)
 func sync_effective_mass():mass=own_mass()+rider_load
 func _sync_physics():
 	sync_effective_mass()
@@ -210,7 +210,7 @@ func set_time_pace(rate:float):
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*rate*rate
 
 func sim_velocity()->Vector3:return linear_velocity/time_pace
-func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)
+func drive_speed()->float:return float(record.get_parameter("speed"))*(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)*(.52 if has_meta("alchemy_titan_active") else 1.)
 func sim_force(force:Vector3):
 	if not in_stasis():apply_central_force(force*time_pace*time_pace)
 func sim_impulse(impulse:Vector3):
@@ -509,9 +509,10 @@ func _physics_process(real_dt:float):
 		# force no longer overcomes the unchanged real Coulomb friction.
 		# Compensate only the suppressed fraction of ordinary static drag,
 		# keeping the target, mass, collider and surface friction intact.
-		if has_meta("alchemy_chill_active") and not has_meta("alchemy_energy_active") and desired.length_squared()>.0001:
+		var drive_ratio:float=(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)*(.52 if has_meta("alchemy_titan_active") else 1.)
+		if drive_ratio<1. and desired.length_squared()>.0001:
 			var normal_load:=mass*float(ProjectSettings.get_setting("physics/3d/default_gravity",19.))*absf(float(record.get_parameter("gravity_scale"))*gravity_multiplier)
-			drive_force+=desired.normalized()*normal_load*physics_material_override.friction*.5
+			drive_force+=desired.normalized()*normal_load*physics_material_override.friction*(1.-drive_ratio)
 		sim_force(drive_force)
 	else:
 		pursuit.clear()

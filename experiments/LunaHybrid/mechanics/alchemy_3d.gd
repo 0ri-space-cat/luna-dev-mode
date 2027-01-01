@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["TITAN","STONE","MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -118,6 +118,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="TITAN"):return Color("#f9b9a2")
 	if effects.any(func(e):return e.id=="STONE"):return Color("#e8cdb5")
 	if effects.any(func(e):return e.id=="MORI"):return Color("#a49ab8")
 	if effects.any(func(e):return e.id=="ELECTRO"):return Color("#ffe783")
@@ -158,7 +159,7 @@ func _base(body:Node3D)->float:return float(state[body.get_instance_id()].baseli
 func _desired(body:Node3D,mode:String)->float:
 	var baseline:=_base(body)
 	var limit:Dictionary={"min":.55,"max":1.55} if body==world.player else body.parameters.get_spec(body.species,"size")
-	return clampf(minf(baseline*.5,.5) if mode=="SHRINK" else maxf(baseline,baseline*1.6),float(limit.min),minf(float(limit.max),3.))
+	return clampf(minf(baseline*.5,.5) if mode=="SHRINK" else maxf(baseline,baseline*(1.8 if mode=="TITAN" else 1.6)),float(limit.min),minf(float(limit.max),3.))
 func _can_resize(body:Node3D,value:float)->bool:
 	return value<=_size(body)+.001 or (world._can_fit_size(value) if body==world.player else body.can_place(body.global_position,value))
 func _set_goal(body:Node3D,value:float):
@@ -193,7 +194,13 @@ func _clear(body:Node3D):
 	if not state.has(key):return
 	var s:Dictionary=state[key];s.regen=0.
 	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s)
-	if s.has("baseline"):s.remaining=0.
+	if s.has("baseline"):s.remaining=0.;_set_titan(body,false)
+func _set_titan(body:Node3D,active:bool):
+	if not is_instance_valid(body):return
+	if active:body.set_meta("alchemy_titan_active",true)
+	elif body.has_meta("alchemy_titan_active"):body.remove_meta("alchemy_titan_active")
+	else:return
+	if body!=world.player:body.sync_effective_mass()
 func _start_stone(body:Node3D,seconds:float):
 	var s:=_binding(body);s.stone_remaining=maxf(float(s.get("stone_remaining",0.)),seconds)
 	body.set_meta("alchemy_stone_active",true)
@@ -246,7 +253,8 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 		# The current supported ASLEEP schema belongs to real fauna only.
 		# Reject a self-dose without spending it rather than fake player sleep.
 		if effect.id in ["SLEEP","CHARM","RAGE"] and (body==world.player or body.held or body.hand_carried or body.mounted):return {}
-		if effect.id not in ["SHRINK","GROW","COSMO"]:continue
+		if effect.id not in ["SHRINK","GROW","COSMO","TITAN"]:continue
+		if effect.id=="TITAN" and (gameplay.ride.busy() or gameplay.hand_carry.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
 		var modes:Array=["SHRINK","GROW"] if effect.id=="COSMO" else [str(effect.id)]
 		if effect.id=="COSMO" and rng.randf()<.5:modes.reverse()
 		var mode:String=modes[0];var value:=_desired(body,mode)
@@ -284,12 +292,12 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"SLEEP":_start_sleep(body,float(e.value))
 			"CHARM","RAGE":_start_social(body,String(e.id),float(e.value))
 			"WIND":_gust(body.global_position+Vector3.UP*(10.*Stage.UNIT),heading,null if thrown else body,int(e.value))
-			"SHRINK","GROW","COSMO":
+			"SHRINK","GROW","COSMO","TITAN":
 				var s:=_binding(body)
 				if not s.has("baseline"):s.baseline=_goal(body)
 				s.remaining=maxf(float(s.get("remaining",0.)),float(e.value)) if s.get("mode","")==plan.mode else float(e.value)
 				s.mode=plan.mode;s.expected=plan.size
-				body.set_meta("alchemy_size_active",true);_set_goal(body,float(plan.size))
+				body.set_meta("alchemy_size_active",true);_set_titan(body,plan.mode=="TITAN");_set_goal(body,float(plan.size))
 	return true
 # R41: F6 chooses a random valid landing in the actual current camera,
 # never an address change. Use the shared real shape/support law, without
@@ -619,7 +627,7 @@ func tick(dt:float):
 		if not _alive(body):
 			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
 				if body==world.player:world_haste_remaining=0.
-				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s)
+				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_set_titan(body,false)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
 		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
@@ -680,9 +688,10 @@ func tick(dt:float):
 			# An explicit external edit or portal change takes precedence over
 			# the temporary dose and is not later overwritten by its expiry.
 			if absf(_goal(body)-float(s.expected))>.01 and s.remaining>0.:
-				body.remove_meta("alchemy_size_active");_forget_size(s)
+				body.remove_meta("alchemy_size_active");_set_titan(body,false);_forget_size(s)
 			else:
 				s.remaining=maxf(0.,float(s.remaining)-pace)
+				if s.remaining<=0.:_set_titan(body,false)
 				if s.remaining<=0. and _can_resize(body,float(s.baseline)):
 					_set_goal(body,float(s.baseline));s.expected=s.baseline
 					if absf(_size(body)-float(s.baseline))<.003:body.remove_meta("alchemy_size_active");_forget_size(s)

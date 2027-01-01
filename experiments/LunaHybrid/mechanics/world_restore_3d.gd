@@ -75,6 +75,8 @@ func _status_capture()->Dictionary:
 		if chill_active!=a.has("chill_remaining") or (chill_active and (b.get_meta("alchemy_chill_active")!=true or wet_active or burn_active or (not player and (b.burned>0. or b.frozen>0.)))):return {}
 		if stone_active!=a.has("stone_remaining") or a.has("stone_art")!=stone_active or (stone_active and (b.get_meta("alchemy_stone_active")!=true or not is_instance_valid(a.stone_art) or a.stone_art.get_parent()!=b or (not player and not is_equal_approx(b.mass,b.own_mass())))):return {}
 		if charge_active!=a.has("charge") or a.has("charge_art")!=charge_active or (charge_active and (b.get_meta("alchemy_charge_active")!=true or not Electric.valid_charge(a.charge) or not is_instance_valid(a.charge_art) or a.charge_art.get_parent()!=b)):return {}
+		var titan_active:bool=b.has_meta("alchemy_titan_active")
+		if titan_active!=(a.get("mode","")=="TITAN" and float(a.get("remaining",0.))>0.) or (titan_active and (b.get_meta("alchemy_titan_active")!=true or (not player and not is_equal_approx(b.mass,b.own_mass())))):return {}
 		if scale_active!=a.has("baseline") or (scale_active and b.get_meta("alchemy_size_active")!=true):return {}
 		if ["baseline","remaining","mode","expected"].any(func(k):return a.has(k)!=scale_active):return {}
 		var row:Dictionary={"music":music,"sleep":a.get("sleep_remaining",0.),"social":social,"social_remaining":a.get("social_remaining",0.),"shove_cooldown":cooldown}
@@ -127,9 +129,9 @@ func _scale_limits(b:Node3D,player:bool)->Dictionary:
 func _valid_scale_lease(lease:Variant,goal:Variant,limits:Dictionary)->bool:
 	if not lease is Dictionary or lease.size()!=4 or not lease.has_all(["baseline","remaining","mode","expected"]):return false
 	var lo:float=limits.min;var hi:float=limits.max
-	if not bound(lease.baseline,lo,hi) or not bound(lease.expected,lo,hi) or not bound(lease.remaining,0.,DoseProfile.SIZE_POTION_LIMIT) or not lease.mode in ["SHRINK","GROW"] or not number(goal):return false
+	if not bound(lease.baseline,lo,hi) or not bound(lease.expected,lo,hi) or not bound(lease.remaining,0.,DoseProfile.SIZE_POTION_LIMIT) or not lease.mode in ["SHRINK","GROW","TITAN"] or not number(goal):return false
 	var base:float=lease.baseline
-	var dose:=clampf(minf(base*.5,.5) if lease.mode=="SHRINK" else maxf(base,base*1.6),lo,minf(hi,3.))
+	var dose:=clampf(minf(base*.5,.5) if lease.mode=="SHRINK" else maxf(base,base*(1.8 if lease.mode=="TITAN" else 1.6)),lo,minf(hi,3.))
 	# Expired leases may still be waiting for enough physical clearance,
 	# or returning to their baseline through the original size spring.
 	if absf(float(lease.expected)-dose)>.00001 and (lease.remaining>0. or absf(float(lease.expected)-base)>.00001):return false
@@ -138,12 +140,12 @@ func _apply_statuses(rows:Dictionary):
 	# A validated plan contains no unsupported alchemy state. Restore
 	# exactly once after physical identity and persistent fields are set.
 	for s:Dictionary in g.alchemy.state.values():
-		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s);g.alchemy._finish_chill(s.get("body"),s);g.alchemy.electro._clear(s.get("body"),s);g.alchemy._finish_stone(s.get("body"),s)
+		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s);g.alchemy._finish_chill(s.get("body"),s);g.alchemy.electro._clear(s.get("body"),s);g.alchemy._finish_stone(s.get("body"),s);g.alchemy._set_titan(s.get("body"),false)
 	g.alchemy.state.clear()
 	var sources:Dictionary=g.foxes.duplicate();sources[PLAYER_STATUS_KEY]=w.player
 	for id:String in sources:
 		var b:Node3D=sources[id];var player:bool=b==w.player
-		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active","alchemy_chill_active","alchemy_charge_active","alchemy_stone_active"]:
+		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active","alchemy_chill_active","alchemy_charge_active","alchemy_stone_active","alchemy_titan_active"]:
 			if b.has_meta(meta):b.remove_meta(meta)
 		# Discard only stale cosmetic puffs; existing visual follows the
 		# restored physical effect on the next frame, without applying damage.
@@ -168,6 +170,7 @@ func _apply_statuses(rows:Dictionary):
 				var binding:Dictionary=g.alchemy._binding(b)
 				for k in row.scale_lease:binding[k]=row.scale_lease[k]
 				b.set_meta("alchemy_size_active",true)
+				g.alchemy._set_titan(b,row.scale_lease.mode=="TITAN" and float(row.scale_lease.remaining)>0.)
 			if row.has("burn"):
 				g.alchemy._binding(b).burn_remaining=float(row.burn)
 				b.set_meta("alchemy_burn_active",true)
