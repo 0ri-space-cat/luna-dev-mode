@@ -155,3 +155,48 @@ func tick(real_dt:float):
    _stop_flight(b)
    if _solid_clear(b):_finish(key)
  _sync_pairs()
+
+# Portable profile records only stable logical bodies and remaining personal
+# time. Physical exceptions are rebuilt from the newly instantiated scene,
+# never persisted as process-local IDs, and no initial fly-up is replayed.
+func _profile_id(b:Node3D)->String:
+ return "@LUNA" if b==w.player else str(b.get("entity_id"))
+func profile_snapshot()->Dictionary:
+ var result:Dictionary={}
+ for row:Dictionary in rows.values():
+  var b:Variant=row.body
+  if not is_instance_valid(b) or not eligible(b) or not b.has_meta("alchemy_ghost_active") or not b.has_meta("alchemy_ghost_flight") or b.has_meta("alchemy_glide_lift") or not is_finite(float(row.remaining)) or row.remaining<=0. or row.remaining>Profile.GHOST_LIMIT or row.materials.is_empty():return {}
+  for r:Dictionary in row.materials:
+   if not is_instance_valid(r.mat) or not is_instance_valid(r.shader) or r.mat.shader!=_variant(r.shader):return {}
+  result[_profile_id(b)]=float(row.remaining)
+ return result
+func profile_quiet()->bool:
+ if rows.is_empty():return pairs.is_empty()
+ var saved:=profile_snapshot()
+ if saved.size()!=rows.size():return false
+ for row:Dictionary in rows.values():
+  if not _solid_clear(row.body):return false
+ return true
+func valid_profile(saved:Variant,raw:Dictionary)->bool:
+ if not saved is Dictionary:return false
+ for id in saved:
+  var seconds:Variant=saved[id]
+  if not id is String or not (seconds is float or seconds is int) or not is_finite(float(seconds)) or seconds<=0. or seconds>Profile.GHOST_LIMIT:return false
+  if id=="@LUNA":
+   if not (raw.player.get("health") is float or raw.player.get("health") is int) or raw.player.health<=0.:return false
+  else:
+   var state:Variant=raw.fauna.get(id)
+   if not state is Dictionary or state.get("stored",true) or not state.get("parameters") is Dictionary or state.parameters.get("alive")!=true or not (state.get("hp") is int or state.get("hp") is float) or state.hp<=0.:return false
+ return true
+func restore_profile(saved:Dictionary)->bool:
+ if not game.get_meta(&"profile_import_staging",false) or not rows.is_empty() or not pairs.is_empty():return false
+ for id:String in saved:
+  var b:Node3D=w.player if id=="@LUNA" else game.foxes.get(id)
+  if not is_instance_valid(b) or not eligible(b):return false
+  var materials:=_paint(b)
+  if materials.is_empty():return false
+  rows[b.get_instance_id()]={"body":b,"remaining":float(saved[id]),"materials":materials}
+  b.set_meta("alchemy_ghost_active",true);b.set_meta("alchemy_ghost_flight",true)
+  if b!=w.player:b._sync_physics()
+ _sync_pairs()
+ return profile_snapshot()==saved
