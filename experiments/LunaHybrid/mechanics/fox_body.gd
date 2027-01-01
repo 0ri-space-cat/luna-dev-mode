@@ -44,6 +44,12 @@ func begin_vortex_capture()->bool:
 	return true
 func release_vortex_capture()->bool:
 	if not vortex_captured or time_pace<=0. or not can_place(global_position,size_current):return false
+	# Exact capsule occupancy by another body, including a low obstruction;
+	# the standard placement query additionally checks static terrain.
+	var q:=PhysicsShapeQueryParameters3D.new()
+	q.shape=collider.shape;q.transform=collider.global_transform
+	q.collision_mask=2|4|8;q.exclude=[get_rid()]
+	if not get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return false
 	local_history_epoch+=1
 	vortex_captured=false
 	collision_layer=_vortex_layer;collision_mask=_vortex_mask
