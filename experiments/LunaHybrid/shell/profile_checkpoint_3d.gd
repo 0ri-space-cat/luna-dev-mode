@@ -89,6 +89,28 @@ func _portable_additions(game:Node,raw:Dictionary,fresh:Dictionary)->Dictionary:
   if last_serial<=int(fresh.serial) or last_serial>int(raw.serial) or (serials.has(last_serial) and (serials[last_serial]!=last or not raw.fauna[last].catalog_printed)):return {}
  return {"additions":additions,"removals":removals,"known":known}
 
+static func _valid_care(row:Variant)->bool:
+ if not row is Dictionary or row.size()!=4 or not row.get("care") is Array or row.care.size()!=2 or not row.get("has_care") is bool or not row.get("has_cared") is bool or not row.get("cared") is bool:return false
+ if not _number(row.care[0]) or not _number(row.care[1]):return false
+ var x:=float(row.care[0]);var y:=float(row.care[1])
+ # The actual handheld only advances these bounded meters by its fixed
+ # actions. No portable entry may invent negative/over-full or unrelated
+ # care. A treat can legitimately set care provenance without a change.
+ if not [.55,.70,.85,1.].any(func(v):return absf(x-v)<.0001) or not [.66,.96,1.].any(func(v):return absf(y-v)<.0001):return false
+ if not row.has_care:return not row.has_cared and not row.cared and absf(x-.55)<.0001 and absf(y-.66)<.0001
+ return row.has_cared and row.cared
+
+func _install_care_staging(game:Node,rows:Dictionary)->bool:
+ if not game.get_meta(&"profile_import_staging",false):return false
+ for id:String in rows:
+  var b:RigidBody3D=game.foxes.get(id);var care:Dictionary=rows[id]
+  if not is_instance_valid(b) or not _valid_care(care):return false
+  if care.has_care:b.set_meta(&"handheld_care",Vector2(float(care.care[0]),float(care.care[1])))
+  elif b.has_meta(&"handheld_care"):b.remove_meta(&"handheld_care")
+  if care.has_cared:b.set_meta(&"handheld_cared_pet",care.cared)
+  elif b.has_meta(&"handheld_cared_pet"):b.remove_meta(&"handheld_cared_pet")
+ return true
+
 static func _technical_plan(raw:Dictionary)->Dictionary:
  # Values pass the original reserve/history validator after JSON's numeric
  # representation is normalized; never forgive debt or invent incidents.
@@ -156,6 +178,11 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  for id:String in catalog_plan.removals:
   if not live.tama.pets.get(id) is Dictionary or not core._default_care(live.tama.pets[id]):return _fail("portable_extension")
   live.tama.pets.erase(id)
+ var care_plan:Dictionary={}
+ for id:String in ext.tama.pets:
+  var row:Variant=ext.tama.pets[id]
+  if not _valid_care(row) or not live.tama.pets.has(id):return _fail("portable_care")
+  care_plan[id]=row.duplicate(true);live.tama.pets[id]=row.duplicate(true)
  if not _same(ext,live) or not want_cursor is Dictionary or not want_frame is bool:return _fail("portable_extension")
  if not want_cursor.is_empty() and (not _keys(want_cursor,game.direct_hack.flags) or not want_cursor.values().all(func(v):return v is bool)):return _fail("cursor_schema")
  if not want_frame and not is_instance_valid(w.shell_host):return _fail("frame_context")
@@ -176,6 +203,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
   if live_record.is_empty():return _fail("artifact_materialization")
   raw.artifacts[id].instance=str(live_record.body.get_instance_id())
  if not PocketProfile.rebuild_staging(game,pocket_plan):return _fail("pocket_materialization")
+ if not _install_care_staging(game,care_plan):return _fail("care_materialization")
  game.catalog.known=catalog_plan.known.duplicate(true)
  for id:String in game.direct_hack.flags:game.direct_hack.flags[id]=want_cursor.get(id,false)
  if is_instance_valid(w.shell_host):w.shell_host.frame_runtime.solid=want_frame
