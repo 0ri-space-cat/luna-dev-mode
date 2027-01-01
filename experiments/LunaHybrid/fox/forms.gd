@@ -9,6 +9,7 @@ func _init():
  paint.shader = preload("res://fox/paint.gdshader")
  var outline := ShaderMaterial.new()
  outline.shader = preload("res://fox/line.gdshader")
+ outline.set_shader_parameter("outline_scale",.75)
  paint.next_pass = outline
 
 func tail_joint_offsets()->Array[Vector3]:

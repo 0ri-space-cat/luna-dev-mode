@@ -70,6 +70,12 @@ const Scenery=preload("res://world/level_scenery_3d.gd")
 var schematic:Node3D
 var physical_slice:=false
 var curtain:MeshInstance3D
+const UnderlayerArt=preload("res://art/meadow-underlayer-painted.webp")
+const Presentation=preload("res://world/underlayer_presentation_3d.gd")
+var underlayer_plate:MeshInstance3D
+var code_surfaces:Array[MeshInstance3D]=[]
+var projection_debug:=false
+var code_filter:=true
 var camera:Camera3D
 var collision_bodies:Array[StaticBody3D]=[]
 var falls:Array[ShaderMaterial]=[]
@@ -141,6 +147,9 @@ func setup(cam:Camera3D):
 		schematic=Scenery.new();add_child(schematic);schematic.setup(self,layout,river_polys)
 	else:_make_collision()
 	_make_wet_contact()
+	underlayer_plate=Presentation.make_plate(self,UnderlayerArt,ART_BOUNDS,-18.95)
+	underlayer_plate.material_override.set_shader_parameter("meadow_water",true)
+	code_surfaces=Presentation.make_code_views(self,collision_bodies)
 
 func _plate(label:String,rect:Rect2,depth:float,material:Material):
 	var pts:=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
@@ -263,9 +272,25 @@ var underlayer_visible:=false
 var underlayer_meshes:Array[MeshInstance3D]=[]
 func set_underlayer(enabled:bool):
 	underlayer_visible=enabled
-	LevelStructure.show_geometry(self,collision_bodies,underlayer_meshes,enabled)
-	if is_instance_valid(schematic):schematic.visible=enabled
+	if not enabled:projection_debug=false
+	_refresh_underlayer_presentation()
 	_update_art_visibility()
+
+func set_projection_debug(enabled:bool):
+	projection_debug=enabled
+	_refresh_underlayer_presentation()
+
+func set_code_filter(enabled:bool):
+	code_filter=enabled
+	_refresh_underlayer_presentation()
+
+func _refresh_underlayer_presentation():
+	var guide:=underlayer_visible and projection_debug
+	LevelStructure.show_geometry(self,collision_bodies,underlayer_meshes,guide)
+	if is_instance_valid(schematic):schematic.visible=guide
+	if is_instance_valid(underlayer_plate):underlayer_plate.visible=underlayer_visible and not guide
+	Presentation.set_visible(code_surfaces,underlayer_visible and not guide and code_filter)
+	RenderingServer.set_default_clear_color(LevelStructure.BACKGROUND if underlayer_visible else LevelStructure.NORMAL_BACKGROUND)
 
 func set_adapted_art(enabled:bool):
 	set_art_variant(1 if enabled else 0)

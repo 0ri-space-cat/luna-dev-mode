@@ -27,7 +27,7 @@ func _ready():
  model=MeshInstance3D.new();model.name="ContinuousSdfSkin";model.mesh=cached_mesh
  model.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  material=ShaderMaterial.new();material.shader=COAT
- outline=ShaderMaterial.new();outline.shader=INK;material.next_pass=outline
+ outline=ShaderMaterial.new();outline.shader=INK;outline.set_shader_parameter("outline_scale",.75);material.next_pass=outline
  model.material_override=material;add_child(model)
  sculpt={"paint":material};head=model
  blink_seed=float(get_instance_id()%23)*.071

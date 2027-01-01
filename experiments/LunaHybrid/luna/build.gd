@@ -35,6 +35,7 @@ func build(parent):
 	paint.shader = preload("res://luna/cel.gdshader")
 	paint.next_pass = ShaderMaterial.new()
 	paint.next_pass.shader = preload("res://luna/line.gdshader")
+	paint.next_pass.set_shader_parameter("outline_scale",.75)
 	skeleton.name = "LunaRig"
 	parent.add_child(skeleton)
 	bone("Pelvis","",Vector3.UP*PELVIS)

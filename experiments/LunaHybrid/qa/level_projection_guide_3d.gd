@@ -2,6 +2,7 @@ extends SceneTree
 ## Native editor/artist guide: same camera and authored geometry, no actors,
 ## no HUD, no separate manually drawn collision diagram.
 const Stage=preload("res://world/hybrid_stage.gd")
+const Lake=preload("res://world/lake_stage.gd")
 var out:=""
 func _initialize():call_deferred("_test")
 func shot(label:String):
@@ -16,7 +17,7 @@ func _test():
 	var stage:=Stage.new();world.add_child(stage);stage.setup(cam);stage.set_art_variant(3)
 	assert(stage.physical_slice and stage.layout.version==1)
 	await shot("01-art-reference")
-	stage.set_underlayer(true);await shot("02-exact-projection-guide")
+	stage.set_underlayer(true);stage.set_projection_debug(true);await shot("02-exact-projection-guide")
 	var manifest:Dictionary={"canvas":[1280,720],"projection":"orthographic", "camera_height":Stage.HEIGHT,"pitch_radians":Stage.PITCH,"objects":[]}
 	for body in stage.collision_bodies:
 		var points:Array=[]
@@ -27,4 +28,10 @@ func _test():
 	if not out.is_empty():
 		var f:=FileAccess.open(out.path_join("03-projected-geometry.json"),FileAccess.WRITE);assert(f!=null);f.store_string(JSON.stringify(manifest,"  "));f.close()
 	print("PASS real projection guide, ",manifest.objects.size()," physical mesh objects, same camera transform, no HUD/actors.")
+	stage.queue_free();await process_frame
+	root.size=Vector2i(1280,800);cam.size=Lake.VIEW.y*Lake.UNIT;cam.position=Lake.FOCUS+cam.basis.z*Stage.DISTANCE
+	var lake:=Lake.new();world.add_child(lake);lake.setup(cam)
+	await shot("04-lake-art-reference")
+	lake.set_underlayer(true);lake.set_projection_debug(true);await shot("05-lake-exact-projection-guide")
+	print("PASS lake projection guide, ",lake.collision_bodies.size()," physical mesh objects, no HUD/actors.")
 	quit()

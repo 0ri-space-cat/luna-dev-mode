@@ -1,4 +1,5 @@
 shader_type spatial;
+uniform float outline_scale : hint_range(0.5,1.0) = 0.75;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
 uniform float stroke = 1.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
@@ -13,6 +14,7 @@ void vertex(){
 	vec4 pos = MODELVIEW_MATRIX * vec4(VERTEX,1.);
 	float pixels_per_m = luna_toon_pixels_per_metre(VIEWPORT_SIZE.y,PROJECTION_MATRIX[1][1]);
 	float pixels = luna_toon_ink_px(pixels_per_m,.020,1.85,3.4);
+ pixels *= outline_scale;
 	float inner = max(0.0,UV2.y) * sleeve_detail;
 	float detail = max(0.0,-UV2.y);
 	float pom = step(2.5,detail)*(1.-step(4.,detail))*join_detail;

@@ -239,9 +239,12 @@ func _unhandled_key_input(e:InputEvent):
 	if e.is_action_pressed("camera_wide") and not e.is_echo():view_ratio=.86
 	if e.is_action_pressed("camera_close") and not e.is_echo():view_ratio=.72
 	if e.keycode==KEY_F8 and e.pressed and not e.echo:
-		stage.set_underlayer(not stage.underlayer_visible)
-		for tree in maples.values():
-			if is_instance_valid(tree):tree.set_underlayer_style(stage.underlayer_visible)
+		if e.shift_pressed and stage.underlayer_visible and stage.has_method("set_code_filter"):
+			stage.set_code_filter(not stage.code_filter)
+		else:
+			stage.set_underlayer(not stage.underlayer_visible)
+			for tree in maples.values():
+				if is_instance_valid(tree):tree.set_underlayer_style(stage.underlayer_visible)
 	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.cycle_art()
 	if e.keycode==KEY_F10 and e.pressed and not e.echo:contact_shadows_enabled=not contact_shadows_enabled
 	if e.keycode==KEY_F11 and e.pressed and not e.echo:gameplay.cycle_fox_face()

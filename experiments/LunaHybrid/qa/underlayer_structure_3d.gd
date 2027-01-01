@@ -24,6 +24,16 @@ func witness(label:String)->bool:
 	await shot(label+"-normal")
 	tap(KEY_F8);await frames(3)
 	assert(stage.underlayer_visible and w.player.collision_mask==mask and w.player.position.distance_to(pos)<.04 and w.player.is_on_floor())
+	assert(stage.underlayer_plate.visible and stage.code_surfaces.size()==colliders.size())
+	for i in colliders.size():
+		assert(stage.code_surfaces[i].visible and stage.code_surfaces[i].get_meta("source_body_rid")==colliders[i].get_rid())
+	await shot(label+"-painted-code")
+	stage.set_code_filter(false);await frames(2)
+	for m in stage.code_surfaces:assert(not m.visible)
+	assert(stage.underlayer_plate.visible)
+	await shot(label+"-painted-clean")
+	stage.set_code_filter(true);stage.set_projection_debug(true);await frames(2)
+	assert(not stage.underlayer_plate.visible)
 	var matched:=0
 	for b:StaticBody3D in colliders:
 		var m:=stage.get_node(str(b.name)+"ActualSurface") as MeshInstance3D
@@ -34,7 +44,9 @@ func witness(label:String)->bool:
 		for i in raw.size():assert(raw[i].distance_to(visual[i])<0.000002,str([b.name,i,raw[i],visual[i],raw[i].distance_to(visual[i])]))
 		assert(int(m.get_meta("physical_edge_count"))>0)
 		matched+=raw.size()/3
-	await shot(label+"-underside")
+	await shot(label+"-exact-guide")
+	stage.set_projection_debug(false);await frames(2)
+	assert(stage.underlayer_plate.visible)
 	tap(KEY_F8);await frames(3)
 	assert(not stage.underlayer_visible and w.player.collision_mask==mask)
 	for i in colliders.size():
@@ -54,7 +66,7 @@ func passage()->bool:
 	await shot("03b-behind-waterfall-normal")
 	var body_at:Vector3=w.player.position
 	tap(KEY_F8);await frames(3)
-	assert(stage.underlayer_visible and stage.curtain.visible==false and w.player.position.distance_to(body_at)<.04)
+	assert(stage.underlayer_visible and stage.curtain.visible==false and stage.underlayer_plate.visible and w.player.position.distance_to(body_at)<.04)
 	var side_query:=PhysicsRayQueryParameters3D.create(body_at+Vector3.UP*.45,body_at+Vector3.UP*.45+Vector3.RIGHT*.75,8)
 	var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(side_query)
 	assert(not hit.is_empty() and hit.collider in stage.collision_bodies,str(hit))
@@ -89,9 +101,11 @@ func lake_depth_witness()->bool:
 	w.player.position=deep+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
 	await frames(hz);assert(w.player.is_on_floor() and w.player.position.y<-.12 and stage.copy_water(w.player.position))
 	await shot("04a-real-depth-normal")
-	tap(KEY_F8);await frames(3);assert(stage.underlayer_water_mesh.visible)
-	await shot("04b-actual-water-surface-and-depth")
-	tap(KEY_F8);await frames(3);assert(not stage.underlayer_water_mesh.visible)
+	tap(KEY_F8);await frames(3);assert(stage.underlayer_plate.visible and not stage.underlayer_water_mesh.visible)
+	await shot("04b-painted-registered-real-depth")
+	stage.set_projection_debug(true);await frames(3);assert(stage.underlayer_water_mesh.visible)
+	await shot("04c-actual-water-guide")
+	stage.set_projection_debug(false);tap(KEY_F8);await frames(3);assert(not stage.underlayer_water_mesh.visible)
 	print("PASS real bathymetry ray match and copy-depth threshold ", heights)
 	return true
 

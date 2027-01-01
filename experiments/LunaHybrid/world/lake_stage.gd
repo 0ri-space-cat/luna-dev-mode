@@ -31,12 +31,22 @@ var underlayer_water_mesh:MeshInstance3D
 const Scenery=preload("res://world/level_scenery_3d.gd")
 const Blueprint=preload("res://world/level_blueprint_3d.gd")
 var cave_scenery:Node3D
+const UnderlayerArt=preload("res://art/lake-underlayer-painted-v1.webp")
+const Presentation=preload("res://world/underlayer_presentation_3d.gd")
+const ART_SHORE:=[.4516,.4878,.5717,.5919,.6259,.6472,.6472,.6153,.5972,.5951,.5887,.5654,.5228,.4963]
+var underlayer_plate:MeshInstance3D
+var code_surfaces:Array[MeshInstance3D]=[]
+var projection_debug:=false
+var code_filter:=true
 var body_ripples:Dictionary={}
 static func ground_point(p:Vector2,y:=0.)->Vector3:
 	var d:Vector2=(p-VIEW*.5)*UNIT
 	return FOCUS+Vector3(d.x,y-FOCUS.y,(d.y+(y-FOCUS.y)*Stage.C)/Stage.S)
 static func source_point(v:Vector3)->Vector2:
 	return Vector2(v.x-FOCUS.x,v.z*Stage.S-(v.y-FOCUS.y)*Stage.C)/UNIT+VIEW*.5
+static func billboard_point(p:Vector2,depth:float)->Vector3:
+	var d:Vector2=(p-VIEW*.5)*UNIT
+	return FOCUS+Vector3.RIGHT*d.x-Vector3(0,Stage.C,-Stage.S)*d.y+Vector3(0,Stage.S,Stage.C)*depth
 static func shore_y(x:float)->float:
 	var uv:=clampf(x/VIEW.x,PROFILE[0].x,PROFILE[-1].x)
 	for i in range(1,PROFILE.size()):
@@ -95,6 +105,11 @@ func setup(_camera:Camera3D):
 	if physical_depth:
 		cave_scenery=Scenery.new();add_child(cave_scenery);cave_scenery.setup(self,Blueprint.load_layout("res://world/levels/lake_structure.json"))
 	ripple=MeshInstance3D.new();var q:=PlaneMesh.new();q.size=Vector2(1.34,1.34);ripple.mesh=q
+	underlayer_plate=Presentation.make_plate(self,UnderlayerArt,Rect2(Vector2.ZERO,VIEW),-18.95)
+	var registration:=PackedVector3Array()
+	for i in PROFILE.size():registration.append(Vector3(PROFILE[i].x,PROFILE[i].y,ART_SHORE[i]))
+	underlayer_plate.material_override.set_shader_parameter("is_lake",true);underlayer_plate.material_override.set_shader_parameter("shore_map",registration)
+	code_surfaces=Presentation.make_code_views(self,collision_bodies)
 	wet_material=ShaderMaterial.new();wet_material.shader=preload("res://world/lake_ripple.gdshader")
 	ripple.material_override=wet_material;ripple.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;add_child(ripple);ripple.hide()
 const LevelStructure=preload("res://world/level_structure_3d.gd")
@@ -121,9 +136,20 @@ func animate(time:float):
 func cycle_art():pass
 func set_underlayer(enabled:bool):
 	underlayer_visible=enabled;plate.visible=not enabled
-	LevelStructure.show_geometry(self,collision_bodies,proof_meshes,enabled)
-	if is_instance_valid(underlayer_water_mesh):underlayer_water_mesh.visible=enabled
-	if is_instance_valid(cave_scenery):cave_scenery.visible=enabled
+	if not enabled:projection_debug=false
+	_refresh_underlayer_presentation()
+func set_projection_debug(enabled:bool):
+	projection_debug=enabled;_refresh_underlayer_presentation()
+func set_code_filter(enabled:bool):
+	code_filter=enabled;_refresh_underlayer_presentation()
+func _refresh_underlayer_presentation():
+	var guide:=underlayer_visible and projection_debug
+	LevelStructure.show_geometry(self,collision_bodies,proof_meshes,guide)
+	if is_instance_valid(underlayer_water_mesh):underlayer_water_mesh.visible=guide
+	if is_instance_valid(cave_scenery):cave_scenery.visible=guide
+	if is_instance_valid(underlayer_plate):underlayer_plate.visible=underlayer_visible and not guide
+	Presentation.set_visible(code_surfaces,underlayer_visible and not guide and code_filter)
+	RenderingServer.set_default_clear_color(LevelStructure.BACKGROUND if underlayer_visible else LevelStructure.NORMAL_BACKGROUND)
 
 func water_bodies(actors:Array):
 	var living:Array=[]
