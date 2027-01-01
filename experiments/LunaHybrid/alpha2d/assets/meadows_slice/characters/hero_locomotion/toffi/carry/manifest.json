@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "toffi/carry/0.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        198,
+        315
+      ]
+    },
+    {
+      "file": "toffi/carry/1.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        199,
+        318
+      ]
+    },
+    {
+      "file": "toffi/carry/2.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        195,
+        318
+      ]
+    },
+    {
+      "file": "toffi/carry/3.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        185,
+        318
+      ]
+    },
+    {
+      "file": "toffi/carry/4.webp",
+      "rect": [
+        0,
+        0,
+        680,
+        740
+      ],
+      "pivot": [
+        340,
+        690
+      ],
+      "unit": 0.32,
+      "grip": [
+        180,
+        318
+      ]
+    }
+  ]
+}

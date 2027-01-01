@@ -210,6 +210,9 @@ var items: Array[String] = ["HEALTH_POTION","DONUT","","","",""]
 var locked_slots: Array[int] = []
 var slot_selected := -1
 var dragged_item := ""
+var native_drag_model:=false
+var native_flat_drag:=false
+var drag_flat_edge:=0.
 var drag_screen := Vector2.ZERO
 var drag_tilt := 0.0
 var drag_world_tex: Texture2D
@@ -1200,7 +1203,7 @@ func draw_inventory_cards() -> void:
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
-		if not items[i].is_empty():
+		if not items[i].is_empty() and not ((native_drag_model or native_flat_drag) and dragged_item==items[i]):
 			var item := pocket_art(items[i])
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
@@ -1419,7 +1422,7 @@ func _draw() -> void:
 		_native_icon_calls=_native_icon_calls.filter(func(call):return not modal_rect.intersects(call.transform*call.rect))
 		_native_badge_calls=_native_badge_calls.filter(func(call):return not modal_rect.has_point(call.transform.origin))
 		draw_catalog()
-	if not dragged_item.is_empty():
+	if not dragged_item.is_empty() and not native_drag_model:
 		draw_set_transform(Vector2.ZERO)
 		var k := vitals_scale(get_viewport_rect().size)
 		var ghost: Texture2D
@@ -1432,13 +1435,15 @@ func _draw() -> void:
 		if drag_world_blend > .6 and drag_world_tex != null:
 			ghost = drag_world_tex
 		if ghost != null:
-			var held_center := drag_screen-Vector2(0,drag_world_lift*drag_world_blend)
-			draw_set_transform(held_center,drag_tilt+drag_world_rotation*drag_world_blend)
 			var rotation:=drag_tilt+drag_world_rotation*drag_world_blend
+			var edge:=drag_flat_edge if native_flat_drag else lerpf(34.0*k,drag_world_edge,drag_world_blend)
+			var held_center := drag_screen-Vector2(0,drag_world_lift*drag_world_blend)
+			if native_flat_drag:held_center=drag_screen+Vector2(0.,edge*.34).rotated(rotation)
+			draw_set_transform(held_center,rotation)
 			if _drag_fauna_preview.texture==null:
-				_native_drag_calls.append({"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"tint":Color.WHITE})
+				_native_drag_calls.append({"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,edge),"transform":Transform2D(rotation,held_center),"tint":Color.WHITE})
 			var rift_key:String=owner_view.rift.hud_key("wand") if dragged_item=="WAND_TOOL" else ("T:"+dragged_item.trim_prefix("TOOL_PREVIEW/") if dragged_item.begins_with("TOOL_PREVIEW/") else "B:"+dragged_item)
-			rift_icon_calls.append({"key":rift_key,"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,lerpf(34.0*k,drag_world_edge,drag_world_blend)),"transform":Transform2D(rotation,held_center),"drag":true})
+			rift_icon_calls.append({"key":rift_key,"texture":ghost,"rect":_pocket_art_rect(ghost,Vector2.ZERO,edge),"transform":Transform2D(rotation,held_center),"drag":true})
 			draw_set_transform(Vector2.ZERO)
 	if surveying:
 		draw_set_transform(Vector2.ZERO,0,get_viewport_rect().size / DESIGN)
@@ -1809,6 +1814,9 @@ func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
 func draw_tools() -> void:
 	if _hack_art_suppressed=="WAND_SLOT" and active_tool()!="wand":return
 	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
+	if (native_drag_model or native_flat_drag) and dragged_item=="TOOL_PREVIEW/"+active_tool():
+		draw_double_halo(Vector2.ZERO,51.,.82,false,false,active_tool())
+		return
 	if not owner_view.tool_is_carried(active_tool()):
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
 		return

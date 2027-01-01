@@ -2,6 +2,7 @@ extends Node3D
 ## Six initially visible F6 pockets; each contains one persistent rigid body or is
 ## empty. The approved HUD projects IDs, never creates inventory objects.
 const Models=preload("res://mechanics/consumable_models_3d.gd")
+const DropPuff=preload("res://mechanics/physical_drop_puff_3d.gd")
 const ItemBank=preload("res://items3d/item_bank_3d.gd")
 const ItemIcons=preload("res://items3d/item_icon_bank.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -371,6 +372,7 @@ func _end_use():
   else:b.hide()
  eating={};gameplay.grip.restore(world.girl,true)
 func _cancel_gestures():
+ if is_instance_valid(ui) and is_instance_valid(ui.physical_drag):ui.physical_drag.finish("pocket")
  candidate={};drag={};offer_press={};throw_press={};switch_press=false
  if is_instance_valid(ui) and is_instance_valid(ui.hud):ui.hud.dragged_item="";ui.hud.drag_world_blend=0.;ui.hud.queue_redraw()
 
@@ -469,7 +471,16 @@ func _start_drag():
  gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
  ui._consume_offer={};ui._owns_click=false
  ui.hud.dragged_item=drag.id;ui.hud.drag_screen=pointer;ui.hud.drag_world_blend=0.;ui.hud.queue_redraw()
+ var r:Dictionary=records.get(drag.id,{})
+ if not r.is_empty():
+  if r.slot>=0:
+   var edge:float=38.*ui.hud.vitals_scale(get_viewport().get_visible_rect().size)*ui.hud.inventory_layout_scale()
+   ui.physical_drag.begin_flat("pocket",pointer,drag.start,edge)
+  else:
+   var pose:Basis=r.ground_transform.basis
+   ui.physical_drag.begin("pocket",r.model,pointer,drag.start,world.camera,pose,true)
 func _finish_drag(screen:Vector2):
+ ui.physical_drag.finish("pocket")
  var r:Dictionary=records.get(drag.get("id",""),{})
  if r.is_empty() or not _available() or size_busy(r):return
  _finish_pickup()
@@ -486,7 +497,9 @@ func _finish_drag(screen:Vector2):
  else:
   if not ((from>=0 and r.slot==from and slots[from]==r.id) or (from<0 and _reachable(r))):return
   var p:=_surface(r,screen)
-  if p.is_finite():_place(r,p)
+  if p.is_finite():
+   _place(r,p)
+   if from>=0:DropPuff.new().emit_for(world,r.body,r.collider.shape.size.length())
  _sync()
 func _launch_selected(screen:Vector2,expected:String)->bool:
  if not _available() or active_id()!=expected:return false
@@ -510,7 +523,7 @@ func route(event:InputEvent)->bool:
    if not drag.is_empty() or not candidate.is_empty() or not offer_press.is_empty() or not throw_press.is_empty():_cancel_gestures()
   elif not candidate.is_empty() and event.position.distance_to(candidate.start)>=DRAG_SLOP:_start_drag()
   if not drag.is_empty():
-   ui.hud.drag_screen=pointer;ui.hud.queue_redraw();return true
+   ui.hud.drag_screen=pointer;ui.physical_drag.retarget("pocket",pointer);ui.hud.queue_redraw();return true
   return false
  if not event is InputEventMouseButton or event.button_index!=MOUSE_BUTTON_LEFT:return false
  if not event.pressed:
