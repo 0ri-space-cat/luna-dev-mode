@@ -1,0 +1,65 @@
+name: Integrated item ink native proof
+on:
+  push:
+    branches: [proof/luna-item-render-integrated-elio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: ${{ matrix.fps }}
+      LUNA_ITEM_INK_SHELL: ${{ matrix.shell }}
+      LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          fetch-depth: 5
+      - name: Install checked official Godot and X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri python3-pil
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+      - name: Real integrated gameplay direct and desktop screenshots
+        run: |
+          set -euo pipefail
+          G=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          [[ "$(git rev-parse HEAD^)" == 3d2f6f9d62c898b216d6d3c628563d83d1129bcb ]]
+          diff="$(git diff --name-only HEAD^ HEAD)"
+          [[ "$diff" == ".github/workflows/item-ink-integrated-proof.yml" ]]
+          project="$GITHUB_WORKSPACE/experiments/LunaHybrid"
+          export XDG_DATA_HOME="$RUNNER_TEMP/ink-integrated-data"
+          export LUNA_ITEM_INK_BASELINE=0
+          export LUNA_ITEM_INK_PROOF="$RUNNER_TEMP/item-ink-proof"
+          mkdir -p "$LUNA_ITEM_INK_PROOF"
+          "$G" --headless --path "$project" --editor --import --quit 2>&1 | tee "$LUNA_ITEM_INK_PROOF/import.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$LUNA_ITEM_INK_PROOF/import.log"; then exit 1; fi
+          timeout 650 xvfb-run -a -s '-screen 0 1280x720x24' "$G" --path "$project" --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps "${{ matrix.fps }}" --script res://qa/item_ink_review_3d.gd 2>&1 | tee "$LUNA_ITEM_INK_PROOF/review.log"
+          grep -q 'PASS ITEM INK' "$LUNA_ITEM_INK_PROOF/review.log"
+          grep -q 'display X11 MSAA 3' "$LUNA_ITEM_INK_PROOF/review.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|Assertion failed' "$LUNA_ITEM_INK_PROOF/review.log"; then exit 1; fi
+          test "$(find "$LUNA_ITEM_INK_PROOF" -name '*.png' | wc -l)" -eq 5
+          if [[ "${{ matrix.shell }}" == 0 ]]; then
+            unset LUNA_ITEM_INK_PROOF
+            timeout 220 "$G" --headless --path "$project" --fixed-fps "${{ matrix.fps }}" --script res://qa/item_ink_food_scale_3d.gd 2>&1 | tee "$RUNNER_TEMP/item-ink-proof/food-size.log"
+            grep -q 'PASS real food size through actual E editor' "$RUNNER_TEMP/item-ink-proof/food-size.log"
+            if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|Assertion failed' "$RUNNER_TEMP/item-ink-proof/food-size.log"; then exit 1; fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: item-ink-integrated-${{ matrix.fps }}-shell${{ matrix.shell }}
+          path: ${{ runner.temp }}/item-ink-proof
+          retention-days: 5
