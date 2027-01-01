@@ -3,6 +3,7 @@ extends RefCounted
 ## red close button until the whole 3D world has portable coverage.
 ## This does not reinterpret elapsed time or preserve process-local RIDs:
 ## stable authored logical ids are rebound only in a fresh staging scene.
+const WandAuthority=preload("res://mechanics/wand_authority_profile_3d.gd")
 const NotebookProfile=preload("res://mechanics/notebook_profile_3d.gd")
 const ConsoleState=preload("res://mechanics/eternia_console_state_3d.gd")
 const ModuleDeath=preload("res://mechanics/profile_module_death_3d.gd")
@@ -36,7 +37,7 @@ static func valid_payload(data:Dictionary)->bool:
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
  if raw.player.has("instance") or not raw.pockets.get("items") is Array:return false
  if raw.has("profile_module_death") and not ModuleDeath.valid(raw,raw.profile_module_death):return false
- if not ConsoleState.valid(raw.get("console_state",{}),raw.fauna,raw.get("serial")):return false
+ if not ConsoleState.valid(raw.get("console_state",{}),raw.fauna,raw.get("serial")) or not WandAuthority.valid(raw.get("wand_authority",{}),raw):return false
  for section:Dictionary in [raw.fauna,raw.artifacts]:
   for id in section:
    if not id is String or not section[id] is Dictionary or section[id].has("instance"):return false
@@ -265,6 +266,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
    if support.is_finite():item.last_support=core.vec(support+Vector3.UP*delta)
    item.wand_envelope=new_height
   item.instance=str(live_record.body.get_instance_id())
+ if not game.wands.restore_terminal_authority_staging(raw):return _fail("wand_authority_materialization")
  if not PocketProfile.rebuild_staging(game,pocket_plan):return _fail("pocket_materialization")
  if not _install_care_staging(game,care_plan):return _fail("care_materialization")
  if not game.module_bank.prepare_profile_staging(module_plan):return _fail("portable_module_custody")

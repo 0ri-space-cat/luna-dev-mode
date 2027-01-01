@@ -1,4 +1,5 @@
 extends Node
+const AuthorityProfile=preload("res://mechanics/wand_authority_profile_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## One carried physical wand, two independent configurations after the
 ## real lake contact. The copied F6 slot validator remains authoritative;
@@ -21,6 +22,10 @@ var duplicate_exists:=false
 # only actual contact with its second physical wand can unlock the secret.
 var modes:Dictionary={Pair.ORIGINAL:"DEVELOPER"}
 var upgrade_witness:Dictionary={}
+# Explicit terminal permission is per real retained physical wand. The natural
+# Lake mode and actual six-second upgrade witness above remain independent.
+var terminal_authority:Dictionary={}
+var authority_native:Dictionary={}
 var upgrade_pulse=preload("res://mechanics/wand_contact_pulse_3d.gd").new()
 var legacy_preview:=false
 func setup(owner:Node3D,g:Node):
@@ -34,6 +39,54 @@ func is_identity(id:String)->bool:return id in [Pair.ORIGINAL,Pair.DUPLICATE]
 func is_wand_body(id:String)->bool:return id in [ORIGINAL_BODY,COPY_BODY]
 func physical(id:String)->String:return retained_body if id==ORIGINAL_BODY else id
 func other_body()->String:return COPY_BODY if retained_body==ORIGINAL_BODY else ORIGINAL_BODY
+
+func _authority_record(id:String)->Dictionary:
+	if not is_identity(id) or not modes.has(id):return {}
+	var physical_id:=AuthorityProfile.body_id(id)
+	var row:Dictionary=inventory.records.get(physical_id,{})
+	if row.is_empty():return {}
+	var b:RigidBody3D=row.get("body");var model:Node3D=row.get("model")
+	if not is_instance_valid(b) or not is_instance_valid(model) or b.is_queued_for_deletion() or model.is_queued_for_deletion() or b.get_meta("artifact_id","")!=physical_id or model.get_meta("artifact_id","")!=physical_id or b.get_parent()!=inventory:return {}
+	return {"body":weakref(b),"model":weakref(model),"rid":b.get_rid()}
+func _authority_live(id:String)->bool:
+	var row:Dictionary=authority_native.get(id,{})
+	var actual:=_authority_record(id)
+	return not row.is_empty() and not actual.is_empty() and row.body.get_ref()==actual.body.get_ref() and row.model.get_ref()==actual.model.get_ref() and row.rid==actual.rid
+func authority_quiet()->bool:
+	if terminal_authority.size()!=authority_native.size():return false
+	for id in terminal_authority:
+		if not _authority_live(id):return false
+	return true
+func authority_snapshot()->Dictionary:return terminal_authority.duplicate(true)
+func effective_mode(id:String)->String:
+	if terminal_authority.has(id):return str(terminal_authority[id].level) if _authority_live(id) else "ORDINARY"
+	return str(modes.get(id,"ORDINARY"))
+func _write_authority(id:String,level:String,origin:String,source:String)->bool:
+	if level not in AuthorityProfile.LEVELS:return false
+	var native:=_authority_record(id)
+	if native.is_empty():return false
+	terminal_authority[id]={"level":level,"origin":origin,"source":source};authority_native[id]=native
+	return true
+func set_terminal_mode(level:String,terminal:RefCounted,console:Control)->bool:
+	# Only the actual original in-game Yuki console owns this authority
+	# source. It changes no host OS setting, avatar tier or natural witness.
+	if level not in AuthorityProfile.LEVELS or not is_instance_valid(gameplay.notebook) or gameplay.notebook.terminal!=terminal or not gameplay.notebook.console_eligible(console) or not authority_quiet():return false
+	var id:=identity(retained_body)
+	if inventory.record(retained_body).is_empty() or not _write_authority(id,level,"TERMINAL",id):return false
+	if is_instance_valid(world.shell_host):world.shell_host._refresh_rights()
+	hud.hud.queue_redraw()
+	return effective_mode(id)==level
+func restore_terminal_authority_staging(raw:Dictionary)->bool:
+	if not gameplay.get_meta(&"profile_import_staging",false) or not terminal_authority.is_empty() or not authority_native.is_empty():return false
+	var value:Variant=raw.get("wand_authority",{})
+	if not AuthorityProfile.valid(value,raw):return false
+	var native:Dictionary={}
+	for id in value:
+		var witness:=_authority_record(id)
+		if witness.is_empty():return false
+		native[id]=witness
+	terminal_authority=value.duplicate(true);authority_native=native
+	return authority_quiet()
 
 func present_profile():
 	legacy_preview=false
@@ -99,13 +152,17 @@ func dip(screen:Vector2)->bool:
 			var p:=Lake.ground_point(Vector2(x,Lake.shore_y(x)+gap))
 			anchor=inventory.floor_anchor(retained_body,p,2.4)
 			if anchor.is_finite():break
-	if not anchor.is_finite():return false
+	if not anchor.is_finite() or not authority_quiet():return false
 	duplicate_exists=true
 	magic.sync_pair(identity(retained_body),true)
 	modes[Pair.DUPLICATE]=modes[Pair.ORIGINAL]
 	var r:Dictionary=inventory.record(COPY_BODY)
 	if r.is_empty():return false
 	inventory.commit_ground(COPY_BODY,anchor)
+	# The original F6 copy inherits the current effective mode at real birth,
+	# but an explicitly acquired authority is not a natural Lake upgrade.
+	if terminal_authority.has(Pair.ORIGINAL):
+		if not _write_authority(Pair.DUPLICATE,effective_mode(Pair.ORIGINAL),"LAKE_COPY",Pair.ORIGINAL):return false
 	hud.hud.queue_redraw()
 	return true
 
@@ -117,14 +174,23 @@ func _near_ground(body_id:String,limit:float)->bool:
 	var sim_v:Vector3=StopMotion.linear(b,float(r.pace))
 	return b.global_position.distance_to(world.player.global_position)<=limit and Vector2(sim_v.x,sim_v.z).length()<=.6 and absf(sim_v.y)<=1. and inventory._grounded(r) and inventory._clear_line(b.global_position)
 
+func _natural_upgrade(source:String,target:String)->bool:
+	return modes.get(source)=="PLAYFUL" and modes.get(target)=="PLAYFUL" and upgrade_witness.is_empty() and not world.developer_demo
 func can_upgrade_other(body_id:String)->bool:
-	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and modes.get(identity(retained_body))=="PLAYFUL" and modes.get(identity(body_id))=="PLAYFUL" and upgrade_witness.is_empty() and not world.developer_demo and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
+	if not duplicate_exists or not is_wand_body(body_id) or body_id==retained_body or not inventory.physical_carried(retained_body) or not authority_quiet():return false
+	var source:=identity(retained_body);var target:=identity(body_id)
+	if effective_mode(source)!="PLAYFUL" or effective_mode(target)=="DEVELOPER":return false
+	if not _natural_upgrade(source,target) and not (terminal_authority.has(source) or terminal_authority.has(target)):return false
+	return gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
 func complete_upgrade(row:Dictionary)->bool:
 	var body_id:String=row.get("id","")
 	if row.get("kind")!="wand_upgrade" or not can_upgrade_other(body_id) or row.get("token")!=hack_wand_token() or row.get("body")!=inventory.records[body_id].body or float(row.get("elapsed",0.))+.05<float(row.get("duration",6.)):return false
 	var source:=identity(retained_body);var target:=identity(body_id)
 	if gameplay.direct_hack.last_bonk.get("id")!=body_id:return false
-	modes[target]="DEVELOPER";upgrade_witness={"source":source,"target":target}
+	var natural:=_natural_upgrade(source,target)
+	if not natural or terminal_authority.has(target):
+		if not _write_authority(target,"DEVELOPER","CONTACT",source):return false
+	if natural:modes[target]="DEVELOPER";upgrade_witness={"source":source,"target":target}
 	upgrade_pulse.begin(inventory.records[body_id].model)
 	return true
 func _process(dt:float):upgrade_pulse.step(dt)
@@ -141,7 +207,7 @@ func can_rewind_upgrade(raw:Dictionary)->bool:
 	if source==target or source not in [Pair.ORIGINAL,Pair.DUPLICATE] or target not in [Pair.ORIGINAL,Pair.DUPLICATE]:return false
 	return modes.size()==2 and modes.get(source)=="PLAYFUL" and modes.get(target)=="DEVELOPER" and inventory.records.has_all([ORIGINAL_BODY,COPY_BODY])
 func can_edit(body_id:String)->bool:
-	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and modes.get(identity(retained_body))=="DEVELOPER" and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
+	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and effective_mode(identity(retained_body))=="DEVELOPER" and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
 
 func open_other(screen:Vector2)->bool:
 	var body_id:String=inventory.pointed_tool(screen)
@@ -239,11 +305,11 @@ func pickup(body_id:String)->bool:
 # instance and bank slot, never a transient legacy visual preview.
 func hack_wand_token()->String:return identity(retained_body)
 func hack_wand_basic()->bool:
-	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"]
+	return inventory.physical_carried(retained_body) and effective_mode(hack_wand_token()) in ["PLAYFUL","DEVELOPER"]
 func hack_wand_developer()->bool:
-	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token())=="DEVELOPER"
+	return inventory.physical_carried(retained_body) and effective_mode(hack_wand_token())=="DEVELOPER"
 func can_cast_profile_spell(id:int)->bool:
-	return (duplicate_exists or gameplay.direct_hack.discoveries.get("wand_slot",false)) and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(id)
+	return (duplicate_exists or gameplay.direct_hack.discoveries.get("wand_slot",false)) and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and effective_mode(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(id)
 func can_cast_hidden_hack()->bool:return can_cast_profile_spell(Magic.HACK)
 
 # Fresh disk-stage construction, not a second real Lake dip. Allocate the
