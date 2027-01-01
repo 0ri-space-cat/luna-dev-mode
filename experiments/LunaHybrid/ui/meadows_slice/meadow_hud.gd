@@ -210,6 +210,7 @@ var items: Array[String] = ["HEALTH_POTION","DONUT","","","",""]
 var locked_slots: Array[int] = []
 var slot_selected := -1
 var dragged_item := ""
+var native_drag_model:=false
 var drag_screen := Vector2.ZERO
 var drag_tilt := 0.0
 var drag_world_tex: Texture2D
@@ -1200,7 +1201,7 @@ func draw_inventory_cards() -> void:
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
-		if not items[i].is_empty():
+		if not items[i].is_empty() and not (native_drag_model and dragged_item==items[i]):
 			var item := pocket_art(items[i])
 			if item != null:
 				var count: int = owner_view.pocket_portions(items[i])
@@ -1419,7 +1420,7 @@ func _draw() -> void:
 		_native_icon_calls=_native_icon_calls.filter(func(call):return not modal_rect.intersects(call.transform*call.rect))
 		_native_badge_calls=_native_badge_calls.filter(func(call):return not modal_rect.has_point(call.transform.origin))
 		draw_catalog()
-	if not dragged_item.is_empty():
+	if not dragged_item.is_empty() and not native_drag_model:
 		draw_set_transform(Vector2.ZERO)
 		var k := vitals_scale(get_viewport_rect().size)
 		var ghost: Texture2D
@@ -1809,6 +1810,9 @@ func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
 func draw_tools() -> void:
 	if _hack_art_suppressed=="WAND_SLOT" and active_tool()!="wand":return
 	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
+	if native_drag_model and dragged_item=="TOOL_PREVIEW/"+active_tool():
+		draw_double_halo(Vector2.ZERO,51.,.82,false,false,active_tool())
+		return
 	if not owner_view.tool_is_carried(active_tool()):
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
 		return
