@@ -1,0 +1,3 @@
+fatal: Unable to create temporary file '/workspace/scratch/462daf25c83f/luna-work/shadow-approved-work/.git/objects/pack/tmp_pack_XXXXXX': Read-only file system
+fatal: index-pack failed
+fatal: could not fetch a0315bf1fab0fcc684e3ad7679b6550cddc4f536 from promisor remote
