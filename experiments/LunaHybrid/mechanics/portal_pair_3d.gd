@@ -180,8 +180,10 @@ func _fits_surface(m:Dictionary)->bool:
 
 func slot_valid(m:Dictionary,slot:int)->bool:
 	if m.is_empty() or not m.valid:return false
-	var other:Dictionary=mouths[1-slot]
-	if other.is_empty() or other.stage!=m.stage:return true
+	return _separated_mouths(m,mouths[1-slot])
+
+func _separated_mouths(m:Dictionary,other:Dictionary)->bool:
+	if m.is_empty() or other.is_empty() or other.stage!=m.stage:return true
 	# On the same plane, use the actual ellipse separation rather than
 	# an arbitrary circular radius. At corners be conservative so the
 	# two apertures cannot overlap or create a trivial collision loop.

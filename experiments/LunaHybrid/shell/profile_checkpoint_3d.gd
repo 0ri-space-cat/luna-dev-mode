@@ -5,6 +5,7 @@ extends RefCounted
 ## stable authored logical ids are rebound only in a fresh staging scene.
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
+const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const PocketProfile=preload("res://shell/profile_pockets_3d.gd")
 const Catalog=preload("res://mechanics/catalog_runtime_3d.gd")
@@ -12,7 +13,9 @@ const Tools=preload("res://tools3d/held_tools.gd")
 const CONTRACT:="quiet_core_1"
 var last_rejection:=""
 
-static func _same(a:Variant,b:Variant)->bool:return Store._canonical(a)==Store._canonical(b)
+static func _same(a:Variant,b:Variant)->bool:
+ var first:=Store._canonical(a)
+ return not first.is_empty() and first==Store._canonical(b)
 static func _keys(a:Dictionary,b:Dictionary)->bool:return a.size()==b.size() and a.keys().all(func(k):return b.has(k))
 static func _integer(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v)) and float(v)==floorf(float(v))
 static func _number(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
@@ -183,6 +186,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
  if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
+ if not PortalProfile.restore_staging(game,raw.get("profile_portals",PortalProfile.empty_state())):return _fail("portal_restore")
  game.remove_meta(&"profile_import_staging")
  return true
 

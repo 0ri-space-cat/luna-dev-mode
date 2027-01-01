@@ -10,9 +10,27 @@ var recovered_backup:=false
 # Digests authorized only after the actual staging-scene restore passed.
 var _verified:Dictionary={}
 
-static func _canonical(value:Variant)->String:
- # Normalize integer-to-float JSON roundtrip before digesting.
+static func _legacy_canonical(value:Variant)->String:
  return JSON.stringify(JSON.parse_string(JSON.stringify(value,"",true,true)),"",true,true)
+
+static func _canonical(value:Variant)->String:
+ # Godot's full-precision decimal parser can shift a final binary ULP
+ # on a serialize/parse cycle (e.g. tiny physical velocities). A single
+ # roundtrip is not necessarily a fixed point: authentic staged writes
+ # could fail their own checksum. Normalize to the deterministic fixed
+ # point, or the least member of a cycle, without lowering precision.
+ var current:=JSON.stringify(value,"",true,true)
+ var seen:Dictionary={};var sequence:Array[String]=[]
+ for i in 32:
+  if seen.has(current):
+   var cycle:Array=sequence.slice(int(seen[current]));cycle.sort()
+   return str(cycle[0]) if not cycle.is_empty() else ""
+  seen[current]=sequence.size();sequence.append(current)
+  var next:=JSON.stringify(JSON.parse_string(current),"",true,true)
+  if next==current:return current
+  current=next
+ # Unusual nonconvergent data cannot be authorized by a blank digest.
+ return ""
 
 func _valid_path(path:String)->bool:
  # No traversal, arbitrary external path or collision with authored F6.
@@ -32,18 +50,23 @@ func _read_at(path:String,validator:Callable)->Dictionary:
  var data:Dictionary=j.data
  if data.get("kind")!=KIND or data.get("format")!=FORMAT or not data.get("payload") is Dictionary or not data.get("sha256") is String:return {}
  var payload:Dictionary=data.payload
- if data.sha256!=_canonical(payload).sha256_text() or not validator.is_valid() or not validator.call(payload):return {}
+ var canonical:=_canonical(payload)
+ if canonical.is_empty() or (data.sha256!=canonical.sha256_text() and data.sha256!=_legacy_canonical(payload).sha256_text()) or not validator.is_valid() or not validator.call(payload):return {}
  return payload
 
 func confirm_verified(payload:Dictionary):
- _verified[_canonical(payload).sha256_text()]=true
+ var canonical:=_canonical(payload)
+ if not canonical.is_empty():_verified[canonical.sha256_text()]=true
 
 func write(payload:Dictionary,validator:Callable,path:=PATH)->bool:
  last_error="";recovered_backup=false
  if not _valid_path(path):return _fail("profile_path")
  if not validator.is_valid() or not validator.call(payload):return _fail("profile_schema")
- if not _verified.has(_canonical(payload).sha256_text()):return _fail("profile_not_staged")
- var envelope:Dictionary={"kind":KIND,"format":FORMAT,"payload":payload,"sha256":_canonical(payload).sha256_text()}
+ var canonical:=_canonical(payload)
+ if canonical.is_empty():return _fail("profile_canonical")
+ var digest:=canonical.sha256_text()
+ if not _verified.has(digest):return _fail("profile_not_staged")
+ var envelope:Dictionary={"kind":KIND,"format":FORMAT,"payload":payload,"sha256":digest}
  var encoded:=JSON.stringify(envelope,"",true,true)
  if encoded.to_utf8_buffer().size()>MAX_SAVE_BYTES:return _fail("profile_size")
  var temp:=path+".tmp"

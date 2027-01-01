@@ -9,7 +9,9 @@ const Store=preload("res://shell/profile_store_3d.gd")
 const MAX_PORTABLE_ITEMS:=60
 const MAX_SERIAL:=2147483647
 
-static func _same(a:Variant,b:Variant)->bool:return Store._canonical(a)==Store._canonical(b)
+static func _same(a:Variant,b:Variant)->bool:
+ var first:=Store._canonical(a)
+ return not first.is_empty() and first==Store._canonical(b)
 static func _brew_number(id:String)->int:
  const PREFIX="BREWED_VIAL_"
  if not id.begins_with(PREFIX):return -1

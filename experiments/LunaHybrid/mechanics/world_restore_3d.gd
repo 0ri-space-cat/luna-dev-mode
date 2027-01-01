@@ -2,6 +2,7 @@ extends RefCounted
 ## Scoped, transactional physical checkpoint restore. No public Time Button
 ## until all world topology and active transients have real restore adapters.
 ## Same address; only ordinary provenance-marked Catalog fauna may change roster.
+const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
@@ -170,8 +171,11 @@ func _quiet(portable_profile:=false)->bool:
 	# cleared or carried through a rewind; both endpoints must be quiet.
 	if not is_instance_valid(g.door_runtime) or g.door_runtime.busy() or not g.door_runtime.root_row.is_empty() or not g.door_runtime.ends.is_empty():return false
 	if g.portals.player_transit.active() or not g.portals.other_routes.is_empty() or not g.portals.reservations.is_empty() or not g.portals.fired.is_empty():return false
-	for m:Dictionary in g.portals.mouths:
-		if not m.is_empty():return false
+	if portable_profile:
+		if not PortalProfile.calm(g.portals):return false
+	else:
+		for m:Dictionary in g.portals.mouths:
+			if not m.is_empty():return false
 	if g.cast_button or g.cast_channel or g.pending_spell>=0 or g.magic_held or g.eye_hold or g.modal() or g.wands.legacy_preview or g.pull_held or not g.capsule_flight.is_empty() or not g.projectiles.is_empty():return false
 	if g.script_recovery.busy() or g.supernova.age<g.supernova.FLASH_SECONDS or g.illusion_wand.remaining>0. or g.phantom_wand.active() or g.hidden_hack.windup>=0. or is_instance_valid(g.hidden_hack.shot) or not g.hidden_hack.lease.is_empty():return false
 	if not g.time_echo.request.is_empty() or not g.spatial_wand.request.is_empty() or g.slap.age>=0. or g.camera_runtime.released_luna:return false
@@ -280,6 +284,9 @@ func capture(portable_profile:=false)->Dictionary:
 		if clones.is_empty():return {}
 		saved.profile_clones=clones
 		saved.deleted_authored=g.profile_deleted_authored.duplicate(true)
+		var portals:=PortalProfile.capture(g.portals)
+		if portals.is_empty():return {}
+		saved.profile_portals=portals
 	return saved
 
 func _numbers(row:Dictionary,keys:Array)->bool:
@@ -466,11 +473,12 @@ func _pockets_match(plan:Dictionary)->bool:
 func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
-	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored"))):return _fail("region_or_schema")
+	if raw.is_empty() or raw.get("version")!=1 or raw.get("region")!=history.address(w.player.global_position) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
+	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
 	if not bound(raw.get("reverse_pull_threshold",3.),0.,10.):return _fail("gravity_gun_threshold")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
