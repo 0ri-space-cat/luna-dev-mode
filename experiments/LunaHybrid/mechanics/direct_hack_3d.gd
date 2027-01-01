@@ -13,6 +13,7 @@ const SECRET_DISCOVERY:=6.
 const SECRET_SILENCE:=3.
 const CURSOR_REACH:=36.*Stage.UNIT
 const Fox=preload("res://mechanics/fox_body.gd")
+const HookSwing=preload("res://tools3d/hook_swing.gd")
 const OUTLINES:=["res://fox/line.gdshader","res://cat/sdf_cat_line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
 var game:Node
 var discoveries:Dictionary={"cursor":false,"interface":false,"self":false,"wand_slot":false,"wand_upgrade":false}
@@ -448,7 +449,7 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	var at:Vector3=visual.global_position
 	var depth:float=-cam.to_local(at).z
 	pending.clear();_clear_ink()
-	drag={"body":body,"visual":visual,"local":visual.position,"start":at,"point":row.point,"depth":depth,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	drag={"body":body,"visual":visual,"local":visual.transform,"start":at,"basis":visual.global_basis,"point":row.point,"screen":row.point,"depth":depth,"swing":HookSwing.new(),"grab_vector":at-cam.project_position(row.point,depth),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 	if body==game.world.player:
 		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.jump_queued=false
 	elif game.registered_hack_clone(body):
@@ -457,13 +458,18 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 		drag.velocity=body.linear_velocity;drag.angular=body.angular_velocity
 		body.held=true;body.local_history_epoch+=1;body.freeze=true;body.linear_velocity=Vector3.ZERO;body.angular_velocity=Vector3.ZERO
 	game.click_goal=Vector3.INF;game.click_run=false
+	drag.swing.begin(row.point)
 	_preview_drag(screen)
 	return true
-func _preview_drag(screen:Vector2):
+func _preview_drag(screen:Vector2,retarget:=true):
 	if drag.is_empty() or not is_instance_valid(drag.visual):return
 	var cam:Camera3D=game.world.camera
-	var delta:=cam.project_position(screen,float(drag.depth))-cam.project_position(drag.point,float(drag.depth))
-	drag.visual.global_position=Vector3(drag.start)+delta
+	if retarget:drag.swing.retarget(screen);drag.screen=screen
+	var rotation:Basis=drag.swing.rotation_in(cam.global_basis)
+	var grabbed:=cam.project_position(screen,float(drag.depth))
+	var base:Basis=drag.basis
+	drag.visual.global_basis=rotation*base
+	drag.visual.global_position=grabbed+rotation*Vector3(drag.grab_vector)
 func _drag_destination(screen:Vector2)->Vector3:
 	if not _drag_still_valid() or game.hud.is_pointer_over_ui(screen) or not game.get_viewport().get_visible_rect().has_point(screen):return Vector3.INF
 	var body:Node3D=drag.body
@@ -497,7 +503,7 @@ func _finish_drag(commit:bool,screen:=Vector2.INF):
 	var dest:=_drag_destination(screen) if commit else Vector3.INF
 	var row:=drag.duplicate();drag.clear()
 	var b:Node3D=row.body
-	if is_instance_valid(row.visual):row.visual.position=row.local
+	if is_instance_valid(row.visual):row.visual.transform=row.local
 	if not is_instance_valid(b):return
 	if b==game.world.player:
 		if dest.is_finite():game.spatial_wand._move_player(dest)
@@ -697,6 +703,9 @@ func pose_hack(dt:float)->bool:
 	recovery_left=0.
 	return false
 func tick(dt:float):
+	if not drag.is_empty():
+		if not _drag_still_valid():_finish_drag(false)
+		else:drag.swing.tick(dt);_preview_drag(drag.screen,false)
 	if pending.is_empty():return
 	if not _valid_pending():cancel();return
 	pending.elapsed+=dt

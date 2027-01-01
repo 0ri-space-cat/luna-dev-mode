@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "toffi/weightless/0.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "toffi/weightless/1.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        690
+      ],
+      "unit": 0.32
+    }
+  ]
+}

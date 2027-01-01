@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "oni/ride/mount.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        655
+      ],
+      "unit": 0.32
+    },
+    {
+      "file": "oni/ride/settled.webp",
+      "rect": [
+        0,
+        0,
+        800,
+        740
+      ],
+      "pivot": [
+        400,
+        655
+      ],
+      "unit": 0.32
+    }
+  ]
+}

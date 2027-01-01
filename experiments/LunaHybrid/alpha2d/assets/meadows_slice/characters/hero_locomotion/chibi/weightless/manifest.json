@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "frames": [
+    {
+      "file": "chibi/weightless/0.webp",
+      "rect": [
+        0,
+        0,
+        600,
+        560
+      ],
+      "pivot": [
+        300,
+        530
+      ],
+      "unit": 0.31049251
+    },
+    {
+      "file": "chibi/weightless/1.webp",
+      "rect": [
+        0,
+        0,
+        600,
+        560
+      ],
+      "pivot": [
+        300,
+        530
+      ],
+      "unit": 0.31049251
+    }
+  ]
+}

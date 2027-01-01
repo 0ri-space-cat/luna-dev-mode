@@ -1,0 +1,1236 @@
+{
+  "banks": {
+    "east/palm": {
+      "drawn_height": 427,
+      "frames": [
+        {
+          "file": "east-palm-0.webp",
+          "foot": [
+            104.5,
+            398.0
+          ],
+          "closed_patch": [
+            150,
+            105,
+            15,
+            23
+          ],
+          "closed_atlas": [
+            3,
+            3,
+            15,
+            23
+          ]
+        },
+        {
+          "file": "east-palm-1.webp",
+          "foot": [
+            73.5,
+            345.0
+          ],
+          "closed_patch": [
+            164,
+            124,
+            15,
+            16
+          ],
+          "closed_atlas": [
+            22,
+            3,
+            15,
+            16
+          ]
+        },
+        {
+          "file": "east-palm-2.webp",
+          "foot": [
+            101.5,
+            398.0
+          ],
+          "closed_patch": [
+            152,
+            106,
+            15,
+            23
+          ],
+          "closed_atlas": [
+            41,
+            3,
+            15,
+            23
+          ]
+        }
+      ]
+    },
+    "east/wand": {
+      "drawn_height": 427,
+      "frames": [
+        {
+          "file": "east-wand-0.webp",
+          "foot": [
+            105.0,
+            400.0
+          ],
+          "closed_patch": [
+            150,
+            105,
+            15,
+            23
+          ],
+          "closed_atlas": [
+            60,
+            3,
+            15,
+            23
+          ]
+        },
+        {
+          "file": "east-wand-1.webp",
+          "foot": [
+            72.5,
+            347.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "east-wand-2.webp",
+          "foot": [
+            102.0,
+            399.0
+          ],
+          "closed_patch": [
+            149,
+            105,
+            15,
+            23
+          ],
+          "closed_atlas": [
+            79,
+            3,
+            15,
+            23
+          ]
+        }
+      ]
+    },
+    "east/tool": {
+      "drawn_height": 427,
+      "frames": [
+        {
+          "file": "east-tool-0.webp",
+          "foot": [
+            103.5,
+            399.0
+          ],
+          "grip": [
+            85,
+            172
+          ],
+          "closed_patch": [
+            149,
+            106,
+            15,
+            23
+          ],
+          "closed_atlas": [
+            98,
+            3,
+            15,
+            23
+          ]
+        },
+        {
+          "file": "east-tool-1.webp",
+          "foot": [
+            72.5,
+            347.0
+          ],
+          "grip": [
+            188,
+            236
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "east-tool-2.webp",
+          "foot": [
+            102.5,
+            400.0
+          ],
+          "grip": [
+            132,
+            218
+          ],
+          "closed_patch": [
+            153,
+            107,
+            15,
+            23
+          ],
+          "closed_atlas": [
+            117,
+            3,
+            15,
+            23
+          ]
+        }
+      ]
+    },
+    "south_east/palm": {
+      "drawn_height": 440,
+      "frames": [
+        {
+          "file": "south_east-palm-0.webp",
+          "foot": [
+            108.5,
+            429.0
+          ],
+          "closed_patch": [
+            122,
+            122,
+            58,
+            29
+          ],
+          "closed_atlas": [
+            136,
+            3,
+            58,
+            29
+          ]
+        },
+        {
+          "file": "south_east-palm-1.webp",
+          "foot": [
+            82.5,
+            365.0
+          ],
+          "closed_patch": [
+            143,
+            125,
+            58,
+            31
+          ],
+          "closed_atlas": [
+            198,
+            3,
+            58,
+            31
+          ]
+        },
+        {
+          "file": "south_east-palm-2.webp",
+          "foot": [
+            108.5,
+            427.0
+          ],
+          "closed_patch": [
+            122,
+            122,
+            59,
+            30
+          ],
+          "closed_atlas": [
+            260,
+            3,
+            59,
+            30
+          ]
+        }
+      ]
+    },
+    "south_east/wand": {
+      "drawn_height": 440,
+      "frames": [
+        {
+          "file": "south_east-wand-0.webp",
+          "foot": [
+            110.5,
+            416.0
+          ],
+          "closed_patch": [
+            123,
+            121,
+            59,
+            29
+          ],
+          "closed_atlas": [
+            323,
+            3,
+            59,
+            29
+          ]
+        },
+        {
+          "file": "south_east-wand-1.webp",
+          "foot": [
+            85.5,
+            361.0
+          ],
+          "closed_patch": [
+            146,
+            125,
+            56,
+            31
+          ],
+          "closed_atlas": [
+            386,
+            3,
+            56,
+            31
+          ]
+        },
+        {
+          "file": "south_east-wand-2.webp",
+          "foot": [
+            98.5,
+            416.0
+          ],
+          "closed_patch": [
+            118,
+            119,
+            56,
+            28
+          ],
+          "closed_atlas": [
+            446,
+            3,
+            56,
+            28
+          ]
+        }
+      ]
+    },
+    "south_east/tool": {
+      "drawn_height": 440,
+      "frames": [
+        {
+          "file": "south_east-tool-0.webp",
+          "foot": [
+            108.0,
+            417.0
+          ],
+          "grip": [
+            70,
+            186
+          ],
+          "closed_patch": [
+            121,
+            117,
+            57,
+            29
+          ],
+          "closed_atlas": [
+            506,
+            3,
+            57,
+            29
+          ]
+        },
+        {
+          "file": "south_east-tool-1.webp",
+          "foot": [
+            85.0,
+            365.0
+          ],
+          "grip": [
+            210,
+            237
+          ],
+          "closed_patch": [
+            146,
+            125,
+            57,
+            29
+          ],
+          "closed_atlas": [
+            567,
+            3,
+            57,
+            29
+          ]
+        },
+        {
+          "file": "south_east-tool-2.webp",
+          "foot": [
+            105.5,
+            415.0
+          ],
+          "grip": [
+            76,
+            185
+          ],
+          "closed_patch": [
+            121,
+            117,
+            57,
+            29
+          ],
+          "closed_atlas": [
+            628,
+            3,
+            57,
+            29
+          ]
+        }
+      ]
+    },
+    "south/palm": {
+      "drawn_height": 459,
+      "frames": [
+        {
+          "file": "south-palm-0.webp",
+          "foot": [
+            123.0,
+            417.0
+          ],
+          "closed_patch": [
+            94,
+            125,
+            70,
+            28
+          ],
+          "closed_atlas": [
+            689,
+            3,
+            70,
+            28
+          ]
+        },
+        {
+          "file": "south-palm-1.webp",
+          "foot": [
+            121.5,
+            378.0
+          ],
+          "closed_patch": [
+            95,
+            138,
+            68,
+            25
+          ],
+          "closed_atlas": [
+            763,
+            3,
+            68,
+            25
+          ]
+        },
+        {
+          "file": "south-palm-2.webp",
+          "foot": [
+            129.0,
+            416.0
+          ],
+          "closed_patch": [
+            98,
+            128,
+            70,
+            26
+          ],
+          "closed_atlas": [
+            835,
+            3,
+            70,
+            26
+          ]
+        }
+      ]
+    },
+    "south/wand": {
+      "drawn_height": 459,
+      "frames": [
+        {
+          "file": "south-wand-0.webp",
+          "foot": [
+            126.0,
+            413.0
+          ],
+          "closed_patch": [
+            97,
+            125,
+            66,
+            27
+          ],
+          "closed_atlas": [
+            909,
+            3,
+            66,
+            27
+          ]
+        },
+        {
+          "file": "south-wand-1.webp",
+          "foot": [
+            120.0,
+            376.0
+          ],
+          "closed_patch": [
+            96,
+            137,
+            68,
+            26
+          ],
+          "closed_atlas": [
+            3,
+            38,
+            68,
+            26
+          ]
+        },
+        {
+          "file": "south-wand-2.webp",
+          "foot": [
+            128.5,
+            413.0
+          ],
+          "closed_patch": [
+            98,
+            125,
+            68,
+            28
+          ],
+          "closed_atlas": [
+            75,
+            38,
+            68,
+            28
+          ]
+        }
+      ]
+    },
+    "south/tool": {
+      "drawn_height": 459,
+      "frames": [
+        {
+          "file": "south-tool-0.webp",
+          "foot": [
+            124.5,
+            414.0
+          ],
+          "grip": [
+            83,
+            234
+          ],
+          "closed_patch": [
+            95,
+            127,
+            71,
+            26
+          ],
+          "closed_atlas": [
+            147,
+            38,
+            71,
+            26
+          ]
+        },
+        {
+          "file": "south-tool-1.webp",
+          "foot": [
+            122.0,
+            376.0
+          ],
+          "grip": [
+            102,
+            296
+          ],
+          "closed_patch": [
+            96,
+            138,
+            68,
+            25
+          ],
+          "closed_atlas": [
+            222,
+            38,
+            68,
+            25
+          ]
+        },
+        {
+          "file": "south-tool-2.webp",
+          "foot": [
+            130.0,
+            414.0
+          ],
+          "grip": [
+            83,
+            239
+          ],
+          "closed_patch": [
+            97,
+            128,
+            68,
+            26
+          ],
+          "closed_atlas": [
+            294,
+            38,
+            68,
+            26
+          ]
+        }
+      ]
+    },
+    "south_west/palm": {
+      "drawn_height": 470,
+      "frames": [
+        {
+          "file": "south_west-palm-0.webp",
+          "foot": [
+            145.5,
+            412.0
+          ],
+          "closed_patch": [
+            78,
+            117,
+            56,
+            42
+          ],
+          "closed_atlas": [
+            366,
+            38,
+            56,
+            42
+          ]
+        },
+        {
+          "file": "south_west-palm-1.webp",
+          "foot": [
+            178.5,
+            359.0
+          ],
+          "closed_patch": [
+            89,
+            119,
+            61,
+            43
+          ],
+          "closed_atlas": [
+            426,
+            38,
+            61,
+            43
+          ]
+        },
+        {
+          "file": "south_west-palm-2.webp",
+          "foot": [
+            148.5,
+            403.0
+          ],
+          "closed_patch": [
+            77,
+            118,
+            57,
+            41
+          ],
+          "closed_atlas": [
+            491,
+            38,
+            57,
+            41
+          ]
+        }
+      ]
+    },
+    "south_west/wand": {
+      "drawn_height": 470,
+      "frames": [
+        {
+          "file": "south_west-wand-0.webp",
+          "foot": [
+            160.0,
+            409.0
+          ],
+          "closed_patch": [
+            89,
+            117,
+            60,
+            42
+          ],
+          "closed_atlas": [
+            552,
+            38,
+            60,
+            42
+          ]
+        },
+        {
+          "file": "south_west-wand-1.webp",
+          "foot": [
+            209.5,
+            362.0
+          ],
+          "closed_patch": [
+            118,
+            122,
+            58,
+            43
+          ],
+          "closed_atlas": [
+            616,
+            38,
+            58,
+            43
+          ]
+        },
+        {
+          "file": "south_west-wand-2.webp",
+          "foot": [
+            165.5,
+            402.0
+          ],
+          "closed_patch": [
+            90,
+            116,
+            58,
+            43
+          ],
+          "closed_atlas": [
+            678,
+            38,
+            58,
+            43
+          ]
+        }
+      ]
+    },
+    "south_west/tool": {
+      "drawn_height": 470,
+      "frames": [
+        {
+          "file": "south_west-tool-0.webp",
+          "foot": [
+            146.5,
+            412.0
+          ],
+          "grip": [
+            47,
+            213
+          ],
+          "closed_patch": [
+            75,
+            121,
+            59,
+            41
+          ],
+          "closed_atlas": [
+            740,
+            38,
+            59,
+            41
+          ]
+        },
+        {
+          "file": "south_west-tool-1.webp",
+          "foot": [
+            182.0,
+            362.0
+          ],
+          "grip": [
+            22,
+            247
+          ],
+          "closed_patch": [
+            90,
+            124,
+            60,
+            40
+          ],
+          "closed_atlas": [
+            803,
+            38,
+            60,
+            40
+          ]
+        },
+        {
+          "file": "south_west-tool-2.webp",
+          "foot": [
+            150.5,
+            405.0
+          ],
+          "grip": [
+            43,
+            218
+          ],
+          "closed_patch": [
+            77,
+            121,
+            58,
+            40
+          ],
+          "closed_atlas": [
+            867,
+            38,
+            58,
+            40
+          ]
+        }
+      ]
+    },
+    "west/palm": {
+      "drawn_height": 468,
+      "frames": [
+        {
+          "file": "west-palm-0.webp",
+          "foot": [
+            148.0,
+            389.0
+          ],
+          "closed_patch": [
+            66,
+            126,
+            16,
+            24
+          ],
+          "closed_atlas": [
+            929,
+            38,
+            16,
+            24
+          ]
+        },
+        {
+          "file": "west-palm-1.webp",
+          "foot": [
+            173.5,
+            336.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "west-palm-2.webp",
+          "foot": [
+            151.0,
+            390.0
+          ],
+          "closed_patch": [
+            67,
+            127,
+            16,
+            24
+          ],
+          "closed_atlas": [
+            949,
+            38,
+            16,
+            24
+          ]
+        }
+      ]
+    },
+    "west/wand": {
+      "drawn_height": 468,
+      "frames": [
+        {
+          "file": "west-wand-0.webp",
+          "foot": [
+            149.5,
+            388.0
+          ],
+          "closed_patch": [
+            66,
+            126,
+            16,
+            24
+          ],
+          "closed_atlas": [
+            969,
+            38,
+            16,
+            24
+          ]
+        },
+        {
+          "file": "west-wand-1.webp",
+          "foot": [
+            196.5,
+            336.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "west-wand-2.webp",
+          "foot": [
+            151.5,
+            387.0
+          ],
+          "closed_patch": [
+            69,
+            126,
+            16,
+            24
+          ],
+          "closed_atlas": [
+            989,
+            38,
+            16,
+            24
+          ]
+        }
+      ]
+    },
+    "west/tool": {
+      "drawn_height": 468,
+      "frames": [
+        {
+          "file": "west-tool-0.webp",
+          "foot": [
+            148.5,
+            391.0
+          ],
+          "grip": [
+            65,
+            210
+          ],
+          "closed_patch": [
+            65,
+            126,
+            16,
+            24
+          ],
+          "closed_atlas": [
+            3,
+            85,
+            16,
+            24
+          ]
+        },
+        {
+          "file": "west-tool-1.webp",
+          "foot": [
+            176.0,
+            336.0
+          ],
+          "grip": [
+            35,
+            230
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "west-tool-2.webp",
+          "foot": [
+            152.5,
+            392.0
+          ],
+          "grip": [
+            76,
+            214
+          ],
+          "closed_patch": [
+            67,
+            127,
+            16,
+            24
+          ],
+          "closed_atlas": [
+            23,
+            85,
+            16,
+            24
+          ]
+        }
+      ]
+    },
+    "north_west/palm": {
+      "drawn_height": 461,
+      "frames": [
+        {
+          "file": "north_west-palm-0.webp",
+          "foot": [
+            132.0,
+            389.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_west-palm-1.webp",
+          "foot": [
+            163.0,
+            344.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_west-palm-2.webp",
+          "foot": [
+            134.0,
+            392.0
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north_west/wand": {
+      "drawn_height": 461,
+      "frames": [
+        {
+          "file": "north_west-wand-0.webp",
+          "foot": [
+            132.0,
+            385.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_west-wand-1.webp",
+          "foot": [
+            171.5,
+            340.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_west-wand-2.webp",
+          "foot": [
+            135.0,
+            389.0
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north_west/tool": {
+      "drawn_height": 461,
+      "frames": [
+        {
+          "file": "north_west-tool-0.webp",
+          "foot": [
+            131.0,
+            384.0
+          ],
+          "grip": [
+            60,
+            196
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_west-tool-1.webp",
+          "foot": [
+            163.5,
+            339.0
+          ],
+          "grip": [
+            43,
+            225
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_west-tool-2.webp",
+          "foot": [
+            135.5,
+            390.0
+          ],
+          "grip": [
+            62,
+            202
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north/palm": {
+      "drawn_height": 456,
+      "frames": [
+        {
+          "file": "north-palm-0.webp",
+          "foot": [
+            104.0,
+            404.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north-palm-1.webp",
+          "foot": [
+            101.0,
+            362.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north-palm-2.webp",
+          "foot": [
+            105.0,
+            405.0
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north/wand": {
+      "drawn_height": 456,
+      "frames": [
+        {
+          "file": "north-wand-0.webp",
+          "foot": [
+            104.5,
+            403.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north-wand-1.webp",
+          "foot": [
+            104.0,
+            359.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north-wand-2.webp",
+          "foot": [
+            105.5,
+            402.0
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north/tool": {
+      "drawn_height": 456,
+      "frames": [
+        {
+          "file": "north-tool-0.webp",
+          "foot": [
+            104.5,
+            406.0
+          ],
+          "grip": [
+            200,
+            190
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north-tool-1.webp",
+          "foot": [
+            102.0,
+            362.0
+          ],
+          "grip": [
+            240,
+            180
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north-tool-2.webp",
+          "foot": [
+            106.0,
+            405.0
+          ],
+          "grip": [
+            200,
+            193
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north_east/palm": {
+      "drawn_height": 460,
+      "frames": [
+        {
+          "file": "north_east-palm-0.webp",
+          "foot": [
+            95.5,
+            416.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_east-palm-1.webp",
+          "foot": [
+            107.5,
+            358.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_east-palm-2.webp",
+          "foot": [
+            100.0,
+            416.0
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north_east/wand": {
+      "drawn_height": 460,
+      "frames": [
+        {
+          "file": "north_east-wand-0.webp",
+          "foot": [
+            95.5,
+            415.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_east-wand-1.webp",
+          "foot": [
+            107.5,
+            358.0
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_east-wand-2.webp",
+          "foot": [
+            101.0,
+            415.0
+          ],
+          "eye_free": true
+        }
+      ]
+    },
+    "north_east/tool": {
+      "drawn_height": 460,
+      "frames": [
+        {
+          "file": "north_east-tool-0.webp",
+          "foot": [
+            96.5,
+            416.0
+          ],
+          "grip": [
+            204,
+            182
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_east-tool-1.webp",
+          "foot": [
+            109.0,
+            355.0
+          ],
+          "grip": [
+            238,
+            249
+          ],
+          "eye_free": true
+        },
+        {
+          "file": "north_east-tool-2.webp",
+          "foot": [
+            98.5,
+            417.0
+          ],
+          "grip": [
+            203,
+            188
+          ],
+          "eye_free": true
+        }
+      ]
+    }
+  }
+}
