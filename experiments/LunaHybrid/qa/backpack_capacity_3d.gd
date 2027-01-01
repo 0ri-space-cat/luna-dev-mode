@@ -24,6 +24,8 @@ func test():
  proof=OS.get_environment("LUNA_BACKPACK_PROOF")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  for b in g.foxes.values():b.capture()
  var r:Dictionary=p.records.DONUT;var identity:RID=r.body.get_rid();var model:Node3D=r.model
  assert(p.capacity==6 and p.slots.size()==6 and p.slots[1]=="DONUT")

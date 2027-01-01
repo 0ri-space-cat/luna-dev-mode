@@ -4,7 +4,7 @@ extends Node
 const Stage=preload("res://world/hybrid_stage.gd")
 const CURSOR_ID:="PLAYER_CURSOR"
 const FRAME_ID:="GAME_FRAME"
-const HUD_IDS:=["VITALS","MINIMAP","CLOCK","BACKPACK","INVENTORY_PANEL","PORTRAIT"]
+const HUD_IDS:=["VITALS","MINIMAP","CLOCK","BACKPACK","INVENTORY_PANEL","PORTRAIT","WAND_SLOT"]
 const INSTANT:=0.
 const COMPLEX:=2.5
 const SYSTEM_HOLD:=3.
@@ -16,7 +16,7 @@ const CURSOR_REACH:=36.*Stage.UNIT
 const Fox=preload("res://mechanics/fox_body.gd")
 const OUTLINES:=["res://fox/line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
 var game:Node
-var discoveries:Dictionary={"cursor":false,"interface":false,"self":false}
+var discoveries:Dictionary={"cursor":false,"interface":false,"self":false,"wand_slot":false}
 var focus_amount:=0.
 var focus_anchor:=Vector2.INF
 var focus_base:Dictionary={}
@@ -41,6 +41,7 @@ var recovery_left:=0.
 var recovery_target:=Vector3.INF
 var recovery_self:=false
 var bonk=preload("res://mechanics/hack_bonk_3d.gd").new()
+var wand_pulse=preload("res://mechanics/wand_contact_pulse_3d.gd").new()
 func setup(g:Node):
 	game=g;name="DirectHack";process_mode=Node.PROCESS_MODE_ALWAYS
 	bonk.setup(g)
@@ -48,7 +49,7 @@ func setup(g:Node):
 	feedback=preload("res://mechanics/wand_hack_feedback_3d.gd").new();add_child(feedback);feedback.setup(g)
 	outline=preload("res://mechanics/wand_selection_outline_3d.gd").new();add_child(outline);outline.setup(g)
 func authority()->bool:return game.self_hack.authority()
-func controls()->bool:return game.self_hack.controls() and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
+func controls(slot:=false)->bool:return game.self_hack.controls(slot) and not game.ride.busy() and not game.slap.busy() and not game.pull_held and not game.cast_button and game.pending_spell<0 and not game.flute.playing
 func cursor_enabled()->bool:return bool(flags.HACK_VIA_CURSOR) and authority()
 func busy()->bool:return not pending.is_empty() or not mouse_candidate.is_empty() or hud_down or not drag.is_empty()
 func _forward()->Vector3:
@@ -76,7 +77,8 @@ func _screen_facing(point:Vector2)->bool:
 	return d.length()>6. and d.length()<=_screen_reach() and d.normalized().dot(forward.normalized())>=.45
 func _cursor_near()->bool:
 	return not game.hud.is_pointer_over_ui(game.mouse_pos) and _screen_facing(game.mouse_pos)
-func _hud_contact(id:String)->Vector2:
+func _hud_contact(id:String,require_facing:=true)->Vector2:
+	if id=="WAND_SLOT" and slot_record().is_empty():return Vector2.INF
 	var hud:Control=game.hud.hud
 	var origin:Vector2=game.world.camera.unproject_position(game.world.player.global_position+Vector3.UP*.12)
 	var best:=Vector2.INF;var distance:=INF
@@ -86,7 +88,7 @@ func _hud_contact(id:String)->Vector2:
 			for y:float in [.20,.50,.80]:points.append(rect.position+rect.size*Vector2(x,y))
 		for point:Vector2 in points:
 			var d:=point.distance_to(origin)
-			if d<distance and _screen_facing(point) and hud.hack_hit(point)==id:best=point;distance=d
+			if d<distance and (_screen_facing(point) if require_facing else d<=_screen_reach()+3. and game.get_viewport().get_visible_rect().has_point(point)) and hud.hack_hit(point)==id:best=point;distance=d
 	return best
 func _frame_contact()->Vector2:
 	var host:Node=game.world.shell_host
@@ -97,7 +99,31 @@ func _hud_target_at(point:Vector2)->String:
 	if id.is_empty() and is_instance_valid(host) and host.frame_runtime.border_at(point):return FRAME_ID
 	return id
 func _is_hud_hack_id(id:String)->bool:
+	if id=="WAND_SLOT":return not slot_record().is_empty()
 	return id in HUD_IDS or id==FRAME_ID or (id.begins_with("ITEM_") and not game.pockets.hud_edit_record(id).is_empty())
+func slot_record()->Dictionary:
+	if not game.wands.hack_wand_developer() or game.pockets.selected():return {}
+	var tool:String=game.active_tool
+	var editor_id:String=""
+	match tool:
+		"wand":editor_id=game.wands.hack_wand_token()
+		"compass":editor_id="GRAVITY_COMPASS"
+		"hourglass":editor_id="HOURGLASS"
+		"camera":editor_id="CAMERA"
+		"gravity-gun":editor_id="GRAVITY_GUN"
+		"luna-door":editor_id=game.door_runtime.ROOT
+		_:return {}
+	if not game.tool_is_carried(tool):return {}
+	var physical:String=game.inventory.physical_id(tool)
+	var r:Dictionary=game.inventory.record(physical)
+	if r.is_empty() or not r.carried or not is_instance_valid(r.body):return {}
+	return {"slot_tool":tool,"slot_physical":physical,"slot_instance":r.body.get_instance_id(),"slot_editor":editor_id}
+func _slot_same(row:Dictionary)->bool:
+	if not row.has("slot_tool"):return true
+	var current:=slot_record()
+	return not current.is_empty() and current=={"slot_tool":row.slot_tool,"slot_physical":row.slot_physical,"slot_instance":row.slot_instance,"slot_editor":row.slot_editor}
+func slot_lease_valid(id:String)->bool:
+	return owns_editor(id) and lease.has("slot_tool") and _same(lease) and _slot_same(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==id
 func _same_hud_item(row:Dictionary)->bool:
 	if not String(row.get("id","")).begins_with("ITEM_"):return true
 	var r:Dictionary=game.pockets.hud_edit_record(row.id)
@@ -176,6 +202,7 @@ func secret_category(row:Dictionary)->String:
 	return ""
 func _stamp(row:Dictionary):
 	game.cancel_pointer()
+	if row.id=="WAND_SLOT":row.merge(slot_record(),true)
 	var category:=secret_category(row)
 	if not category.is_empty():
 		row.first_secret=not discoveries[category]
@@ -234,9 +261,9 @@ func cancel():
 	_clear_hud_ink()
 	_clear_ink()
 func _same(row:Dictionary)->bool:
-	return authority() and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
+	return (game.wands.hack_wand_developer() if row.has("slot_tool") else authority()) and _slot_same(row) and row.get("token")==game.wands.hack_wand_token() and row.get("stage")==game.world.stage.get_instance_id() and row.get("reset")==game.world.reset_count
 func _valid_pending()->bool:
-	if not controls() or not _same(pending) or not _same_hud_item(pending):return false
+	if not controls(pending.has("slot_tool")) or not _same(pending) or not _same_hud_item(pending):return false
 	var kind:String=pending.kind
 	if kind=="body":
 		var b:Node3D=pending.body
@@ -247,10 +274,10 @@ func _valid_pending()->bool:
 		return false
 	if kind=="cursor":return _cursor_near() and game.mouse_pos.distance_to(pending.point)<8.
 	if kind=="hud":
-		var point:=_frame_contact() if pending.id==FRAME_ID else _hud_contact(pending.id)
+		var point:=_frame_contact() if pending.id==FRAME_ID else _hud_contact(pending.id,false)
 		if point.is_finite():pending.point=point;return true
 		return false
-	if kind=="hud_mouse":return cursor_enabled() and hud_down and _hud_target_at(game.mouse_pos)==pending.id and game.mouse_pos.distance_to(pending.point)<16.
+	if kind=="hud_mouse":return (flags.HACK_VIA_CURSOR and game.wands.hack_wand_developer() if pending.has("slot_tool") else cursor_enabled()) and hud_down and _hud_target_at(game.mouse_pos)==pending.id and game.mouse_pos.distance_to(pending.point)<16.
 	if kind=="self_e":return e_down and _choose().is_empty() and game.world.player.global_position.distance_to(pending.anchor)<.12
 	if kind=="self_mouse":return cursor_enabled() and mouse_down and game.self_hack.zone(game.mouse_pos) and not game.self_hack.other_target(game.mouse_pos) and game.world.player.global_position.distance_to(pending.anchor)<.12
 	return false
@@ -277,7 +304,9 @@ func commit_cursor(values:Dictionary)->bool:
 		if not flags.has(k) or not values[k] is bool:return false
 	flags.merge(values,true)
 	game.hud.close_hack();lease.clear();return true
-func _open_hud(id:String,point:Vector2,remote:=false):
+func _open_hud(id:String,point:Vector2,remote:=false,row:Dictionary={}):
+	if id=="WAND_SLOT":
+		_open_slot(row,point,remote);return
 	if id=="CLOCK":
 		game._open_clock_hack()
 		if game.hud.clock_hack_open():_flash_hud(id)
@@ -290,6 +319,25 @@ func _open_hud(id:String,point:Vector2,remote:=false):
 	_bind_hud_item(lease)
 	game.hud.show_hack(id,spec,point)
 	if game.hud.editor.visible and game.hud.editor.id==id:_flash_hud(visual)
+func _open_slot(row:Dictionary,point:Vector2,remote:bool):
+	if not row.has("slot_tool") or not _slot_same(row) or not game.wands.hack_wand_developer():return
+	var tool:String=row.slot_tool;var id:String=row.slot_editor
+	var spec:Dictionary={}
+	match tool:
+		"wand":spec=game.wands.editor_spec(id)
+		"compass":spec=game._compass_spec()
+		"hourglass":spec=game._hourglass_spec()
+		"camera":spec=game.camera_runtime.spec()
+		"gravity-gun":spec=game.gravity_gun_spec()
+		"luna-door":spec=game.door_runtime.slot_spec()
+	if spec.is_empty():return
+	lease={"id":id,"visual":"WAND_SLOT","remote":remote,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	for key:String in ["slot_tool","slot_physical","slot_instance","slot_editor"]:lease[key]=row[key]
+	game.hud.show_hack(id,spec,point)
+	if game.hud.editor.visible and game.hud.editor.id==id:
+		_flash_hud("WAND_SLOT")
+		game.script_recovery.show_editor_access("WAND_SLOT")
+		if tool=="wand":discoveries.wand_slot=true
 func _open_utility(row:Dictionary):
 	var id:String=row.id
 	if not game._utility_hack_allowed(id) or game.inventory.pointed_tool(row.point)!=id:return
@@ -299,6 +347,7 @@ func _open_utility(row:Dictionary):
 	var spec:Dictionary=game._compass_spec() if id=="compass" else game._hourglass_spec()
 	game.hud.show_hack(editor_id,spec,row.point)
 func utility_lease_valid(id:String)->bool:
+	if slot_lease_valid(id):return lease.slot_tool in ["compass","hourglass"]
 	if not system_lease_valid(id) or not lease.has("tool"):return false
 	var body:Node3D=lease.get("body")
 	var tool:String=lease.tool
@@ -315,7 +364,7 @@ func _finish():
 	match String(row.kind):
 		"body":_open_body(row.body,false)
 		"cursor":_open_cursor()
-		"hud","hud_mouse":_open_hud(row.id,row.point,row.kind=="hud_mouse")
+		"hud","hud_mouse":_open_hud(row.id,row.point,row.kind=="hud_mouse",row)
 		"self_e","self_mouse":
 			if game.self_hack.open_now():lease={"id":"LUNA","token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 		"food":game.pockets.open_editor(row.point)
@@ -328,7 +377,7 @@ func _finish():
 				"compass","hourglass":_open_utility(row)
 	var category:=secret_category(row)
 	if not category.is_empty() and game.hud.editor.visible:
-		var expected_id:String="BACKPACK" if row.id=="INVENTORY_PANEL" else row.id
+		var expected_id:String=row.get("slot_editor", "BACKPACK" if row.id=="INVENTORY_PANEL" else row.id)
 		if game.hud.editor.id==expected_id:discoveries[category]=true
 
 func _pointed_body(screen:Vector2)->Node3D:
@@ -464,9 +513,18 @@ func route_world(e:InputEvent)->bool:
 		mouse_down=true;mouse_candidate={"body":game.world.player,"point":e.position}
 		return true
 	return false
+func _replay_slot_down(point:Vector2)->bool:
+	var press:=InputEventMouseButton.new()
+	press.button_index=MOUSE_BUTTON_LEFT;press.position=point;press.pressed=true
+	return game.inventory.route(press)
 func route_hud(e:InputEvent)->bool:
 	if e is InputEventMouseMotion and hud_down:
 		game.mouse_pos=e.position
+		if hud_press.get("id","")=="WAND_SLOT" and not hud_press.get("finished",false) and (e.button_mask&MOUSE_BUTTON_MASK_LEFT) and e.position.distance_to(hud_press.point)>=game.inventory.DRAG_SLOP:
+			var start:Vector2=hud_press.point;var valid:=_slot_same(hud_press)
+			cancel()
+			if valid and _replay_slot_down(start):game.inventory.route(e)
+			return true
 		if hud_press.get("map_pin",false) and not hud_press.get("finished",false) and (e.button_mask&MOUSE_BUTTON_MASK_LEFT) and e.position.distance_to(hud_press.point)>=game.hud.map_drag.THRESHOLD:
 			var start:Vector2=hud_press.point;cancel()
 			if game.hud.map_drag.begin_at(start):game.hud.map_drag.route(e)
@@ -487,6 +545,13 @@ func route_hud(e:InputEvent)->bool:
 		if not hud_down:return false
 		var press:=hud_press.duplicate()
 		hud_down=false;hud_press.clear()
+		if press.get("id","")=="WAND_SLOT" and not press.get("finished",false):
+			pending.clear();_clear_hud_ink()
+			if not e.canceled and not press.get("cancelled",false) and _slot_same(press):
+				if _replay_slot_down(press.point):game.inventory.route(e)
+				elif e.position.distance_to(press.point)<16. and _hud_target_at(e.position)=="WAND_SLOT":
+					game.hud.hud.mouse_down(press.point);game.hud.hud.mouse_up(e.position)
+			return true
 		if pending.get("kind","")=="hud_mouse":pending.clear();_clear_hud_ink()
 		if press.get("map_pin",false) and not press.get("finished",false) and not e.canceled and e.position.distance_to(press.point)>=game.hud.map_drag.THRESHOLD:
 			if game.hud.map_drag.begin_at(press.point):game.hud.map_drag.route(e)
@@ -505,11 +570,13 @@ func route_hud(e:InputEvent)->bool:
 			game.hud.hud.mouse_down(e.position);game.hud.hud.mouse_up(e.position)
 		return true
 	var id:String=_hud_target_at(e.position)
-	if not cursor_enabled() or not controls() or e.shift_pressed or not _is_hud_hack_id(id):return false
+	var slot:bool=id=="WAND_SLOT"
+	if not (flags.HACK_VIA_CURSOR and game.wands.hack_wand_developer() if slot else cursor_enabled()) or not controls(slot) or e.shift_pressed or not _is_hud_hack_id(id):return false
 	var map_pin:bool=id=="MINIMAP" and game.hud.map_drag.can_begin(e.position)
 	_stamp({"kind":"hud_mouse","id":id,"point":e.position,"duration":SYSTEM_HOLD});hud_down=true
 	hud_press={"id":id,"point":e.position,"finished":false,"cancelled":false,"map_pin":map_pin}
 	_bind_hud_item(hud_press)
+	if slot:hud_press.merge(slot_record(),true)
 	var raw:String=game.hud.hud.hit(e.position)
 	if id=="INVENTORY_PANEL" and raw.begins_with("ITEM_"):
 		var ordinary:Dictionary={"id":raw}
@@ -570,6 +637,7 @@ func tick(dt:float):
 		last_bonk={"id":pending.id,"error":bonk.hit_distance,"contact":bonk.hit_point,"pose":bonk.pose.duplicate(true),"elapsed":pending.elapsed}
 		var recovering_self:bool=pending.kind in ["self_e","self_mouse"]
 		var recovering_point:Vector3=bonk.hit_point
+		if game.active_tool=="wand" and is_instance_valid(game.held_mesh):wand_pulse.begin(game.held_mesh)
 		_finish()
 		if game.hud.editor.visible:recovery_left=.18;recovery_target=recovering_point;recovery_self=recovering_self
 		return
@@ -594,13 +662,18 @@ func end_editor_feedback():
 	if is_instance_valid(feedback):feedback.stop()
 	_clear_ink();_clear_hud_ink()
 func _process(dt:float):
+	if wand_pulse.active() and (wand_pulse.model!=game.held_mesh or not game.wands.hack_wand_developer()):wand_pulse.stop()
+	wand_pulse.step(dt)
 	if is_instance_valid(outline):outline.step(dt)
 	if hud_flash>0.:
 		hud_flash-=dt
 		if hud_flash<=0.:_clear_hud_ink()
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
-	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not authority()):cancel()
+	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not (game.wands.hack_wand_developer() if pending.has("slot_tool") else authority())):cancel()
 	if not lease.is_empty() and (lease.id in ["LUNA","VITALS","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID,FRAME_ID] or String(lease.id).begins_with("ITEM_")) and not system_lease_valid(lease.id):
+		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
+		lease.clear()
+	if not lease.is_empty() and lease.has("slot_tool") and not slot_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()
 	if not lease.is_empty() and lease.id in ["GRAVITY_COMPASS","HOURGLASS"] and not utility_lease_valid(lease.id):
@@ -621,3 +694,5 @@ func _process(dt:float):
 	if not pending.is_empty():return
 	if cursor_enabled() and controls():_set_ink(_pointed_body(game.mouse_pos))
 	else:_clear_ink()
+
+func _exit_tree():wand_pulse.stop()

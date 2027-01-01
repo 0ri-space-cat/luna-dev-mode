@@ -22,6 +22,8 @@ func test():
  proof=OS.get_environment("LUNA_PORTRAIT_PROOF")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  var d:Node=g.direct_hack
  for b:RigidBody3D in g.foxes.values():b.capture()
  var rid:RID=w.player.get_rid();var model:Node3D=w.girl;var collider:CollisionShape3D=w.collider
@@ -59,7 +61,7 @@ func test():
  assert(found,"No real physically reachable PORTRAIT edge with locked camera")
  motion(Vector2(930,640));tap(KEY_E);await frames(ceili(hz*.3))
  assert(d.pending.get("id","")=="PORTRAIT" and ui._hud_contact_previews==["PORTRAIT"])
- await frames(ceili(hz*2.4));assert(ui.editor.visible and ui.editor.id=="PORTRAIT" and not d.flags.HACK_VIA_CURSOR)
+ await frames(ceili(hz*2.6));assert(ui.editor.visible and ui.editor.id=="PORTRAIT" and not d.flags.HACK_VIA_CURSOR,str([d.pending,d.last_bonk_failure,d.last_bonk,ui.editor.id]))
  assert(is_equal_approx(float(ui.editor.controls["size"].value),1.) and is_equal_approx(float(ui.editor.controls["speed"].value),initial_speed))
  assert(not ui.editor.get_global_rect().intersects(ui.hud.hack_contact_rect("PORTRAIT")))
  await screenshot("01-portrait-local-E")

@@ -74,6 +74,7 @@ func test():
  await frames(hz*2)
  await remote_drop()
  g.direct_hack.flags.HACK_VIA_CURSOR=true
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true;g.direct_hack.discoveries.self=true;g.direct_hack.discoveries.wand_slot=true
  if shell_mode:
   g.direct_hack.flags.WINDOW_LIMIT=false
   host.frame_runtime.solid=false
@@ -86,6 +87,8 @@ func test():
  assert(g.script_recovery.reserve_supernova())
  var payload:Dictionary=profile.capture(g)
  assert(not payload.is_empty(),str([profile.last_rejection,g.world_history.restore_core._quiet()]))
+ assert(payload.hack_discoveries.cursor and payload.hack_discoveries.interface and payload.hack_discoveries.self and payload.hack_discoveries.wand_slot)
+ var forged:Dictionary=payload.duplicate(true);forged.hack_discoveries.fake=true;assert(not Profile.valid_payload(forged))
  assert(payload.core.player.health==128. and payload.core.fauna.MEADOWS_FOX.hp==87 and not payload.core.artifacts.remote.carried)
  assert(not payload.core.player.has("instance") and not payload.core.fauna.MEADOWS_FOX.has("instance") and not payload.core.artifacts.remote.has("instance") and payload.core.pockets.items.all(func(row):return not row.has("instance") and not row.has("model")))
  assert(not store.write(payload,Profile.valid_payload,path) and store.last_error=="profile_not_staged")
@@ -114,6 +117,7 @@ func test():
  assert(not profile.restore_staging(g,backup) and profile.last_rejection=="not_staging")
  g.set_meta(&"profile_import_staging",true)
  assert(profile.restore_staging(g,backup),str([profile.last_rejection,g.world_history.restore_core.last_rejection]))
+ assert(g.direct_hack.discoveries==backup.hack_discoveries and not g.direct_hack.flags.get("DRAG_ENTITIES",false) and not g.direct_hack.flags.get("DRAG_PLAYER",false))
  var new_fox:RigidBody3D=g.foxes.MEADOWS_FOX
  assert(new_fox.entity_id=="MEADOWS_FOX" and new_fox.hp==87 and absf(new_fox.mass-2.)<.01 and is_equal_approx(new_fox.remote_hue,.43) and new_fox.paint_color.to_html()==payload.core.fauna.MEADOWS_FOX.color)
  assert(g.health==128. and g.max_health==150. and g.hud.hud.zoom_steps==2 and g.direct_hack.flags.HACK_VIA_CURSOR and g.active_tool=="wand")

@@ -23,6 +23,8 @@ func test():
  host=Session.instantiate();host.preferences_path="user://map_drag_qa_%s.cfg"%hz;DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
  root.add_child(host);current_scene=host;await frames(hz/2)
  w=host.world;g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  var d:Node=g.direct_hack;var dragger=ui.map_drag;var rid:RID=w.player.get_rid()
  for b:RigidBody3D in g.foxes.values():b.capture()
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)

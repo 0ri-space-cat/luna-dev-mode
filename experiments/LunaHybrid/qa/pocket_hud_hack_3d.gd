@@ -30,6 +30,8 @@ func test():
  proof=OS.get_environment("LUNA_POCKET_HUD_PROOF")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  for b:RigidBody3D in g.foxes.values():b.capture()
  var d:Node=g.direct_hack
  var donut:Dictionary=p.records.DONUT;var potion:Dictionary=p.records.HEALTH_POTION

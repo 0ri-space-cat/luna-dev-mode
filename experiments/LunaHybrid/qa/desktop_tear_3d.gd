@@ -36,6 +36,8 @@ func test():
  DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
  root.add_child(host);current_scene=host;await frames(hz/2)
  w=host.world;g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  var runtime:RefCounted=host.frame_runtime;var d:Node=g.direct_hack
  var rid:RID=w.player.get_rid();var model:Node3D=w.girl
  assert(not runtime.available() and not runtime.local_contact().is_finite())

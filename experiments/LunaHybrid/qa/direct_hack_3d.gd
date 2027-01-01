@@ -17,6 +17,8 @@ func test():
  proof=OS.get_environment("LUNA_DIRECT_HACK_PROOF")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets;var d:Node=g.direct_hack
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true;g.direct_hack.discoveries.self=true
  assert(not d.flags.HACK_VIA_CURSOR and d.authority())
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
  var fox:RigidBody3D=g.foxes["MEADOWS_FOX"];var turtle:RigidBody3D
@@ -115,6 +117,7 @@ func test():
  click(self_point);await frames(4);assert(not ui.editor.visible)
  button(self_point,true);await frames(ceili(hz*2.7));assert(not ui.editor.visible)
  await frames(ceili(hz*.4));assert(ui.editor.visible and ui.editor.id=="LUNA" and g.script_recovery.report.access_id=="LUNA");button(self_point,false);ui.close_hack();await frames(3)
+ d.discoveries.self=false
  # Local empty E: no hint/pose for the first three seconds, release
  # cancels, then true six seconds opens the self editor.
  motion(Vector2(1100,500));face(Vector3.RIGHT);await frames(hz)

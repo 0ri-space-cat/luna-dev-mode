@@ -319,44 +319,83 @@ static func _ball(p:Node3D):
 	charged.set_meta("tama_occupied_detail",true);charged.hide()
 
 static func _wand(p:Node3D):
-	# Preserve Luna's established grip and emitter. The shared source
-	# already has a smoothly sampled crescent; only its layered star and
-	# collar are replaced with clean, closed colored solids.
-	var build:=preload("res://luna/build.gd").new()
-	build.paint.shader=preload("res://luna/cel.gdshader")
-	build.paint.next_pass=ShaderMaterial.new()
-	build.paint.next_pass.shader=LINE
-	build.paint.next_pass.set_shader_parameter("stroke",.006)
-	build.make_wand()
+	# Same physical origin, shaft direction, moon hub and star emitter as the
+	# approved original. The actual bevelled crystal has broad lavender
+	# facets like the original 2D icon, not a featureless rounded tube.
 	var axis:=Vector3(.519,.855,0)
 	var hub:=axis*.559
-	var discarded:=PackedByteArray();discarded.resize(build.verts.size())
-	for j in build.verts.size():
-		var ink:Color=build.colors[j];ink.a=1.
-		if ink.is_equal_approx(Color("ff7fb9")) or ink.is_equal_approx(Color("8a366e")) or ink.is_equal_approx(Color("ff86bd")):
-			discarded[j]=1
-		elif not ink.is_equal_approx(Color("ce9ae7")):
-			var q:Vector3=build.verts[j]-hub
-			build.verts[j]=hub+q*Vector3(1.34,1.34,1.13)
-	var keep:=PackedInt32Array()
-	for i in range(0,build.idx.size(),3):
-		if not (discarded[build.idx[i]] or discarded[build.idx[i+1]] or discarded[build.idx[i+2]]):
-			keep.append_array([build.idx[i],build.idx[i+1],build.idx[i+2]])
-	build.idx=keep
-	for j in build.verts.size():
-		build.uv.append(Vector2(.86,.8));build.contour.append(Vector2.ZERO)
-	build.finish("Wand",null)
-	var wand_mesh:=build.skeleton.get_node_or_null("Wand")
-	if wand_mesh:
-		build.skeleton.remove_child(wand_mesh)
-		p.add_child(wand_mesh)
-	build.skeleton.free()
 	var axis_basis:=Basis(Quaternion(Vector3.UP,axis.normalized()))
-	var collar_profile:Array[Vector2]=[Vector2(.001,-.034),Vector2(.044,-.033),Vector2(.059,-.023),Vector2(.063,0.),Vector2(.059,.023),Vector2(.044,.033),Vector2(.001,.034)]
-	_add(p,_lathe_profile(collar_profile),axis*.331,axis_basis,"ff85be",.0035)
+	var handle:Array[Vector2]=[Vector2(.001,-.185),Vector2(.020,-.181),Vector2(.033,-.165),Vector2(.036,-.143),Vector2(.035,.015),Vector2(.034,.180),Vector2(.040,.315),Vector2(.039,.402),Vector2(.001,.435)]
+	_add(p,_lathe_profile(handle,1.0),Vector3.ZERO,axis_basis,"ce9ae7",.0035)
+	# A softly bevelled rose clasp separates shaft and moon; no extraneous
+	# decorative bands or a separate floating handle.
+	var collar:Array[Vector2]=[Vector2(.038,-.039),Vector2(.049,-.035),Vector2(.065,-.021),Vector2(.068,0.),Vector2(.064,.021),Vector2(.049,.035),Vector2(.038,.038)]
+	_add(p,_lathe_profile(collar),axis*.331,axis_basis,"ff85be",.0034)
+	# Tiny lavender socket that makes the join look constructed rather than
+	# an arbitrary crescent intersecting a stick.
+	var socket:Array[Vector2]=[Vector2(.036,-.028),Vector2(.047,-.019),Vector2(.052,.0),Vector2(.045,.018),Vector2(.034,.031)]
+	_add(p,_lathe_profile(socket),axis*.414,axis_basis,"b989dc",.0022)
 	var tilt:=Basis(Vector3.BACK,.21)
+	_wand_crescent(p,hub,tilt)
 	var star_center:=hub+(tilt*Vector3(.056,0,0))*Vector3(1.34,1.34,1.13)
 	_wand_star(p,star_center,.111,tilt)
+
+static func _wand_crescent(p:Node3D,center:Vector3,basis:Basis):
+	# Paired circular arcs meet at both tapered horns. A closed octagonal
+	# section along the curve yields a faceted jewel with a smooth outer
+	# silhouette; shared smooth outline normals prevent double ink seams.
+	const SEG:=28
+	var outer:=.172*1.34
+	var shift:=.085*1.34
+	var inner:=.139*1.34
+	var joint:float=(outer*outer+shift*shift-inner*inner)/(2.*shift)
+	var a0:=acos(joint/outer)
+	var b0:=acos((joint-shift)/inner)
+	var v:=PackedVector3Array();var n:=PackedVector3Array();var colors:=PackedColorArray();var idx:=PackedInt32Array()
+	var fractions:=[0.,.10,.49,.87,1.,.87,.49,.10]
+	var depths:=[0.,.59,1.,.53,0.,-.53,-1.,-.59]
+	var sections:Array[PackedVector3Array]=[];var section_normals:Array[PackedVector3Array]=[]
+	for j in SEG+1:
+		var f:=float(j)/SEG
+		var a:=lerpf(a0,TAU-a0,f);var b:=lerpf(b0,TAU-b0,f)
+		var out:=Vector3(cos(a),sin(a),0.)*outer
+		var inside:=Vector3(shift,0.,0.)+Vector3(cos(b),sin(b),0.)*inner
+		var inward:Vector3=out.direction_to(inside)
+		if inward.length_squared()<.001:inward=Vector3.RIGHT
+		var thickness:=.050*pow(maxf(0.,sin(PI*f)),.58)
+		var row:=PackedVector3Array();var nr:=PackedVector3Array()
+		for k in 8:
+			var point:Vector3=out.lerp(inside,fractions[k])+Vector3.BACK*thickness*depths[k]
+			row.append(point)
+			var cross:Vector3=inward*(fractions[k]-.49)*1.70+Vector3.BACK*depths[k]
+			nr.append(cross.normalized())
+		sections.append(row);section_normals.append(nr)
+	# Broad, intentionally chosen crystal faces. Seven colour regions,
+	# subdivided only for a clean curved silhouette, not checker tiles.
+	var face:=[Color("bd84dc"),Color("e1b4ef"),Color("b880d4"),Color("9461bc"),Color("ad76d1"),Color("d4a0e8"),Color("a971cb")]
+	for j in SEG:
+		for k in 8:
+			var l:=(k+1)%8
+			var col:Color=face[mini(6,j/4)]
+			if k in [0,7]:col=col.lightened(.11)
+			elif k in [2,3,4,5]:col=col.darkened(.11)
+			elif k==6:col=col.lightened(.055)
+			var points:=[sections[j][k],sections[j+1][k],sections[j+1][l],sections[j][l]]
+			var normals:=[section_normals[j][k],section_normals[j+1][k],section_normals[j+1][l],section_normals[j][l]]
+			for tri:Array in [[0,1,2],[0,2,3]]:
+				var tx:=tri.duplicate()
+				var expected:Vector3=(normals[tx[0]]+normals[tx[1]]+normals[tx[2]]).normalized()
+				if (points[tx[1]]-points[tx[0]]).cross(points[tx[2]]-points[tx[0]]).dot(expected)>0.:
+					var tmp=tx[1];tx[1]=tx[2];tx[2]=tmp
+				var start:=v.size()
+				for ii:int in tx:
+					v.append(points[ii]);n.append(normals[ii]);colors.append(col)
+				idx.append_array([start,start+1,start+2])
+	var arrays:=[];arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX]=v;arrays[Mesh.ARRAY_NORMAL]=n;arrays[Mesh.ARRAY_INDEX]=idx;arrays[Mesh.ARRAY_COLOR]=colors
+	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+	var solid:=_add(p,mesh,center,basis,"ffffff",.0034)
+	(solid.material_override as ShaderMaterial).set_shader_parameter("use_vertex_ink",true)
 
 static func _wand_star(p:Node3D,center:Vector3,radius:float,basis:Basis):
 	# A single beveled star, not two stacked pyramids or an outline that
@@ -376,10 +415,11 @@ static func _wand_star(p:Node3D,center:Vector3,radius:float,basis:Basis):
 			var c:=Color("91416e")
 			_colored_triangle(v,n,colors,ids,Vector3(a.x,a.y,0),Vector3(b.x,b.y,0),Vector3(w.x,w.y,z),c,normal)
 			_colored_triangle(v,n,colors,ids,Vector3(a.x,a.y,0),Vector3(w.x,w.y,z),Vector3(u.x,u.y,z),c,normal)
-		var triangles:=Geometry2D.triangulate_polygon(interior)
-		for j in range(0,triangles.size(),3):
-			var a:=interior[triangles[j]];var b:=interior[triangles[j+1]];var c:=interior[triangles[j+2]]
-			_colored_triangle(v,n,colors,ids,Vector3(a.x,a.y,z),Vector3(b.x,b.y,z),Vector3(c.x,c.y,z),Color("fa83b9"),Vector3.BACK*signum)
+		var center_height:float=.034*signum
+		for i in interior.size():
+			var j:=(i+1)%interior.size();var a:=interior[i];var b:=interior[j]
+			var tone:=Color("ffd0e1") if i in [0,1,2] else Color("fa8abd") if i in [3,4,5,9] else Color("e578ad")
+			_colored_triangle(v,n,colors,ids,Vector3.ZERO+Vector3.BACK*center_height,Vector3(a.x,a.y,z),Vector3(b.x,b.y,z),tone,Vector3.BACK*signum)
 	var arr:=[];arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX]=v;arr[Mesh.ARRAY_NORMAL]=n;arr[Mesh.ARRAY_INDEX]=ids;arr[Mesh.ARRAY_COLOR]=colors
 	var mesh:=ArrayMesh.new();mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)

@@ -121,6 +121,12 @@ func open_other(screen:Vector2)->bool:
 	if not is_wand_body(body_id):return false
 	if not can_edit(body_id):return true # never click-walk through the physical target
 	var id:=identity(body_id)
+	gameplay.click_goal=Vector3.INF;gameplay.click_run=false;gameplay.cancel_pointer()
+	hud.show_hack(id,editor_spec(id),screen)
+	return true
+
+func editor_spec(id:String)->Dictionary:
+	if not is_identity(id) or not magic.loadouts.has(id):return {}
 	var fields:Array[Dictionary]=[{ "id":"SPELL_CATEGORY_ELEMENTS","label":"Элементальные","kind":"group"}]
 	for i:int in IMPLEMENTED:
 		if not supports_spell(i):continue
@@ -133,13 +139,11 @@ func open_other(screen:Vector2)->bool:
 		if supports_power(i):fields.append({"id":"SPELL_POWER_"+str(i),"label":magic.catalogue()[i].id,"kind":"int","value":magic.loadouts[id].powers[i],"min":1,"max":magic.catalogue_limits()[i],"step":1})
 	var portrait:Texture2D=hud.tool_preview_texture("wand")
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
-	gameplay.click_goal=Vector3.INF;gameplay.click_run=false;gameplay.cancel_pointer()
-	hud.show_hack(id,{"title":"Палочка","portrait":portrait,"tabs":{"Заклинания":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true},screen)
-	return true
+	return {"title":"Палочка","portrait":portrait,"tabs":{"Заклинания":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true}
 
 func commit_other(id:String,values:Dictionary)->bool:
 	var body_id:=COPY_BODY if id==Pair.DUPLICATE else ORIGINAL_BODY
-	if not is_identity(id) or not hud.editor.visible or hud.editor.id!=id or not can_edit(body_id):return false
+	if not is_identity(id) or not hud.editor.visible or hud.editor.id!=id or not (can_edit(body_id) or gameplay.direct_hack.slot_lease_valid(id)):return false
 	if values.is_empty():hud.close_hack();return true
 	var enabled:Dictionary={}
 	var proposed_powers:Dictionary={}
@@ -164,6 +168,7 @@ func commit_other(id:String,values:Dictionary)->bool:
 	for i in proposed_powers:
 		if not staged.set_power(id,i,proposed_powers[i]):return false
 	magic.loadouts[id]=staged.loadouts[id]
+	if id==identity(retained_body):present_profile()
 	hud.close_hack()
 	return true
 
@@ -209,7 +214,7 @@ func hack_wand_token()->String:return identity(retained_body)
 func hack_wand_developer()->bool:
 	return inventory.physical_carried(retained_body) and modes.get(hack_wand_token())=="DEVELOPER"
 func can_cast_profile_spell(id:int)->bool:
-	return duplicate_exists and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(id)
+	return (duplicate_exists or gameplay.direct_hack.discoveries.get("wand_slot",false)) and gameplay.active_tool=="wand" and inventory.physical_carried(retained_body) and modes.get(hack_wand_token()) in ["PLAYFUL","DEVELOPER"] and magic.loadouts[hack_wand_token()].slots.has(id)
 func can_cast_hidden_hack()->bool:return can_cast_profile_spell(Magic.HACK)
 
 # Fresh disk-stage construction, not a second real Lake dip. Allocate the

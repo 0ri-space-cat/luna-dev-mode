@@ -46,6 +46,8 @@ func save():
 func test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60;Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)
 	w=Scene.instantiate();root.add_child(w);current_scene=w;await frames(hz/2);g=w.gameplay
+	# Repeat-route fixture: knowledge only, never grants cursor authority.
+	g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
 	for bad in ["1:00","24:00","12:60","ab:cd","12:3"," 0:00",12, null]:assert(Clock.exact_time(bad)==-1,str(bad))
 	assert(Clock.exact_time("00:00")==0 and Clock.exact_time("23:59")==1439)
 	assert(g.world_clock.set_pace_scale(.5));await frames(2)

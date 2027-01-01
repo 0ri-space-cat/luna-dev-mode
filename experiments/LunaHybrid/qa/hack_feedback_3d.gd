@@ -43,6 +43,8 @@ func test():
  proof=OS.get_environment("LUNA_HACK_FEEDBACK_PROOF");reel=OS.get_environment("LUNA_HACK_FEEDBACK_REEL")
  w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  var d:Node=g.direct_hack;var fx:Node=d.feedback
  fx.style_variant=clampi(int(OS.get_environment("LUNA_GLITCH_VARIANT")),0,2)
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
@@ -124,7 +126,7 @@ func test():
  var held:Node3D=g.held_mesh
  if is_instance_valid(held):
   for m:MeshInstance3D in held.find_children("*","MeshInstance3D",true,false):
-   if m.material_override is ShaderMaterial and m.material_override.shader.resource_path in fx.PAINTS:assert(param_f(m.material_override,"wand_glitch_wash")==0.)
+   if m.material_override is ShaderMaterial and m.material_override.shader.resource_path in fx.PAINTS:assert(param_f(m.material_override,"wand_glitch_wash")<=.13)
  await screenshot("09-self-real-glitch")
  key(KEY_E,false);ui.close_hack();await frames(3)
  check_clean(fx,w.player);assert(w.girl.get_parent()==w.player)

@@ -815,7 +815,7 @@ func hack_contact_rect(id:String)->Rect2:
 var _hack_art_suppressed:=""
 var _hack_child_tints:Dictionary={}
 func supports_hack_art(id:String)->bool:
-	return id in ["PORTRAIT","VITALS","HEALTH","MANA","STAMINA","CLOCK","MINIMAP","BACKPACK","INVENTORY_PANEL"] or (id.begins_with("ITEM_") and bag_open and items.has(id.trim_prefix("ITEM_")))
+	return id in ["PORTRAIT","VITALS","HEALTH","MANA","STAMINA","CLOCK","MINIMAP","BACKPACK","INVENTORY_PANEL","WAND_SLOT"] or (id.begins_with("ITEM_") and bag_open and items.has(id.trim_prefix("ITEM_")))
 func hack_art_children(id:String)->Array[TextureRect]:
 	if id in ["BACKPACK","INVENTORY_PANEL"]:return [_bag_matte,_bag_art]
 	if id=="MINIMAP":return [_map_player_icon] if _map_player_icon.visible else []
@@ -837,6 +837,7 @@ func paint_hack_target(canvas:CanvasItem,id:String):
 		"VITALS":
 			for i in 3:paint_vital_row(canvas,i)
 		"HEALTH","MANA","STAMINA":paint_vital_row(canvas,["HEALTH","MANA","STAMINA"].find(id))
+		"WAND_SLOT":paint_tool_slot_capture(canvas)
 		"CLOCK":draw_clock(canvas)
 		"MINIMAP":draw_map(canvas)
 		"BACKPACK":pass
@@ -848,6 +849,18 @@ func paint_hack_target(canvas:CanvasItem,id:String):
 			if id.begins_with("ITEM_"):
 				var i:=items.find(id.trim_prefix("ITEM_"))
 				if i>=0:paint_hack_cell(canvas,i)
+	canvas.draw_set_transform(Vector2.ZERO)
+func paint_tool_slot_capture(canvas:CanvasItem):
+	var id:=active_tool()
+	var factor:float=vitals_scale(get_viewport_rect().size)*_hover_scales[2]
+	canvas.draw_set_transform(tool_center(),0.,Vector2.ONE*factor)
+	var radius:=51.
+	var ratio:=WAND_ICON_TO_RADIUS if id=="wand" else PRISM_ICON_TO_RADIUS if id=="prism" else 1.73
+	draw_double_halo(Vector2.ZERO,radius,1. if id=="wand" else .82,false,false,id,canvas)
+	var tex:Texture2D=wand_sampling_art() if id=="wand" else showcase_tool_art(id)
+	if tex!=null:
+		var dims:=tex.get_size();var icon:=dims*(radius*ratio/maxf(dims.x,dims.y))
+		canvas.draw_texture_rect(tex,Rect2(-icon*.5,icon),false)
 	canvas.draw_set_transform(Vector2.ZERO)
 func paint_hack_cell(canvas:CanvasItem,i:int):
 	var k:=vitals_scale(get_viewport_rect().size)*inventory_layout_scale()
@@ -1632,37 +1645,39 @@ func draw_clock(canvas:CanvasItem=null) -> void:
 
 # Common material for the selected wand and spell buttons.
 # All rings scale within the existing pointer bounds.
-func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true, selected: bool = false, tool_id: String = "") -> void:
+func draw_double_halo(center: Vector2, radius: float, intensity: float, cyan_band: bool = true, selected: bool = false, tool_id: String = "",canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
 	var weight := clampf(radius / 24.0, 0.85, 2.4)
 	var glass_radius := radius - .9
 	var upper_radius := glass_radius - maxf(2.5, weight * 1.8)
 	var lower_radius := upper_radius - weight * 2.4
 	var shade := Vector2.ONE * (radius * 1.45 + 3.0)
-	draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false, STICKER_SHADOW_TINT)
+	canvas.draw_texture_rect(_soft_shadow, Rect2(center + Vector2(0, 2.0) - shade, shade * 2.0), false, STICKER_SHADOW_TINT)
 	var ink_width := 1.95 if radius < 30.0 else 2.65
 	var ink_inner := glass_radius - .55
 	var glass:=tool_glass(tool_id)
 	var accent:=TOOL_HALO_LILAC if tool_id.is_empty() or tool_id=="wand" else Color(glass).darkened(.13)
-	draw_circle(center, glass_radius, glass, true, -1.0, true)
+	canvas.draw_circle(center, glass_radius, glass, true, -1.0, true)
 	if selected:
-		draw_selected_ring(center, ink_inner + ink_width * .5, ink_width)
+		draw_selected_ring(center, ink_inner + ink_width * .5, ink_width,canvas)
 	else:
-		draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
-	draw_arc(center, upper_radius, 0.0, TAU, 64,
+		canvas.draw_arc(center, ink_inner + ink_width * .5, 0.0, TAU, 96, STICKER_INK, ink_width, true)
+	canvas.draw_arc(center, upper_radius, 0.0, TAU, 64,
 		Color(accent, .38 * intensity), weight * .85, true)
 	# Long violet upper band and shorter cyan lower band remain legible at 38 px.
-	draw_arc(center, upper_radius, deg_to_rad(187.0), deg_to_rad(315.0), 42,
+	canvas.draw_arc(center, upper_radius, deg_to_rad(187.0), deg_to_rad(315.0), 42,
 		Color(accent, .92 * intensity), weight * 1.12, true)
 	if cyan_band:
-		draw_arc(center, lower_radius, deg_to_rad(24.0), deg_to_rad(128.0), 36,
+		canvas.draw_arc(center, lower_radius, deg_to_rad(24.0), deg_to_rad(128.0), 36,
 			Color(TOOL_HALO_CYAN, .94 * intensity), weight * .96, true)
 
 
-func draw_selected_ring(center: Vector2, radius: float, width: float) -> void:
-	draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.15), width + 10.0, true)
-	draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.30), width + 6.0, true)
-	draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.78), width + 2.4, true)
-	draw_arc(center, radius, 0.0, TAU, 96, SELECT_CORE, width, true)
+func draw_selected_ring(center: Vector2, radius: float, width: float,canvas:CanvasItem=null) -> void:
+	if canvas==null:canvas=self
+	canvas.draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.15), width + 10.0, true)
+	canvas.draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.30), width + 6.0, true)
+	canvas.draw_arc(center, radius, 0.0, TAU, 96, Color(SELECT_GLOW,.78), width + 2.4, true)
+	canvas.draw_arc(center, radius, 0.0, TAU, 96, SELECT_CORE, width, true)
 
 
 func draw_catalog_hub(hub: Vector2, mouse: Vector2) -> void:
@@ -1793,6 +1808,7 @@ func _set_tool_draw_scale(offset: Vector2, factor: float) -> void:
 
 
 func draw_tools() -> void:
+	if _hack_art_suppressed=="WAND_SLOT" and active_tool()!="wand":return
 	_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 	if not owner_view.tool_is_carried(active_tool()):
 		draw_texture_rect(art("tools/radial/empty"), Rect2(-52, -52, 104, 104), false)
@@ -1831,11 +1847,13 @@ func draw_tools() -> void:
 				var duration: float = owner_view.magic.catalogue()[spell]["cooldown"]
 				draw_arc(p, SPELL_RADIUS + 1.0, -PI * 0.5, -PI * 0.5 + TAU * cooldown / duration,
 					48, Color("#75ddf8"), 2.2, true)
+		if _hack_art_suppressed=="WAND_SLOT":return
 		_set_tool_draw_scale(Vector2.ZERO, _hover_scales[2])
 		draw_double_halo(Vector2.ZERO, 51.0, 1.0, false, false, "wand")
 		# The approved symbol is separate from the holder so it stays untouched.
 		paint_tool_foreground(Vector2.ZERO, 51.0 * WAND_ICON_TO_RADIUS, "wand")
 	elif owner_view.tool_showcase_enabled:
+		if _hack_art_suppressed=="WAND_SLOT":return
 		if active_tool()=="time-button" and owner_view._tool_press_age >= 0.0 and owner_view._tool_press_age < owner_view.TOOL_DRAG_HOLD:
 			_set_tool_draw_scale(Vector2.ZERO,.92)
 		paint_showcase_tool(Vector2.ZERO,51.0,active_tool())

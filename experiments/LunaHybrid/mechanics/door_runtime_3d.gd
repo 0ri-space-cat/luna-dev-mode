@@ -172,7 +172,13 @@ func open_editor(screen:Vector2)->bool:
 	gameplay.click_goal=Vector3.INF;gameplay.cancel_pointer()
 	gameplay.hud.show_hack(row.id,{"title":"Дверь Луны","portrait":portrait,"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true},screen)
 	return true
+func slot_spec()->Dictionary:
+	return {"title":"Дверь Луны","portrait":gameplay.hud.tool_preview_texture(ID),"tabs":{"Общее":[{"id":"TARGET_LOCATION","label":"TARGET_LOCATION","kind":"address","value":target,"caption_ru":"Адрес назначения"}]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 func commit(id:String,values:Dictionary)->bool:
+	if id==ROOT and gameplay.direct_hack.slot_lease_valid(id) and root_row.is_empty():
+		if values.is_empty():gameplay.hud.close_hack();return true
+		if values.size()!=1 or not values.has("TARGET_LOCATION") or not _address_ok(values.TARGET_LOCATION):return false
+		target=values.TARGET_LOCATION;gameplay.hud.close_hack();return true
 	var row:=_row(id)
 	if not _can_edit(row) or not gameplay.hud.editor.visible or gameplay.hud.editor.id!=id:return false
 	if values.is_empty():gameplay.hud.close_hack();return true

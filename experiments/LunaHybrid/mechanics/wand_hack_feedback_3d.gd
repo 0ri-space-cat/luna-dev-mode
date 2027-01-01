@@ -132,7 +132,7 @@ func allowed_mesh(body:Node3D,mesh:MeshInstance3D)->bool:
  return true
 
 func _valid()->bool:
- if editor_id.is_empty() or not is_instance_valid(game) or not game.self_hack.authority() or not game.eyes_open():return false
+ if editor_id.is_empty() or not is_instance_valid(game) or not (game.self_hack.authority() or game.direct_hack.slot_lease_valid(editor_id)) or not game.eyes_open():return false
  if not game.hud.editor.visible or game.hud.editor.id!=editor_id:return false
  if game.wands.hack_wand_token()!=wand_token or game.world.stage.get_instance_id()!=stage_id or game.world.reset_count!=reset_id:return false
  if target_instance!=0:return _subject_present(target) and target.get_instance_id()==target_instance and _resolve(editor_id)==target
@@ -140,9 +140,9 @@ func _valid()->bool:
 
 func start(id:String)->bool:
  stop()
- if not is_instance_valid(game) or not game.self_hack.authority() or not game.eyes_open() or not game.hud.editor.visible or game.hud.editor.id!=id:return false
+ if not is_instance_valid(game) or not (game.self_hack.authority() or game.direct_hack.slot_lease_valid(id)) or not game.eyes_open() or not game.hud.editor.visible or game.hud.editor.id!=id:return false
  editor_id=id;visual_id=game.direct_hack.lease.get("visual",id) if game.direct_hack.lease.get("id","")==id else id;wand_token=game.wands.hack_wand_token();stage_id=game.world.stage.get_instance_id();reset_id=game.world.reset_count
- target=_resolve(id)
+ target=null if visual_id=="WAND_SLOT" else _resolve(id)
  if target!=null and not _subject_present(target):target=null
  target_instance=target.get_instance_id() if is_instance_valid(target) else 0
  # The actual editor is already visible and owns the normal input.

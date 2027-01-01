@@ -33,6 +33,8 @@ func test():
  else:
   w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
  g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  for b:RigidBody3D in g.foxes.values():
   b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",false)
  await frames(hz)

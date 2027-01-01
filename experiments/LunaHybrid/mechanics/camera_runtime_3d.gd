@@ -121,8 +121,8 @@ func try_open(screen:Vector2)->bool:
  return true
 
 func commit(values:Dictionary)->bool:
- if not gameplay.hud.editor.visible or gameplay.hud.editor.id!=EDITOR_ID or camera_editor_body==null or not _can_edit():return false
- if camera_editor_body.get_ref()!=gameplay.inventory.records["camera"].body:return false
+ if not gameplay.hud.editor.visible or gameplay.hud.editor.id!=EDITOR_ID:return false
+ if not gameplay.direct_hack.slot_lease_valid(EDITOR_ID) and (camera_editor_body==null or not _can_edit() or camera_editor_body.get_ref()!=gameplay.inventory.records["camera"].body):return false
  for key:String in values:
   if key not in ["CAMERA_MODE","FOLLOW_TARGET"]:return false
  var next_mode:Variant=values.get("CAMERA_MODE",mode)

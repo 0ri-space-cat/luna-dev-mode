@@ -555,7 +555,8 @@ func apply_hack(id:String,values:Dictionary):
 	if is_instance_valid(wands) and wands.is_identity(id):
 		wands.commit_other(id,values);return
 	if id=="GRAVITY_GUN":
-		if not hud.editor.visible or hud.editor.id!=id or not _gravity_gun_edit_allowed() or _gravity_gun_editor==null or _gravity_gun_editor.get_ref()!=inventory.records["gravity-gun"].body or _gravity_gun_editor_wand!=wands.hack_wand_token() or _gravity_gun_editor_reset!=world.reset_count:return
+		if not hud.editor.visible or hud.editor.id!=id:return
+		if not direct_hack.slot_lease_valid(id) and (not _gravity_gun_edit_allowed() or _gravity_gun_editor==null or _gravity_gun_editor.get_ref()!=inventory.records["gravity-gun"].body or _gravity_gun_editor_wand!=wands.hack_wand_token() or _gravity_gun_editor_reset!=world.reset_count):return
 		if values.is_empty():hud.close_hack();return
 		if values.size()!=1 or not set_reverse_pull_threshold(values.get("REVERSE_PULL_THRESHOLD")):
 			hud.editor.reject_value("REVERSE_PULL_THRESHOLD","Допустимый порог: 0–10.");return
@@ -655,9 +656,12 @@ func _open_gravity_gun(screen:Vector2)->bool:
 	if not _gravity_gun_edit_allowed():return true
 	var b:RigidBody3D=inventory.records["gravity-gun"].body
 	_gravity_gun_editor=weakref(b);_gravity_gun_editor_wand=wands.hack_wand_token();_gravity_gun_editor_reset=world.reset_count;cancel_pointer();click_goal=Vector3.INF;click_run=false;show_tool(b.global_position)
-	var field:Dictionary={"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.,"max":10.,"step":.1,"value":reverse_pull_threshold}
-	hud.show_hack("GRAVITY_GUN",{"title":"Гравипушка","portrait":hud.tool_preview_texture("gravity-gun"),"tabs":{"Физика":[field]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true},screen)
+	hud.show_hack("GRAVITY_GUN",gravity_gun_spec(),screen)
 	return true
+func gravity_gun_spec()->Dictionary:
+	var field:Dictionary={"id":"REVERSE_PULL_THRESHOLD","label":"REVERSE_PULL_THRESHOLD","caption_ru":"Порог обратной тяги","kind":"float","min":0.,"max":10.,"step":.1,"value":reverse_pull_threshold}
+	return {"title":"Гравипушка","portrait":hud.tool_preview_texture("gravity-gun"),"tabs":{"Физика":[field]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+
 func _pull_item_record(body:RigidBody3D)->Dictionary:
 	# A physical bootstrap artifact or finite pocket item, never a clone
 	# of its HUD icon. Active special custody (wand pair/address door)
@@ -1323,6 +1327,7 @@ func detach_held_artifact(id:String):
 	magic_held=false;tool_show=0.;tool_blend=0.
 	_retire_held()
 func _retire_held():
+	if is_instance_valid(direct_hack):direct_hack.wand_pulse.stop()
 	grip.restore(world.girl,true);grip.clear()
 	if is_instance_valid(held_mesh):inventory.park(held_name,held_mesh)
 	held_mesh=null

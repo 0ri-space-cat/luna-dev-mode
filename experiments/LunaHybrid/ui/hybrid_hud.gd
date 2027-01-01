@@ -296,7 +296,7 @@ func show_clock_hack(spec:Dictionary):
 func close_hack() -> void:
 	var game:Node=get_parent().get("gameplay")
 	if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):game.direct_hack.end_editor_feedback()
-	if is_instance_valid(editor) and editor.visible and (editor.id in ["LUNA","CLOCK","PLAYER_CURSOR","VITALS","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or String(editor.id).begins_with("ITEM_")) and is_instance_valid(script_recovery):script_recovery.close_editor_access()
+	if is_instance_valid(editor) and editor.visible and (editor.id in ["LUNA","CLOCK","PLAYER_CURSOR","VITALS","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or String(editor.id).begins_with("ITEM_") or (is_instance_valid(game) and game.direct_hack.lease.get("visual","")=="WAND_SLOT")) and is_instance_valid(script_recovery):script_recovery.close_editor_access()
 	if is_instance_valid(editor): editor.hide()
 	if _clock_pause:
 		_clock_pause=false;_owns_click=false;process_mode=_clock_previous_process;get_tree().paused=false
@@ -576,17 +576,40 @@ func _pointer_for_action() -> Vector2:
 	var g:Node=get_parent().get("gameplay")
 	return g.pockets.pointer if is_instance_valid(g) and is_instance_valid(g.pockets) and g.pockets.pointer.is_finite() else get_viewport().get_mouse_position()
 
+# The approved F6 drawings are the UI artwork; 3D meshes are reserved
+# for held and physical world artefacts. Preserve alpha, center by the
+# actual painted silhouette, and keep the original palette untouched.
+var _tool_icon_bank:Dictionary={}
 func tool_preview_texture(id:String)->Texture2D:
-	var preview:Variant=_preview_nodes.get(id)
-	if typeof(preview)==TYPE_BOOL:return null
-	if is_instance_valid(preview):
-		return preview.preview_texture() if preview.has_method("preview_texture") else null
-	var script=load("res://tools3d/tool_preview.gd") if ResourceLoader.exists("res://tools3d/tool_preview.gd") else null
-	if script==null:return null
-	# Creation is deferred because this is called within the original draw callback.
-	_preview_nodes[id]=false
-	call_deferred("_build_preview",id,script)
-	return null
+	var source:Texture2D
+	if id=="tamagotchi" and is_instance_valid(utility_artifacts):
+		source=utility_artifacts.tool_colors.ball_texture(utility_artifacts.capsule.occupied())
+	elif id=="tamagotchi-care" and is_instance_valid(utility_artifacts):
+		source=utility_artifacts.tool_colors.handheld_texture(utility_artifacts.capsule.occupied())
+	elif id=="wand" or id=="wand-copy":
+		source=preload("res://assets/meadows_slice/ui/tools/art/wand.webp")
+	else:
+		source=preload("res://scripts/meadows/meadow_tool_showcase.gd").visual(id)
+	if source==null:return null
+	var key:=source.get_instance_id()
+	if _tool_icon_bank.has(key):return _tool_icon_bank[key]
+	var img:Image=source.get_image()
+	if img==null or img.is_empty():return source
+	if img.is_compressed():img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	var painted:=img.get_used_rect()
+	if not painted.has_area():return source
+	var cropped:=img.get_region(painted)
+	var edge:=maxi(painted.size.x,painted.size.y)
+	var pad:=maxi(8,roundi(edge*.035))
+	var side:=edge+pad*2
+	var square:=Image.create(side,side,false,Image.FORMAT_RGBA8)
+	square.fill(Color.TRANSPARENT)
+	square.blit_rect(cropped,Rect2i(Vector2i.ZERO,cropped.get_size()),Vector2i((side-cropped.get_width())/2,(side-cropped.get_height())/2))
+	var tex:=ImageTexture.create_from_image(square)
+	_tool_icon_bank[key]=tex
+	return tex
+
 func _build_preview(id:String,source:Script)->void:
 	var preview=source.new()
 	preview.name="ToolPreview_"+id

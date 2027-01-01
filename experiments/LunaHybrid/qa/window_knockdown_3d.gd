@@ -16,6 +16,8 @@ func test():
  host=Session.instantiate();host.preferences_path="user://window_down_qa_%s.cfg"%hz;DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
  root.add_child(host);current_scene=host;await frames(hz/2)
  w=host.world;g=w.gameplay;ui=g.hud;p=g.pockets
+ # Repeat-route fixture: knowledge only, never grants cursor authority.
+ g.direct_hack.discoveries.cursor=true;g.direct_hack.discoveries.interface=true
  for b:RigidBody3D in g.foxes.values():b.capture()
  var rid:RID=w.player.get_rid();var model:Node3D=w.girl;var hp:float=g.health
  set_luna(Vector2(640,455));await frames(hz/2)
