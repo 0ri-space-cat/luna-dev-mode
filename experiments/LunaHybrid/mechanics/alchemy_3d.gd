@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["MORI","ELECTRO","ICE","CHILL","HYDRO","ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -118,6 +118,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="MORI"):return Color("#a49ab8")
 	if effects.any(func(e):return e.id=="ELECTRO"):return Color("#ffe783")
 	if effects.any(func(e):return e.id=="ICE"):return Color("#83c8f3")
 	if effects.any(func(e):return e.id=="CHILL"):return Color("#c1e9ff")
@@ -145,7 +146,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -192,11 +193,30 @@ func _clear(body:Node3D):
 	var s:Dictionary=state[key];s.regen=0.
 	_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s)
 	if s.has("baseline"):s.remaining=0.
+func _mori_eligible(body:Node3D)->bool:
+	# F6 targets living non-player forms; this slice has no temporary-life
+	# objects, NPCs or resurrection fake. Preserve the existing editor law.
+	if body==world.player or not _alive(body) or not "entity_id" in body or gameplay.foxes.get(body.entity_id)!=body or body.held or body.hand_carried or body.mounted or body.earth_encased:return false
+	var s:Dictionary=state.get(body.get_instance_id(),{})
+	return not s.has("baseline") or _can_resize(body,float(s.baseline))
+func _mori(body:Node3D)->bool:
+	if not _mori_eligible(body) or not body.apply_changes({"alive":false}):return false
+	# End temporary *living* effects without a second death, deletion or
+	# artificial zero-health hit. The ordinary authored identity remains.
+	_clear(body)
+	var key:=body.get_instance_id();var s:Dictionary=state.get(key,{})
+	if s.has("baseline"):
+		_set_goal(body,float(s.baseline));body.remove_meta("alchemy_size_active");_forget_size(s)
+	state.erase(key)
+	body.music_sleep_remaining=0.;body.music_goal=Vector3.INF;body.illusion_goal=Vector3.INF
+	body.pursuit.clear();body.pursuit.social_shove_cooldown=0.;body._end_joy()
+	return true
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
 	var result:Dictionary={"ok":true}
 	for effect in effects:
 		if effect.id=="WORLD_HASTE" and body!=world.player:return {}
+		if effect.id=="MORI" and not _mori_eligible(body):return {}
 		if effect.id=="SHIFT":
 			var dest:=_shift_destination(body)
 			if not dest.is_finite():return {}
@@ -232,6 +252,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"CHILL":_chill(body,float(e.value))
 			"ICE":_ice(body,float(e.value),thrown)
 			"ELECTRO":electro.pulse(body,at,int(e.value))
+			"MORI":return _mori(body)
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))

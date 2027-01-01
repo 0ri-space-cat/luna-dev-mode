@@ -326,7 +326,7 @@ func spell_contact(spell:int,axis:Vector3):
 		2:damage(8);sim_impulse(axis.normalized()*.20)
 		3:sim_impulse(axis.normalized()*2.2+Vector3.UP*.34)
 		12:
-			if stored or hp<=0 or get_parameter("asleep"):return
+			if stored or hp<=0 or not bool(record.get_parameter("alive")) or get_parameter("asleep"):return
 			if not is_instance_valid(joy_fx):
 				joy_fx=preload("res://mechanics/element_love_3d.gd").new()
 				add_child(joy_fx)
@@ -345,7 +345,7 @@ func _present_joy(dt:float):
 	if not is_instance_valid(joy_fx):return
 	joy_fx.age+=dt
 	var t:float=joy_fx.age
-	if t>=JOY_SECONDS or hp<=0 or get_parameter("asleep"):
+	if t>=JOY_SECONDS or hp<=0 or not bool(record.get_parameter("alive")) or get_parameter("asleep"):
 		_end_joy()
 		return
 	# The creature keeps its true velocity, scale, behaviour and collider.
@@ -537,7 +537,7 @@ func _physics_process(real_dt:float):
 		if hand_carried:model.motion_pose(phase,0.,phase_time,0.,1.,0.,dt,Vector3.ZERO,false)
 		else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
 		if not window_knockdown.active() and not hand_carried and model.has_method("present_window_brace") and not window_brace.is_zero_approx():model.present_window_brace(window_brace)
-		if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
+		if (bool(get_parameter("asleep")) or not bool(record.get_parameter("alive"))) and model.has_method("present_sleep"):model.present_sleep()
 		if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)
 		_present_joy(dt)
 		if window_knockdown.active() and not hand_carried and model.has_method("present_knockdown"):model.present_knockdown(window_knockdown,global_position.y)
