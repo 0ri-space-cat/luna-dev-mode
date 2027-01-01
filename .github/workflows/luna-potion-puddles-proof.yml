@@ -1,0 +1,116 @@
+name: Native potion liquid proof
+on:
+  push:
+    branches: [experiment/luna-potion-puddles-proof-elio]
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+      - name: Godot 4.8 official
+        shell: bash
+        run: |
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb mesa-utils libgl1-mesa-dri
+      - name: Import and native proof
+        shell: bash
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_MODULE_FPS: ${{ matrix.fps }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+          LUNA_PUDDLE_PROOF: ${{ runner.temp }}/puddle-proof
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          mkdir -p "$LUNA_PUDDLE_PROOF"
+          godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          "$godot" --headless --editor --path . --import --quit > "$LUNA_PUDDLE_PROOF/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR: Parse Error|Failed to load script' "$LUNA_PUDDLE_PROOF/import.log"; then exit 1; fi
+          set -o pipefail
+          timeout 420 xvfb-run -a -s '-screen 0 1280x720x24' "$godot" --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://qa/alchemy_puddles_3d.gd > "$LUNA_PUDDLE_PROOF/native.log" 2>&1 &
+          proof_pid=$!
+          while kill -0 "$proof_pid" 2>/dev/null; do
+            if grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error' "$LUNA_PUDDLE_PROOF/native.log"; then
+              kill "$proof_pid" 2>/dev/null || true
+              wait "$proof_pid" || true
+              cat "$LUNA_PUDDLE_PROOF/native.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          wait "$proof_pid" || { cat "$LUNA_PUDDLE_PROOF/native.log"; exit 1; }
+          cat "$LUNA_PUDDLE_PROOF/native.log"
+          grep -q '^PASS native lab Eterna real throw/contact' "$LUNA_PUDDLE_PROOF/native.log"
+          grep -q '^PASS actual authored wall ray' "$LUNA_PUDDLE_PROOF/native.log"
+          test "$(find "$LUNA_PUDDLE_PROOF" -name '*.png' | wc -l)" -eq 5
+          if grep -E 'SCRIPT ERROR|Assertion failed|Parse Error' "$LUNA_PUDDLE_PROOF/native.log"; then exit 1; fi
+      - name: Existing alchemy and portable pocket regressions
+        if: matrix.fps == 30
+        shell: bash
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_MODULE_FPS: ${{ matrix.fps }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+          LUNA_PUDDLE_PROOF: ${{ runner.temp }}/puddle-proof
+        run: |
+          set -o pipefail
+          godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          timeout 200 "$godot" --headless --path . --script res://qa/alchemy_effects_3d.gd 2>&1 | tee "$LUNA_PUDDLE_PROOF/alchemy-existing.log"
+          grep -q '^PASS real F5 64 canonical formulas' "$LUNA_PUDDLE_PROOF/alchemy-existing.log"
+          ! grep -E 'SCRIPT ERROR|Assertion failed|Parse Error' "$LUNA_PUDDLE_PROOF/alchemy-existing.log"
+          timeout 240 "$godot" --headless --path . --script res://qa/portable_profile_pockets_3d.gd 2>&1 | tee "$LUNA_PUDDLE_PROOF/pockets-existing.log"
+          grep -q '^PASS real starting/created consumption' "$LUNA_PUDDLE_PROOF/pockets-existing.log"
+          ! grep -E 'SCRIPT ERROR|Assertion failed|Parse Error' "$LUNA_PUDDLE_PROOF/pockets-existing.log"
+      - name: Console, portable wand and gravity regressions
+        if: matrix.fps == 30
+        shell: bash
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_MODULE_FPS: ${{ matrix.fps }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+          LUNA_HOOK_SHELL: ${{ matrix.shell }}
+          LUNA_PUDDLE_PROOF: ${{ runner.temp }}/puddle-proof
+        run: |
+          set -o pipefail
+          godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          check() {
+            local name="$1" marker="$2"
+            local log="$LUNA_PUDDLE_PROOF/$name.log"
+            timeout 240 "$godot" --headless --path . --script "res://qa/$name.gd" > "$log" 2>&1 &
+            local pid=$!
+            while kill -0 "$pid" 2>/dev/null; do
+              if grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error' "$log"; then
+                kill "$pid" 2>/dev/null || true
+                wait "$pid" || true
+                cat "$log"
+                return 1
+              fi
+              sleep 2
+            done
+            wait "$pid" || { cat "$log"; return 1; }
+            cat "$log"
+            grep -q "$marker" "$log"
+            ! grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error' "$log"
+          }
+          check notebook_console_3d '^PASS original Yuki console'
+          check notebook_console_species_3d '^PASS F6 actual global SET arcades'
+          check portable_profile_wands_3d '^PASS real Lake dip'
+          check wand_native_clearance_3d '^PASS actual wand low-ceiling reject'
+          check gravity_physical_items_3d '^PASS real physical remote and donut'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: puddles-native-${{ matrix.fps }}-shell${{ matrix.shell }}
+          path: ${{ runner.temp }}/puddle-proof
