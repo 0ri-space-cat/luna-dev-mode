@@ -834,10 +834,10 @@ func draw_hud_contact_outline(id:String,rect:Rect2,phase:float)->void:
 			for step in 13:
 				var angle:=PI+corner*PI*.5+float(step)/12.*PI*.5
 				points.append(centers[corner]+Vector2.from_angle(angle)*radius)
-	var hovered:=hit(owner_view._pointer_for_action())==id
+	var ink:=preload("res://rendering/pink_rain_profile_3d.gd").editor_ink(phase*3.2)
+	ink.a=.90
 	for i in points.size():
-		var ink:=Color.from_hsv(fposmod(phase+float(i)/points.size(),1.),.55,1.,.45 if hovered else .30)
-		draw_line(points[i],points[(i+1)%points.size()],ink,maxf(1.,1.65*k),true)
+		draw_line(points[i],points[(i+1)%points.size()],ink,maxf(2.,3.1*k),true)
 
 
 func anchor_for(id: String) -> Vector2:

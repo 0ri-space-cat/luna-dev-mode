@@ -29,8 +29,15 @@ var inks:Array[MeshInstance3D]=[]
 var outline:Node
 var last_target:=""
 var feedback:Node
+var last_bonk:Dictionary={}
+var last_bonk_failure:Dictionary={}
+var recovery_left:=0.
+var recovery_target:=Vector3.INF
+var recovery_self:=false
+var bonk=preload("res://mechanics/hack_bonk_3d.gd").new()
 func setup(g:Node):
 	game=g;name="DirectHack";process_mode=Node.PROCESS_MODE_ALWAYS
+	bonk.setup(g)
 	if is_instance_valid(game.world.shell_host):flags["WINDOW_LIMIT"]=true
 	feedback=preload("res://mechanics/wand_hack_feedback_3d.gd").new();add_child(feedback);feedback.setup(g)
 	outline=preload("res://mechanics/wand_selection_outline_3d.gd").new();add_child(outline);outline.setup(g)
@@ -163,20 +170,17 @@ func _stamp(row:Dictionary):
 	pending=row.duplicate();pending.elapsed=0.;pending.token=game.wands.hack_wand_token();pending.stage=game.world.stage.get_instance_id();pending.reset=game.world.reset_count;pending.anchor=game.world.player.global_position
 	_bind_hud_item(pending)
 	game.click_goal=Vector3.INF;game.click_run=false
+	recovery_left=0.
+	if row.kind!="hud_mouse":bonk.begin()
+	if row.kind=="cursor" and is_instance_valid(feedback.cursor_feedback):feedback.cursor_feedback.begin()
 func begin_e()->bool:
 	if not controls():return false
 	e_down=true
 	var row:=_choose()
 	if row.is_empty():return false
 	_stamp(row)
-	if float(row.duration)==INSTANT:
-		# Same real target and authority, but normal physical hacks open on the
-		# very press. No wind-up or extra frame before the approved RGB pulse.
-		if not _valid_pending():cancel();return true
-		var at:Vector3=row.body.global_position
-		if row.kind=="body":at+=Vector3.UP*.45
-		game.show_tool(at)
-		_finish()
+	# Physical E starts the action immediately. The normal strike itself,
+	# not a hidden wind-up timer, supplies the contact event.
 	return true
 func begin_self()->bool:
 	if not controls() or not e_down or not _choose().is_empty():return false
@@ -186,6 +190,8 @@ func self_progress()->float:
 	if pending.get("kind","")=="self_mouse":return clampf(float(pending.elapsed)/SYSTEM_HOLD,0.,1.)
 	return -1.
 func cancel():
+	bonk.reset()
+	if not feedback.active() and is_instance_valid(feedback.cursor_feedback):feedback.cursor_feedback.stop()
 	_finish_drag(false)
 	pending.clear();mouse_candidate.clear();mouse_down=false;hud_down=false;hud_press.clear()
 	_clear_hud_ink()
@@ -265,7 +271,7 @@ func system_lease_valid(id:String)->bool:
 		return is_instance_valid(host) and host.frame_runtime.available() and (cursor_enabled() if bool(lease.get("remote",false)) else _frame_contact().is_finite())
 	return true
 func _finish():
-	var row:=pending.duplicate();pending.clear();_clear_ink();_clear_hud_ink()
+	var row:=pending.duplicate();pending.clear();_clear_ink();_clear_hud_ink();bonk.active=false
 	if row.kind=="hud_mouse":hud_press["finished"]=true
 	match String(row.kind):
 		"body":_open_body(row.body,false)
@@ -459,23 +465,63 @@ func route_hud(e:InputEvent)->bool:
 	_bind_hud_item(hud_press)
 	return true
 func _flash_hud(id:String):
-	hud_flash=.32;game.hud._hud_contact_previews.assign([id]);game.hud._hud_contact_phase=.50
+	hud_flash=.32;game.hud._hud_contact_previews.assign([id]);game.hud._hud_contact_phase=0.
 	game.hud.hud.queue_redraw()
 func _clear_hud_ink():
 	hud_flash=0.
 	if is_instance_valid(game) and is_instance_valid(game.hud):
 		game.hud._hud_contact_previews.clear();game.hud.hud.queue_redraw()
+func hack_drive(raw:Vector2,dt:float)->Variant:
+	if pending.is_empty() or not bonk.active:return null
+	if raw.length_squared()>.01:
+		cancel();return raw
+	if bonk.physical(pending):return bonk.drive(pending,dt)
+	if pending.kind in ["hud","cursor"] and pending.elapsed>=pending.duration-.72 and pending.elapsed<pending.duration-.20:
+		var cam:Camera3D=game.world.camera
+		var pos:Vector3=game.world.player.global_position+Vector3.UP*.12
+		var screen:Vector2=cam.unproject_position(pos)
+		var delta:Vector2=pending.point-screen
+		var desired:=maxf(10.,_screen_reach()*.43)
+		if delta.length()>desired:
+			var ro:Vector3=cam.project_ray_origin(pending.point)
+			var rd:Vector3=cam.project_ray_normal(pending.point)
+			if absf(rd.y)>.01:
+				var at:Vector3=ro+rd*((pos.y-ro.y)/rd.y)
+				var planar:=Vector2(at.x-pos.x,at.z-pos.z)
+				return planar.normalized()*clampf((delta.length()-desired)/_screen_reach()*1.8,.18,.65)
+	return Vector2.ZERO
+func pose_hack(dt:float)->bool:
+	if not pending.is_empty() and bonk.active:return bonk.present(pending,dt)
+	if recovery_left>0. and authority() and game.hud.editor.visible and recovery_target.is_finite():
+		recovery_left=maxf(0.,recovery_left-dt)
+		var strength:=smoothstep(0.,.18,recovery_left)
+		game.grip.hack_bonk_pose(game.world.girl,recovery_target,strength,1.,recovery_self)
+		game.tool_blend=strength
+		return true
+	recovery_left=0.
+	return false
 func tick(dt:float):
 	if pending.is_empty():return
 	if not _valid_pending():cancel();return
 	pending.elapsed+=dt
-	if pending.kind=="body":
-		_set_ink(pending.body);game.show_tool(pending.body.global_position+Vector3.UP*.45)
-	elif pending.kind in ["tool","food","door"]:
-		_set_ink(pending.body);game.show_tool(pending.body.global_position)
+	if pending.kind=="body":_set_ink(pending.body)
+	elif pending.kind in ["tool","food","door"]:_set_ink(pending.body)
 	elif pending.kind=="hud":
-		game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod(pending.elapsed*.70,1.)
-	if pending.elapsed>=pending.duration:_finish()
+		game.hud._hud_contact_previews.assign([pending.id]);game.hud._hud_contact_phase=fposmod(pending.elapsed/3.2,1.)
+	if pending.kind=="hud_mouse":
+		if pending.elapsed>=pending.duration:_finish()
+		return
+	if bonk.hit_ready:
+		last_bonk={"id":pending.id,"error":bonk.hit_distance,"contact":bonk.hit_point,"pose":bonk.pose.duplicate(true),"elapsed":pending.elapsed}
+		var recovering_self:bool=pending.kind in ["self_e","self_mouse"]
+		var recovering_point:Vector3=bonk.hit_point
+		_finish()
+		if game.hud.editor.visible:recovery_left=.18;recovery_target=recovering_point;recovery_self=recovering_self
+		return
+	if bonk.hit_failed or (bonk.physical(pending) and pending.elapsed>1.3) or (not bonk.physical(pending) and pending.elapsed>pending.duration+.10):
+		last_bonk_failure={"id":pending.id,"error":bonk.hit_distance,"contact":bonk.hit_point,"pose":bonk.pose.duplicate(true),"elapsed":pending.elapsed,"screen":pending.get("point",Vector2.INF)}
+		cancel()
+
 func _clear_ink():
 	if is_instance_valid(outline):outline.stop()
 	inks.clear();highlighted=null
@@ -489,6 +535,7 @@ func begin_editor_feedback(id:String):
 		outline.reset_clock()
 		if is_instance_valid(feedback.target):_set_ink(feedback.target)
 func end_editor_feedback():
+	recovery_left=0.
 	if is_instance_valid(feedback):feedback.stop()
 	_clear_ink();_clear_hud_ink()
 func _process(dt:float):
@@ -510,7 +557,7 @@ func _process(dt:float):
 	if feedback.active():
 		_set_ink(feedback.target)
 		if _is_hud_hack_id(feedback.editor_id):
-			game.hud._hud_contact_previews.assign([feedback.editor_id]);game.hud._hud_contact_phase=fposmod(game.hud._hud_contact_phase+dt*.70,1.);game.hud.hud.queue_redraw()
+			game.hud._hud_contact_previews.assign([feedback.editor_id]);game.hud._hud_contact_phase=fposmod(game.hud._hud_contact_phase+dt/3.2,1.);game.hud.hud.queue_redraw()
 		return
 	if not drag.is_empty():
 		if not _drag_still_valid():cancel()

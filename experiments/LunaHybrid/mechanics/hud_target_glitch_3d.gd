@@ -35,7 +35,7 @@ func begin(target:String)->bool:
  _sync_children()
  overlay=TextureRect.new();overlay.name="ActualHudTargetRGB";overlay.mouse_filter=Control.MOUSE_FILTER_IGNORE;overlay.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
  overlay.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;overlay.texture=capture.get_texture();overlay.position=bounds.position;overlay.size=bounds.size
- mat=ShaderMaterial.new();mat.shader=HUD_RGB;mat.set_shader_parameter("source_tex",capture.get_texture());overlay.material=mat;overlay.z_index=1
+ mat=ShaderMaterial.new();mat.shader=HUD_RGB;mat.set_shader_parameter("source_tex",capture.get_texture());mat.set_shader_parameter("outline_width",3.0);overlay.material=mat;overlay.z_index=1
  hud.add_child(overlay);overlay.hide()
  age=0.;warm=2;painter.queue_redraw()
  return true
@@ -74,6 +74,7 @@ func step(dt:float):
  mat.set_shader_parameter("ghost",ghost)
  mat.set_shader_parameter("fade",fade)
  mat.set_shader_parameter("wash",(.79 if active_cel in [0,6] else .93)*fade)
+ mat.set_shader_parameter("outline_color",preload("res://rendering/pink_rain_profile_3d.gd").editor_ink(age))
 func stop():
  if is_instance_valid(hud):hud.set_hack_art_suppressed("")
  if is_instance_valid(overlay):

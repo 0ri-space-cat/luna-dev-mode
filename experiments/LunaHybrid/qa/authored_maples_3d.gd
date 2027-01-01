@@ -21,9 +21,9 @@ func near_tree(b:Node3D):
  await frames(hz/2);face(b.global_position-w.player.global_position);await frames(2)
  assert(g.ordinary_hack_reachable(b))
 func edit_tree(b:Node3D):
- await near_tree(b);tap(KEY_E)
- assert(ui.editor.visible and ui.editor.id==b.entity_id and g.direct_hack.pending.is_empty() and g.direct_hack.body_lease_valid(b))
- await frames(2)
+ await near_tree(b);tap(KEY_E);assert(g.direct_hack.pending.get("id","")==b.entity_id)
+ await frames(ceili(hz*1.25));assert(ui.editor.visible and ui.editor.id==b.entity_id and g.direct_hack.pending.is_empty() and g.direct_hack.body_lease_valid(b))
+ assert(g.direct_hack.last_bonk.id==b.entity_id and g.direct_hack.last_bonk.error<.12)
  assert(g.direct_hack.outline.active_for(b) and not g.direct_hack.outline.meshes().is_empty())
 func test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60

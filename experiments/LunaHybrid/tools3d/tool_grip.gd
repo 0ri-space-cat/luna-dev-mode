@@ -238,3 +238,51 @@ func slap_pose(girl:Node3D,heading:Vector3,angle:float,weight:float,low:bool,sho
 	else:restore(girl,true)
 	rig.force_update_all_bone_transforms()
 	return {"shoulder":girl.to_global(shoulder),"wrist":girl.to_global(wrist),"tip":girl.to_global(tip)}
+
+# Deliberate non-damaging wand tap: the existing rigid wand and real wrist
+# meet a chosen physical surface (or a projected system surface). No scale
+# stretching, fake contact, extra limbs, or magic aim pose.
+func hack_bonk_pose(girl:Node3D,contact:Vector3,raise_amount:float,swing_amount:float,self_bonk:bool)->Dictionary:
+	if not is_instance_valid(tool) or kind!="wand" or not hands.has("R"):return {}
+	var w:=clampf(raise_amount,0.,1.);var swing:=clampf(swing_amount,0.,1.)
+	var local:=girl.to_local(contact)
+	var rig:Skeleton3D=girl.rig
+	var low:=0. if self_bonk else 1.-smoothstep(.30,1.10,local.y)
+	if low>.01:
+		var feet:Dictionary={}
+		for side:String in ["L","R"]:feet[side]=rig.get_bone_global_pose(girl.joints["Foot"+side]).origin
+		var pelvis:Vector3=rig.get_bone_pose_position(girl.joints.Pelvis)
+		pelvis.y-=.50*low*w
+		rig.set_bone_pose_position(girl.joints.Pelvis,pelvis)
+		for side:String in ["L","R"]:
+			var sign_value:float=-1. if side=="L" else 1.
+			girl.solve(side,pelvis+Vector3.RIGHT*preload("res://luna/build.gd").HALF_WIDTH*sign_value,feet[side],0.)
+	girl.rot("Spine",(.36*low if not self_bonk else -.06)*w,-.04*w,0.)
+	girl.rot("ShoulderL",.12*w,-.19*w,.08*w)
+	girl.rot("ElbowL",-.24*w)
+	rig.force_update_all_bone_transforms()
+	var shoulder_i:int=girl.joints.ShoulderR;var elbow_i:int=girl.joints.ElbowR;var wrist_i:int=girl.joints.WristR
+	var shoulder:Vector3=rig.get_bone_global_pose(shoulder_i).origin
+	var arm_length:float=rig.get_bone_rest(elbow_i).origin.length()+rig.get_bone_rest(wrist_i).origin.length()
+	var scale_factor:float=HELD_SCALE.get(kind,.72)
+	var anchor:Vector3=hands["R"].get_meta("wrist_anchor")
+	var axis:Vector3=(WAND_EMITTER-anchor).normalized()
+	var rod_length:float=(WAND_EMITTER-anchor).length()*scale_factor
+	var direction:=shoulder.direction_to(local)
+	if direction.length_squared()<.001:direction=Vector3.UP
+	var wind_dir:=Vector3(.32,.94,-.10).normalized() if self_bonk else Vector3(.30,.88,-.36).normalized()
+	var wind_wrist:=shoulder+Vector3(.08,.38,-.055).normalized()*arm_length*.88
+	var contact_wrist:=local-direction*rod_length
+	var desired_wrist:=wind_wrist.lerp(contact_wrist,swing)
+	var desired_dir:=wind_dir.lerp(direction,swing).normalized()
+	if desired_dir.length_squared()<.001:desired_dir=direction
+	_arm(girl,"R",desired_wrist,w)
+	rig.force_update_all_bone_transforms()
+	var wrist:Vector3=rig.get_bone_global_pose(wrist_i).origin
+	var basis:=Basis(Quaternion(axis,desired_dir))
+	tool.basis=basis.scaled(Vector3.ONE*scale_factor)
+	tool.position=wrist-tool.basis*anchor
+	restore(girl,w<.08)
+	tool.visible=w>.08
+	rig.force_update_all_bone_transforms()
+	return {"shoulder":girl.to_global(shoulder),"wrist":girl.to_global(wrist),"tip":girl.to_global(tool.transform*WAND_EMITTER),"contact":contact}

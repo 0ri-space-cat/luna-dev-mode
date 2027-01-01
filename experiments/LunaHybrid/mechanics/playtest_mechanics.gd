@@ -1293,6 +1293,9 @@ func _portal_shot(screen:Vector2,slot:int):
 
 func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
 	if is_instance_valid(time_forward) and time_forward.active():return time_forward.drive(dt)
+	if is_instance_valid(direct_hack):
+		var hack_motion:Variant=direct_hack.hack_drive(raw,dt)
+		if hack_motion is Vector2:return hack_motion
 	if is_instance_valid(hud) and hud.map_drag.busy():return Vector2.ZERO
 	if is_instance_valid(flute) and flute.playing:return Vector2.ZERO
 	if is_instance_valid(phantom_wand) and phantom_wand.active():return Vector2.ZERO
@@ -1361,14 +1364,9 @@ func pose_tool(dt:float):
 		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
 		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 		return
-	var self_progress:float=direct_hack.self_progress() if is_instance_valid(direct_hack) else -1.
-	if self_progress>=0. and active_tool=="wand":
-		var amount:=smoothstep(0.,1.,self_progress)
-		var start:Vector3=world.player.global_position+world.girl.global_basis.z*1.30+Vector3.UP*.65*world.physical_size
-		var chest:Vector3=world.girl.to_global(Vector3(0.,1.17,.02))
-		tool_aim=start.lerp(chest,amount);tool_blend=amount;tool_show=0.
-		held_mesh.visible=amount>.08
-		grip.pose(world.girl,tool_aim,amount)
+	if is_instance_valid(direct_hack) and direct_hack.pose_hack(dt):
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,world.player.is_on_floor())
 		return
 	tool_show=maxf(0.,tool_show-dt)
 	if pull_held and is_instance_valid(pull_target):show_tool(_pull_point(pull_target))

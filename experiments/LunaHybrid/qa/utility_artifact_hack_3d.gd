@@ -32,9 +32,9 @@ func open_tool(id:String,editor_id:String)->RigidBody3D:
  face(-delta.normalized());motion(Vector2(1110,400));await frames(2)
  assert(g.direct_hack._artifact_candidates().all(func(row):return row.id!=id))
  face(delta.normalized());await frames(2)
- tap(KEY_E)
- assert(ui.editor.visible and ui.editor.id==editor_id and g.direct_hack.pending.is_empty() and g.direct_hack.utility_lease_valid(editor_id) and g.direct_hack.feedback.target==body)
- await frames(2)
+ tap(KEY_E);assert(g.direct_hack.pending.get("id","")==id)
+ await frames(ceili(hz*1.25));assert(ui.editor.visible and ui.editor.id==editor_id and g.direct_hack.pending.is_empty() and g.direct_hack.utility_lease_valid(editor_id) and g.direct_hack.feedback.target==body)
+ assert(g.direct_hack.last_bonk.id==id and g.direct_hack.last_bonk.error<.12)
  assert(body.get_rid()==rid)
  return body
 func take_tool(id:String,body:RigidBody3D):

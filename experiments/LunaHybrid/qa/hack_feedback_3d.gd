@@ -60,7 +60,10 @@ func test():
  await screenshot("01-before-hack")
  click(target(fox));await frames(2)
  assert(not ui.editor.visible and not fx.active() and not outline_on(fox))
- face(Vector3.RIGHT);tap(KEY_E)
+ face(Vector3.RIGHT);tap(KEY_E);assert(d.pending.get("id","")==fox.entity_id)
+ for i in ceili(hz*1.3):
+  if ui.editor.visible:break
+  await frames(1)
  assert(ui.editor.visible and ui.editor.id==fox.entity_id and d.pending.is_empty() and fx.active() and outline_on(fox) and not outline_on(turtle) and not outline_on(other))
  assert(d.outline.color.is_equal_approx(Profile.editor_ink(d.outline.clock)) and is_equal_approx(d.outline.radius,4.8))
  for m:MeshInstance3D in d.outline.meshes():assert((m.layers&d.outline.MASK_LAYER)!=0)

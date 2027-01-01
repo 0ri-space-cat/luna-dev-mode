@@ -36,6 +36,7 @@ class PanePulse extends Control:
 
 var game:Node
 var hud_glitch:Node
+var cursor_feedback:Node
 var target:Node3D
 var target_instance:=0
 var editor_id:=""
@@ -67,6 +68,7 @@ const GHOST_WIDTHS:=[.42,.51,.90]
 func setup(g:Node):
  game=g;name="WandHackFeedback"
  hud_glitch=preload("res://mechanics/hud_target_glitch_3d.gd").new();add_child(hud_glitch);hud_glitch.setup(game.hud.hud,self)
+ cursor_feedback=preload("res://mechanics/cursor_hack_feedback_3d.gd").new();add_child(cursor_feedback);cursor_feedback.setup(game,self)
  rng.seed=9143
 
 func _resolve(id:String)->Node3D:
@@ -148,7 +150,8 @@ func start(id:String)->bool:
  if target!=null:_begin_burst()
  else:
   repeat_wait=REPEAT_MAX
-  if is_instance_valid(hud_glitch):hud_glitch.begin(id)
+  if id=="PLAYER_CURSOR" and is_instance_valid(cursor_feedback):cursor_feedback.begin();cursor_feedback.burst()
+  elif is_instance_valid(hud_glitch):hud_glitch.begin(id)
  return true
 
 func _begin_burst():
@@ -238,6 +241,7 @@ func _end_burst():
 
 func active()->bool:return not editor_id.is_empty()
 func step(dt:float):
+ if is_instance_valid(cursor_feedback) and cursor_feedback.active():cursor_feedback.step(dt)
  if not active():return
  if not _valid():stop();return
  if pane_age>=0.:
@@ -258,6 +262,7 @@ func step(dt:float):
   if repeat_wait<=0.:_begin_burst()
 
 func stop():
+ if is_instance_valid(cursor_feedback):cursor_feedback.stop()
  if is_instance_valid(hud_glitch):hud_glitch.stop()
  _end_burst()
  if is_instance_valid(pane):pane.queue_free()
