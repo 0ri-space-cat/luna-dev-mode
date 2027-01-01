@@ -1,0 +1,65 @@
+name: Native dialogue 3D proof
+on:
+  push:
+    branches: [experiment/luna-dialogue-native-proof-elio]
+  workflow_dispatch:
+jobs:
+  dialogue:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+      - name: Native gameplay and capture
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_MODULE_FPS: ${{ matrix.fps }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -o pipefail
+          G=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          mkdir -p "$RUNNER_TEMP/dialogue-proof"
+          "$G" --headless --editor --import --quit 2>&1 | tee "$RUNNER_TEMP/dialogue-proof/import.log"
+          LUNA_DIALOGUE_PROOF="$RUNNER_TEMP/dialogue-proof" timeout 260 xvfb-run -a -s '-screen 0 1280x720x24' "$G" --rendering-method gl_compatibility --resolution 1280x720 --script res://qa/dialogue_3d.gd 2>&1 | tee "$RUNNER_TEMP/dialogue-proof/test.log"
+          grep 'PASS native dialogue six expressions' "$RUNNER_TEMP/dialogue-proof/test.log"
+          test "$(find "$RUNNER_TEMP/dialogue-proof" -name '*.png' | wc -l)" -eq 13
+          LUNA_DIALOGUE_STOP_PROOF="$RUNNER_TEMP/dialogue-proof" timeout 220 xvfb-run -a -s '-screen 0 1280x720x24' "$G" --rendering-method gl_compatibility --resolution 1280x720 --script res://qa/dialogue_stop_3d.gd 2>&1 | tee "$RUNNER_TEMP/dialogue-proof/stop.log"
+          grep 'PASS dialogue/STOP separate pause ownership' "$RUNNER_TEMP/dialogue-proof/stop.log"
+          test "$(find "$RUNNER_TEMP/dialogue-proof" -name '*.png' | wc -l)" -eq 16
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed' "$RUNNER_TEMP/dialogue-proof/stop.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed' "$RUNNER_TEMP/dialogue-proof/test.log"
+      - name: Native joint Superposition and White Void exclusivity
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_MODULE_FPS: ${{ matrix.fps }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          set -o pipefail
+          G=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          LUNA_DIALOGUE_SUPERPOSITION_PROOF="$RUNNER_TEMP/dialogue-proof" timeout 260 xvfb-run -a -s '-screen 0 1280x720x24' "$G" --rendering-method gl_compatibility --resolution 1280x720 --script res://qa/dialogue_superposition_3d.gd 2>&1 | tee "$RUNNER_TEMP/dialogue-proof/superposition-dialogue.log"
+          grep 'PASS dialogue Superposition exempt pause' "$RUNNER_TEMP/dialogue-proof/superposition-dialogue.log"
+          test "$(find "$RUNNER_TEMP/dialogue-proof" -name '*.png' | wc -l)" -eq 19
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed' "$RUNNER_TEMP/dialogue-proof/superposition-dialogue.log"
+          timeout 160 "$G" --headless --script res://qa/hourglass_superposition_3d.gd 2>&1 | tee "$RUNNER_TEMP/dialogue-proof/original-superposition.log"
+          grep 'PASS original superposition detent/calendar' "$RUNNER_TEMP/dialogue-proof/original-superposition.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed' "$RUNNER_TEMP/dialogue-proof/original-superposition.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dialogue-native-${{ matrix.fps }}-shell${{ matrix.shell }}
+          path: ${{ runner.temp }}/dialogue-proof
