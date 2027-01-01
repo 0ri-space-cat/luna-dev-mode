@@ -33,7 +33,6 @@ const Blueprint=preload("res://world/level_blueprint_3d.gd")
 var cave_scenery:Node3D
 const UnderlayerArt=preload("res://art/lake-underlayer-painted-v2.webp")
 const Presentation=preload("res://world/underlayer_presentation_3d.gd")
-const ART_SHORE:=[.4516,.4878,.5717,.5919,.6259,.6472,.6472,.6153,.5972,.5951,.5887,.5654,.5228,.4963]
 var underlayer_plate:MeshInstance3D
 var code_surfaces:Array[MeshInstance3D]=[]
 var projection_debug:=false
@@ -106,9 +105,7 @@ func setup(_camera:Camera3D):
 		cave_scenery=Scenery.new();add_child(cave_scenery);cave_scenery.setup(self,Blueprint.load_layout("res://world/levels/lake_structure.json"))
 	ripple=MeshInstance3D.new();var q:=PlaneMesh.new();q.size=Vector2(1.34,1.34);ripple.mesh=q
 	underlayer_plate=Presentation.make_plate(self,UnderlayerArt,Rect2(Vector2.ZERO,VIEW),-18.95)
-	var registration:=PackedVector3Array()
-	for i in PROFILE.size():registration.append(Vector3(PROFILE[i].x,PROFILE[i].y,ART_SHORE[i]))
-	underlayer_plate.material_override.set_shader_parameter("is_lake",true);underlayer_plate.material_override.set_shader_parameter("shore_map",registration)
+	underlayer_plate.material_override.set_shader_parameter("is_lake",true)
 	underlayer_plate.material_override.set_shader_parameter("shore_registration",preload("res://art/lake-shore-registration.png"))
 	underlayer_plate.material_override.set_shader_parameter("region_mask",preload("res://art/lake-underlayer-regions.png"))
 	wet_material=ShaderMaterial.new();wet_material.shader=preload("res://world/lake_ripple.gdshader")

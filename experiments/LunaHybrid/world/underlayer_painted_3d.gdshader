@@ -8,8 +8,8 @@ uniform bool meadow_water=false;
 uniform sampler2D shore_registration:filter_nearest,repeat_disable;
 uniform sampler2D extended_registration:filter_nearest,repeat_disable;
 #include "res://world/underlayer_art_code.gdshaderinc"
-// x, true physical shoreline Y in the projection, generated source Y.
-uniform vec3 shore_map[14];
+// Registration rows: smooth normal-art shoreline and generated source ridge.
+// The separate physical profile and bathymetry are never changed by this shader.
 float decode_shore(vec2 packed){vec2 q=round(packed*255.0);return (q.x*256.0+q.y)/65535.0;}
 vec2 shore_at(float x){
  int w=textureSize(shore_registration,0).x;
