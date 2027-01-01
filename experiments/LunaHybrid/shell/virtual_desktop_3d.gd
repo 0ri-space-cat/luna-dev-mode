@@ -4,6 +4,15 @@ extends Control
 ## not applications or a second version of Yuki’s notebook.
 const WALL: Texture2D = preload("res://assets/meadows_slice/ui/desktop/astral-sunrise.webp")
 const ICONS: Array[Texture2D] = [preload("res://assets/meadows_slice/ui/desktop/icon-game.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-notes.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-messages.webp"),preload("res://assets/meadows_slice/ui/desktop/icon-settings.webp")]
+const TEAR_FRAMES:Array[Texture2D]=[
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-00.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-01.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-02.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-03.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-04.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-05.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-06.png"),
+	preload("res://assets/meadows_slice/ui/desktop/tear/tear-07.png")]
 const NAMES := ["LUNA: DEV MODE","Заметки","Сообщения","Настройки"]
 const Pixel = preload("res://assets/meadows_slice/ui/font/Pixel.ttf")
 const INK := Color("#7650a8")
@@ -22,12 +31,22 @@ var _last_minute := -1
 var game_minimized := false
 var interaction_enabled := false
 var _window_chrome:=Control.new()
+var _tear_view:=TextureRect.new()
+var _tear_time:=0.
+var _tear_frame:=0
 
 func setup(owner: Control,_preferences_path: String) -> void:
 	host = owner
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_tear_view.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	_tear_view.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	_tear_view.stretch_mode=TextureRect.STRETCH_SCALE
+	_tear_view.texture=TEAR_FRAMES[0]
+	var tear_material:=ShaderMaterial.new();tear_material.shader=preload("res://assets/meadows_slice/ui/desktop/tear/tear-noise.gdshader")
+	tear_material.set_shader_parameter("wallpaper",WALL);_tear_view.material=tear_material
+	add_child(_tear_view)
 	_window_chrome.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	add_child(_window_chrome)
 	_window_chrome.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -57,6 +76,7 @@ func present(rect: Rect2,windowed: bool,minimized: bool=false) -> void:
 	visible=windowed
 	if not windowed and is_menu_open(): close_menu()
 	if is_menu_open():_place_menu()
+	_tear_view.position=tear_rect().position;_tear_view.size=tear_rect().size
 	var side := clampf(size.y*.094,42,76)
 	var gap := side*.20
 	var x := maxf(14,(size.x*.18-side)*.5)
@@ -162,7 +182,17 @@ func _open_game_settings() -> void:
 	if not hud.pause_menu.visible:hud.open_pause()
 	hud.pause_menu._show_settings(true)
 
+func tear_rect()->Rect2:
+	var extent:=Vector2(size.x*.18,size.x*.18*286./460.)
+	return Rect2(size*Vector2(.845,.64)-extent*.5,extent)
+func tear_contains(point:Vector2)->bool:
+	var r:=tear_rect()
+	return ((point-r.get_center())/(r.size*Vector2(.34,.27))).length_squared()<1.
 func _process(_delta:float)->void:
+	if visible:
+		_tear_time=fposmod(_tear_time+_delta,8./12.)
+		var next:=int(_tear_time*12.)%8
+		if next!=_tear_frame:_tear_frame=next;_tear_view.texture=TEAR_FRAMES[next]
 	if visible and is_instance_valid(host) and is_instance_valid(host.world):
 		var minute:int=host.world.gameplay.world_clock.minute_of_day()
 		if minute!=_last_minute:

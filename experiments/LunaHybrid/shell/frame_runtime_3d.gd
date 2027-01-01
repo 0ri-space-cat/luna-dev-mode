@@ -32,6 +32,17 @@ var drag_held:=false
 var drag_from_world:=false
 var drag_start:=Vector2.ZERO
 var drag_offset:=Vector2.ZERO
+var in_meta_test_space:=false
+var tear_fall:=-1.
+var tear_returning:=false
+var tear_cooldown:=0.
+var tear_from:=Vector2.ZERO
+var tear_destination:=Vector2.ZERO
+var tear_yaw:=0.
+var last_layout_size:=Vector2.ZERO
+var void_layer:Control
+var reverse_tear:TextureRect
+const Desktop=preload("res://shell/virtual_desktop_3d.gd")
 func setup(owner:Control):
  host=owner
  desktop_container=SubViewportContainer.new();desktop_container.name="OutsideLunaLayer"
@@ -47,13 +58,28 @@ func setup(owner:Control):
  desktop_stage=Node3D.new();desktop_stage.name="VirtualDesktopModelSpace";desktop_viewport.add_child(desktop_stage)
  desktop_camera=Camera3D.new();desktop_camera.name="VirtualDesktopCamera";desktop_camera.projection=Camera3D.PROJECTION_ORTHOGONAL
  desktop_camera.near=.1;desktop_camera.far=100.;desktop_stage.add_child(desktop_camera);desktop_camera.current=true
+ void_layer=Control.new();void_layer.name="MetaTestSpace";void_layer.mouse_filter=Control.MOUSE_FILTER_IGNORE;void_layer.z_index=8
+ host.add_child(void_layer);void_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);void_layer.hide()
+ var noise:=ColorRect.new();noise.mouse_filter=Control.MOUSE_FILTER_IGNORE;void_layer.add_child(noise);noise.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ var noise_mat:=ShaderMaterial.new();noise_mat.shader=preload("res://assets/meadows_slice/ui/desktop/tear/void-noise.gdshader");noise.material=noise_mat
+ reverse_tear=TextureRect.new();reverse_tear.mouse_filter=Control.MOUSE_FILTER_IGNORE;reverse_tear.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;reverse_tear.stretch_mode=TextureRect.STRETCH_SCALE
+ reverse_tear.texture=Desktop.TEAR_FRAMES[0];void_layer.add_child(reverse_tear)
+ var reverse_mat:=ShaderMaterial.new();reverse_mat.shader=preload("res://assets/meadows_slice/ui/desktop/tear/tear-noise.gdshader")
+ reverse_mat.set_shader_parameter("reverse",true);reverse_mat.set_shader_parameter("wallpaper",Desktop.WALL);reverse_tear.material=reverse_mat
  layout()
 func layout():
  if not is_instance_valid(desktop_container):return
  desktop_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ if is_instance_valid(reverse_tear):reverse_tear.position=reverse_rect().position;reverse_tear.size=reverse_rect().size
  if outside:
   desktop_camera.size=maxf(.01,host.size.y*units_per_pixel)
-  outer_point=_clamp_outside(outer_point);_position_model()
+  if last_layout_size.x>0. and last_layout_size.y>0. and last_layout_size!=host.size:
+   if tear_fall>=0.:
+    tear_from*=host.size/last_layout_size
+    tear_destination=reverse_rect().get_center() if tear_returning else host.desktop.tear_rect().get_center()
+   else:outer_point*=host.size/last_layout_size
+  if tear_fall<0.:outer_point=_clamp_outside(outer_point);_position_model()
+ last_layout_size=host.size
 func frame_rect()->Rect2:return Rect2(Vector2.ZERO,Vector2(host.game_viewport.size))
 func available()->bool:return is_instance_valid(host.world) and host.display_mode==host.WINDOWED and not host.minimized and not outside
 func border_at(point:Vector2)->bool:
@@ -127,7 +153,7 @@ func _clamp_outside(point:Vector2)->Vector2:
  var safe:=point.clamp(lo,hi)
  # Never clamp a physically outside foot into the game, including a
  # hacked giant model beside a narrow desktop margin (same F6 rule).
- if not host.minimized and not host.game_rect().has_point(point) and host.game_rect().has_point(safe):
+ if not in_meta_test_space and not host.minimized and not host.game_rect().has_point(point) and host.game_rect().has_point(safe):
   return point.clamp(Vector2(10.,82.),host.size-Vector2(10.,14.))
  return safe
 func _position_model():
@@ -180,10 +206,11 @@ func return_to_game(allow_reframe:=false,reason:="WALK")->bool:
  var reframe:=false
  if not at.is_finite() and allow_reframe:at=_safe_return(false);reframe=at.is_finite()
  if not at.is_finite():return false
- var yaw:float=w.girl.rotation.y
+ var yaw:float=tear_yaw if tear_fall>=0. else w.girl.rotation.y
  w.girl.reparent(w.player,false);w.girl.transform=inside_model_transform;w.girl.rotation.y=yaw;w.girl.reset_motion()
  w.player.collision_layer=player_layer;w.player.collision_mask=player_mask;w.player.show();w.player_outside=false
  outside=false;last_return=reason;drag_held=false;drag_from_world=false
+ in_meta_test_space=false;tear_fall=-1.;tear_cooldown=0.;void_layer.hide()
  g.spatial_wand._move_player(at)
  g.hud.show()
  desktop_viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED;desktop_container.hide()
@@ -195,7 +222,7 @@ func _desktop_hit_distance(point:Vector2)->float:
  var bounds:=Rect2(outer_point-Vector2(margins.x,margins.y),Vector2(margins.x+margins.z,margins.y+margins.w))
  return point.distance_to(point.clamp(bounds.position,bounds.end))
 func interact():
- if not outside:return
+ if not outside or in_meta_test_space or tear_fall>=0.:return
  if host.minimized:
   if _desktop_hit_distance(host.desktop.buttons[0].get_global_rect().get_center())<=32.:host.restore_window()
   return
@@ -203,6 +230,9 @@ func interact():
  if _desktop_hit_distance(host.window_buttons[1].get_global_rect().get_center())<=32.:host.minimize_window(true)
 func step(dt:float):
  if not outside or not is_instance_valid(host.world):return
+ reverse_tear.texture=Desktop.TEAR_FRAMES[host.desktop._tear_frame]
+ if tear_fall>=0.:_step_tear(dt);return
+ tear_cooldown=maxf(0.,tear_cooldown-dt)
  # A minimized fictional window pauses its world, not the Luna outside.
  if drag_held or host.desktop.is_menu_open() or host.get_tree().paused and not host.minimized:return
  var w:Node=host.world
@@ -215,8 +245,12 @@ func step(dt:float):
  phase=fposmod(phase+moved.length()/maxf(.05,w.LunaModel.Gait.cycle(0.)*w.girl.scale.x),1.)
  amount=move_toward(amount,clampf(speed/maxf(.05,w.WALK),0.,1.),dt*9.);age+=dt
  w.girl.motion_pose(phase,amount,age,0.,0.,0.,dt,moved/maxf(dt,.001),true)
- if not host.minimized and old_point.distance_to(outer_point)>.01 and host.game_rect().has_point(outer_point):
+ if old_point.distance_to(outer_point)<=.01:return
+ if in_meta_test_space:
+  if tear_cooldown<=0. and reverse_contains(outer_point):_begin_tear(true)
+ elif not host.minimized and host.game_rect().has_point(outer_point):
   return_to_game(false,"WALK")
+ elif tear_cooldown<=0. and host.desktop.tear_contains(outer_point):_begin_tear(false)
 
 func _can_cursor_drag()->bool:
  var g:Node=host.world.gameplay
@@ -231,6 +265,7 @@ func route_pointer(event:InputEventMouse)->bool:
  # Actual root-viewport pointer before the child container receives or
  # loses capture. Both independent cursor permissions are required.
  if outside:
+  if in_meta_test_space or tear_fall>=0.:return true
   if drag_held:
    if not _can_cursor_drag():cancel_desktop_drag();return true
    if event is InputEventMouseMotion:
@@ -266,3 +301,35 @@ func route_pointer(event:InputEventMouse)->bool:
  if not depart(event.position+offset,origin,"DRAG",true):d.cancel();return true
  drag_held=true;drag_from_world=true;drag_start=outer_point;drag_offset=offset
  return true
+
+func reverse_rect()->Rect2:
+ var extent:=Vector2(host.size.x*.18,host.size.x*.18*286./460.)
+ return Rect2(host.size*Vector2(.23,.66)-extent*.5,extent)
+func reverse_contains(point:Vector2)->bool:
+ var r:=reverse_rect()
+ return ((point-r.get_center())/(r.size*Vector2(.34,.27))).length_squared()<1.
+func _begin_tear(returning:bool):
+ if not outside or drag_held or tear_fall>=0.:return
+ tear_fall=0.;tear_returning=returning;tear_from=outer_point
+ tear_destination=reverse_rect().get_center() if returning else host.desktop.tear_rect().get_center()
+ tear_yaw=host.world.girl.rotation.y
+ void_layer.modulate.a=1. if returning else 0.;void_layer.show();reverse_tear.visible=returning
+ host.window_inertia.reset()
+func _step_tear(dt:float):
+ var model:Node3D=host.world.girl
+ tear_fall+=dt
+ var t:=clampf(tear_fall/1.05,0.,1.);var pull:=smoothstep(.10,.82,t)
+ outer_point=tear_from.lerp(tear_destination,pull)+Vector2(0.,-32.*sin(PI*pull))
+ _position_model()
+ # Weightless real joint pose, screen-normal twist and shrinking model,
+ # not an image or a second actor. Preserve original unscaled model.
+ model.motion_pose(phase,0.,age+tear_fall,0.,1.,0.,dt,Vector3.ZERO,false)
+ model.basis=(Basis(desktop_camera.global_basis.z,sin(PI*t)*.38)*Basis(Vector3.UP,tear_yaw)).scaled(captured_scale*maxf(.015,1.-pull*pull))
+ void_layer.modulate.a=1.-smoothstep(.65,1.,t) if tear_returning else smoothstep(.60,1.,t)
+ if t<1.:return
+ in_meta_test_space=not tear_returning;void_layer.visible=in_meta_test_space;void_layer.modulate.a=1.;reverse_tear.show()
+ outer_point=reverse_rect().get_center()+Vector2(160.,20.) if in_meta_test_space else host.desktop.tear_rect().get_center()+Vector2(-150.,0.)
+ outer_point=_clamp_outside(outer_point)
+ model.basis=Basis(Vector3.UP,tear_yaw).scaled(captured_scale);model.reset_motion();_position_model()
+ model.motion_pose(0.,0.,age,0.,0.,0.,dt,Vector3.ZERO,true)
+ tear_fall=-1.;tear_cooldown=.45;phase=0.;amount=0.
