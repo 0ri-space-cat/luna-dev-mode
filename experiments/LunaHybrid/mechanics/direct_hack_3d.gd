@@ -102,6 +102,7 @@ func _artifact_candidates()->Array[Dictionary]:
 			"wand","wand-copy":can=game.wands.can_edit(id)
 			"camera":can=game.camera_runtime._can_edit()
 			"gravity-gun":can=game._gravity_gun_edit_allowed()
+			"compass","hourglass":can=game._utility_hack_allowed(id)
 		if not can:continue
 		var screen:=_artifact_at(b)
 		if screen.is_finite():out.append({"kind":"tool","id":id,"body":b,"point":screen,"duration":COMPLEX})
@@ -207,6 +208,19 @@ func _open_hud(id:String,point:Vector2):
 	lease={"id":id,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 	game.hud.show_hack(id,spec,point)
 	if game.hud.editor.visible and game.hud.editor.id==id:_flash_hud(id)
+func _open_utility(row:Dictionary):
+	var id:String=row.id
+	if not game._utility_hack_allowed(id) or game.inventory.pointed_tool(row.point)!=id:return
+	var editor_id:String="GRAVITY_COMPASS" if id=="compass" else "HOURGLASS"
+	lease={"id":editor_id,"tool":id,"body":row.body,"instance":row.body.get_instance_id(),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	game.show_tool(row.body.global_position)
+	var spec:Dictionary=game._compass_spec() if id=="compass" else game._hourglass_spec()
+	game.hud.show_hack(editor_id,spec,row.point)
+func utility_lease_valid(id:String)->bool:
+	if not system_lease_valid(id) or not lease.has("tool"):return false
+	var body:Node3D=lease.get("body")
+	var tool:String=lease.tool
+	return is_instance_valid(body) and body.get_instance_id()==lease.instance and game.inventory.records.get(tool,{}).get("body")==body and game._utility_hack_allowed(tool)
 func system_lease_valid(id:String)->bool:
 	return owns_editor(id) and _same(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==id
 func _finish():
@@ -225,6 +239,7 @@ func _finish():
 				"wand","wand-copy":game.wands.open_other(row.point)
 				"camera":game.camera_runtime.try_open(row.point)
 				"gravity-gun":game._open_gravity_gun(row.point)
+				"compass","hourglass":_open_utility(row)
 func _pointed_body(screen:Vector2)->Node3D:
 	if game.hud.is_pointer_over_ui(screen):return null
 	var h:Dictionary=game.cursor_ray(screen,1|2|4)
@@ -435,6 +450,9 @@ func _process(dt:float):
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
 	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not authority()):cancel()
 	if not lease.is_empty() and lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP",CURSOR_ID] and not system_lease_valid(lease.id):
+		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
+		lease.clear()
+	if not lease.is_empty() and lease.id in ["GRAVITY_COMPASS","HOURGLASS"] and not utility_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()
 	var had_feedback:bool=feedback.active()

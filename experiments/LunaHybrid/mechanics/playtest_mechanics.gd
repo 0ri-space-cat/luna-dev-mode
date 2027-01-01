@@ -220,7 +220,7 @@ func _hourglass_spec()->Dictionary:
 	var fields:Array[Dictionary]=[{"id":"AFFECTS_LUNA","label":"AFFECTS_LUNA","caption_ru":"Влияет на Луну","kind":"bool","value":world_clock.affects_luna}]
 	var portrait:Texture2D=hud.tool_preview_texture("hourglass") if is_instance_valid(hud) else null
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/hourglass.webp")
-	return {"title":"Песочные часы","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
+	return {"title":"Песочные часы","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 
 func spawn_fox(at:Vector3,params:Dictionary={},paint:=FoxBody.COLOR_ORIGINAL,hue:float=-1.,species:="fox")->RigidBody3D:
 	var base:=floor_point(at)
@@ -390,7 +390,7 @@ func _compass_spec()->Dictionary:
 		fields.append({"id":k,"label":k,"caption_ru":{"AFFECTS_LUNA":"Влияет на Луну","AFFECTS_CREATURES":"Влияет на существ","AFFECTS_OBJECTS":"Влияет на предметы"}[k],"kind":"bool","value":gravity_groups[k]})
 	var portrait:Texture2D=hud.tool_preview_texture("compass") if is_instance_valid(hud) else null
 	if portrait==null:portrait=preload("res://assets/meadows_slice/ui/tools/showcase/compass.webp")
-	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
+	return {"title":"Гравитационный компас","portrait":portrait,"tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 # Calendar edits use the same physical developer-wand permission as self-hack.
 # While the editor owns the pause, recheck its exact physical wand and scene.
 func clock_hack_valid()->bool:
@@ -459,6 +459,7 @@ func apply_hack(id:String,values:Dictionary):
 			hud.editor.reject_value("REVERSE_PULL_THRESHOLD","Допустимый порог: 0–10.");return
 		_gravity_gun_editor=null;hud.close_hack();return
 	if id=="HOURGLASS":
+		if not direct_hack.utility_lease_valid(id):return
 		if values.is_empty():hud.close_hack();return
 		if values.size()!=1 or not values.has("AFFECTS_LUNA") or not values.AFFECTS_LUNA is bool:return
 		world_clock.affects_luna=values.AFFECTS_LUNA
@@ -486,6 +487,7 @@ func apply_hack(id:String,values:Dictionary):
 		if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
 		hud.close_hack();return
 	if id=="GRAVITY_COMPASS":
+		if not direct_hack.utility_lease_valid(id):return
 		for key:String in values:
 			if not gravity_groups.has(key) or not values[key] is bool:return
 		gravity_groups.merge(values,true);hud.close_hack();return
@@ -549,8 +551,9 @@ func remote_action(action:String,payload:Dictionary):
 func set_reverse_pull_threshold(value:Variant)->bool:
 	if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0. or float(value)>10.:return false
 	reverse_pull_threshold=float(value);return true
-func _gravity_gun_edit_allowed()->bool:
-	return self_hack.authority() and eyes_open() and not magic_held and not portals.player_transit.active() and not ride.busy() and not hand_carry.busy() and not camera_runtime.released_luna and not pockets.selected() and not pockets.busy() and inventory.dragging_id.is_empty() and wands._near_ground("gravity-gun",inventory.REACH)
+func _utility_hack_allowed(id:String)->bool:
+	return id in ["compass","hourglass","gravity-gun"] and self_hack.authority() and eyes_open() and not magic_held and not portals.player_transit.active() and not ride.busy() and not hand_carry.busy() and not camera_runtime.released_luna and not pockets.selected() and not pockets.busy() and inventory.dragging_id.is_empty() and wands._near_ground(id,inventory.REACH)
+func _gravity_gun_edit_allowed()->bool:return _utility_hack_allowed("gravity-gun")
 func _open_gravity_gun(screen:Vector2)->bool:
 	if inventory.pointed_tool(screen)!="gravity-gun":return false
 	if not _gravity_gun_edit_allowed():return true
@@ -1176,11 +1179,10 @@ func handle_input(e:InputEvent)->bool:
 				if pull_held:release_pull();return true
 				var pointed:=_point_pull(e.position)
 				if is_instance_valid(pointed):start_pull(pointed);return true
-			"compass":
-				if is_instance_valid(hud):hud.show_hack("GRAVITY_COMPASS",_compass_spec(),e.position);return true
-			"hourglass":
-				click_goal=Vector3.INF
-				if is_instance_valid(hud):hud.show_hack("HOURGLASS",_hourglass_spec(),e.position);return true
+			"compass","hourglass":
+				# Their ordinary rail/arc belongs to the HUD. A world click
+				# is not developer access to the carried artifact.
+				return true
 			"tamagotchi":start_capsule(e.position);return true
 	return false
 func _portal_shot(screen:Vector2,slot:int):

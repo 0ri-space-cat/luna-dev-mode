@@ -3,6 +3,7 @@ extends SceneTree
 const Meadow=preload("res://meadow.tscn")
 const Hud=preload("res://ui/meadows_slice/meadow_hud.gd")
 const Lake=preload("res://world/lake_stage.gd")
+const UtilityFixture=preload("res://qa/utility_hack_fixture.gd")
 const GROUPS:=["AFFECTS_LUNA","AFFECTS_CREATURES","AFFECTS_OBJECTS"]
 var w:Node
 var g:Node
@@ -33,9 +34,9 @@ func shot(name:String):
 	DirAccess.make_dir_recursive_absolute(proof)
 	assert(root.get_texture().get_image().save_png(proof.path_join(name+".png"))==OK)
 func set_groups(mask:int):
-	# The original physics window is opened via the live world input.
-	click(root.size*.5);await frames(2)
-	assert(ui.editor.visible and ui.editor.id=="GRAVITY_COMPASS")
+	# A carried compass does not open a secret on ordinary click.
+	click(root.size*.5);await frames(2);assert(not ui.editor.visible)
+	await UtilityFixture.open(self,"compass","GRAVITY_COMPASS")
 	for i in GROUPS.size():
 		var sw:CheckButton=ui.editor.controls[GROUPS[i]]
 		var desired:bool=bool(mask&(1<<i))
@@ -47,6 +48,7 @@ func set_groups(mask:int):
 	await frames(2)
 	assert(not ui.editor.visible)
 	for i in GROUPS.size():assert(g.gravity_groups[GROUPS[i]]==bool(mask&(1<<i)))
+	await UtilityFixture.pickup(self,"compass")
 func _test():
 	hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
 	Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720)

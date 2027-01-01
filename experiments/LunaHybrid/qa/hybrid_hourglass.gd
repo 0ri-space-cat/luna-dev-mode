@@ -2,6 +2,7 @@ extends SceneTree
 # Original F5 arc and hack input, real physics at full ordinary limits.
 const Meadow=preload("res://meadow.tscn")
 const Stage=preload("res://world/hybrid_stage.gd")
+const UtilityFixture=preload("res://qa/utility_hack_fixture.gd")
 const Hud=preload("res://ui/meadows_slice/meadow_hud.gd")
 var w:Node
 var g:Node
@@ -55,8 +56,8 @@ func walk(t:float)->float:
 func open_affects(value:bool):
 	var near:=Vector2(640,380)
 	assert(not ui.is_pointer_over_ui(near))
-	click(near);await frames(2)
-	assert(ui.editor.visible and ui.editor.id=="HOURGLASS")
+	click(near);await frames(2);assert(not ui.editor.visible)
+	await UtilityFixture.open(self,"hourglass","HOURGLASS")
 	await shot("02-original-hourglass-hack")
 	var sw:CheckButton=ui.editor.controls["AFFECTS_LUNA"]
 	if sw.button_pressed!=value:
@@ -64,6 +65,7 @@ func open_affects(value:bool):
 	assert(sw.button_pressed==value)
 	click(ui.editor.global_position+Vector2(226,ui.editor.size.y-41));await frames(2)
 	assert(not ui.editor.visible and g.world_clock.affects_luna==value)
+	await UtilityFixture.pickup(self,"hourglass")
 func put_fox_at(at:Vector3):
 	fox.capture();await frames(3)
 	assert(fox.release_at(at))
