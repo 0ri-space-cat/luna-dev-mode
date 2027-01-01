@@ -13,8 +13,9 @@ func transient_active()->bool:return active() or knockdown.balance>.01
 func add(delta_v:Vector3,body:CharacterBody3D=null,model:Node3D=null,stage:Node3D=null)->bool:
  if not delta_v.is_finite():return false
  var dv:=Vector3(delta_v.x,0.,delta_v.z)
- velocity=(velocity+dv).limit_length(maxf(MAX_SPEED,velocity.length()))
- return knockdown.add_shear(dv,body,model,stage)
+ var toppled:=knockdown.add_shear(dv,body,model,stage)
+ if toppled or knockdown.active():velocity=(velocity+dv).limit_length(maxf(MAX_SPEED,velocity.length()))
+ return toppled
 func before_drive(body:CharacterBody3D,dt:float):
  # Remove only the previous contribution before the normal walk controller.
  # The remaining body velocity already includes the ordinary slide solve.

@@ -2,13 +2,15 @@ extends RefCounted
 ## The authored F6 window acceleration law, sampled at physical ticks,
 ## not mouse event frequency. The 3D projection turns screen impulses into
 ## ground-plane world velocities. Only true title movement reaches this.
-const SPEED_CAP:=3200.
-const JOLT_CAP:=240.
+const Law=preload("res://mechanics/window_jolt_law.gd")
+const SPEED_CAP:=Law.SPEED_CAP
+const JOLT_CAP:=Law.JOLT_CAP
 var host:Control
 var pending:=Vector2.ZERO
 var speed:=Vector2.ZERO
 var last_world_jolt:=Vector3.ZERO
 var applied_count:=0
+var dizzy:Node3D
 func setup(owner:Control):host=owner
 func add_title_motion(delta:Vector2):
  if delta.is_finite():pending+=delta
@@ -37,8 +39,8 @@ func projected_jolt(pixels:Vector2)->Vector3:
 func step(dt:float):
  if not permitted() or not is_finite(dt) or dt<=0.:reset();return
  var motion:=pending;pending=Vector2.ZERO
- var next:=speed.lerp((motion/maxf(.001,dt)).limit_length(SPEED_CAP),1.-exp(-dt*24.))
- var jolt:Vector2=(speed-next)*.78;speed=next
+ var next:=Law.sample(speed,motion,dt)
+ var jolt:Vector2=Law.jolt(speed,next);speed=next
  last_world_jolt=Vector3.ZERO
  if jolt.length()<=2.:return
  last_world_jolt=projected_jolt(jolt.limit_length(JOLT_CAP))
@@ -57,6 +59,8 @@ func _delta(v:Vector3,jolt:Vector3,mass_value:float,grounded:bool)->Vector3:
  return (planar+jolt*sensitivity(mass_value,grounded)).limit_length(cap)-planar
 func _apply(jolt:Vector3):
  var w:Node=host.world;var g:Node=w.gameplay
+ if not is_instance_valid(dizzy):
+  dizzy=preload("res://mechanics/window_dizzy_fx_3d.gd").new();w.add_child(dizzy);dizzy.setup(w)
  if not w.player.has_meta("alchemy_sink_active") and not w.player_outside and g.world_clock.luna_scale()>0. and not g.ride.busy() and not g.hand_carry.busy():
   if w.window_slide.add(_delta(w.window_slide.velocity,jolt,g.luna_effective_mass(),w.player.is_on_floor()),w.player,w.girl,w.stage):
    g.cancel_pointer();g.click_goal=Vector3.INF;g.click_run=false;g.magic_held=false;w.jump_queued=false;w.magic_jump_kind=-1

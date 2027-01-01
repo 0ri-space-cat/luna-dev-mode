@@ -318,11 +318,12 @@ func take_comic_nudge(impulse:Vector3)->bool:
 	return true
 func take_window_jolt(dv:Vector3)->bool:
 	if not dv.is_finite() or dv.is_zero_approx() or stored or held or hand_carried or mounted or portal_pending() or in_stasis() or freeze or earth_encased or frozen>0. or has_meta("flora_rooted") or has_meta("alchemy_rooted") or has_meta("water_bubble") or not bool(record.get_parameter("alive")):return false
+	var owner:Node=get_parent()
+	if is_instance_valid(owner) and is_instance_valid(owner.world):window_knockdown.add_shear(dv,self,model,owner.world.stage)
+	if not window_knockdown.active():return false
 	sleeping=false;sim_impulse(dv*mass)
 	comic_nudge_grace=maxf(comic_nudge_grace,.30)
 	window_brace=(window_brace+dv).limit_length(2.8)
-	var owner:Node=get_parent()
-	if is_instance_valid(owner) and is_instance_valid(owner.world):window_knockdown.add_shear(dv,self,model,owner.world.stage)
 	return true
 func heal_body(value:int)->bool:
 	# Handheld care can heal while the same living body is stowed.
