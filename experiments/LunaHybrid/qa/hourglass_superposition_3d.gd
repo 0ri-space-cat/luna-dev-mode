@@ -12,10 +12,19 @@ func stop_secret():
 func place_roster():
  w.player.global_position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
  for b:RigidBody3D in g.foxes.values():b.capture()
+ await frames(3)
  var i:=0
  for b:RigidBody3D in g.foxes.values():
-  var at:Vector3=w.player.global_position+Vector3(cos(i*TAU/3.),0.,sin(i*TAU/3.))*1.18
-  at.y=w.stage.height_at(Vector2(at.x,at.z),-4.);assert(b.release_at(at));b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",true);i+=1
+  var placed:=false
+  for attempt in 24:
+   var angle:=i*TAU/3.+TAU*attempt/24.
+   var at:Vector3=w.player.global_position+Vector3(cos(angle),0.,sin(angle))*1.18
+   at.y=w.stage.height_at(Vector2(at.x,at.z),-4.)
+   if not w.stage.is_walkable(at) or w.stage.in_water(at) or not b.can_place(at,b.size_current):continue
+   if b.release_at(at):placed=true;break
+  assert(placed,"fixture cannot release %s at actual clear native point"%b.entity_id)
+  b.record.set_parameter("behavior_mode","IDLE");b.record.set_parameter("ai_enabled",true);i+=1
+  await frames(3)
  await frames(hz)
 func _test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
