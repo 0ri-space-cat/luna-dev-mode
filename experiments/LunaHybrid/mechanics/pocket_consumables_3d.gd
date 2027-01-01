@@ -106,7 +106,7 @@ func _clear_line(to:Vector3,body:RigidBody3D)->bool:
  return world.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 func _reachable(r:Dictionary)->bool:
  var b:RigidBody3D=r.body
- return r.slot<0 and is_instance_valid(b) and not b.freeze and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(b.linear_velocity.y)<.8 and Vector2(b.linear_velocity.x,b.linear_velocity.z).length()<.7 and _clear_line(b.global_position,b)
+ return r.slot<0 and is_instance_valid(b) and not b.has_meta("alchemy_rooted") and not b.freeze and b.visible and _same_region(b.global_position) and b.global_position.distance_to(world.player.global_position)<=REACH and absf(b.linear_velocity.y)<.8 and Vector2(b.linear_velocity.x,b.linear_velocity.z).length()<.7 and _clear_line(b.global_position,b)
 func pointed(screen:Vector2)->String:
  if not screen.is_finite():return ""
  var h:Dictionary=gameplay.cursor_ray(screen)

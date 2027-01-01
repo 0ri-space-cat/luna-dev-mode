@@ -278,7 +278,9 @@ func _physics_process(real_dt:float):
 	var input:=Vector2.ZERO if profile_staging else Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry):input=gameplay.hand_carry.filter_direction(input,dt)
-	if fallen_before:input=Vector2.ZERO;jump_queued=false
+	var rooted:=player.has_meta("alchemy_rooted")
+	if fallen_before or rooted:input=Vector2.ZERO;jump_queued=false
+	if rooted and is_instance_valid(gameplay):gameplay.click_goal=Vector3.INF;gameplay.click_run=false
 	last_input=input
 	var dir:=Vector3(input.x,0,input.y)
 	var active:=input.length_squared()>.001
@@ -318,6 +320,7 @@ func _physics_process(real_dt:float):
 	jump_queued=false
 	if is_instance_valid(gameplay):player.velocity=gameplay.reverse_pull_motion(player.velocity,dt)
 	window_slide.add_to_body(player)
+	if rooted:player.velocity.x=0.;player.velocity.z=0.
 	var prev:=player.position
 	var incoming:=player.velocity
 	# CharacterBody's sweep integrates the real solver delta. Keep canonical

@@ -176,7 +176,7 @@ func nearby_body()->String:
 
 func pickup(body_id:String)->bool:
 	if not is_wand_body(body_id):return false
-	if not _near_ground(body_id,EXCHANGE_REACH if duplicate_exists else inventory.REACH):return true
+	if not _near_ground(body_id,EXCHANGE_REACH if duplicate_exists else inventory.REACH) or inventory.records[body_id].body.has_meta("alchemy_rooted"):return true
 	var old:=retained_body
 	var carrying:bool=inventory.physical_carried(old)
 	var anchor:=Vector3.INF

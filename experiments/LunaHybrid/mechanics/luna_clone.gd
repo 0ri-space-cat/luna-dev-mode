@@ -100,7 +100,8 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	_step_size(dt)
 	var dest:=Vector3.INF
 	var running:=false
-	if window_slide.knockdown.active():pass
+	var rooted:=has_meta("alchemy_rooted")
+	if window_slide.knockdown.active() or rooted:pass
 	elif action=="BIRTH":
 		if age>=.85:dest=birth_exit
 		if position.distance_to(birth_exit)<.20:
@@ -166,6 +167,7 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 		var field:float=w.gameplay.gravity_for("AFFECTS_CREATURES") if is_instance_valid(w.gameplay) else 1.
 		velocity.y-=19.*gravity_scale_value*field*dt
 	window_slide.add_to_body(self)
+	if rooted:velocity.x=0.;velocity.z=0.
 	var previous:=position
 	var incoming:=velocity
 	velocity*=pace

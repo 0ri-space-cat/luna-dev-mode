@@ -194,7 +194,7 @@ func pick_pointed(screen:Vector2)->bool:
 	# An actual settled body within reach and unobstructed. A point on a
 	# far item consumes E in the existing pickup context, not another tool.
 	var sim_v:Vector3=body.linear_velocity/maxf(.1,float(r.pace))
-	if body.global_position.distance_to(world.player.global_position)>REACH or Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r) or not _clear_line(body.global_position):return true
+	if body.has_meta("alchemy_rooted") or body.global_position.distance_to(world.player.global_position)>REACH or Vector2(sim_v.x,sim_v.z).length()>.6 or absf(sim_v.y)>1.0 or not _grounded(r) or not _clear_line(body.global_position):return true
 	take_record(id)
 	ui.projection.carried=carried("wand")
 	gameplay.select_tool(id)

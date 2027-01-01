@@ -687,7 +687,7 @@ func release_pull():
 	if is_instance_valid(pull_fx):pull_fx.queue_free()
 	pull_fx=null
 func _pull_body_allowed(body:RigidBody3D)->bool:
-	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree() or active_tool!="gravity-gun" or not tool_is_carried("gravity-gun") or not eyes_open() or modal() or get_tree().paused or portals.player_transit.active() or door_runtime.busy() or ride.busy() or hand_carry.busy() or camera_runtime.released_luna or pockets.selected() or pockets.busy() or not inventory.dragging_id.is_empty() or not pockets.drag.is_empty() or (body.global_position.x>20.)!=(world.player.global_position.x>20.):return false
+	if world.player.has_meta("alchemy_rooted") or not is_instance_valid(body) or body.has_meta("alchemy_rooted") or body.is_queued_for_deletion() or not body.is_visible_in_tree() or active_tool!="gravity-gun" or not tool_is_carried("gravity-gun") or not eyes_open() or modal() or get_tree().paused or portals.player_transit.active() or door_runtime.busy() or ride.busy() or hand_carry.busy() or camera_runtime.released_luna or pockets.selected() or pockets.busy() or not inventory.dragging_id.is_empty() or not pockets.drag.is_empty() or (body.global_position.x>20.)!=(world.player.global_position.x>20.):return false
 	if body is FoxBody:
 		return _near(body) and foxes.get(body.entity_id)==body and not body.in_stasis() and not body.hand_carried and not body.mounted and body.frozen<=0. and not body.has_meta("flora_rooted") and not body.has_meta("water_bubble")
 	var r:=_pull_item_record(body)
@@ -836,7 +836,7 @@ func start_capsule(screen:Vector2):
 	if not capsule_flight.is_empty():return
 	var occupied:bool=is_instance_valid(capsule) and capsule.stored
 	var body:RigidBody3D=capsule if occupied else target_fox(screen)
-	if not is_instance_valid(body) or body.in_stasis() or (not occupied and (not _near(body) or not bool(body.get_parameter("alive")))):return
+	if not is_instance_valid(body) or body.in_stasis() or (not occupied and (body.has_meta("alchemy_rooted") or not _near(body) or not bool(body.get_parameter("alive")))):return
 	var aim:=aim_point(screen)
 	var landing:=floor_point(aim)
 	if occupied and (not landing.is_finite() or not body.can_place(landing,body.size_current) or landing.distance_to(world.player.global_position)>REACH*1.45):return
@@ -863,7 +863,7 @@ func _tick_capsule(dt:float):
 	if capsule_flight.release:
 		if b.release_at(dest):capsule=null
 	else:
-		if _near(b) and bool(b.get_parameter("alive")) and not b.in_stasis():release_pull();b.capture();capsule=b
+		if _near(b) and bool(b.get_parameter("alive")) and not b.in_stasis() and not b.has_meta("alchemy_rooted"):release_pull();b.capture();capsule=b
 	var e:=FX.new();add_child(e);e.burst(12,dest)
 	_cancel_ball()
 	hud.set_ball_occupied(is_instance_valid(capsule))

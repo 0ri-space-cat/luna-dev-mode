@@ -9,7 +9,7 @@ const Stage=preload("res://world/hybrid_stage.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
 const FX=preload("res://mechanics/spatial_fx.gd")
 const VIAL=preload("res://assets/meadows_slice/ui/inventory/items/potion.webp")
-const LIVE_EFFECTS:=["GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
+const LIVE_EFFECTS:=["ROOTS","GLOW","HEAL","REGEN","CLEAR","WIND","COSMO","SHRINK","GROW","PYRO","TEMPO","WORLD_HASTE","NIGHT","SLEEP","CHARM","RAGE","ENERGY","SHIFT"]
 const LOCAL_SLOW:=.55
 const LOCAL_FAST:=1.7
 const WORLD_HASTE_FACTOR:=2.0
@@ -27,6 +27,7 @@ const FLIGHT_RADIUS:=.055
 const WIND_REACH:=150.*Stage.UNIT
 const WIND_HEIGHT:=44.*Stage.UNIT
 var gameplay:Node
+var roots:Node3D
 var world:Node3D
 var panel:Control
 var layer:CanvasLayer
@@ -49,6 +50,7 @@ func setup(g:Node):
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	layer=CanvasLayer.new();layer.layer=64;add_child(layer);panel=LabPanel.new();layer.add_child(panel)
 	panel.recipe_changed.connect(_refresh);panel.brew_requested.connect(_request);panel.dismissed.connect(dismiss)
+	roots=preload("res://mechanics/alchemy_roots_3d.gd").new();add_child(roots);roots.setup(g)
 	rng.seed=18021
 	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
 	call_deferred("bind_pockets")
@@ -109,6 +111,7 @@ func _finish_brew(recipe:String,effects:Array):
 	gameplay.hud.hud.queue_redraw()
 func recipe_brewed(id:String)->bool:return learned.has(id)
 func dose_color(effects:Array)->Color:
+	if effects.any(func(e):return e.id=="ROOTS"):return Color("#b4df80")
 	if effects.any(func(e):return e.id=="GLOW"):return Color("#fff0ac")
 	if effects.any(func(e):return e.id=="HEAL" or e.id=="REGEN"):return Color("#e9add1")
 	if effects.any(func(e):return e.id=="PYRO"):return Color("#e69483")
@@ -131,7 +134,7 @@ func supports_dose(effects:Array)->bool:
 		if e.id not in LIVE_EFFECTS:return false
 	# A single clear cannot implicitly erase a simultaneous contradictory
 	# effect. Accept the schema's applicable combinations atomically.
-	if effects.any(func(e):return e.id in ["CLEAR","SHIFT"]) and effects.size()!=1:return false
+	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","ROOTS"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
 func _alive(body:Node3D)->bool:
@@ -171,6 +174,7 @@ func _heal_glimmer(body:Node3D):
 	get_tree().create_timer(.50,false).timeout.connect(func():if is_instance_valid(group):group.queue_free())
 func _clear(body:Node3D):
 	if is_instance_valid(gameplay.flora_spell):gameplay.flora_spell.release_body(body)
+	roots.release_body(body)
 	if body==world.player:world_haste_remaining=0.
 	var key:=body.get_instance_id()
 	if not state.has(key):return
@@ -198,6 +202,7 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 	return result
 func apply_dose(effects:Array)->bool:
 	if not gameplay.eyes_open() or gameplay.door_runtime.busy() or gameplay.phantom_wand.active() or gameplay.portals.player_transit.active() or gameplay.camera_runtime.released_luna:return false
+	if effects.size()==1 and effects[0].id=="ROOTS" and not world.player.is_on_floor():return false
 	var aim:Vector3=world.girl.global_basis.z
 	return _apply(world.player,effects,world.player.global_position,aim)
 func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)->bool:
@@ -211,6 +216,7 @@ func _apply(body:Node3D,effects:Array,at:Vector3,heading:Vector3,thrown:=false)-
 			"CLEAR":_clear(body)
 			"ENERGY":_start_energy(body,float(e.value))
 			"GLOW":_start_glow(body,float(e.value))
+			"ROOTS":roots.apply_at(body.global_position,float(e.value))
 			"SHIFT":_shift(body,plan.shift_destination)
 			"PYRO":_pyro(body,float(e.value))
 			"TEMPO":_start_tempo(body,float(e.value))
@@ -373,7 +379,12 @@ func _step_flights(dt:float):
 		if not f.bounced and body.get_meta("reflects_projectiles",false)==true and absf(hit.normal.y)<.6:
 			f.bounced=true;f.velocity=Vector3(f.velocity).bounce(hit.normal)*.66;f.pos=at+Vector3(hit.normal)*.025;f.node.global_position=f.pos;continue
 		last_launch_hit={"point":at,"target":body.get("entity_id") if "entity_id" in body else "terrain"}
-		if _alive(body):_apply(body,f.effects,at,f.heading,true)
+		if f.effects.size()==1 and f.effects[0].id=="ROOTS":
+			if _alive(body) or gameplay.registered_hack_clone(body) or not roots._record(body).is_empty():
+				roots.apply_at(roots.point_for(body,at),float(f.effects[0].value))
+			elif body is StaticBody3D and hit.normal.y>=.65:roots.apply_ground(at,float(f.effects[0].value))
+		elif _alive(body):_apply(body,f.effects,at,f.heading,true)
+		elif f.effects==[{"id":"CLEAR"}]:roots.release_body(body)
 		elif f.effects.size()==1 and f.effects[0].id=="WIND":_gust(at+Vector3.UP*.12,f.heading,null,int(f.effects[0].value))
 		elif f.effects.size()==1 and f.effects[0].id=="PYRO":gameplay.ice_ground.melt_at(at,.45)
 		elif f.effects.size()==1 and f.effects[0].id=="NIGHT":_night()
@@ -456,7 +467,7 @@ func _finish_burn(body:Node3D,s:Dictionary):
 func tick(dt:float):
 	if dt<=0.:return
 	world_haste_remaining=maxf(0.,world_haste_remaining-dt)
-	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt))
+	bind_pockets();_step_shift_visuals(dt);_step_flights(gameplay.world_clock.sim_delta(dt));roots.tick(dt)
 	for key in state.keys():
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue

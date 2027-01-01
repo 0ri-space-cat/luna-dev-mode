@@ -287,7 +287,7 @@ func take_comic_nudge(impulse:Vector3)->bool:
 	sim_impulse(impulse)
 	return true
 func take_window_jolt(dv:Vector3)->bool:
-	if not dv.is_finite() or dv.is_zero_approx() or stored or held or hand_carried or mounted or portal_pending() or in_stasis() or freeze or earth_encased or frozen>0. or has_meta("flora_rooted") or has_meta("water_bubble") or not bool(record.get_parameter("alive")):return false
+	if not dv.is_finite() or dv.is_zero_approx() or stored or held or hand_carried or mounted or portal_pending() or in_stasis() or freeze or earth_encased or frozen>0. or has_meta("flora_rooted") or has_meta("alchemy_rooted") or has_meta("water_bubble") or not bool(record.get_parameter("alive")):return false
 	sleeping=false;sim_impulse(dv*mass)
 	comic_nudge_grace=maxf(comic_nudge_grace,.30)
 	window_brace=(window_brace+dv).limit_length(2.8)
@@ -469,7 +469,7 @@ func _physics_process(real_dt:float):
 	var canonical:=sim_velocity()
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
-	if _portal_grace<=0. and comic_nudge_grace<=0. and not window_knockdown.active() and not held and not has_meta("lake_birth_active") and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and comic_nudge_grace<=0. and not window_knockdown.active() and not held and not has_meta("lake_birth_active") and not has_meta("flora_rooted") and not has_meta("alchemy_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		var social:=str(get_meta("alchemy_social",""))
 		if mode=="AUTO":
@@ -498,7 +498,7 @@ func _physics_process(real_dt:float):
 		sim_force(error.limit_length(3.)*mass*(26. if illusion_goal.is_finite() or music_goal.is_finite() else 40. if mode=="ATTACK" else 28. if mode in ["CHASE","FOLLOW","FLEE"] else 24. if species=="fox" else 12.))
 	else:
 		pursuit.clear()
-		if (frozen>0. or bool(get_parameter("asleep")) or has_meta("flora_rooted")) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
+		if (frozen>0. or bool(get_parameter("asleep")) or has_meta("flora_rooted") or has_meta("alchemy_rooted")) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
 	if window_knockdown.active():model.rotation.y=window_knockdown.yaw
 	elif hand_carried:
 		model.rotation.y=lerp_angle(model.rotation.y,hand_yaw,1.-exp(-dt*12.))
