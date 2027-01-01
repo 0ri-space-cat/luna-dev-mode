@@ -15,12 +15,28 @@ var world:Node3D
 var entries:Dictionary={}
 var metrics:Dictionary={}
 var seen:Dictionary={}
+# Candidate remains explicitly off in ordinary builds until author selection.
+var physical_profile:=0
+var physical_renderer:Node3D
+
+func set_physical_profile(value:int):
+	physical_profile=clampi(value,0,3)
+	if physical_profile==0 and is_instance_valid(physical_renderer):physical_renderer.suspend()
 
 func setup(w:Node3D):
 	world=w
 
 func update():
 	if not is_instance_valid(world.gameplay):return
+	if physical_profile>0:
+		if not is_instance_valid(physical_renderer):
+			physical_renderer=preload("res://rendering/physical_mesh_shadows_3d.gd").new();add_child(physical_renderer);physical_renderer.setup(world,self)
+		world.shadow.hide()
+		for e:MeshInstance3D in entries.values():e.hide()
+		metrics.clear()
+		physical_renderer.present(physical_profile)
+		return
+	if is_instance_valid(physical_renderer) and physical_renderer.current_profile!=0:physical_renderer.suspend()
 	seen.clear()
 	if not world.contact_shadows_enabled or world.stage.underlayer_visible:
 		world.shadow.hide()
