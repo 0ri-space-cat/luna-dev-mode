@@ -17,6 +17,9 @@ var natural_lid_index:=0
 var gait:RefCounted
 var secondary:RefCounted
 var last_foot_targets:Dictionary={}
+var down_contact_samples:Array[Dictionary]=[]
+var down_contact_built:=false
+static var down_contact_template:Array[Dictionary]=[]
 
 func _ready():
 	if has_node("LunaRig"):
@@ -38,6 +41,7 @@ func _ready():
 	gait=Gait.new(self)
 	secondary=Secondary.new(self)
 	pose(0.,0.,0.)
+	_prepare_down_contact()
 
 func rot(label:String,angle:float,roll:float=0.,yaw:=0.):
 	rig.set_bone_pose_rotation(joints[label],Quaternion.from_euler(Vector3(angle,yaw,roll)))
@@ -46,6 +50,9 @@ func reset_motion():
 	if is_instance_valid(gait):gait.reset()
 	if is_instance_valid(secondary):secondary.reset()
 	last_foot_targets.clear()
+	if is_instance_valid(rig) and joints.has("Pelvis"):
+		rot("Pelvis",0.)
+		rig.set_bone_pose_position(joints.Pelvis,Vector3.UP*Model.PELVIS)
 
 func motion_pose(phase:float,amount:float,time:float,run:float,air:float,rising:float,dt:float,velocity:Vector3,grounded:bool):
 	last_foot_targets=gait.update(dt,phase,run,velocity,grounded)
@@ -69,6 +76,94 @@ func present_window_brace(impulse:Vector3):
 		var shoulder:Quaternion=rig.get_bone_pose_rotation(joints[key])
 		rig.set_bone_pose_rotation(joints[key],shoulder*Quaternion.from_euler(Vector3(-.12*strength,0.,.20*strength*side)))
 
+# Samples are actual skinned vertices, not a drawn floor offset. Keep
+# regular samples plus the extreme vertices from each real mesh surface.
+# Each sample retains original weighted inverse-bind points. Built once
+# on first fall; only the real sampled geometry is evaluated during it.
+func _prepare_down_contact():
+	if down_contact_built:return
+	down_contact_built=true
+	if not down_contact_template.is_empty():
+		for row in down_contact_template:
+			var mesh:Node=rig.get_node_or_null(NodePath(row.name))
+			if is_instance_valid(mesh):down_contact_samples.append({"mesh":mesh,"points":row.points})
+		return
+	for child in rig.get_children():
+		if not child is MeshInstance3D or child.skin==null or child.mesh==null or child.name=="Wand":continue
+		for surface in child.mesh.get_surface_count():
+			var a:Array=child.mesh.surface_get_arrays(surface)
+			var vertices:PackedVector3Array=a[Mesh.ARRAY_VERTEX]
+			var bones:PackedInt32Array=a[Mesh.ARRAY_BONES]
+			var weights:PackedFloat32Array=a[Mesh.ARRAY_WEIGHTS]
+			if vertices.is_empty() or bones.is_empty():continue
+			var stride:=int(bones.size()/vertices.size())
+			var indices:Dictionary={}
+			var step:=maxi(1,ceili(float(vertices.size())/128.))
+			for j in range(0,vertices.size(),step):indices[j]=true
+			for axis:Vector3 in [Vector3.RIGHT,Vector3.LEFT,Vector3.UP,Vector3.DOWN,Vector3.FORWARD,Vector3.BACK,Vector3(1,1,1).normalized(),Vector3(-1,1,1).normalized(),Vector3(1,-1,1).normalized(),Vector3(1,1,-1).normalized()]:
+				var extreme:=-INF;var best:=0
+				for j in vertices.size():
+					var score:=vertices[j].dot(axis)
+					if score>extreme:extreme=score;best=j
+				indices[best]=true
+			for j:int in indices:
+				var skin_points:Array[Dictionary]=[]
+				for k in stride:
+					var v:=j*stride+k
+					if weights[v]<=.0001:continue
+					var bind:int=bones[v]
+					if bind<0 or bind>=child.skin.get_bind_count():continue
+					var bone:int=child.skin.get_bind_bone(bind)
+					if bone<0:bone=rig.find_bone(child.skin.get_bind_name(bind))
+					if bone>=0:skin_points.append({"bone":bone,"point":child.skin.get_bind_pose(bind)*vertices[j],"weight":weights[v]})
+				if not skin_points.is_empty():
+					down_contact_samples.append({"mesh":child,"points":skin_points})
+					down_contact_template.append({"name":String(child.name),"points":skin_points})
+func knockdown_contact_y()->float:
+	_prepare_down_contact();rig.force_update_all_bone_transforms()
+	var transforms:Array[Transform3D]=[]
+	for bone in rig.get_bone_count():transforms.append(rig.get_bone_global_pose(bone))
+	var floor_y:=INF
+	for sample in down_contact_samples:
+		if not is_instance_valid(sample.mesh) or not sample.mesh.is_visible_in_tree():continue
+		var point:=Vector3.ZERO
+		for weight in sample.points:point+=(transforms[weight.bone]*Vector3(weight.point))*float(weight.weight)
+		floor_y=minf(floor_y,point.y)
+	return floor_y
+func _down_rotate(key:String,angles:Vector3,mix_value:float):
+	var old:Quaternion=rig.get_bone_pose_rotation(joints[key])
+	rig.set_bone_pose_rotation(joints[key],old.slerp(Quaternion.from_euler(angles),mix_value))
+func present_knockdown(state:RefCounted):
+	var weights:Vector2=state.pose_weights()
+	var lie:=weights.x;var catch_pose:=weights.y
+	var side:float=state.side
+	var mix_value:=clampf(maxf(lie,catch_pose*.80),0.,1.)
+	if mix_value<=.001:return
+	var pelvis:Vector3=rig.get_bone_pose_position(joints.Pelvis)
+	pelvis.y=lerpf(pelvis.y,.36,lie)-.14*catch_pose*(1.-lie)
+	rig.set_bone_pose_position(joints.Pelvis,pelvis)
+	# Root remains upright in world coordinates. Pelvis, spine, neck,
+	# limbs and existing hat/hair hierarchy take the authored fall pose.
+	_down_rotate("Pelvis",Vector3(.06*catch_pose,0.,-side*(1.46*lie+.26*catch_pose)),1.)
+	_down_rotate("Spine",Vector3(.16,.06*side,.10*side),mix_value)
+	_down_rotate("Head",Vector3(-.14,-.12*side,.25*side),mix_value)
+	for s:int in [-1,1]:
+		var suffix:="L" if s<0 else "R"
+		var low:bool=s*side>0.
+		_down_rotate("Thigh"+suffix,Vector3(-(.48 if low else .72),0.,s*.13),mix_value)
+		_down_rotate("Shin"+suffix,Vector3(.90 if low else 1.15,0.,0.),mix_value)
+		_down_rotate("Foot"+suffix,Vector3(-.28,0.,.04*s),mix_value)
+		_down_rotate("Shoulder"+suffix,Vector3(-.42 if low else -.18,.13*s,s*(.63 if low else .41)),mix_value)
+		_down_rotate("Elbow"+suffix,Vector3(-.92 if low else -.65,0.,s*.12),mix_value)
+		_down_rotate("Wrist"+suffix,Vector3(.18,0.,s*.10),mix_value)
+	# The real bent knee/hand/hat/boot envelope determines floor clearance.
+	# During catch and recovery fade this anchor into normal planted gait.
+	var min_y:=knockdown_contact_y()
+	if is_finite(min_y):
+		pelvis=rig.get_bone_pose_position(joints.Pelvis)
+		pelvis.y+=clampf(.012-min_y,-.55,.55)*smoothstep(0.,.35,mix_value)
+		rig.set_bone_pose_position(joints.Pelvis,pelvis)
+
 func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
 	var a = phase*TAU
 	var swing = sin(a)
@@ -91,6 +186,7 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 			allowed=minf(allowed,cap)
 		pelvis.y=lerpf(allowed,pelvis.y,smoothstep(.04,.24,air))
 	rig.set_bone_pose_position(joints.Pelvis,pelvis)
+	rot("Pelvis",0.)
 	var breath = .008*sin(2.4*time)*(1.-amount)
 	rig.set_bone_pose_position(joints.Spine,Vector3.UP*(1.04-Model.PELVIS+breath))
 	rot("Spine",-.035+amount*(.065+.150*run)*(1.-air)-.10*air*rising+.012*sin(2.4*time)*(1.-amount),.074*amount*swing*(1.-air)+.017*sin(time*1.6)*(1.-amount),.15*amount*cos(a-.25)*(1.-air))

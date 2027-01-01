@@ -100,7 +100,8 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	_step_size(dt)
 	var dest:=Vector3.INF
 	var running:=false
-	if action=="BIRTH":
+	if window_slide.knockdown.active():pass
+	elif action=="BIRTH":
 		if age>=.85:dest=birth_exit
 		if position.distance_to(birth_exit)<.20:
 			action="SURPRISE" if first else "WATCH" if curious else "ROAM"
@@ -152,7 +153,8 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	var direction:=Vector3.ZERO
 	if dest.is_finite():direction=position.direction_to(Vector3(dest.x,position.y,dest.z))
 	if not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
-	var target:=direction*speed*(1.9 if running else .75)
+	var fallen_before:=window_slide.knockdown.active()
+	var target:=Vector3.ZERO if fallen_before else direction*speed*(1.9 if running else .75)
 	portal_flight=maxf(0.,portal_flight-dt)
 	window_slide.before_drive(self,dt)
 	if portal_flight<=0.:
@@ -173,10 +175,13 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):window_slide.clear(self,true);return
 	var actual:Vector3=(position-previous)/maxf(dt,.001)
 	var distance:=Vector2(actual.x,actual.z).length()*dt
-	if distance>.001:_face(actual,dt)
+	if window_slide.knockdown.active():girl.rotation.y=window_slide.knockdown.yaw
+	elif distance>.001:_face(actual,dt)
 	amount=move_toward(amount,clampf(distance/maxf(dt*speed,.001),0.,1.),dt*9.)
 	if is_on_floor():phase=fposmod(phase+distance/(Model.Gait.cycle(1. if running else 0.)*girl.scale.x),1.)
 	girl.motion_pose(phase,amount,age,1. if running else 0.,0. if is_on_floor() else 1.,0.,dt,actual,is_on_floor())
-	girl.present_window_brace(window_slide.velocity)
+	if window_slide.knockdown.active():girl.present_knockdown(window_slide.knockdown)
+	else:girl.present_window_brace(window_slide.velocity)
+	if fallen_before and not window_slide.knockdown.active():girl.reset_motion()
 func _face(direction:Vector3,dt:float):
 	if Vector2(direction.x,direction.z).length()>.01:girl.rotation.y=lerp_angle(girl.rotation.y,atan2(direction.x,direction.z),1.-exp(-dt*12.))

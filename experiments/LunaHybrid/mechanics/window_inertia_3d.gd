@@ -58,7 +58,8 @@ func _delta(v:Vector3,jolt:Vector3,mass_value:float,grounded:bool)->Vector3:
 func _apply(jolt:Vector3):
  var w:Node=host.world;var g:Node=w.gameplay
  if g.world_clock.luna_scale()>0. and not g.ride.busy() and not g.hand_carry.busy():
-  w.window_slide.add(_delta(w.window_slide.velocity,jolt,1.,w.player.is_on_floor()))
+  if w.window_slide.add(_delta(w.window_slide.velocity,jolt,1.,w.player.is_on_floor()),w.player,w.girl,w.stage):
+   g.cancel_pointer();g.click_goal=Vector3.INF;g.click_run=false;g.magic_held=false;w.jump_queued=false;w.magic_jump_kind=-1
  if g.world_clock.simulation_scale()<=0.:return
  for b:RigidBody3D in g.foxes.values():
   if not _same_region(b) or b.stored or b.held or b.hand_carried or b.mounted or b.freeze or b.portal_pending() or b.in_stasis() or b.frozen>0. or b.earth_encased or b.has_meta("flora_rooted") or b.has_meta("water_bubble") or not bool(b.get_parameter("alive")):continue
@@ -67,7 +68,7 @@ func _apply(jolt:Vector3):
   b.take_window_jolt(dv)
  for c:CharacterBody3D in w.lake.clones.values():
   if not _same_region(c) or c.portal_in_transit or c.in_stasis() or c.action=="BIRTH" or g.direct_hack.dragging_subject(c):continue
-  c.window_slide.add(_delta(c.window_slide.velocity,jolt,1.,c.is_on_floor()))
+  c.window_slide.add(_delta(c.window_slide.velocity,jolt,1.,c.is_on_floor()),c,c.girl,w.stage)
  # Only already-materialized real, loose, movable objects. Never create
  # records, drag anchored doors, stored items or an object in a flight.
  for id:String in g.inventory.records:

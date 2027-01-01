@@ -1076,6 +1076,7 @@ func _input(e:InputEvent):
 		mouse_pos=e.position
 		if pull_held and not _pull_latched and not pull_target is FoxBody and not (e.button_mask&MOUSE_BUTTON_MASK_LEFT):release_pull()
 	if e is InputEventKey and e.physical_keycode==KEY_SHIFT:
+		if world.window_slide.knockdown.active():magic_held=false;return
 		if (is_instance_valid(hand_carry) and hand_carry.busy()) or (is_instance_valid(ride) and ride.busy()):magic_held=false;return
 		if is_instance_valid(camera_runtime) and camera_runtime.released_luna:magic_held=false;return
 		magic_held=e.pressed and eyes_open() and not (is_instance_valid(pockets) and pockets.selected())
@@ -1083,6 +1084,7 @@ func _input(e:InputEvent):
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if world.window_slide.knockdown.active():return e is InputEventMouseButton or e is InputEventKey
 	if is_instance_valid(ride) and ride.busy():
 		if modal():return false
 		if e is InputEventKey and e.pressed and not e.echo and e.keycode in [KEY_R,KEY_E]:ride.interact();return true
@@ -1263,6 +1265,12 @@ func _ensure_held():
 	if is_instance_valid(held_mesh):grip.prepare(held_mesh,active_tool)
 func pose_tool(dt:float):
 	_ensure_held()
+	if world.window_slide.knockdown.active():
+		if is_instance_valid(held_mesh):held_mesh.hide()
+		grip.restore(world.girl,true);tool_blend=0.;tool_show=0.
+		magic_stance.present(false,Color.WHITE,dt,world.player.global_position,world.physical_size,world.camera)
+		love_stance.present_aura(false,dt,world.player.global_position,world.physical_size,world.camera,false)
+		return
 	if is_instance_valid(ride) and ride.busy():
 		if is_instance_valid(held_mesh):held_mesh.hide()
 		grip.restore(world.girl,true)
