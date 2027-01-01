@@ -442,6 +442,12 @@ func hud_hack_spec(id:String)->Dictionary:
 		if not is_instance_valid(host) or not host.frame_runtime.available():return {}
 		return {"title":"Рамка игры","tabs":{"Общее":[{"id":"GAME_FRAME","label":"GAME_FRAME","kind":"bool","value":host.frame_runtime.solid}]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true,"compact":true}
 	if id.begins_with("ITEM_"):return pockets.hud_hack_spec(id)
+	if id=="VITALS":
+		var fields:Array[Dictionary]=[
+			{"id":"max_health","label":"MAX_HEALTH","kind":"int","min":1,"max":200,"step":1,"value":int(max_health),"strict_integer":true},
+			{"id":"MANA","kind":"int","min":0,"max":100,"step":1,"value":int(mana),"strict_integer":true},
+			{"id":"STAMINA","kind":"int","min":0,"max":100,"step":1,"value":int(stamina),"strict_integer":true}]
+		return {"title":"Характеристики","portrait":preload("res://assets/meadows_slice/ui/vitals/icons/health.webp"),"tabs":{"Общее":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 	var field:Dictionary={}
 	var title:String=""
 	var portrait:Texture2D
@@ -454,7 +460,7 @@ func hud_hack_spec(id:String)->Dictionary:
 		return spec
 	if id=="BACKPACK":
 		var capacity:Dictionary={"id":"SLOT_CAPACITY","label":"SLOT_CAPACITY","kind":"int","min":0,"max":hud.hud.BAG_MAX,"step":1,"value":pockets.capacity,"decimal":str(pockets.capacity)}
-		return {"title":"Рюкзак","tabs":{"Ячейки":[capacity]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
+		return {"title":"Рюкзак","portrait":hud.hud.art("inventory/backpack_closed"),"tabs":{"Ячейки":[capacity]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
 	match id:
 		"HEALTH":title="Здоровье";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/health.webp");field={"id":"max_health","label":"MAX_HEALTH","kind":"int","min":1,"max":200,"step":1,"value":int(max_health)}
 		"MANA":title="Мана";portrait=preload("res://assets/meadows_slice/ui/vitals/icons/mana.webp");field={"id":"MANA","kind":"int","min":0,"max":100,"step":1,"value":int(mana)}
@@ -469,15 +475,19 @@ func _commit_hud_hack(id:String,values:Dictionary)->bool:
 	if values.is_empty():hud.close_hack();return true
 	var spec:=hud_hack_spec(id)
 	if spec.is_empty():return false
-	var f:Dictionary=spec.tabs["Общее"][0]
-	var v:Variant=values.get(f.id)
-	if values.size()!=1 or not (v is int or v is float) or not is_finite(float(v)) or float(v)!=floorf(float(v)) or float(v)<float(f.min) or float(v)>float(f.max):
-		hud.editor.reject_value(f.id,"Введите целое число в допустимом диапазоне.");return false
-	match id:
-		"HEALTH":max_health=float(v);health=minf(health,max_health)
-		"MANA":mana=float(v)
-		"STAMINA":stamina=float(v)
-		"MINIMAP":hud.hud.zoom_steps=int(v)
+	var fields:Dictionary={}
+	for f:Dictionary in spec.tabs["Общее"]:fields[f.id]=f
+	var validated:Dictionary={}
+	for key:String in values:
+		if not fields.has(key):return false
+		var f:Dictionary=fields[key];var v:Variant=values[key]
+		if not (v is int or v is float) or not is_finite(float(v)) or float(v)!=floorf(float(v)) or float(v)<float(f.min) or float(v)>float(f.max):
+			hud.editor.reject_value(key,"Введите целое число в допустимом диапазоне.");return false
+		validated[key]=float(v)
+	if validated.has("max_health"):max_health=validated.max_health;health=minf(health,max_health)
+	if validated.has("MANA"):mana=validated.MANA
+	if validated.has("STAMINA"):stamina=validated.STAMINA
+	if validated.has("ZOOM"):hud.hud.zoom_steps=int(validated.ZOOM)
 	hud.set_status([health,mana,stamina],[max_health,100.,100.])
 	hud.close_hack();return true
 # One physical player transaction for direct self-hack and the actual
@@ -524,7 +534,7 @@ func apply_hack(id:String,values:Dictionary):
 		if values.size()!=1 or not (n is int or n is float) or not is_finite(float(n)) or float(n)!=floorf(float(n)) or float(n)<0. or float(n)>hud.hud.BAG_MAX or not pockets.set_capacity(int(n)):
 			hud.editor.reject_value("SLOT_CAPACITY","Введите целое число от 0 до 60.");return
 		hud.close_hack();return
-	if id in ["HEALTH","MANA","STAMINA","MINIMAP"]:_commit_hud_hack(id,values);return
+	if id in ["VITALS","HEALTH","MANA","STAMINA","MINIMAP"]:_commit_hud_hack(id,values);return
 	if id=="PLAYER_CURSOR":direct_hack.commit_cursor(values);return
 	if id=="GAME_FRAME":
 		if not direct_hack.system_lease_valid(id):return

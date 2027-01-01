@@ -24,7 +24,9 @@ static func _integer(v:Variant)->bool:return (v is int or v is float) and is_fin
 static func _number(v:Variant)->bool:return (v is int or v is float) and is_finite(float(v))
 
 static func valid_payload(data:Dictionary)->bool:
- if data.keys().size() not in [3,4] or (data.size()==4 and not data.has("camera")) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
+ if not data.keys().all(func(k):return k in ["contract","core","technical","camera","hack_discoveries"]) or not data.has_all(["contract","core","technical"]) or data.get("contract")!=CONTRACT or not data.get("core") is Dictionary or not data.get("technical") is Dictionary:return false
+ var discoveries:Variant=data.get("hack_discoveries",{})
+ if not discoveries is Dictionary or not discoveries.keys().all(func(k):return k in ["cursor","interface","self"] and discoveries[k] is bool):return false
  var raw:Dictionary=data.core
  if raw.get("version")!=1 or not raw.get("player") is Dictionary or not raw.get("fauna") is Dictionary or not raw.get("artifacts") is Dictionary or not raw.get("pockets") is Dictionary or not raw.get("extensions") is Dictionary:return false
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
@@ -147,6 +149,7 @@ func capture(game:Node)->Dictionary:
  for row:Dictionary in raw.pockets.items:row.erase("instance");row.erase("model")
  raw.pockets.progress={"consumed":game.pockets.consumed,"last_consumed":game.pockets.last_consumed}
  var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
+ if game.direct_hack.discoveries.values().has(true):result["hack_discoveries"]=game.direct_hack.discoveries.duplicate(true)
  if not valid_payload(result):last_rejection="payload";return {}
  return result
 
@@ -235,6 +238,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
  if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
+ for id:String in game.direct_hack.discoveries:game.direct_hack.discoveries[id]=payload.get("hack_discoveries",{}).get(id,false)
  if not MapleProfile.restore_staging(w,raw.get("profile_maples",MapleProfile.default_state(w))):return _fail("maple_restore")
  if not DoorProfile.restore_staging(game.door_runtime,raw.get("profile_door",DoorProfile.empty_state(raw.region))):return _fail("door_restore")
  if not PortalProfile.restore_staging(game,raw.get("profile_portals",PortalProfile.empty_state())):return _fail("portal_restore")

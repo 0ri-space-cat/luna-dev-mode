@@ -270,8 +270,8 @@ func hack_bonk_pose(girl:Node3D,contact:Vector3,raise_amount:float,swing_amount:
 	var rod_length:float=(WAND_EMITTER-anchor).length()*scale_factor
 	var direction:=shoulder.direction_to(local)
 	if direction.length_squared()<.001:direction=Vector3.UP
-	var wind_dir:=Vector3(.32,.94,-.10).normalized() if self_bonk else Vector3(.30,.88,-.36).normalized()
-	var wind_wrist:=shoulder+Vector3(.08,.38,-.055).normalized()*arm_length*.88
+	var wind_dir:=Vector3(.42,.90,.12).normalized() if self_bonk else Vector3(.35,.91,.20).normalized()
+	var wind_wrist:=shoulder+(Vector3(.14,.46,.10) if self_bonk else Vector3(.18,.36,.15)).normalized()*arm_length*.98
 	var contact_wrist:=local-direction*rod_length
 	var desired_wrist:=wind_wrist.lerp(contact_wrist,swing)
 	var desired_dir:=wind_dir.lerp(direction,swing).normalized()

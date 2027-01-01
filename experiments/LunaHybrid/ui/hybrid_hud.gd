@@ -284,7 +284,7 @@ func show_hack(entity_id: String, spec: Dictionary, near: Vector2) -> void:
 		elif art.has_area():editor.place_around(art.grow(13.),get_viewport().get_visible_rect().size,_hud_editor_avoid())
 		else:editor.place_near(near,get_viewport().get_visible_rect().size)
 		if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):game.direct_hack.begin_editor_feedback(entity_id)
-		if (entity_id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or entity_id.begins_with("ITEM_")) and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
+		if (entity_id in ["LUNA","CLOCK","PLAYER_CURSOR","VITALS","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or entity_id.begins_with("ITEM_")) and is_instance_valid(script_recovery):script_recovery.show_editor_access(entity_id)
 # The clock owns only its own pause; normal editors and menu are unchanged.
 func clock_hack_open()->bool:return _clock_pause and is_instance_valid(editor) and editor.visible and editor.id=="CLOCK"
 func show_clock_hack(spec:Dictionary):
@@ -296,7 +296,7 @@ func show_clock_hack(spec:Dictionary):
 func close_hack() -> void:
 	var game:Node=get_parent().get("gameplay")
 	if is_instance_valid(game) and "direct_hack" in game and is_instance_valid(game.direct_hack):game.direct_hack.end_editor_feedback()
-	if is_instance_valid(editor) and editor.visible and (editor.id in ["LUNA","CLOCK","PLAYER_CURSOR","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or String(editor.id).begins_with("ITEM_")) and is_instance_valid(script_recovery):script_recovery.close_editor_access()
+	if is_instance_valid(editor) and editor.visible and (editor.id in ["LUNA","CLOCK","PLAYER_CURSOR","VITALS","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] or String(editor.id).begins_with("ITEM_")) and is_instance_valid(script_recovery):script_recovery.close_editor_access()
 	if is_instance_valid(editor): editor.hide()
 	if _clock_pause:
 		_clock_pause=false;_owns_click=false;process_mode=_clock_previous_process;get_tree().paused=false

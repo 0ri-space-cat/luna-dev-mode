@@ -89,7 +89,7 @@ func present(row:Dictionary,dt:float)->bool:
   else:age=minf(HIT,age+dt)
   raise_amount=smoothstep(0.,RAISE,age);swing_amount=smoothstep(RAISE,HIT,age)
  elif kind=="self_e" or kind=="self_mouse":
-  var lead:float=3. if kind=="self_e" else .50
+  var lead:float=3. if row.get("first_secret",false) else .50
   if elapsed<lead:return false
   var raise_end:float=duration-1.25
   raise_amount=smoothstep(lead,raise_end,elapsed)
@@ -100,6 +100,17 @@ func present(row:Dictionary,dt:float)->bool:
   swing_amount=smoothstep(duration-SWING,duration,elapsed)
  else:return false
  if raise_amount<.001:return false
+ # Turn to a readable camera-facing three-quarter stance; the actual
+ # physical target remains in the allowed facing cone. Self-bonk faces
+ # the player so the right-hand wand clears the hat silhouette.
+ if kind in ["self_e","self_mouse"]:
+  game.world.girl.rotation.y=lerp_angle(game.world.girl.rotation.y,0.,minf(1.,dt*8.))
+ elif physical(row):
+  var delta:Vector3=target-game.world.player.global_position
+  var heading:=atan2(delta.x,delta.z)
+  var camera_bias:=clampf(wrapf(-heading,-PI,PI),-.78,.78)
+  game.world.girl.rotation.y=lerp_angle(game.world.girl.rotation.y,heading+camera_bias,minf(1.,dt*12.))
+ target=contact(row);hit_point=target
  pose=game.grip.hack_bonk_pose(game.world.girl,target,raise_amount,swing_amount,kind in ["self_e","self_mouse"])
  game.tool_blend=raise_amount;game.tool_show=0.
  if pose.has("tip"):

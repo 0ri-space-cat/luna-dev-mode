@@ -756,12 +756,44 @@ func hit(point: Vector2) -> String:
 			if owner_view.magic.slots[i]>=0 and point.distance_to(spell_center(i)) < (SPELL_RADIUS + 3.0) * k:return "SPELL_%d" % i
 	return ""
 
+func hack_hit(point:Vector2)->String:
+	var raw:=hit(point)
+	if raw in ["HEALTH","MANA","STAMINA"]:return "VITALS"
+	if raw.begins_with("BACKPACK_SLOT_"):return "INVENTORY_PANEL"
+	if raw.begins_with("ITEM_"):
+		var i:=items.find(raw.trim_prefix("ITEM_"))
+		if i>=0:
+			var tex:=pocket_art(items[i])
+			if tex!=null:
+				var k:=vitals_scale(get_viewport_rect().size)*inventory_layout_scale()
+				if _pocket_art_rect(tex,slot_visual_rect(i).get_center(),38.*k).has_point(point):return raw
+			return "INVENTORY_PANEL"
+	return raw
+func hack_contact_regions(id:String)->Array[Rect2]:
+	var out:Array[Rect2]=[]
+	if id=="INVENTORY_PANEL":
+		if bag_open:
+			for i in items.size():
+				if i not in locked_slots:out.append(slot_visual_rect(i))
+		return out
+	var r:=hack_contact_rect(id)
+	if r.has_area():out.append(r)
+	return out
+
 # Same visible hit geometry used for the close-range HUD gesture.
 # No extra targets for decorative diary, empty tool slots or spell icons.
 func hack_contact_rect(id:String)->Rect2:
 	if id=="GAME_FRAME":return Rect2(Vector2(4,4),get_viewport_rect().size-Vector2(8,8))
 	var scale_px:=vital_block_scale()
 	match id:
+		"VITALS":
+			return hack_contact_rect("HEALTH").merge(hack_contact_rect("MANA")).merge(hack_contact_rect("STAMINA"))
+		"INVENTORY_PANEL":
+			var combined:=hack_contact_rect("BACKPACK")
+			if bag_open:
+				for i in items.size():
+					if i not in locked_slots:combined=combined.merge(slot_visual_rect(i))
+			return combined
 		"PORTRAIT":
 			var radius:float=(PORTRAIT_RADIUS+3.)*scale_px
 			return Rect2(PORTRAIT_CENTER*scale_px-Vector2.ONE*radius,Vector2.ONE*radius*2.)
@@ -783,9 +815,9 @@ func hack_contact_rect(id:String)->Rect2:
 var _hack_art_suppressed:=""
 var _hack_child_tints:Dictionary={}
 func supports_hack_art(id:String)->bool:
-	return id in ["PORTRAIT","HEALTH","MANA","STAMINA","CLOCK","MINIMAP","BACKPACK"] or (id.begins_with("ITEM_") and bag_open and items.has(id.trim_prefix("ITEM_")))
+	return id in ["PORTRAIT","VITALS","HEALTH","MANA","STAMINA","CLOCK","MINIMAP","BACKPACK","INVENTORY_PANEL"] or (id.begins_with("ITEM_") and bag_open and items.has(id.trim_prefix("ITEM_")))
 func hack_art_children(id:String)->Array[TextureRect]:
-	if id=="BACKPACK":return [_bag_matte,_bag_art]
+	if id in ["BACKPACK","INVENTORY_PANEL"]:return [_bag_matte,_bag_art]
 	if id=="MINIMAP":return [_map_player_icon] if _map_player_icon.visible else []
 	return []
 func set_hack_art_suppressed(id:String):
@@ -802,26 +834,40 @@ func paint_hack_target(canvas:CanvasItem,id:String):
 	match id:
 		"PORTRAIT":
 			canvas.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE*vital_block_scale());draw_portrait(canvas)
+		"VITALS":
+			for i in 3:paint_vital_row(canvas,i)
 		"HEALTH","MANA","STAMINA":paint_vital_row(canvas,["HEALTH","MANA","STAMINA"].find(id))
 		"CLOCK":draw_clock(canvas)
 		"MINIMAP":draw_map(canvas)
-		"BACKPACK":pass # Exact texture children are captured with their own material.
+		"BACKPACK":pass
+		"INVENTORY_PANEL":
+			if bag_open:
+				for i in items.size():
+					if i not in locked_slots:paint_hack_cell(canvas,i)
 		_:
 			if id.begins_with("ITEM_"):
 				var i:=items.find(id.trim_prefix("ITEM_"))
-				if i>=0:
-					var k:=vitals_scale(get_viewport_rect().size)*inventory_layout_scale()
-					canvas.draw_set_transform(slot_visual_rect(i).get_center(),0.,Vector2.ONE*k)
-					_paint_slot_plate(canvas,i)
-					var item:=pocket_art(items[i])
-					if item!=null:canvas.draw_texture_rect(item,_pocket_art_rect(item,Vector2.ZERO,38.),false)
-					var count:int=owner_view.pocket_portions(items[i])
-					if count>1:_draw_portion_count(count,canvas)
-					if slot_selected==i:canvas.draw_style_box(_slot_focus,SLOT_CARD.grow(-5.7))
+				if i>=0:paint_hack_cell(canvas,i)
 	canvas.draw_set_transform(Vector2.ZERO)
+func paint_hack_cell(canvas:CanvasItem,i:int):
+	var k:=vitals_scale(get_viewport_rect().size)*inventory_layout_scale()
+	canvas.draw_set_transform(slot_visual_rect(i).get_center(),0.,Vector2.ONE*k)
+	_paint_slot_plate(canvas,i)
+	if not items[i].is_empty():
+		var item:=pocket_art(items[i])
+		if item!=null:canvas.draw_texture_rect(item,_pocket_art_rect(item,Vector2.ZERO,38.),false)
+		var count:int=owner_view.pocket_portions(items[i])
+		if count>1:_draw_portion_count(count,canvas)
+	if slot_selected==i:canvas.draw_style_box(_slot_focus,SLOT_CARD.grow(-5.7))
 func hack_contact_round(id:String)->bool:return id=="PORTRAIT" or id=="WAND_SLOT"
 
 func draw_hud_contact_outline(id:String,rect:Rect2,phase:float)->void:
+	if id=="INVENTORY_PANEL":
+		draw_hud_contact_outline("BACKPACK",hack_contact_rect("BACKPACK"),phase)
+		if bag_open:
+			for i in items.size():
+				if i not in locked_slots:draw_hud_contact_outline("SLOT",slot_visual_rect(i),phase)
+		return
 	var k:=vitals_scale(get_viewport_rect().size)
 	var points:=PackedVector2Array()
 	if hack_contact_round(id):
@@ -1138,7 +1184,7 @@ func draw_inventory_cards() -> void:
 		shade.position.y += 3.5 * scale_px
 		draw_texture_rect(_soft_shadow, shade, false, Color(1.0, 1.0, 1.0, .82))
 	for i in items.size():
-		if i in locked_slots or (not items[i].is_empty() and _hack_art_suppressed=="ITEM_"+items[i]):continue
+		if i in locked_slots or _hack_art_suppressed=="INVENTORY_PANEL" or (not items[i].is_empty() and _hack_art_suppressed=="ITEM_"+items[i]):continue
 		# Use a uniform scale even when the scene viewport is proportionally taller.
 		draw_set_transform(slot_visual_rect(i).get_center(), 0, Vector2.ONE * scale_px)
 		_paint_slot_plate(self,i)
@@ -1544,7 +1590,7 @@ func draw_vitals() -> void:
 	draw_texture_rect(_vital_soft_matte,VITAL_SHADOW_RECT,false,VITAL_SHADOW_TINT)
 	if _hack_art_suppressed!="PORTRAIT":draw_portrait()
 	for i in 3:
-		if _hack_art_suppressed!=["HEALTH","MANA","STAMINA"][i]:paint_vital_row(self,i)
+		if _hack_art_suppressed not in ["VITALS",["HEALTH","MANA","STAMINA"][i]]:paint_vital_row(self,i)
 
 func paint_vital_row(canvas:CanvasItem,i:int):
 	var vals:Array=owner_view.vitals()

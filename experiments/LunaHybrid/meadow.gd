@@ -489,13 +489,16 @@ func _update_fox_shadows():
 		mat.set_shader_parameter("height",altitude)
 
 func _update_camera(dt:float):
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack):gameplay.direct_hack.restore_secret_camera(camera)
 	var runtime:Node=gameplay.camera_runtime if is_instance_valid(gameplay) else null
 	var subject:Node3D=player
 	var subject_size:=physical_size
 	if is_instance_valid(runtime):
 		var locked:bool=runtime.apply_lock()
 		runtime.present(dt)
-		if locked:return
+		if locked:
+			if is_instance_valid(gameplay.direct_hack):gameplay.direct_hack.apply_secret_focus(camera,dt)
+			return
 		subject=runtime.subject()
 		subject_size=runtime.size_of(subject)
 	var observed:Vector3=subject.global_position
@@ -507,6 +510,7 @@ func _update_camera(dt:float):
 		else:
 			camera.size=Stage.HEIGHT
 			camera.position=lake.cave.FOCUS+camera.basis.z*Stage.DISTANCE
+		if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack):gameplay.direct_hack.apply_secret_focus(camera,dt)
 		return
 	# Framing uses the spatial stage bounds, not a cropped backdrop.
 	camera_ratio=move_toward(camera_ratio,view_ratio,dt*.72)
@@ -529,6 +533,7 @@ func _update_camera(dt:float):
 	if camera_pan.length()<.05 and target.is_zero_approx():camera_pan=Vector2.ZERO
 	camera.size=Stage.HEIGHT*camera_ratio
 	camera.position=Stage.FOCUS+camera.basis.z*Stage.DISTANCE+(Vector3.RIGHT*camera_pan.x-Vector3(0,Stage.C,-Stage.S)*camera_pan.y)*Stage.UNIT
+	if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack):gameplay.direct_hack.apply_secret_focus(camera,dt)
 
 
 func external_camera_observes(bounds:AABB)->bool:

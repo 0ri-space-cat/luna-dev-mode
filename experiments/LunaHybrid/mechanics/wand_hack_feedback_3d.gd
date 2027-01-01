@@ -40,6 +40,7 @@ var cursor_feedback:Node
 var target:Node3D
 var target_instance:=0
 var editor_id:=""
+var visual_id:=""
 var wand_token:=""
 var stage_id:=0
 var reset_id:=0
@@ -140,7 +141,7 @@ func _valid()->bool:
 func start(id:String)->bool:
  stop()
  if not is_instance_valid(game) or not game.self_hack.authority() or not game.eyes_open() or not game.hud.editor.visible or game.hud.editor.id!=id:return false
- editor_id=id;wand_token=game.wands.hack_wand_token();stage_id=game.world.stage.get_instance_id();reset_id=game.world.reset_count
+ editor_id=id;visual_id=game.direct_hack.lease.get("visual",id) if game.direct_hack.lease.get("id","")==id else id;wand_token=game.wands.hack_wand_token();stage_id=game.world.stage.get_instance_id();reset_id=game.world.reset_count
  target=_resolve(id)
  if target!=null and not _subject_present(target):target=null
  target_instance=target.get_instance_id() if is_instance_valid(target) else 0
@@ -151,7 +152,7 @@ func start(id:String)->bool:
  else:
   repeat_wait=REPEAT_MAX
   if id=="PLAYER_CURSOR" and is_instance_valid(cursor_feedback):cursor_feedback.begin();cursor_feedback.burst()
-  elif is_instance_valid(hud_glitch):hud_glitch.begin(id)
+  elif is_instance_valid(hud_glitch):hud_glitch.begin(visual_id)
  return true
 
 func _begin_burst():
@@ -266,5 +267,5 @@ func stop():
  if is_instance_valid(hud_glitch):hud_glitch.stop()
  _end_burst()
  if is_instance_valid(pane):pane.queue_free()
- pane=null;pane_age=-1.;editor_id="";target=null;target_instance=0;wand_token="";repeat_wait=0.
+ pane=null;pane_age=-1.;editor_id="";visual_id="";target=null;target_instance=0;wand_token="";repeat_wait=0.
 func _exit_tree():stop()
