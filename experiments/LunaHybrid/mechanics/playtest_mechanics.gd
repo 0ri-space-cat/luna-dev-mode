@@ -411,6 +411,13 @@ func hud_hack_spec(id:String)->Dictionary:
 	var field:Dictionary={}
 	var title:String=""
 	var portrait:Texture2D
+	if id=="PORTRAIT":
+		# As in F6, the portrait is an interface projection of the same
+		# player. PROFILE/hidden sensor fields belong to other mechanics.
+		var spec:=_luna_spec()
+		spec["portrait"]=hud.hud._portrait
+		spec["hide_identity_actions"]=true
+		return spec
 	if id=="BACKPACK":
 		var capacity:Dictionary={"id":"SLOT_CAPACITY","label":"SLOT_CAPACITY","kind":"int","min":0,"max":hud.hud.BAG_MAX,"step":1,"value":pockets.capacity,"decimal":str(pockets.capacity)}
 		return {"title":"Рюкзак","tabs":{"Ячейки":[capacity]},"omit_empty_tabs":true,"can_copy":false,"can_delete":false,"hide_identity_actions":true}
@@ -438,6 +445,29 @@ func _commit_hud_hack(id:String,values:Dictionary)->bool:
 		"STAMINA":stamina=float(v)
 		"MINIMAP":hud.hud.zoom_steps=int(v)
 	hud.set_status([health,mana,stamina],[max_health,100.,100.])
+	hud.close_hack();return true
+# One physical player transaction for direct self-hack and the actual
+# portrait projection. Validate the entire batch before a single mutation.
+func _commit_luna_physics(values:Dictionary)->bool:
+	var validated:Dictionary={}
+	var p:=Params.new()
+	for key:String in values:
+		var k:=Params.storage_id(key)
+		if k not in ["size","speed","gravity_scale"] or validated.has(k):return false
+		var field:Dictionary=p.get_spec("player",k)
+		var value:Variant=values[key]
+		var lo:float=.55 if k=="size" else float(field.min)
+		var hi:float=1.55 if k=="size" else float(field.max)
+		if not (value is int or value is float) or not is_finite(float(value)) or float(value)<lo or float(value)>hi:
+			hud.editor.reject_value(key,"Значение вне допустимого диапазона.");return false
+		var c:Dictionary=p.normalize("player",k,value)
+		if not c.get("ok",false):return false
+		validated[k]=c.value
+	if validated.has("size"):
+		if not world.set_body_size(float(validated.size)):
+			hud.editor.reject_value("size","Недостаточно места для этого размера.");return false
+	if validated.has("speed"):luna_speed=float(validated.speed)
+	if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
 	hud.close_hack();return true
 func apply_hack(id:String,values:Dictionary):
 	if id=="BACKPACK":
@@ -483,26 +513,13 @@ func apply_hack(id:String,values:Dictionary):
 		hud.close_hack();return
 	if is_instance_valid(world.lake) and world.lake.owns_clone(id):
 		world.lake.apply_hack(id,values);return
-	if id=="LUNA":
+	if id in ["LUNA","PORTRAIT"]:
 		if not is_instance_valid(self_hack) or not self_hack.authority() or not hud.editor.visible or hud.editor.id!=id:return
-		if is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id):
+		if id=="LUNA" and is_instance_valid(hidden_hack) and hidden_hack.owns_editor(id):
 			if not hidden_hack.self_lease_valid():return
 		elif not direct_hack.system_lease_valid(id):return
-		# The experimental self-hack is deliberately physical only.
-		var validated:Dictionary={}
-		var p:=Params.new()
-		for key:String in values:
-			var k:=Params.storage_id(key)
-			if k not in ["size","speed","gravity_scale"]:return
-			var c:Dictionary=p.normalize("player",k,values[key])
-			if not c.get("ok",false):return
-			if k=="size" and (float(c.value)<.55 or float(c.value)>1.55):return
-			validated[k]=c.value
-		if validated.has("size"):
-			if not world.set_body_size(float(validated.size)):return
-		if validated.has("speed"):luna_speed=float(validated.speed)
-		if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
-		hud.close_hack();return
+		_commit_luna_physics(values)
+		return
 	if id=="GRAVITY_COMPASS":
 		if not direct_hack.utility_lease_valid(id):return
 		for key:String in values:

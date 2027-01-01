@@ -3,7 +3,7 @@ extends Node
 ## before the actual PLAYER_CURSOR parameter has been edited.
 const Stage=preload("res://world/hybrid_stage.gd")
 const CURSOR_ID:="PLAYER_CURSOR"
-const HUD_IDS:=["HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK"]
+const HUD_IDS:=["HEALTH","MANA","STAMINA","MINIMAP","CLOCK","BACKPACK","PORTRAIT"]
 const SIMPLE:=1.
 const COMPLEX:=2.5
 const SYSTEM_HOLD:=3.
@@ -438,7 +438,7 @@ func _process(dt:float):
 		if hud_flash<=0.:_clear_hud_ink()
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
 	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or not authority()):cancel()
-	if not lease.is_empty() and lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK",CURSOR_ID] and not system_lease_valid(lease.id):
+	if not lease.is_empty() and lease.id in ["LUNA","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT",CURSOR_ID] and not system_lease_valid(lease.id):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()
 	if not lease.is_empty() and lease.id in ["GRAVITY_COMPASS","HOURGLASS"] and not utility_lease_valid(lease.id):
