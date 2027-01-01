@@ -115,6 +115,7 @@ func _test():
  var shot_row:Dictionary=g.projectiles[0];var projectile:Node3D=shot_row.node;var projectile_pos:Vector3=shot_row.pos;var age:float=projectile.age;var remaining:float=shot_row.left
  await seconds(.55)
  assert(is_instance_valid(projectile) and shot_row.pos==projectile_pos and projectile.global_position==projectile_pos and projectile.age==age and shot_row.left==remaining)
+ assert(projectile.elemental_art.drawable and projectile.elemental_art.drawn_end.distance_to(projectile_pos)<.002 and projectile.launch==projectile_pos)
  await shot("03-stop-exempt-projectile")
  g.select_tool("hourglass");await frames(3);await rate(1.)
  assert(not is_instance_valid(projectile) or projectile.global_position.distance_to(projectile_pos)>.025)
