@@ -25,7 +25,7 @@ func run():
  assert(g.foxes.size()==count and p.get_rid()==rid and first.get_rid()==a and second.get_rid()==b)
  assert(not first.record.get_parameter("asleep") and not second.record.get_parameter("asleep"))
  await pose_sample("01-return-real-fox-pack")
- tap(KEY_SPACE);await frames(ceili(hz*.9))
+ tap(KEY_SPACE);await frames(ceili(hz*(g.luna_nap.RISE+.2)))
  assert(not g.luna_nap.active() and first.get_parameter("asleep") and second.get_parameter("asleep"))
  # New optional timed status is serialized separately from Music and alchemy,
  # and applies to the actual same registered identities only.

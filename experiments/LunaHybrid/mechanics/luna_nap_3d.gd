@@ -2,8 +2,8 @@ extends RefCounted
 ## Voluntary sleep, not a cutscene, stun, or negative-vision effect.
 ## The same CharacterBody/RID and capsule change posture only along a
 ## checked physical path. All times are Luna's ordinary personal seconds.
-const FALL:=.85
-const RISE:=.68
+const FALL:=1.80
+const RISE:=1.20
 const MAX_SLEEP:=30.
 var game:Node
 var world:Node
@@ -25,8 +25,8 @@ func _standing_row()->Dictionary:
  var shape:CapsuleShape3D=world.collider.shape
  return {"height":shape.height,"radius":shape.radius,"transform":world.collider.transform}
 func _posture(t:float,source:Dictionary)->Dictionary:
- var tuck:=smoothstep(0.,.39,clampf(t,0.,1.))
- var eased:=smoothstep(.20,1.,clampf(t,0.,1.))
+ var tuck:=smoothstep(0.,.34,clampf(t,0.,1.))
+ var eased:=smoothstep(.57,.98,clampf(t,0.,1.))
  var angle:=PI*.5*eased
  var radius:=lerpf(float(source.radius),float(source.radius)*1.12,eased)
  var height:=lerpf(float(source.height)*(1.-.24*tuck*(1.-eased)),float(source.height)*1.23,eased)

@@ -170,37 +170,101 @@ func present_knockdown(state:RefCounted):
 # Voluntary rest is a separate pose, not a replay of the impact animation.
 # The same skeleton, hair/hat, face and real skin envelope are retained.
 # Applied over the ordinary tick pose, then anchored to the real floor.
+# Plant the actual near wrist on the turf during the seated transfer.
+# The same two-segment arm lengths are preserved, with outward elbow pole.
+func _nap_support_arm(wrist_goal:Vector3,blend:float):
+	if blend<=.001:return
+	rig.force_update_all_bone_transforms()
+	var shoulder_i:int=joints.ShoulderL;var elbow_i:int=joints.ElbowL;var wrist_i:int=joints.WristL
+	var parent:=rig.get_bone_global_pose(joints.Spine)
+	var shoulder:=rig.get_bone_global_pose(shoulder_i).origin
+	var a:=rig.get_bone_rest(elbow_i).origin;var b:=rig.get_bone_rest(wrist_i).origin
+	var dir:=wrist_goal-shoulder
+	if dir.length()<.001:return
+	var d:=clampf(dir.length(),absf(a.length()-b.length())+.001,a.length()+b.length()-.001)
+	dir=dir.normalized()
+	var elbow_pole:=Vector3.LEFT+Vector3.BACK*.25
+	elbow_pole=(elbow_pole-dir*dir.dot(elbow_pole)).normalized()
+	if elbow_pole.is_zero_approx():elbow_pole=Vector3.BACK
+	var along:float=(a.length_squared()-b.length_squared()+d*d)/(2.*d)
+	var hinge:=dir*along+elbow_pole*sqrt(maxf(0.,a.length_squared()-along*along))
+	var qa:=Quaternion(a.normalized(),(parent.basis.inverse()*hinge).normalized())
+	var qb:=Quaternion(b.normalized(),(Basis(qa).inverse()*parent.basis.inverse()*(dir*d-hinge)).normalized())
+	rig.set_bone_pose_rotation(shoulder_i,rig.get_bone_pose_rotation(shoulder_i).slerp(qa,blend))
+	rig.set_bone_pose_rotation(elbow_i,rig.get_bone_pose_rotation(elbow_i).slerp(qb,blend))
+# A seated pose needs real planted feet. A simple rotation of the
+# resting bones put the shins underground and the envelope correction
+# raised the entire body, leaving the "seat" and supporting hand in air.
+func _nap_leg_ground(side:String,foot_goal:Vector3,blend:float):
+	if blend<=.001:return
+	rig.force_update_all_bone_transforms()
+	var thigh_i:int=joints["Thigh"+side];var shin_i:int=joints["Shin"+side];var foot_i:int=joints["Foot"+side]
+	var parent:=rig.get_bone_global_pose(joints.Pelvis)
+	var hip:=rig.get_bone_global_pose(thigh_i).origin
+	var a:=rig.get_bone_rest(shin_i).origin;var b:=rig.get_bone_rest(foot_i).origin
+	var dir:=foot_goal-hip
+	if dir.length()<.001:return
+	var d:=clampf(dir.length(),absf(a.length()-b.length())+.001,a.length()+b.length()-.001)
+	dir=dir.normalized()
+	var knee:=Vector3.BACK-dir*dir.dot(Vector3.BACK)
+	if knee.length()<.01:knee=Vector3.UP-dir*dir.dot(Vector3.UP)
+	knee=knee.normalized()
+	var along:float=(a.length_squared()-b.length_squared()+d*d)/(2.*d)
+	var hinge:=dir*along+knee*sqrt(maxf(0.,a.length_squared()-along*along))
+	var qa:=Quaternion(a.normalized(),(parent.basis.inverse()*hinge).normalized())
+	var qb:=Quaternion(b.normalized(),(Basis(qa).inverse()*parent.basis.inverse()*(dir*d-hinge)).normalized())
+	var qf:Quaternion=(parent.basis*Basis(qa)*Basis(qb)).get_rotation_quaternion().inverse()
+	rig.set_bone_pose_rotation(thigh_i,rig.get_bone_pose_rotation(thigh_i).slerp(qa,blend))
+	rig.set_bone_pose_rotation(shin_i,rig.get_bone_pose_rotation(shin_i).slerp(qb,blend))
+	rig.set_bone_pose_rotation(foot_i,rig.get_bone_pose_rotation(foot_i).slerp(qf,blend))
 func present_nap(amount:float,time:float):
-	var tuck:=smoothstep(0.,.39,clampf(amount,0.,1.))
-	var roll:=smoothstep(.20,1.,clampf(amount,0.,1.))
-	set_nap_eye_amount(smoothstep(.30,.88,amount))
-	if tuck<=.001:return
+	var crouch:=smoothstep(.0,.30,amount)
+	var sit:=smoothstep(.30,.50,amount)
+	var roll:=smoothstep(.57,.98,amount)
+	var support:=smoothstep(.28,.44,amount)*(1.-smoothstep(.74,.97,amount))
+	var planted:=smoothstep(0.,.20,amount)*(1.-smoothstep(.62,.85,amount))
+	set_nap_eye_amount(smoothstep(.82,.99,amount))
+	if crouch<=.001:return
 	var pelvis:Vector3=rig.get_bone_pose_position(joints.Pelvis)
-	# Sit down first, then ease onto one hip. The folded legs and the
-	# supporting arm lead the roll rather than rotating a standing figure.
-	pelvis.y=lerpf(lerpf(pelvis.y,.49,tuck),.21,roll)
+	# Distinct intention: bend knees, settle onto seated hip, plant the
+	# supporting palm, pause, lower to the side and tuck into the curl.
+	pelvis.y=lerpf(lerpf(lerpf(pelvis.y,.52,crouch),.24,sit),.21,roll)
+	pelvis.x-=.10*sit*(1.-roll)
+	pelvis.z-=.09*sit*(1.-roll)
 	rig.set_bone_pose_position(joints.Pelvis,pelvis)
-	_down_rotate("Pelvis",Vector3(.14*tuck*(1.-roll),-.13*roll,1.48*roll),maxf(tuck,roll))
-	_down_rotate("Spine",Vector3(.23+sin(time*2.7)*.010,.04,.16),tuck)
+	_down_rotate("Pelvis",Vector3(.17*crouch*(1.-roll),-.13*roll,lerpf(.25*sit,1.48,roll)),maxf(crouch,roll))
+	_down_rotate("Spine",Vector3(.28+sin(time*2.7)*.010,.04,.16+.28*sit*(1.-roll)),crouch)
 	_down_rotate("Head",Vector3(.21,-.10,-.13),roll)
-	_down_rotate("HatRoot",Vector3(-.12,0.,-.12),roll)
+	_down_rotate("HatRoot",Vector3(-.12,0.,-.74),roll)
+	# The soft witch-hat tip bends when the head comes to rest. A rigid
+	# tip otherwise supports the entire body like a prop, lifting the hip.
+	_down_rotate("HatCurl",Vector3(.03,0.,.38),roll)
+	_down_rotate("HatTip",Vector3(.02,0.,-.32),roll)
 	for side:int in [-1,1]:
 		var suffix:="L" if side<0 else "R"
-		# Both knees genuinely fold toward the chest. The near and far
-		# knees differ slightly so their shapes remain readable in depth.
-		_down_rotate("Thigh"+suffix,Vector3(-1.35 if side<0 else -1.51,0.,side*.09),tuck)
-		_down_rotate("Shin"+suffix,Vector3(1.91 if side<0 else 2.03,0.,0.),tuck)
-		_down_rotate("Foot"+suffix,Vector3(-.30,0.,side*.05),tuck)
-		# From the supporting arm while sitting to softly folded hands
-		# beside the cheek and chest; both real short limbs remain intact.
-		_down_rotate("Shoulder"+suffix,Vector3(lerpf(-.40,-1.34 if side<0 else -1.13,roll),side*.08,side*.18),tuck)
-		_down_rotate("Elbow"+suffix,Vector3(lerpf(-.62,-1.65 if side<0 else -1.80,roll),0.,side*.12),tuck)
-		_down_rotate("Wrist"+suffix,Vector3(.10,0.,side*.16),tuck)
+		_down_rotate("Thigh"+suffix,Vector3(lerpf(-1.12,-1.35 if side<0 else -1.51,sit),0.,side*.09),crouch)
+		_down_rotate("Shin"+suffix,Vector3(lerpf(1.40,1.91 if side<0 else 2.03,sit),0.,0.),crouch)
+		_down_rotate("Foot"+suffix,Vector3(-.30,0.,side*.05),crouch)
+		_down_rotate("Shoulder"+suffix,Vector3(lerpf(-.40,-1.34 if side<0 else -1.13,roll),side*.08,side*.18),crouch)
+		_down_rotate("Elbow"+suffix,Vector3(lerpf(-.62,-1.65 if side<0 else -1.80,roll),0.,side*.12),crouch)
+		_down_rotate("Wrist"+suffix,Vector3(.10,0.,side*.16),crouch)
+	# Preserve the standing foot goals while crouching; extend the feet
+	# slightly forward as the weight settles onto the seated hip.
+	for side:int in [-1,1]:
+		var suffix:="L" if side<0 else "R"
+		_nap_leg_ground(suffix,Vector3(side*.14,Model.ANKLE,.04+.18*sit+(.05 if side>0 else 0.)*sit),planted)
 	var min_y:=knockdown_contact_y()
 	if is_finite(min_y):
 		pelvis=rig.get_bone_pose_position(joints.Pelvis)
-		pelvis.y+=clampf(.012-min_y,-.55,.55)*maxf(tuck,roll)
+		pelvis.y+=clampf(.012-min_y,-.55,.55)*maxf(crouch,roll)
 		rig.set_bone_pose_position(joints.Pelvis,pelvis)
+	_nap_support_arm(Vector3(-.42,.105,.08),support)
+	min_y=knockdown_contact_y()
+	if is_finite(min_y) and min_y<-.005:
+		pelvis=rig.get_bone_pose_position(joints.Pelvis)
+		pelvis.y+=clampf(.012-min_y,0.,.15)
+		rig.set_bone_pose_position(joints.Pelvis,pelvis)
+
 
 func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
 	var a = phase*TAU
