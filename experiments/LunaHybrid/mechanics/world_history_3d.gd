@@ -3,6 +3,7 @@ extends Node
 ## JSON payload stores world state, not a per-spell coordinate track. A process
 ## witness is separate solely to invalidate recycled IDs and custody changes.
 ## These are observational checkpoints, not yet a full save/restore contract.
+const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
 const RETENTION:=75.
 const INTERVAL:=1.
 const MAX_GAP:=1.5
@@ -17,6 +18,7 @@ var gameplay:Node
 var world:Node3D
 var restore_core:RefCounted
 var last_restore_rejection:=""
+var _active_maple_witness:Dictionary={}
 func setup(g:Node):
 	gameplay=g;world=g.world;name="WorldHistory3D"
 	restore_core=preload("res://mechanics/world_restore_3d.gd").new();restore_core.setup(self)
@@ -78,6 +80,8 @@ func _capture()->Dictionary:
 	# Capture separate native witnesses, not the serialized core's copy.
 	var portal_witnesses:Dictionary=preload("res://mechanics/temporal_portals_3d.gd").witnesses(gameplay.portals)
 	for slot:String in portal_witnesses:witnesses["PORTAL:"+slot]=portal_witnesses[slot]
+	var maple_witnesses:=MapleHistory.witnesses(world)
+	for id:String in maple_witnesses:witnesses["MAPLE:"+id]=maple_witnesses[id]
 	var mouths:Array=[]
 	for m:Dictionary in gameplay.portals.mouths:
 		if m.is_empty():mouths.append({});continue
@@ -174,7 +178,15 @@ func restore_checkpoint(choice:Dictionary)->bool:
 		var witness:Array=selected.witnesses.get("PORTAL:"+slot,[])
 		if witness.is_empty() or witness!=portals[slot]:
 			last_restore_rejection="portal_witness";return false
-	if not restore_core.restore(decoded.core,false,true):
+	var maple_witness:Dictionary={}
+	for k:String in selected.witnesses:
+		if k.begins_with("MAPLE:"):maple_witness[k.trim_prefix("MAPLE:")]=selected.witnesses[k]
+	if decoded.core.has("temporal_maples") and not MapleHistory.verifies(decoded.core.temporal_maples,maple_witness):
+		last_restore_rejection="maple_witness";return false
+	_active_maple_witness=maple_witness
+	var restored:bool=restore_core.restore(decoded.core,false,true)
+	_active_maple_witness={}
+	if not restored:
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are
 	# destroyed only now. Process witnesses never cross the time branch.

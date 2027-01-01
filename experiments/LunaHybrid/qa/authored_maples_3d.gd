@@ -69,7 +69,7 @@ func test():
  click(aim);await frames(3);assert(ui.editor.visible and ui.editor.id==b.entity_id and d.body_lease_valid(b))
  await screenshot("05-real-remote-crown-hack")
  g.apply_hack(b.entity_id,{"color":.37});await frames(2);assert(not ui.editor.visible and b.hue==.37 and b.get_rid()==b_rid and a.hue==.19)
- await frames(hz);assert(a.quiet_root() and b.quiet_root() and not Profile.new().capture(g).is_empty() and g.world_history.restore_core.capture().is_empty())
+ await frames(hz);assert(a.quiet_root() and b.quiet_root() and not Profile.new().capture(g).is_empty() and not g.world_history.restore_core.capture().is_empty())
  profile_path="user://luna_hybrid_profile_qa_maples_%s_%s.json"%["shell" if shell_mode else "world",hz];_cleanup();builder=Builder.new();root.add_child(builder);var store:=Store.new();builder.staging_restored.connect(_witness)
  assert(await builder.validate_and_save(g,store,profile_path),builder.last_rejection)
  var saved:Dictionary=store.read(Profile.valid_payload,profile_path);assert(witness.isolated and witness.a!=a_rid and witness.b!=b_rid and witness.a_at.distance_to(a.global_position)<.002 and witness.b_at.distance_to(b.global_position)<.002 and absf(witness.hue_a-.19)<.001 and absf(witness.hue_b-.37)<.001 and absf(witness.size_a-1.10)<.001)
