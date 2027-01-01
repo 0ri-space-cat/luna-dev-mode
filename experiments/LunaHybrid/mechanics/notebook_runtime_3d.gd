@@ -11,6 +11,10 @@ var program:Dictionary={}
 var executions:=0
 var last_result:=""
 const Language=preload("res://mechanics/notebook_language_3d.gd")
+const ScriptBatch=preload("res://scripts/meadows/meadow_script_batch.gd")
+const MAX_WAITING:=16*5*24
+var waiting:Dictionary={}
+var runs:=0
 var programs:Dictionary={}
 var next_id:=1
 var selected_id:=0
@@ -102,7 +106,8 @@ func install(source:String):
 		if prior.get("id","")==id and prior.get("uid",0)!=b.get_instance_id():panel.result("Прежний участник больше недоступен");return
 		subjects[alias]={"id":id,"uid":b.get_instance_id(),"carrier":Language.carrier_value(b)}
 	for rule in parsed.rules:
-		for action in rule.actions:
+		for action in rule.actions+rule.get("otherwise",[]):
+			if action.op=="WAIT":continue
 			var targets:=Language.selector(action.target,parsed.bindings)
 			var bodies:Array=[]
 			for alias in targets.aliases:bodies.append(available[subjects[alias].id])
@@ -118,12 +123,16 @@ func install(source:String):
 					# Validate the actual result through apply_changes at execution.
 					if action.op=="=":
 						var n:Dictionary=body.parameters.normalize(body.species,action.field,action.value)
-						if not n.get("ok",false) or (n.value!=action.value and (typeof(action.value)==TYPE_BOOL or not is_equal_approx(float(n.value),float(action.value)))):panel.result("Значение вне диапазона");return
+						if not n.get("ok",false) or not _in_original_bounds(body,action.field,action.value):panel.result("Значение вне диапазона");return
 					elif typeof(current) not in [TYPE_INT,TYPE_FLOAT]:panel.result("Недопустимая операция");return
-				if not action.condition.is_empty() and body.get_parameter(action.condition.field)==null:panel.result("Недоступное условие");return
+				for condition in Language.guards(rule):
+					if _guard_read(body,condition.field)==null or not _in_original_bounds(body,condition.field,condition.value,true):panel.result("Недоступное условие");return
 	if selected_id==0:selected_id=next_id;next_id+=1
+	var old_program:Dictionary=programs.get(selected_id,{})
+	var same:bool=not old_program.is_empty() and old_program.get("rules",[])==parsed.rules and old_program.get("carrier","NOTEBOOK")==parsed.carrier and old_program.get("subjects",{})==subjects
+	if not same:_cancel_waits(selected_id)
 	if parsed.carrier!="NOTEBOOK":parsed["carrier_icon"]=game.hud.hud.pocket_art(parsed.bindings[parsed.carrier])
-	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=0;parsed["last"]="Ожидает события";parsed["timers"]={}
+	parsed["subjects"]=subjects;parsed["stage"]=stage_id;parsed["enabled"]=programs.get(selected_id,{}).get("enabled",true);parsed["executions"]=int(old_program.get("executions",0)) if same else 0;parsed["last"]=str(old_program.get("last","Ожидает события")) if same else "Ожидает события";parsed["timers"]=old_program.get("timers",{}).duplicate(true) if same else {}
 	# Preserve legacy single-binding observer API; authoritative records are programs.
 	if subjects.size()==1:parsed["id"]=subjects.values()[0].id
 	programs[selected_id]=parsed;panel.commit_reference();_select(selected_id);panel.refresh_programs(programs,selected_id)
@@ -133,13 +142,21 @@ func _select(id:int):
 	panel.installed(program,executions,last_result)
 func new_draft():
 	if not owns_pause:return
-	_select(0);panel.refresh_programs(programs,0);panel.load_draft()
+	panel.known=rows();_select(0);panel.refresh_programs(programs,0);panel.load_draft()
 func select_program(id:int):
 	if not owns_pause or not programs.has(id):return
-	_select(id);panel.open_document(program.source);panel.refresh_programs(programs,id)
+	var known:Array[Dictionary]=rows()
+	var p:Dictionary=programs[id]
+	for alias in p.subjects:
+		var body:=_body(p,alias);var key:String=p.subjects[alias].id
+		if body==null or known.any(func(row):return row.id==key):continue
+		if p.subjects[alias].get("carrier",false):
+			var rr:Dictionary=game.pockets.records[key];known.append({"id":key,"carrier":true,"name":"Пончик" if key=="DONUT" else ("Зелье" if rr.kind=="drink" else "Предмет"),"species":"item","icon":game.hud.hud.pocket_art(key)})
+		else:known.append({"id":key,"name":body.species_label,"size":body.get_parameter("size"),"speed":body.get_parameter("speed"),"gravity":body.get_parameter("gravity_scale"),"health":body.get_parameter("health"),"species":body.species})
+	panel.known=known;_select(id);panel.open_document(program.source);panel.refresh_programs(programs,id)
 func stop():
 	if not owns_pause or not programs.has(selected_id):return
-	program.enabled=false;program.last="Программа остановлена";_select(selected_id);panel.refresh_programs(programs,selected_id)
+	program.enabled=false;_cancel_waits(selected_id);program.last="Программа остановлена";_select(selected_id);panel.refresh_programs(programs,selected_id)
 func resume():
 	if not owns_pause or not programs.has(selected_id):return
 	program.enabled=true;program.last="Ожидает события";_select(selected_id);panel.refresh_programs(programs,selected_id)
@@ -147,16 +164,32 @@ func _body(p:Dictionary,alias:String)->Node:
 	var ref:Dictionary=p.subjects.get(alias,{})
 	var b:Node=_item(ref.get("id","")) if ref.get("carrier",false) else game.foxes.get(ref.get("id",""))
 	return b if ((ref.get("carrier",false) and b!=null) or (not ref.get("carrier",false) and eligible(b))) and b.get_instance_id()==ref.get("uid",0) else null
+func _in_original_bounds(b:Node,field:String,value:Variant,guard:=false)->bool:
+	if guard and field=="airborne":return value is bool
+	if guard and field=="health":return typeof(value) in [TYPE_INT,TYPE_FLOAT] and float(value)>=0. and float(value)<=100000. and float(value)==floorf(float(value))
+	var spec:Dictionary=b.parameters.get_spec(b.species,field)
+	if spec.is_empty():return false
+	if spec.kind=="bool":return value is bool
+	if spec.kind not in ["float","int"] or typeof(value) not in [TYPE_INT,TYPE_FLOAT]:return false
+	return float(value)>=float(spec.min) and float(value)<=float(spec.max) and (spec.kind!="int" or float(value)==floorf(float(value)))
+func _guard_read(b:Node,field:String)->Variant:
+	return not b.grounded if field=="airborne" else b.get_parameter(field)
 func _compare(b:Node,c:Dictionary)->bool:
 	if c.is_empty():return true
-	var v:Variant=b.get_parameter(c.field);if v==null:return false
+	var v:Variant=_guard_read(b,c.field);if v==null or not _in_original_bounds(b,c.field,c.value,true):return false
+	var expected:Variant=c.value
+	if c.field not in ["health","airborne"]:
+		var normalized:Dictionary=b.parameters.normalize(b.species,c.field,expected)
+		if not normalized.ok:return false
+		expected=normalized.value
+	var equal:bool=v==expected or (typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_equal_approx(float(v),float(expected)))
 	match c.op:
-		"=":return v==c.value or (typeof(v) in [TYPE_INT,TYPE_FLOAT] and is_equal_approx(float(v),float(c.value)))
-		"!=":return not _compare(b,{"field":c.field,"op":"=","value":c.value})
-		"<":return v<c.value
-		">":return v>c.value
-		"<=":return v<=c.value
-		">=":return v>=c.value
+		"=":return equal
+		"!=":return not equal
+		"<":return v<expected
+		">":return v>expected
+		"<=":return v<=expected
+		">=":return v>=expected
 	return false
 func _targets(p:Dictionary,raw:String,origin_lake:bool)->Array:
 	var selection:=Language.selector(raw,p.bindings);var bodies:Array=[]
@@ -170,34 +203,98 @@ func _targets(p:Dictionary,raw:String,origin_lake:bool)->Array:
 			if scope.begins_with("SCREEN") and (b.global_position.x>20.)!=origin_lake:continue
 			bodies.append(b)
 	return bodies
-func _run(p:Dictionary,rule:Dictionary,source:Variant):
-	var applied:=false
-	# F6 event origin determines SCREEN and named targets; only WORLD
-	# may cross a screen boundary. Timer originates at the carried notebook.
+func _origin(p:Dictionary,source:Variant)->Variant:
 	var origin_lake:bool=game.world.player.global_position.x>20.
 	if typeof(source)==TYPE_STRING and source=="TIMER" and p.get("carrier","NOTEBOOK")!="NOTEBOOK":
 		var host:=_body(p,p.carrier)
 		if host!=null and game.pockets.records[p.bindings[p.carrier]].slot<0:origin_lake=host.global_position.x>20.
 	if typeof(source)==TYPE_INT:
 		var actor:=instance_from_id(source) as Node3D
-		if not is_instance_valid(actor):return
+		if not is_instance_valid(actor):return null
 		if not actor.has_meta("pocket_id") or game.pockets.records[actor.get_meta("pocket_id")].slot<0:origin_lake=actor.global_position.x>20.
-	for b:Node in _targets(p,rule.actions[0].target,origin_lake):
-		if not _compare(b,rule.actions[0].condition):continue
-		for a in rule.actions:
-			if typeof(source)==TYPE_INT and source==b.get_instance_id() and ((rule.event=="HEAL" and a.op=="HEAL") or (rule.event in ["SLEEP","WAKE"] and a.field=="asleep")):continue
-			if a.op=="HEAL":applied=b.heal_body(int(a.value)) or applied;continue
-			var v:Variant=a.value
-			if a.op!="=":
-				var current:=float(b.get_parameter(a.field));var operand:=float(a.value)
-				match a.op:
-					"+":v=current+operand
-					"-":v=current-operand
-					"*":v=current*operand
-					"/":v=current/operand
-				if not is_finite(v):continue
-			applied=b.apply_changes({a.field:v}) or applied
-	if applied:p.executions+=1;p.last="Выполнено"
+	return origin_lake
+func _wait_key(id:int,index:int,body:Node)->String:return "%d/%d/%d"%[id,index,body.get_instance_id()]
+func _cancel_waits(id:int):
+	for key in waiting.keys():
+		if int(waiting[key].id)==id:waiting.erase(key)
+func _queue(batch:RefCounted,id:int,index:int,source:Variant):
+	var p:Dictionary=programs[id];var rule:Dictionary=p.rules[index];var origin:Variant=_origin(p,source)
+	if origin==null:return
+	var ticket:Dictionary={"counted":false}
+	var cost:=1+Language.guards(rule).size()+maxi(Language.expanded(rule,true).size(),Language.expanded(rule,false).size())
+	for body:Node in _targets(p,rule.actions[0].target,origin):
+		if waiting.has(_wait_key(id,index,body)):continue
+		batch.admit(str(id),{"id":id,"index":index,"source":source,"ticket":ticket},body,cost)
+func _wait_live(state:Dictionary)->bool:
+	var p:Dictionary=programs.get(state.id,{})
+	var body:Node=state.body
+	if p.is_empty() or not p.enabled or state.index>=p.rules.size() or not eligible(body) or game.foxes.get(body.entity_id)!=body:return false
+	if p.get("carrier","NOTEBOOK")!="NOTEBOOK" and _body(p,p.carrier)==null:return false
+	if typeof(state.source)==TYPE_INT:
+		var ref:=instance_from_id(state.source)
+		if not is_instance_valid(ref) or ref.is_queued_for_deletion():return false
+		if not ref.has_meta("pocket_id") and (not eligible(ref) or game.foxes.get(ref.entity_id)!=ref):return false
+	return true
+func _collect_waits(batch:RefCounted,dt:float):
+	for key in waiting.keys():
+		var state:Dictionary=waiting[key]
+		if not _wait_live(state):waiting.erase(key);continue
+		state.remaining=maxf(0.,float(state.remaining)-dt)
+		if dt<=0. or state.remaining>0.000001:continue
+		var rule:Dictionary=programs[state.id].rules[state.index]
+		batch.admit(str(state.id),{"id":state.id,"index":state.index,"source":state.source,"ticket":state.ticket,"resume":key},state.body,1+Language.expanded(rule,state.passed).size()-int(state.next))
+func _commit_batch(batch:RefCounted):
+	if batch.owners.is_empty():return
+	if not game.script_recovery.reserve_batch(batch.cost,batch.owners.size()):
+		# The shared approved simulation overload report is authoritative.
+		# Never apply an overflowing batch's prefix or stop unrelated scripts.
+		if game.script_recovery.pending:
+			for owner in batch.owners:
+				var id:=int(owner)
+				if programs.has(id):programs[id].enabled=false;programs[id].last="Программа остановлена";_cancel_waits(id)
+		return
+	for job:Dictionary in batch.jobs:
+		var data:Dictionary=job.entry;var p:Dictionary=programs.get(data.id,{})
+		if p.is_empty() or not p.enabled or not eligible(job.body):continue
+		var rule:Dictionary=p.rules[data.index]
+		if data.has("resume"):
+			var key:String=data.resume;var state:Dictionary=waiting.get(key,{})
+			if state.is_empty():continue
+			waiting.erase(key)
+			if _wait_live(state):_execute(p,rule,data.id,data.index,job.body,data.source,data.ticket,state.passed,state.next,state.counted)
+		else:
+			var passed:=true;var supported:=true
+			for cond in Language.guards(rule):
+				if _guard_read(job.body,cond.field)==null:supported=false;break
+				if not _compare(job.body,cond):passed=false
+			if supported:_execute(p,rule,data.id,data.index,job.body,data.source,data.ticket,passed,0,false)
+func _execute(p:Dictionary,rule:Dictionary,id:int,index:int,b:Node,source:Variant,ticket:Dictionary,passed:bool,start:int,counted:bool):
+	var branch:=Language.expanded(rule,passed);var applied:=false
+	var key:=_wait_key(id,index,b)
+	if branch.any(func(a):return a.op=="WAIT") and (waiting.has(key) or waiting.size()>=MAX_WAITING):return
+	for i in range(start,branch.size()):
+		if not eligible(b) or game.foxes.get(b.entity_id)!=b:break
+		var a:Dictionary=branch[i]
+		if a.op=="WAIT":
+			if applied and not counted:runs+=1;_note_success(p,ticket)
+			waiting[key]={"id":id,"index":index,"body":b,"source":source,"ticket":ticket,"passed":passed,"next":i+1,"remaining":float(a.value),"counted":counted or applied};return
+		if a.field!="alive" and not b.get_parameter("alive"):continue
+		if typeof(source)==TYPE_INT and source==b.get_instance_id() and ((rule.event=="HEAL" and a.op=="HEAL") or (rule.event in ["SLEEP","WAKE"] and a.field=="asleep")):continue
+		if a.op=="HEAL":applied=b.heal_body(int(a.value)) or applied;continue
+		var v:Variant=a.value
+		if a.op!="=":
+			var current:=float(b.get_parameter(a.field));var operand:=float(a.value)
+			match a.op:
+				"+":v=current+operand
+				"-":v=current-operand
+				"*":v=current*operand
+				"/":v=current/operand
+			if not is_finite(v):continue
+		applied=b.apply_changes({a.field:v}) or applied
+	if applied and not counted:runs+=1;_note_success(p,ticket)
+func _note_success(p:Dictionary,ticket:Dictionary):
+	if not ticket.counted:p.executions+=1;ticket.counted=true
+	p.last="Выполнено"
 func on_jump():pending_jump=true
 func on_player_item_drop(id:String,b:RigidBody3D):
 	if _item(id)==b and game.pockets.records[id].slot<0:
@@ -217,6 +314,7 @@ func _collect_item_events()->Array:
 		item_landings.erase(uid);result.append([uid,"DROP"]);result.append([uid,"LAND"])
 	return result
 func advance(dt:float):
+	if game.script_recovery.busy():return
 	# Called from the ordinary simulation tick only, never while the desktop owns pause.
 	var events:Array=_collect_item_events()
 	var ground:bool=game.world.player.is_on_floor()
@@ -235,40 +333,47 @@ func advance(dt:float):
 			if sample.ground and not old.ground:events.append([uid,"LAND"])
 		next[uid]=sample
 	observations=next
+	var batch:=ScriptBatch.new();_collect_waits(batch,dt)
 	for id in programs.keys():
 		var p:Dictionary=programs[id]
 		if p.get("carrier","NOTEBOOK")!="NOTEBOOK" and _body(p,p.carrier)==null:
-			programs.erase(id);if selected_id==id:selected_id=0;program={};executions=0
+			_cancel_waits(id);programs.erase(id);if selected_id==id:selected_id=0;program={};executions=0
 			continue
 		if not p.enabled:continue
 		for i in p.rules.size():
 			var rule:Dictionary=p.rules[i]
 			if rule.event!="TIMER":continue
 			var elapsed:=float(p.timers.get(i,0.))+dt
-			if elapsed>=rule.period:_run(p,rule,"TIMER");elapsed=fmod(elapsed,rule.period)
+			if elapsed>=rule.period:_queue(batch,id,i,"TIMER");elapsed=fmod(elapsed,rule.period)
 			p.timers[i]=elapsed
+	_commit_batch(batch)
 	# The original physical release dispatches THROW first, then DROP and
 	# LAND on the real landing. Event order is independent of card order.
 	for event in events:
+		if game.script_recovery.busy():break
+		batch=ScriptBatch.new()
 		for id in programs.keys():
 			var p:Dictionary=programs[id]
 			if not p.enabled:continue
-			for rule:Dictionary in p.rules:
+			for i in p.rules.size():
+				var rule:Dictionary=p.rules[i]
 				if rule.event!=event[1] or rule.event=="TIMER":continue
 				var source:Variant="LUNA"
 				if rule.source!="LUNA":
 					var b:=_body(p,rule.source);if b==null:continue
 					source=b.get_instance_id()
-				if [source,rule.event]==event:_run(p,rule,source)
+				if [source,rule.event]==event:_queue(batch,id,i,source)
+		_commit_batch(batch)
 	if programs.has(selected_id):program=programs[selected_id];executions=program.executions;last_result=program.last
 func toggle_program(id:int):
 	if not owns_pause or not programs.has(id):return
-	var p:Dictionary=programs[id];p.enabled=not p.enabled;p.last="Ожидает события" if p.enabled else "Программа остановлена"
+	var p:Dictionary=programs[id];p.enabled=not p.enabled;if not p.enabled:_cancel_waits(id)
+	p.last="Ожидает события" if p.enabled else "Программа остановлена"
 	if selected_id==id:_select(id)
 	panel.refresh_programs(programs,selected_id)
 func delete_program(id:int):
 	if not owns_pause or not programs.has(id):return
-	programs.erase(id)
+	_cancel_waits(id);programs.erase(id)
 	if selected_id==id:_select(0)
 	panel.refresh_programs(programs,selected_id)
 

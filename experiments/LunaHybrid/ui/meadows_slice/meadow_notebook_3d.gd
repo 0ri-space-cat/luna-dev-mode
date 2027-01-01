@@ -188,6 +188,7 @@ func _present_opening():
 func _finish_opening():
 	opening_t=-1.;opening.hide();workspace.modulate.a=1.;workspace.scale=Vector2.ONE;shade.modulate.a=1.;shade.color=_desktop_surround();desktop_ui.modulate.a=1.;tool_exit.show();_layout_desktop()
 func route_pointer(event:InputEventMouse)->bool:
+	if not library_home and is_instance_valid(editor_view) and is_instance_valid(editor_view.picker) and editor_view.picker.get_global_rect().has_point(event.position):return false
 	return opening_t>=0. or (is_instance_valid(wm) and wm.pointer(event))
 func _app(id:String):
 	if is_instance_valid(wm.window_for(id)):
@@ -289,7 +290,7 @@ func result(message:String):
 	if not library_home and is_instance_valid(editor_view) and is_instance_valid(editor_view.error):editor_view.error.text=message
 func installed(rule:Dictionary,executions:int,last:String):
 	installed_rule=rule.duplicate();count=executions;outcome=last
-	if not library_home and is_instance_valid(editor_view) and not rule.is_empty():editor_view.editing=true;editor_view.install_button.text="Сохранить"
+	if not library_home and is_instance_valid(editor_view) and not rule.is_empty():editor_view.accept_saved(rule.source)
 func refresh_programs(records:Dictionary,selected:int):
 	list_records=records;active_id=selected
 	if library_home and is_instance_valid(wm):
