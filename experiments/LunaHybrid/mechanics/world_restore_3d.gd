@@ -662,7 +662,9 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var pocket_plan:=_pocket_plan(raw.get("pockets",{}))
 	if pocket_plan.is_empty():return _fail("unsupported_pocket_change")
 	if not g.alchemy.item_glow.valid_snapshot(raw.get("item_glows",ItemGlow.empty_state()),artifacts,pocket_plan.rows):return _fail("item_glow_schema")
-	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()) or _canon(raw.wand_modes)!=_canon(g.wands.modes) or _canon(raw.get("wand_upgrade",{}))!=_canon(g.wands.upgrade_witness):return _fail("unsupported_module_or_mode_change")
+	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
+	var same_wand:bool=_canon(raw.wand_modes)==_canon(g.wands.modes) and _canon(raw.get("wand_upgrade",{}))==_canon(g.wands.upgrade_witness)
+	if not same_wand and (portable_profile or not historical or not g.wands.can_rewind_upgrade(raw)):return _fail("unsupported_module_or_mode_change")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
 	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,.10,8.) or not bound(clock.effective,.10,8.) or not clock.affects_luna is bool:return _fail("clock")
@@ -821,7 +823,7 @@ func _apply(plan:Dictionary):
 		if b.stored:g.capsule=b
 	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.supports.restore([]);g.alchemy.garden.restore(raw.get("garden",{}));g.alchemy.supports.restore(raw.get("alchemy_supports",[]))
 	g.alchemy.configure_clock()
-	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained
+	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained;g.wands.modes=raw.wand_modes.duplicate(true);g.wands.upgrade_witness=raw.get("wand_upgrade",{}).duplicate(true)
 	for id:String in raw.artifacts:
 		var state:Dictionary=raw.artifacts[id];var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		r.carried=state.carried;r.pace=float(clock.effective);r.last_support=read_vec(state.last_support)
@@ -920,6 +922,7 @@ func _matches(plan:Dictionary)->bool:
 	var player_shape:CapsuleShape3D=w.collider.shape
 	if absf(w.size_goal-float(raw.player.size_goal))>.001 or absf(w.size_velocity-float(raw.player.size_velocity))>.001 or absf(player_shape.radius-.21*player_factor)>.001 or absf(player_shape.height-1.42*player_factor)>.001:return false
 	if g.max_health!=float(raw.player.get("max_health",100.)) or g.hud.hud.zoom_steps!=int(raw.player.get("map_zoom",0)) or absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
+	if _canon(g.wands.modes)!=_canon(raw.wand_modes) or _canon(g.wands.upgrade_witness)!=_canon(raw.get("wand_upgrade",{})):return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
 	if absf(g.reverse_pull_threshold-float(raw.get("reverse_pull_threshold",3.)))>.001:return false
 	if (g.capsule.entity_id if is_instance_valid(g.capsule) else "")!=raw.capsule:return false

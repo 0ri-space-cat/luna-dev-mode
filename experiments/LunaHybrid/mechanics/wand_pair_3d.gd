@@ -128,6 +128,17 @@ func complete_upgrade(row:Dictionary)->bool:
 	return true
 func _process(dt:float):upgrade_pulse.step(dt)
 func _exit_tree():upgrade_pulse.stop()
+# Only the immutable history selector may rewind the actual witnessed
+# normal-start upgrade, and only while both physical wand bodies still
+# exist. Discoveries are player knowledge and remain outside world time.
+func can_rewind_upgrade(raw:Dictionary)->bool:
+	var past_witness:Variant=raw.get("wand_upgrade",{})
+	if not past_witness is Dictionary:return false
+	if world.developer_demo or not duplicate_exists or not raw.get("wand_duplicate",false) or not past_witness.is_empty() or raw.get("wand_modes",{})!={Pair.ORIGINAL:"PLAYFUL",Pair.DUPLICATE:"PLAYFUL"}:return false
+	if upgrade_witness.size()!=2 or not upgrade_witness.has_all(["source","target"]):return false
+	var source:Variant=upgrade_witness.source;var target:Variant=upgrade_witness.target
+	if source==target or source not in [Pair.ORIGINAL,Pair.DUPLICATE] or target not in [Pair.ORIGINAL,Pair.DUPLICATE]:return false
+	return modes.size()==2 and modes.get(source)=="PLAYFUL" and modes.get(target)=="DEVELOPER" and inventory.records.has_all([ORIGINAL_BODY,COPY_BODY])
 func can_edit(body_id:String)->bool:
 	return duplicate_exists and is_wand_body(body_id) and body_id!=retained_body and inventory.physical_carried(retained_body) and modes.get(identity(retained_body))=="DEVELOPER" and gameplay.active_tool=="wand" and gameplay.eyes_open() and not gameplay.portals.player_transit.active() and _near_ground(body_id,inventory.REACH)
 
