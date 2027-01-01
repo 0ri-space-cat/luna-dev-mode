@@ -7,7 +7,9 @@ const FONT=preload("res://assets/meadows_slice/ui/font/CodeMono.ttf")
 const Stage=preload("res://world/hybrid_stage.gd")
 const INK=Color("#4bc7ea")
 const GLYPHS="0123456789ABCDEF<>+=:/"
-const STRANDS:=17
+const BASE_STRANDS:=17
+const STRANDS:=18
+const EXTRA_TRAIL:=4 # 89 vs 85 symbols (+4.7%); old lanes stay exactly put
 const TRAIL:=5
 const BRIGHTNESS:=.34 # previous 04 .24, gently clearer rather than dominant
 const REFERENCE_PIXEL:=Stage.UNIT*.86
@@ -16,7 +18,7 @@ const SPEEDS:=[75.,87.,99.,111.]
 # In authored stage pixels. Stagger the real depth, not the camera.
 # Some strands thus sit behind the actors, others in the foreground;
 # foreground lane endpoints follow the bottom of the scene illustration.
-const DEPTH_ROWS:=[.90,.43,.98,.69,.79,.55,.95,.62,.86,.37,.99,.73,.60,.92,.50,.84,.96]
+const DEPTH_ROWS:=[.90,.43,.98,.69,.79,.55,.95,.62,.86,.37,.99,.73,.60,.92,.50,.84,.96,.46]
 var world:Node3D
 var art:Node3D
 var enabled:=true
@@ -32,7 +34,7 @@ func setup(w:Node3D):
  for i in STRANDS:
   var lane:=Node3D.new();lane.name="Strand%02d"%i;art.add_child(lane);lanes.append(lane)
   var row:Array[Label3D]=[]
-  for j in TRAIL:
+  for j in trail_count(i):
    var label:=Label3D.new();label.name="Glyph%d"%j
    label.font=FONT;label.font_size=15;label.pixel_size=REFERENCE_PIXEL
    label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER;label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
@@ -46,12 +48,16 @@ func setup(w:Node3D):
 func toggle():
  enabled=not enabled
  _refresh_visibility()
+static func trail_count(i:int)->int:
+ return TRAIL if i<BASE_STRANDS else EXTRA_TRAIL
+static func lane_fraction(i:int)->float:
+ return (float(i)+.37)/float(BASE_STRANDS) if i<BASE_STRANDS else .521
 func _build_anchors():
  if not is_instance_valid(world) or not is_instance_valid(world.stage):return
  source_stage=world.stage;anchors.clear();fall_spans.clear()
  var view:Vector2=source_stage.VIEW
  for i in STRANDS:
-  var source:=Vector2(view.x*(float(i)+.37)/float(STRANDS),view.y*float(DEPTH_ROWS[i]))
+  var source:=Vector2(view.x*lane_fraction(i),view.y*float(DEPTH_ROWS[i]))
   # Authored source geometry -> stage world XZ. Never sampled from the live
   # camera. Decorative lanes can fall in empty air beyond walkable ground.
   var at:Vector3=source_stage.ground_point(source)
@@ -78,7 +84,7 @@ func _present():
   # The old screen wrap was invisible offscreen. In a real 3D lane, fade
   # the body gently as it reaches the floor instead of popping at ground.
   var fade:=smoothstep(0.,.42,height)*smoothstep(0.,.28,phase)
-  for j in TRAIL:
+  for j in trail_count(i):
    var label:Label3D=rows[i][j]
    label.position=Vector3(0.,height+float(j)*STEP,0.)
    var code:=glyph(i*TRAIL+j,clock)
