@@ -58,6 +58,7 @@ var previous:=Vector3.ZERO
 var illusion_goal:=Vector3.INF
 var music_goal:=Vector3.INF
 var music_sleep_remaining:=0.
+var voluntary_nap_remaining:=0.
 # A reversible suspension is an ALIVE parameter lease, not magic stasis.
 var life_suspended_remaining:=0.
 var wander_dir:=Vector3.ZERO
@@ -226,7 +227,7 @@ func sim_impulse(impulse:Vector3):
 
 func get_parameter(key:String)->Variant:
 	if key=="health":return hp
-	if key=="asleep" and (music_sleep_remaining>0. or has_meta("alchemy_sleep_active")):return true
+	if key=="asleep" and (music_sleep_remaining>0. or voluntary_nap_remaining>0. or has_meta("alchemy_sleep_active")):return true
 	return record.get_parameter(key) if record!=null else null
 const EDITABLE:=["alive","asleep","max_health","pickable","rideable","size","speed","mass","bounciness","gravity_scale","ai_enabled","behavior_mode","luna_relation"]
 func target_schema()->Dictionary:
@@ -269,6 +270,7 @@ func apply_changes(changes:Dictionary)->bool:
 	# All edits are validated before any real property is committed.
 	if normalized.has("alive") and bool(normalized.alive)!=bool(record.get_parameter("alive")):local_history_epoch+=1
 	if normalized.has("behavior_mode") and normalized.behavior_mode!=record.get_parameter("behavior_mode"):pursuit.clear()
+	if (normalized.has("asleep") and not bool(normalized.asleep)) or (normalized.has("alive") and not bool(normalized.alive)) or normalized.get("luna_relation","")=="HOSTILE" or normalized.get("behavior_mode","") in ["CHASE","ATTACK"]:voluntary_nap_remaining=0.
 	for key:String in normalized:
 		record.set_parameter(key,normalized[key])
 	if normalized.has("size"):size_goal=float(normalized.size)
@@ -281,6 +283,12 @@ func resume_suspended_life()->bool:
 	if life_suspended_remaining<=0. or stored or portal_pending() or held or hand_carried or mounted:return false
 	if not apply_changes({"alive":true}):return false
 	life_suspended_remaining=0.
+	return true
+func can_voluntary_nap()->bool:
+	return species=="fox" and grounded and not stored and not held and not hand_carried and not mounted and not portal_pending() and not freeze and not in_stasis() and not earth_encased and frozen<=0. and burned<=0. and hp>0 and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and record.get_parameter("control_source")=="NONE" and record.get_parameter("luna_relation") in ["NEUTRAL","FRIEND","LOVE"] and record.get_parameter("behavior_mode") not in ["CHASE","ATTACK"] and pursuit.phase.is_empty() and get_meta("alchemy_social","")!="RAGE" and not has_meta("alchemy_sink_active") and not has_meta("alchemy_ghost_active") and not has_meta("alchemy_rooted") and not has_meta("flora_rooted") and not has_meta("water_bubble")
+func try_voluntary_nap(seconds:float)->bool:
+	if not can_voluntary_nap() or not is_finite(seconds) or seconds<=0.:return false
+	voluntary_nap_remaining=maxf(voluntary_nap_remaining,minf(seconds,30.));music_goal=Vector3.INF;illusion_goal=Vector3.INF;pursuit.clear()
 	return true
 func try_music_sleep(seconds:float)->bool:
 	if stored or held or portal_pending() or in_stasis() or not grounded or not bool(record.get_parameter("alive")) or not is_finite(seconds) or seconds<=0.:return false
@@ -323,12 +331,14 @@ func heal_body(value:int)->bool:
 
 func damage(value:int):
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
+	if value>0:voluntary_nap_remaining=0.
 	hp=maxi(0,hp-value)
 	if hp==0:
 		window_knockdown.clear();window_brace=Vector3.ZERO
 		local_history_epoch+=1;record.set_parameter("alive",false);end_magic_stasis()
 func spell_contact(spell:int,axis:Vector3):
 	if portal_in_transit:return
+	voluntary_nap_remaining=0.
 	match spell:
 		0:
 			damage(8)
@@ -382,6 +392,7 @@ func wind_short_contact(axis:Vector3):
 func capture():
 	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried or mounted:return
 	_end_joy()
+	voluntary_nap_remaining=0.
 	local_history_epoch+=1;stored=true
 	window_brace=Vector3.ZERO;window_knockdown.clear()
 	wind_spin_elapsed=WIND_SPIN_SECONDS
@@ -408,6 +419,7 @@ func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_e
 func begin_portal_route():
 	if stored or portal_in_transit or in_stasis() or earth_encased or mounted:return
 	window_brace=Vector3.ZERO;window_knockdown.clear()
+	voluntary_nap_remaining=0.
 	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -461,6 +473,8 @@ func _physics_process(real_dt:float):
 	phase_time+=dt
 	pursuit.social_shove_cooldown=maxf(0.,pursuit.social_shove_cooldown-dt)
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
+	voluntary_nap_remaining=maxf(0.,voluntary_nap_remaining-dt)
+	if voluntary_nap_remaining>0. and not can_voluntary_nap():voluntary_nap_remaining=0.
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
 	comic_nudge_grace=maxf(0.,comic_nudge_grace-dt)
 	window_knockdown.tick(dt)

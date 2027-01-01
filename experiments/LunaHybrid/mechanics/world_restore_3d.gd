@@ -54,6 +54,8 @@ func _status_capture()->Dictionary:
 		var a:Dictionary=g.alchemy.state.get(b.get_instance_id(),{})
 		var social:Variant=b.get_meta("alchemy_social","")
 		var music:float=0. if player else b.music_sleep_remaining
+		var nap:float=0. if player else b.voluntary_nap_remaining
+		if not bound(nap,0.,30.) or nap>0. and b.species!="fox":return {}
 		var sleep_active:bool=b.has_meta("alchemy_sleep_active")
 		var cooldown:float=0. if player else b.pursuit.social_shove_cooldown
 		var burn_active:bool=b.has_meta("alchemy_burn_active")
@@ -91,6 +93,7 @@ func _status_capture()->Dictionary:
 		if scale_active!=a.has("baseline") or (scale_active and b.get_meta("alchemy_size_active")!=true):return {}
 		if ["baseline","remaining","mode","expected"].any(func(k):return a.has(k)!=scale_active):return {}
 		var row:Dictionary={"music":music,"sleep":a.get("sleep_remaining",0.),"social":social,"social_remaining":a.get("social_remaining",0.),"shove_cooldown":cooldown}
+		if nap>0.:row.nap=nap
 		if float(a.get("regen",0.))>0.:row.regen=a.regen
 		if burn_active:row.burn=a.burn_remaining
 		if energy_active:row.energy=a.energy_remaining
@@ -121,9 +124,10 @@ func _status_capture()->Dictionary:
 		if sources.get(id)!=b or not rows.has(id):return {}
 	return {"rows":rows}
 func _has_lease(row:Dictionary)->bool:
-	return row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease") or row.has("energy") or row.has("tempo") or row.has("glow") or row.has("wet") or row.has("chill") or row.has("electric") or row.has("stone") or row.has("glide") or row.has("jet") or row.has("angel") or row.has("magnet")
+	return row.has("nap") or row.music>0. or row.sleep>0. or row.social!="" or row.has("regen") or row.has("burn") or row.has("scale_lease") or row.has("energy") or row.has("tempo") or row.has("glow") or row.has("wet") or row.has("chill") or row.has("electric") or row.has("stone") or row.has("glide") or row.has("jet") or row.has("angel") or row.has("magnet")
 func _valid_status(row:Variant,player:=false)->bool:
-	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet","chill","electric","stone","glide","jet","angel","magnet"]):return false
+	if not row is Dictionary or not row.has_all(["music","sleep","social","social_remaining","shove_cooldown"]) or not row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet","chill","electric","stone","glide","jet","angel","magnet","nap"]):return false
+	if row.has("nap") and (player or not bound(row.nap,.000000001,30.)):return false
 	if row.has("regen") and not bound(row.regen,.000000001,DoseProfile.REGEN_LIMIT):return false
 	if row.has("burn") and not bound(row.burn,.000000001,DoseProfile.PYRO_LIMIT):return false
 	if row.has("energy") and not bound(row.energy,.000000001,DoseProfile.ENERGY_LIMIT):return false
@@ -171,7 +175,7 @@ func _apply_statuses(rows:Dictionary):
 		var smoke:Node3D=g.alchemy.luna_burn_visual if player else b.burn_smoke
 		if is_instance_valid(smoke):smoke.clear_smoke()
 		if not player:
-			b.music_sleep_remaining=0.;b.pursuit.social_shove_cooldown=0.;b.pursuit.social_target_id=""
+			b.music_sleep_remaining=0.;b.voluntary_nap_remaining=0.;b.pursuit.social_shove_cooldown=0.;b.pursuit.social_target_id=""
 		if rows.has(id):
 			var row:Dictionary=rows[id]
 			if row.has("regen"):g.alchemy._binding(b).regen=float(row.regen)
@@ -199,6 +203,7 @@ func _apply_statuses(rows:Dictionary):
 				b.set_meta("alchemy_burn_active",true)
 			if not player:
 				b.music_sleep_remaining=float(row.music)
+				b.voluntary_nap_remaining=float(row.get("nap",0.))
 				if float(row.sleep)>0.:
 					g.alchemy._binding(b).sleep_remaining=float(row.sleep)
 					b.set_meta("alchemy_sleep_active",true)
@@ -638,6 +643,7 @@ func _validate(raw:Dictionary,portable_profile:=false)->Dictionary:
 		if not bodies.has(id) or not g.foxes.has(id) or not bodies[id] is Dictionary or not bodies[id].get("parameters") is Dictionary or not _valid_status(statuses[id]):return _fail("status_schema")
 		var status:Dictionary=statuses[id]
 		var state:Dictionary=bodies[id]
+		if status.has("nap") and g.foxes[id].species!="fox":return _fail("status_schema")
 		if not bool(state.get("parameters",{}).get("alive",false)) or not _has_lease(status):return _fail("status_schema")
 		if (status.has("wet") or status.has("chill")) and (state.has("burned") or state.has("frozen")):return _fail("status_schema") # ordinary elemental transients are not part of this schema
 		if status.has("scale_lease") and not _valid_scale_lease(status.scale_lease,state.get("goal"),_scale_limits(g.foxes[id],false)):return _fail("status_schema")

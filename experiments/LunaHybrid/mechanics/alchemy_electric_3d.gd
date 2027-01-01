@@ -76,7 +76,7 @@ func _damage(b:Node3D,amount:int):
  if b==g.world.player:g.health=maxf(1.,g.health-float(amount))
  else:
   b.hp=maxi(1,b.hp-amount);b.record.set_parameter("health",b.hp)
-  b.music_sleep_remaining=0.
+  b.music_sleep_remaining=0.;b.voluntary_nap_remaining=0.
   var s:Dictionary=a.state.get(b.get_instance_id(),{})
   if not s.is_empty():a._finish_sleep(b,s)
 func _affect(b:Node3D,in_water:bool,power:int):

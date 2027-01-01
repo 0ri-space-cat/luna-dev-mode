@@ -373,7 +373,7 @@ func _mori(body:Node3D)->bool:
 	if s.has("baseline"):
 		_set_goal(body,float(s.baseline));body.remove_meta("alchemy_size_active");_forget_size(s)
 	state.erase(key)
-	body.music_sleep_remaining=0.;body.music_goal=Vector3.INF;body.illusion_goal=Vector3.INF
+	body.music_sleep_remaining=0.;body.voluntary_nap_remaining=0.;body.music_goal=Vector3.INF;body.illusion_goal=Vector3.INF
 	body.pursuit.clear();body.pursuit.social_shove_cooldown=0.;body._end_joy()
 	return true
 func _plan(body:Node3D,effects:Array)->Dictionary:

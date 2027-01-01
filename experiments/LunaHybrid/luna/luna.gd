@@ -171,28 +171,35 @@ func present_knockdown(state:RefCounted):
 # The same skeleton, hair/hat, face and real skin envelope are retained.
 # Applied over the ordinary tick pose, then anchored to the real floor.
 func present_nap(amount:float,time:float):
-	var t:=smoothstep(0.,1.,clampf(amount,0.,1.))
-	set_nap_eye_amount(t)
-	if t<=.001:return
+	var tuck:=smoothstep(0.,.39,clampf(amount,0.,1.))
+	var roll:=smoothstep(.20,1.,clampf(amount,0.,1.))
+	set_nap_eye_amount(smoothstep(.30,.88,amount))
+	if tuck<=.001:return
 	var pelvis:Vector3=rig.get_bone_pose_position(joints.Pelvis)
-	pelvis.y=lerpf(pelvis.y,.24,t)
+	# Sit down first, then ease onto one hip. The folded legs and the
+	# supporting arm lead the roll rather than rotating a standing figure.
+	pelvis.y=lerpf(lerpf(pelvis.y,.49,tuck),.21,roll)
 	rig.set_bone_pose_position(joints.Pelvis,pelvis)
-	# Side-curled sleeper, facing the ordinary camera plane, gently breathing.
-	_down_rotate("Pelvis",Vector3(0.,0.,1.40),t)
-	_down_rotate("Spine",Vector3(.06+sin(time*2.7)*.012,.05,.22),t)
-	_down_rotate("Head",Vector3(-.12,-.12,-.20),t)
+	_down_rotate("Pelvis",Vector3(.14*tuck*(1.-roll),-.13*roll,1.48*roll),maxf(tuck,roll))
+	_down_rotate("Spine",Vector3(.23+sin(time*2.7)*.010,.04,.16),tuck)
+	_down_rotate("Head",Vector3(.21,-.10,-.13),roll)
+	_down_rotate("HatRoot",Vector3(-.12,0.,-.12),roll)
 	for side:int in [-1,1]:
 		var suffix:="L" if side<0 else "R"
-		_down_rotate("Thigh"+suffix,Vector3(-.63 if side<0 else -.78,0.,side*.10),t)
-		_down_rotate("Shin"+suffix,Vector3(1.09,0.,0.),t)
-		_down_rotate("Foot"+suffix,Vector3(-.22,0.,0.),t)
-		_down_rotate("Shoulder"+suffix,Vector3(-.38,.05*side,side*.5),t)
-		_down_rotate("Elbow"+suffix,Vector3(-1.16 if side<0 else -.92,0.,side*.08),t)
-		_down_rotate("Wrist"+suffix,Vector3(.12,0.,side*.12),t)
+		# Both knees genuinely fold toward the chest. The near and far
+		# knees differ slightly so their shapes remain readable in depth.
+		_down_rotate("Thigh"+suffix,Vector3(-1.35 if side<0 else -1.51,0.,side*.09),tuck)
+		_down_rotate("Shin"+suffix,Vector3(1.91 if side<0 else 2.03,0.,0.),tuck)
+		_down_rotate("Foot"+suffix,Vector3(-.30,0.,side*.05),tuck)
+		# From the supporting arm while sitting to softly folded hands
+		# beside the cheek and chest; both real short limbs remain intact.
+		_down_rotate("Shoulder"+suffix,Vector3(lerpf(-.40,-1.34 if side<0 else -1.13,roll),side*.08,side*.18),tuck)
+		_down_rotate("Elbow"+suffix,Vector3(lerpf(-.62,-1.65 if side<0 else -1.80,roll),0.,side*.12),tuck)
+		_down_rotate("Wrist"+suffix,Vector3(.10,0.,side*.16),tuck)
 	var min_y:=knockdown_contact_y()
 	if is_finite(min_y):
 		pelvis=rig.get_bone_pose_position(joints.Pelvis)
-		pelvis.y+=clampf(.012-min_y,-.55,.55)*t
+		pelvis.y+=clampf(.012-min_y,-.55,.55)*maxf(tuck,roll)
 		rig.set_bone_pose_position(joints.Pelvis,pelvis)
 
 func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
