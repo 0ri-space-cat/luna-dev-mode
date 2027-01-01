@@ -71,7 +71,7 @@ func passage()->bool:
 	var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(side_query)
 	assert(not hit.is_empty() and hit.collider in stage.collision_bodies,str(hit))
 	await frames(12)
-	var top:Vector2=w.camera.unproject_position(w.player.position+Vector3.UP*1.1)
+	var top:Vector2=w.camera.unproject_position(w.player.position+Vector3.UP*1.57)
 	assert(top.y>=0.0,str(["body top cropped",top]))
 	await shot("03c-actual-hidden-passage")
 	Input.action_press("walk_back");await frames(42);Input.action_release("walk_back");await frames(5)

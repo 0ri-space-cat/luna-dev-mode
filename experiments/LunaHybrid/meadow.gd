@@ -59,10 +59,12 @@ var camera_ratio:=.86
 var camera_pan:=Vector2.ZERO
 const UnderlayerActorStyle=preload("res://rendering/underlayer_actor_style_3d.gd")
 var _underlayer_actor_active:=false
+var _underlayer_glow:ColorRect
 var _underlayer_actor_refresh:=0.
 func _refresh_underlayer_actors(dt:float,force:=false):
 	if not is_instance_valid(stage):return
 	var enabled:bool=stage.underlayer_visible
+	if is_instance_valid(_underlayer_glow):_underlayer_glow.visible=enabled and not stage.projection_debug
 	var changed:=enabled!=_underlayer_actor_active
 	_underlayer_actor_refresh-=dt
 	if not force and not changed and (not enabled or _underlayer_actor_refresh>0.):return
@@ -97,6 +99,9 @@ func _ready():
 	add_child(stage)
 	stage.setup(camera)
 	stage.set_art_variant(3)
+	var glow_layer:=CanvasLayer.new();glow_layer.name="UnderlayerWorldGlow";glow_layer.layer=0;add_child(glow_layer)
+	_underlayer_glow=ColorRect.new();_underlayer_glow.name="SharedNeonHalo";_underlayer_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);_underlayer_glow.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var glow_material:=ShaderMaterial.new();glow_material.shader=preload("res://rendering/underlayer_glow_3d.gdshader");_underlayer_glow.material=glow_material;glow_layer.add_child(_underlayer_glow);_underlayer_glow.hide()
 	player=CharacterBody3D.new()
 	player.name="LunaBody"
 	player.collision_layer=2
@@ -553,7 +558,7 @@ func _update_camera(dt:float):
 	var ref:=Vector2(centre.x,centre.z*Stage.S-(centre.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var foot:=Vector2(observed.x,observed.z*Stage.S-(observed.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var half:Vector2=Stage.VIEW*.5*camera_ratio
-	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art or stage.underlayer_visible else Stage.ART_BOUNDS
+	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art and not stage.underlayer_visible else Stage.ART_BOUNDS
 	var low:Vector2=art_bounds.position-Stage.VIEW*.5+half
 	var high:Vector2=art_bounds.end-Stage.VIEW*.5-half
 	# The normal wide composition stays still. At a real elevated ledge

@@ -70,7 +70,7 @@ const Scenery=preload("res://world/level_scenery_3d.gd")
 var schematic:Node3D
 var physical_slice:=false
 var curtain:MeshInstance3D
-const UnderlayerArt=preload("res://art/meadow-underlayer-painted-v2.webp")
+const UnderlayerArt=preload("res://art/meadow-underlayer-painted-v3-extended.webp")
 const Presentation=preload("res://world/underlayer_presentation_3d.gd")
 var underlayer_plate:MeshInstance3D
 var code_surfaces:Array[MeshInstance3D]=[]
@@ -149,6 +149,7 @@ func setup(cam:Camera3D):
 	_make_wet_contact()
 	underlayer_plate=Presentation.make_plate(self,UnderlayerArt,ART_BOUNDS,-18.95)
 	underlayer_plate.material_override.set_shader_parameter("meadow_water",true)
+	underlayer_plate.material_override.set_shader_parameter("extended_registration",preload("res://art/meadow-underlayer-extended-registration.png"))
 	underlayer_plate.material_override.set_shader_parameter("region_mask",preload("res://art/meadow-underlayer-regions.png"))
 
 func _plate(label:String,rect:Rect2,depth:float,material:Material):
