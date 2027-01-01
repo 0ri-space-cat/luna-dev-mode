@@ -7,6 +7,7 @@ const ItemGlow=preload("res://mechanics/alchemy_item_glow_3d.gd")
 const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
+const DoorHistory=preload("res://mechanics/temporal_doors_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const CloneHistory=preload("res://mechanics/temporal_clones_3d.gd")
@@ -237,9 +238,7 @@ func _quiet(portable_profile:=false)->bool:
 	# Active mechanics without a complete restore contract are not silently
 	# cleared or carried through a rewind; both endpoints must be quiet.
 	if not is_instance_valid(g.door_runtime) or g.door_runtime.busy():return false
-	if portable_profile:
-		if not DoorProfile.calm(g.door_runtime):return false
-	elif not g.door_runtime.root_row.is_empty() or not g.door_runtime.ends.is_empty():return false
+	if not DoorProfile.calm(g.door_runtime):return false
 	if g.portals.player_transit.active() or not g.portals.other_routes.is_empty() or not g.portals.reservations.is_empty() or not g.portals.fired.is_empty():return false
 	if portable_profile:
 		if not PortalProfile.calm(g.portals):return false
@@ -364,6 +363,9 @@ func capture(portable_profile:=false)->Dictionary:
 		var temporal:=CloneHistory.capture(w)
 		if temporal.is_empty():return {}
 		if temporal!=CloneHistory.empty_state():saved.temporal_clones=temporal
+		var door_history:=DoorHistory.capture(g.door_runtime)
+		if door_history.is_empty():return {}
+		if door_history!=DoorHistory.empty_state(saved.region):saved.temporal_doors=door_history
 	if portable_profile:
 		g.alchemy.sink.normalized_profile(saved)
 		var ghost_profile:Dictionary=g.alchemy.ghost.profile_snapshot()
@@ -580,7 +582,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and raw.has("temporal_clones"):return _fail("temporal_clone_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
@@ -598,6 +600,11 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if portable_profile and not MapleProfile.valid(w,maples):return _fail("portable_maple_schema")
 	var doors:Variant=raw.get("profile_door",DoorProfile.empty_state(raw.region))
 	if portable_profile and not DoorProfile.validate(doors,raw):return _fail("portable_door_schema")
+	var door_plan:Dictionary={}
+	if not portable_profile:
+		door_plan=DoorHistory.plan(g.door_runtime,raw.get("temporal_doors",DoorHistory.empty_state(raw.region)),raw,historical)
+		if door_plan.is_empty():return _fail("temporal_door_topology")
+		doors=door_plan.state
 	if not player.has_all(["instance","position","velocity","yaw","size","size_goal","size_velocity","health","mana","stamina","speed","gravity","phase","amount","sprint","air","color","color_strength"]) or not _numbers(player,["yaw","speed","gravity","phase","amount","sprint","air","color_strength"]) or not player.color is String or not Color.html_is_valid(player.color):return _fail("player_schema")
 	# Absent version-1 records mean a known tool had not yet been rendered/equipped.
 	# Never bypass missing historical records, grounded extras, or special custody.
@@ -683,8 +690,8 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	excluded.append_array(g.alchemy.supports.rids())
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
 	for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
+	for row:Dictionary in g.door_runtime.ends:excluded.append(row.body.get_rid())
 	if portable_profile:
-		for row:Dictionary in g.door_runtime.ends:excluded.append(row.body.get_rid())
 		for tree:Node3D in w.maples.values():excluded.append(tree.get_rid())
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
 	for r:Dictionary in g.pockets.records.values():excluded.append(r.body.get_rid())
@@ -741,7 +748,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if state.instance!=str(r.body.get_instance_id()) or not state.carried is bool:return _fail("artifact_identity")
 		if not read_vec(state.position).is_finite() or not read_vec(state.rotation).is_finite() or not read_vec(state.velocity).is_finite() or not read_vec(state.angular).is_finite():return _fail("artifact_state")
 		if state.carried:continue
-		if portable_profile and id=="luna-door" and not doors.root.is_empty():continue
+		if id=="luna-door" and not doors.root.is_empty():continue
 		var at:=read_vec(state.position)
 		if not _position(at):return _fail("artifact_position_"+id)
 		var box:=BoxShape3D.new();box.size=(r.collider.shape.size-Vector3.ONE*.016).max(Vector3.ONE*.02)
@@ -763,6 +770,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 
 	if not _pocket_geometry(pocket_plan,planned,excluded):return _fail("pocket_geometry")
 	if not portable_profile and not CloneProfile.geometry(self,clone_plan.state,planned,excluded):return _fail("temporal_clone_geometry")
+	if not portable_profile and not DoorProfile.geometry(self,doors,planned,excluded):return _fail("temporal_door_geometry")
 	if portable_profile:
 		var clones:Variant=raw.get("profile_clones",CloneProfile.empty_state())
 		if not CloneProfile.validate(clones,raw.lake_serial,w.lake.MAX_LUNA):return _fail("portable_clone_schema")
@@ -775,7 +783,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -827,10 +835,12 @@ func _apply(plan:Dictionary):
 	for id:String in raw.artifacts:
 		var state:Dictionary=raw.artifacts[id];var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		r.carried=state.carried;r.pace=float(clock.effective);r.last_support=read_vec(state.last_support)
-		g.inventory.park(id,r.model)
-		b.freeze=r.carried;b.collision_layer=0 if r.carried else 4;b.collision_mask=0 if r.carried else MASK;b.visible=not r.carried;r.model.visible=not r.carried
+		var anchored:bool=id=="luna-door" and not plan.doors.is_empty() and not plan.doors.state.root.is_empty()
+		if not anchored:g.inventory.park(id,r.model)
+		b.freeze=r.carried or anchored;b.collision_layer=0 if r.carried else 4;b.collision_mask=0 if r.carried else MASK;b.visible=not r.carried;r.model.visible=not r.carried
 		_rigid_pose(b,read_vec(state.position),read_vec(state.rotation),read_vec(state.velocity)*r.pace,read_vec(state.angular)*r.pace)
-		if not r.carried:b.sleeping=false
+		if not r.carried and not anchored:b.sleeping=false
+	if not plan.doors.is_empty():DoorHistory.apply(g.door_runtime,plan.doors)
 	g.inventory.sync_field()
 	_apply_pockets(plan.pockets,float(clock.effective))
 	g.alchemy.item_glow.restore(raw.get("item_glows",ItemGlow.empty_state()))
@@ -904,6 +914,7 @@ func _finish_structure(tx:Dictionary):
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
 	if not plan.clones.is_empty() and not CloneHistory.matches(w,plan.clones):return false
+	if not plan.doors.is_empty() and not DoorHistory.matches(g.door_runtime,plan.doors):return false
 	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
