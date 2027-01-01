@@ -87,7 +87,7 @@ func normal_drop():
  var points:=valid_points(from)
  var to:Vector2=points[mini(points.size()-1,4)];await sample(to)
  var expected:Vector3=d._drag_destination(to);assert(expected.is_finite())
- assert(fox.global_position.distance_to(source)<.03);button_local(to,false);await frames(5)
+ assert(fox.global_position.distance_to(source)<.03);button_local(to,false);await frames(ceili(hz*.25))
  assert(not d.dragging_subject(fox) and fox.global_position.distance_to(expected)<.10 and not fox.freeze and not fox.held)
  assert(original_rig.get_parent()==fox);assert_identity()
  if is_instance_valid(host):assert(not host.creature_drag_overlay.active())
@@ -112,7 +112,7 @@ func perform_return(expected:Vector3,source:Vector3,over:Vector2,folder:String):
    previous=dist;count+=1
   await captured_frame(folder)
   if not d.creature_returning():break
- await frames(4)
+ await frames(ceili(hz*.25))
  assert(intermediate and count>=ceili(hz*.16),"visible multi-frame easing")
  assert(not d.dragging_subject(fox) and not host.creature_drag_overlay.active() and original_rig.get_parent()==fox)
  assert(not fox.freeze and not fox.held and fox.global_position.distance_to(expected if expected.is_finite() else source)<.11)

@@ -13,7 +13,7 @@ const SECRET_DISCOVERY:=6.
 const SECRET_SILENCE:=3.
 const CURSOR_REACH:=36.*Stage.UNIT
 const CREATURE_RETURN_SECONDS:=.32
-const CREATURE_SAFE_SAMPLES:=192
+const CREATURE_SAFE_SAMPLES:=1024
 const Fox=preload("res://mechanics/fox_body.gd")
 const HookSwing=preload("res://tools3d/hook_swing.gd")
 const OUTLINES:=["res://fox/line.gdshader","res://cat/sdf_cat_line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
@@ -465,7 +465,7 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	var at:Vector3=visual.global_position
 	var depth:float=-cam.to_local(at).z
 	pending.clear();_clear_ink()
-	drag={"body":body,"visual":visual,"visual_parent":visual.get_parent(),"local":visual.transform,"start":at,"basis":visual.global_basis,"point":row.point,"screen":row.point,"depth":depth,"swing":HookSwing.new(),"grab_vector":at-cam.project_position(row.point,depth),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count,"last_legal":[],"sample_screen":Vector2.INF,"sample_rect":Rect2()}
+	drag={"body":body,"visual":visual,"visual_parent":visual.get_parent(),"local":visual.transform,"start":at,"basis":visual.global_basis,"point":row.point,"screen":row.point,"depth":depth,"swing":HookSwing.new(),"grab_vector":at-cam.project_position(row.point,depth),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count,"last_legal":[],"sample_screen":Vector2.INF,"sample_rect":Rect2(),"sample_camera":Transform3D.IDENTITY,"sample_camera_size":-1.}
 	if body==game.world.player:
 		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.jump_queued=false
 	elif game.registered_hack_clone(body):
@@ -527,9 +527,9 @@ func _drag_world_clear(dest:Vector3)->bool:
 func _record_creature_sample(screen:Vector2):
 	var rect:=_alpha_drag_rect()
 	if not rect.has_area() or not dragging_creature():return
-	var prior:Vector2=drag.sample_screen
-	if prior.is_finite() and prior.distance_to(screen)<2. and rect==drag.sample_rect:return
-	drag.sample_screen=screen;drag.sample_rect=rect
+	var prior:Vector2=drag.sample_screen;var cam:Camera3D=game.world.camera
+	if prior.is_finite() and prior.distance_to(screen)<2. and rect==drag.sample_rect and (drag.sample_camera as Transform3D).is_equal_approx(cam.global_transform) and is_equal_approx(float(drag.sample_camera_size),cam.size):return
+	drag.sample_screen=screen;drag.sample_rect=rect;drag.sample_camera=cam.global_transform;drag.sample_camera_size=cam.size
 	var at:=_drag_destination(screen)
 	if at.is_finite():
 		var samples:Array=drag.last_legal
@@ -579,7 +579,9 @@ func _step_creature_return(dt:float):
 	_release_drag(target)
 func _finish_drag(commit:bool,screen:=Vector2.INF):
 	if drag.is_empty():return
-	if commit and not creature_returning() and _alpha_blocks_drag(screen):_begin_creature_return();return
+	if commit and not creature_returning() and _alpha_blocks_drag(screen):
+		_preview_drag(screen)
+		_begin_creature_return();return
 	_release_drag(_drag_destination(screen) if commit else Vector3.INF)
 func _release_drag(dest:Vector3):
 	var row:=drag.duplicate();drag.clear()
