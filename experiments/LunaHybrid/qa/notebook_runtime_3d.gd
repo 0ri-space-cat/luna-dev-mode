@@ -43,7 +43,7 @@ func _test():
 	var idx:=0
 	for i in panel.known.size():
 		if panel.known[i].id==fox.entity_id:idx=i
-	panel.chooser.select(idx);panel._choose(idx)
+	panel.chooser.select(idx);panel._choose(idx);panel._seed(idx)
 	panel.code.text=panel.code.text.replace("FOX.SIZE = "+str(panel.known[idx].size),"FOX.SIZE = 1.4")
 	await shot("01-notebook-code")
 	click(panel.create_button.get_global_rect().get_center());await process_frame
