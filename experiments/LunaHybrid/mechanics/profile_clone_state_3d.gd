@@ -86,7 +86,7 @@ static func _matches(b:Node3D,want:Dictionary)->bool:
  for k in ["ai","first","curious","region","rng","action","portal_origin","color","epoch"]:
   if actual[k]!=want[k]:return false
  var mat:ShaderMaterial=b.girl.rig.get_node("body").material_override
- return b.collision_layer==4 and b.collision_mask==15 and b.collider.shape is CapsuleShape3D and b.girl!=null and (mat.get_shader_parameter("fabric_tint") as Color).to_html()==want.color and is_equal_approx(float(mat.get_shader_parameter("recolor_strength")),float(want.strength))
+ return b.collision_layer==4 and b.collision_mask==15 and b.collider.shape is CapsuleShape3D and absf(b.collider.shape.radius-.21*.70/1.05*float(want.size))<.001 and absf(b.collider.shape.height-1.42*.70/1.05*float(want.size))<.001 and b.girl!=null and (mat.get_shader_parameter("fabric_tint") as Color).to_html()==want.color and is_equal_approx(float(mat.get_shader_parameter("recolor_strength")),float(want.strength))
 static func restore_staging(game:Node,data:Dictionary)->bool:
  if not game.get_meta(&"profile_import_staging",false):return false
  var w:Node=game.world;var lake:Node=w.lake
@@ -96,8 +96,17 @@ static func restore_staging(game:Node,data:Dictionary)->bool:
   var r:Dictionary=data.rows[id];var b:=Clone.new()
   b.setup(id,vec(r.position),vec(r.birth_exit),float(r.size),{"speed":float(r.speed),"gravity":float(r.gravity),"color":Color.html(r.color),"strength":float(r.strength)})
   w.add_child(b);lake.clones[id]=b
-  b.size_goal=float(r.goal);b.size_velocity=float(r.spring);b.velocity=vec(r.velocity);b.girl.rotation.y=float(r.yaw);b.phase=float(r.phase);b.amount=float(r.amount);b.age=float(r.age);b.ai_enabled=r.ai;b.region=r.region;b.rng.state=r.rng.to_int();b.turn_time=float(r.turn_time);b.action=r.action;b.portal_origin=r.portal_origin;b.portal_flee_goal=vec(r.portal_flee_goal);b.roaming_goal=vec(r.roaming_goal);b.local_history_epoch=int(r.epoch)
-  b.girl.reset_motion();b.reset_physics_interpolation()
+  apply_row(b,r)
   if b.entity_id!=id or not _matches(b,r):return false
  lake.portal_serial=int(data.portal_serial)
  return lake.clones.keys()==data.order
+
+# Shared complete native row application; neither creates nor authorizes
+# a subject. Portable staging and immutable timeline validate separately.
+static func apply_row(b:Node3D,r:Dictionary):
+ b.global_position=vec(r.position);b.velocity=vec(r.velocity);b._write_size(float(r.size))
+ b.size_goal=float(r.goal);b.size_velocity=float(r.spring);b.girl.rotation.y=float(r.yaw);b.phase=float(r.phase);b.amount=float(r.amount);b.age=float(r.age);b.ai_enabled=r.ai;b.region=r.region;b.rng.state=r.rng.to_int();b.turn_time=float(r.turn_time);b.action=r.action;b.portal_origin=r.portal_origin;b.portal_flee_goal=vec(r.portal_flee_goal);b.roaming_goal=vec(r.roaming_goal);b.local_history_epoch=int(r.epoch)
+ b.speed=float(r.speed);b.gravity_scale_value=float(r.gravity);b.birth_exit=vec(r.birth_exit);b.visual_color=Color.html(r.color);b.color_strength=float(r.strength)
+ var mat:ShaderMaterial=b.girl.rig.get_node("body").material_override
+ mat.set_shader_parameter("fabric_tint",b.visual_color);mat.set_shader_parameter("recolor_strength",b.color_strength)
+ b.girl.reset_motion();b.reset_physics_interpolation()

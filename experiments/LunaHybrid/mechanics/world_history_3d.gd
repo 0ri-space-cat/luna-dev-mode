@@ -149,6 +149,13 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	var decoded:Variant=JSON.parse_string(selected.encoded.get_string_from_utf8())
 	if not decoded is Dictionary or not decoded.get("core_restore_ready",false):
 		last_restore_rejection="unsupported_checkpoint";return false
+	# Process witnesses are captured separately from the immutable state.
+	# Every sampled clone must name exactly its true native instance.
+	var clones:Dictionary=decoded.core.get("temporal_clones",{}).get("instances",{})
+	for id:String in clones:
+		var witness:Array=selected.witnesses.get(id,[])
+		if witness.is_empty() or str(witness[0])!=clones[id]:
+			last_restore_rejection="clone_witness";return false
 	if not restore_core.restore(decoded.core,false,true):
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are
@@ -156,7 +163,7 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	while not _records.is_empty() and float(_records.back().stamp)>float(selected.stamp):
 		bytes-=int(_records.pop_back().bytes)
 	branch+=1;now=float(decoded.core.clock.seconds);_next=now+INTERVAL
-	for b:Node3D in gameplay.foxes.values():
+	for b:Node3D in gameplay.foxes.values()+world.lake.clones.values():
 		if is_instance_valid(b):b.local_history_epoch+=1
 	return true
 

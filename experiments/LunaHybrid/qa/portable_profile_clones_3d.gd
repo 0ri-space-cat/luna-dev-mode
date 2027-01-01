@@ -85,7 +85,9 @@ func test():
  forged.core.profile_clones.rows[id].position=forged.core.player.position.duplicate()
  forged.core.profile_clones.rows[id].region=forged.core.region
  assert(Profile.valid_payload(forged));_write_forged(forged)
- await _travel();assert(not w.lake.inside and g.camera_runtime.mode=="FOLLOW" and g.world_history.restore_core.capture().is_empty())
+ await _travel();assert(not w.lake.inside and g.camera_runtime.mode=="FOLLOW")
+ var temporal:Dictionary=g.world_history.restore_core.capture()
+ assert(not temporal.is_empty() and temporal.temporal_clones.state.order==[id])
  var recovered:Dictionary=await builder.validate_disk(g,store,path)
  assert(store.recovered_backup and Store._canonical(recovered)==Store._canonical(saved));assert(_assert_witness(recovered))
  assert(w.player.get_rid()==player_rid and b.get_rid()==clone_rid and g.health==84. and not w.lake.inside)

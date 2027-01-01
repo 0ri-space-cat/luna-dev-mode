@@ -9,6 +9,7 @@ const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
+const CloneHistory=preload("res://mechanics/temporal_clones_3d.gd")
 const Magic=preload("res://scripts/skeleton/wand_magic_2d.gd")
 const Pair=preload("res://scripts/skeleton/wand_pair_2d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -279,12 +280,10 @@ func _quiet(portable_profile:=false)->bool:
 	if "hand_carry" in g and is_instance_valid(g.hand_carry) and g.hand_carry.busy():return false
 	if "self_hack" in g and is_instance_valid(g.self_hack) and (g.self_hack.elapsed>=0. or g.self_hack.windup>=0.):return false
 	if not g.inventory.dragging_id.is_empty() or g.inventory.candidate_id!="":return false
-	# This first restore core supports real fauna and player, not yet
-	# reconstruction/AI state of the independently acting lake Luna copies.
-	if not w.lake.clones.is_empty():
-		if not portable_profile:return false
-		for c:Node3D in w.lake.clones.values():
-			if not CloneProfile.calm(c):return false
+	# Independent clone state is sampled only after the actual birth,
+	# transit, stasis and window motion have settled.
+	for c:Node3D in w.lake.clones.values():
+		if not CloneProfile.calm(c):return false
 	for b:Node3D in g.foxes.values():
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
 		if not b.stored and (not b.window_brace.is_zero_approx() or b.window_knockdown.active() or b.window_knockdown.balance>.01):return false
@@ -359,6 +358,10 @@ func capture(portable_profile:=false)->Dictionary:
 	var item_glows:Dictionary=g.alchemy.item_glow.snapshot()
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
+	if not portable_profile:
+		var temporal:=CloneHistory.capture(w)
+		if temporal.is_empty():return {}
+		if temporal!=CloneHistory.empty_state():saved.temporal_clones=temporal
 	if portable_profile:
 		g.alchemy.sink.normalized_profile(saved)
 		var ghost_profile:Dictionary=g.alchemy.ghost.profile_snapshot()
@@ -566,7 +569,7 @@ func _pockets_match(plan:Dictionary)->bool:
 		if b.global_position.distance_to(read_vec(state.position))>.003 or b.global_basis.get_rotation_quaternion().angle_to(Basis.from_euler(read_vec(state.rotation)).get_rotation_quaternion())>.02 or (b.linear_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.velocity))>.02 or (b.angular_velocity/maxf(.1,float(r.pace))).distance_to(read_vec(state.angular_velocity))>.02:return false
 		if _canon(vec(r.last_support))!=_canon(state.last_support):return false
 	return true
-func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false)->Dictionary:
+func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,historical:=false)->Dictionary:
 	last_rejection=""
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
 	var current_address:String=history.address(w.player.global_position)
@@ -575,6 +578,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false)->Dic
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
+	if portable_profile and raw.has("temporal_clones"):return _fail("temporal_clone_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	if not _numbers(raw,["serial","lake_serial","lake_fauna_count","lake_global_cooldown","gravity_index"]) or not raw.lake_rng is String or not raw.lake_rng.is_valid_int() or not raw.wand_duplicate is bool or not _numeric_map(raw.cooldowns) or not _numeric_map(raw.lake_cooldowns) or not _numeric_map(raw.module_phases):return _fail("schema")
@@ -667,11 +671,15 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false)->Dic
 	var magic:=Magic.new(true)
 	if not magic.restore(raw.wand) or raw.wand_retained not in ["wand","wand-copy"] or magic.retained!=(Pair.DUPLICATE if raw.wand_retained=="wand-copy" else Pair.ORIGINAL):return _fail("wand_profile")
 	if raw.active_tool not in Tools.IDS or not bound(raw.gravity_index,0.,g.GRAVITY_STRENGTHS.size()-1):return _fail("selection")
+	var clone_plan:Dictionary={}
+	if not portable_profile:
+		clone_plan=CloneHistory.plan(w,raw.get("temporal_clones",CloneHistory.empty_state()),raw.lake_serial,historical)
+		if clone_plan.is_empty():return _fail("temporal_clone_identity")
 	var excluded:Array[RID]=[w.player.get_rid()]
 	excluded.append_array(g.alchemy.supports.rids())
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
+	for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
 	if portable_profile:
-		for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
 		for row:Dictionary in g.door_runtime.ends:excluded.append(row.body.get_rid())
 		for tree:Node3D in w.maples.values():excluded.append(tree.get_rid())
 	for r:Dictionary in g.inventory.records.values():excluded.append(r.body.get_rid())
@@ -750,6 +758,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false)->Dic
 		if not _add_geometry(planned,box,tr,bounds,local_excluded):return _fail("artifact_geometry_"+id)
 
 	if not _pocket_geometry(pocket_plan,planned,excluded):return _fail("pocket_geometry")
+	if not portable_profile and not CloneProfile.geometry(self,clone_plan.state,planned,excluded):return _fail("temporal_clone_geometry")
 	if portable_profile:
 		var clones:Variant=raw.get("profile_clones",CloneProfile.empty_state())
 		if not CloneProfile.validate(clones,raw.lake_serial,w.lake.MAX_LUNA):return _fail("portable_clone_schema")
@@ -762,7 +771,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false)->Dic
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -890,6 +899,7 @@ func _finish_structure(tx:Dictionary):
 
 func _matches(plan:Dictionary)->bool:
 	var raw:Dictionary=plan.raw
+	if not plan.clones.is_empty() and not CloneHistory.matches(w,plan.clones):return false
 	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
@@ -941,7 +951,7 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 	# Only the immutable history selector opts into cross-address.
 	# Normal restore and staged portable profiles remain unchanged.
 	var cross:bool=cross_address and not portable_profile and immutable.get("region")!=history.address(w.player.global_position)
-	var plan:=_validate(immutable,portable_profile,cross)
+	var plan:=_validate(immutable,portable_profile,cross,cross_address and not portable_profile)
 	if plan.is_empty():return false
 	var old_camera:Dictionary={}
 	if cross:
@@ -952,16 +962,27 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 	if rollback.is_empty():last_rejection="rollback_preflight";return false
 	var tx:=_prepare_structure(plan)
 	if tx.is_empty():last_rejection="construction_preflight";return false
+	var clone_tx:Dictionary={}
+	if not portable_profile:
+		clone_tx=CloneHistory.prepare(w,plan.clones)
+		if clone_tx.is_empty():
+			for b:Node in tx.created.values():b.free()
+			last_rejection="clone_construction_preflight";return false
+		CloneHistory.install(w,plan.clones,clone_tx)
 	_install_structure(plan,tx)
 	_apply(plan)
+	if not portable_profile:CloneHistory.apply(w,plan.clones)
 	if not _matches(plan):
 		_rollback_structure(tx)
+		if not portable_profile:CloneHistory.rollback(w,clone_tx)
 		_apply(rollback)
+		if not portable_profile:CloneHistory.apply(w,rollback.clones)
 		if cross:
 			w.camera.global_transform=old_camera.transform;w.camera.size=old_camera.size;w.camera_pan=old_camera.pan;w.start_pos=old_camera.start
 			g.camera_runtime.previous_region=old_camera.previous_region;g.camera_runtime.mode_flash=old_camera.flash;w.reset_count=int(old_camera.reset)
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
+	if not portable_profile:CloneHistory.finish(w,clone_tx)
 	if cross:w.reset_count+=1
 	return true
