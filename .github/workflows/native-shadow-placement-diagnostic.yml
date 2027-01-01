@@ -1,0 +1,43 @@
+name: Diagnose reproduced shadow placement
+on:
+  push:
+    branches: [proof/luna-shadow-69a168-overlap-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: "30"
+      LUNA_PROFILE_SHELL: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Official Godot 4.8 and native X11
+        run: |
+          command -v xvfb-run && command -v Xvfb && command -v ffmpeg && command -v xauth || { sudo apt-get update -qq -o Acquire::Retries=1; sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg; }
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Actual geometry and legal replacement fixture
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/frames"; mkdir -p "$out/native"
+          godot --headless --import > "$out/import.log" 2>&1
+          export LUNA_CONTACT_SHADOW_PROOF="$out/native"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 180 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps 30 --script res://qa/contact_shadows_diagnostic_3d.gd > "$out/diagnostic.log" 2>&1
+          cat "$out/diagnostic.log"
+          grep -q 'PASS APPROVED CONTACT SHADOW 04' "$out/diagnostic.log"
+          rm -rf "$out/native"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shadow-base-overlap
+          path: frames/
+          retention-days: 7
