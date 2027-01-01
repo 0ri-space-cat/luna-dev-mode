@@ -93,7 +93,7 @@ static func matches(g:Node,plan:Dictionary)->bool:
  if current.is_empty() or _canon(current.known)!=_canon(plan.known) or _canon(current.observations)!=_canon(plan.observations) or current.marks.size()!=plan.members.size():return false
  for id:String in plan.members:
   if not current.marks.has(id):return false
-  if plan.creating.has(id):
+  if plan.creating.has(id) and not plan.get("retained",{}).has(id):
    var old:Array=plan.members[id];var fresh:Array=current.marks[id]
    if fresh[0][0]==old[0][0] or fresh[0][1]==old[0][1] or fresh[0][2]==old[0][2] or fresh[0][3]==old[0][3]:return false
    if old[1].is_empty():

@@ -720,7 +720,13 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		# explicitly validated roster may have real printed fauna in either
 		# authored region. The ordinary temporal law stays same-region.
 		var address:String=history.address(read_vec(bodies[id].get("position"))) if portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id) else raw.region
-		if not (_ordinary_catalog(id,bodies[id],address,portable_profile) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id)) or portable_profile and _ordinary_copy(id,bodies[id],address,true)) or raw.module_phases.has(id) or is_instance_valid(g.get_node_or_null(NodePath(id))):return _fail("roster")
+		var retained:bool=not module_plan.is_empty() and module_plan.recovering.has(id)
+		var ordinary_row:Dictionary=bodies[id].duplicate(true)
+		if retained:ordinary_row.components={}
+		if not (_ordinary_catalog(id,ordinary_row,address,portable_profile) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.creating.has(id)) or portable_profile and _ordinary_copy(id,bodies[id],address,true)) or (raw.module_phases.has(id) and not retained) or (is_instance_valid(g.get_node_or_null(NodePath(id))) and not retained):return _fail("roster")
+		if retained:
+			if not catalog_plan.has("retained"):catalog_plan.retained={}
+			catalog_plan.retained[id]=true
 		creating.append(id)
 	for id:String in g.foxes:
 		if bodies.has(id):continue
@@ -807,7 +813,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var normalized:Dictionary={}
 	for id:String in bodies:
 		if not bodies[id] is Dictionary:return _fail("fauna_schema")
-		var b:RigidBody3D=g.foxes.get(id);var state:Dictionary=bodies[id]
+		var b:RigidBody3D=g.foxes.get(id,module_plan.get("recovering",{}).get(id));var state:Dictionary=bodies[id]
 		if not state.has_all(["instance","species","position","velocity","angular","yaw","parameters","components","roles","tags","size","goal","spring","hp","stored","color","hue","phase","phase_time","wander_dir","wander_timer","rng","grace","comic_grace"]) or not state.parameters is Dictionary or not _numbers(state,["yaw","hue","phase","phase_time","wander_timer","grace","comic_grace"]) or not state.color is String or not Color.html_is_valid(state.color) or not state.rng is String or not state.rng.is_valid_int() or not read_vec(state.position).is_finite() or not read_vec(state.wander_dir).is_finite():return _fail("fauna_schema")
 		# Existing bodies preserve their actual process identity. A truly
 		# absent catalog form is validated against the independent schema,
@@ -971,8 +977,13 @@ func _apply(plan:Dictionary):
 # from the historical witness. Removed live nodes are parked, not
 # freed, until success, so rollback can retain their true identities.
 func _prepare_structure(plan:Dictionary)->Dictionary:
-	var created:Dictionary={}
+	var created:Dictionary={};var recovered:Dictionary={};var recovered_state:Dictionary={}
 	for id:String in plan.creating:
+		if not plan.modules.is_empty() and plan.modules.recovering.has(id):
+			var old:RigidBody3D=plan.modules.recovering[id]
+			recovered[id]=old
+			recovered_state[id]={"snapshot":_fauna_snapshot(old),"parameters":old.record.parameters.duplicate(true),"pace":old.time_pace,"gravity":old.gravity_multiplier,"color_from":old.color_from,"color_progress":old.color_progress,"previous":old.previous,"sleeping":old.sleeping}
+			continue
 		var s:Dictionary=plan.raw.fauna[id]
 		var b:=Fox.new();b.setup(id,w.player,plan.normalized[id],s.species)
 		if b.record.id!=id or not _same_keys(b.record.parameters,plan.normalized[id]):
@@ -986,7 +997,7 @@ func _prepare_structure(plan:Dictionary)->Dictionary:
 			if s.spawn_origin=="lake_copy":b.set_meta(&"profile_lake_copy_index",int(s.lake_copy_index))
 		b.process_mode=Node.PROCESS_MODE_DISABLED
 		created[id]=b
-	return {"created":created,"parked":{},"order":g.foxes.keys().duplicate()}
+	return {"created":created,"recovered":recovered,"recovered_state":recovered_state,"parked":{},"order":g.foxes.keys().duplicate()}
 func _install_structure(plan:Dictionary,tx:Dictionary):
 	for id:String in plan.removing:
 		var b:RigidBody3D=g.foxes[id]
@@ -999,6 +1010,10 @@ func _install_structure(plan:Dictionary,tx:Dictionary):
 			b.record.set_component("ABILITY_SET",{"ids":[],"instances":{}})
 		g.foxes.erase(id)
 	for id:String in plan.creating:
+		if tx.recovered.has(id):
+			var old:RigidBody3D=tx.recovered[id]
+			g.foxes[id]=old;old.process_mode=int(g.module_bank.catalog_death.process)
+			continue
 		var b:RigidBody3D=tx.created[id]
 		var s:Dictionary=plan.raw.fauna[id]
 		g.add_child(b);g.foxes[id]=b
@@ -1014,6 +1029,19 @@ func _order_registry(order:Array):
 	for id:String in order:ordered[id]=g.foxes[id]
 	g.foxes=ordered
 func _rollback_structure(tx:Dictionary):
+	for id:String in tx.recovered:
+		var b:RigidBody3D=tx.recovered[id]
+		g.foxes.erase(id);b.process_mode=Node.PROCESS_MODE_DISABLED;b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.hide()
+		b.record.set_component("ABILITY_SET",{"ids":[],"instances":{}})
+		var old:Dictionary=tx.recovered_state[id];var s:Dictionary=old.snapshot
+		b.record.parameters=old.parameters.duplicate(true);b.hp=int(s.hp);b.life_suspended_remaining=float(s.get("life_suspended",0.))
+		b.size_goal=float(s.goal);b.size_velocity=float(s.spring);b._write_size(float(s.size))
+		b.set_time_pace(float(old.pace));b.gravity_multiplier=float(old.gravity);b._sync_physics()
+		_rigid_pose(b,read_vec(s.position),Vector3.ZERO,Vector3.ZERO,Vector3.ZERO);b.previous=old.previous;b.sleeping=old.sleeping
+		b.phase=float(s.phase);b.phase_time=float(s.phase_time);b.wander_dir=read_vec(s.wander_dir);b.wander_timer=float(s.wander_timer);b.rng.state=str(s.rng).to_int()
+		b._portal_grace=float(s.grace);b.comic_nudge_grace=float(s.comic_grace);b.model.rotation.y=float(s.yaw);b.model.reset_motion()
+		b.pursuit.restore(s.get("attack_cycle",{"phase":"","remaining":0.}));b.paint_color=Color.html(s.color);b.color_from=old.color_from;b.color_progress=old.color_progress;b.remote_hue=float(s.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
+		b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO;b._world_restore_pending.clear()
 	for id:String in tx.created:
 		var b:RigidBody3D=tx.created[id]
 		g.foxes.erase(id);b.process_mode=Node.PROCESS_MODE_DISABLED;b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.hide();b.queue_free()
@@ -1062,7 +1090,7 @@ func _matches(plan:Dictionary)->bool:
 	for id:String in raw.fauna:
 		var b:RigidBody3D=g.foxes[id];var s:Dictionary=raw.fauna[id]
 		if not is_instance_valid(b) or b.entity_id!=id or b.record.id!=id:return false
-		if id in plan.creating:
+		if id in plan.creating and not plan.modules.get("recovering",{}).has(id):
 			if str(b.get_instance_id())==s.instance:return false
 		elif str(b.get_instance_id())!=s.instance:return false
 		if not _same_spawn_origin(b,s):return false
@@ -1143,6 +1171,7 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
+	if not plan.modules.is_empty() and plan.modules.consume_death:g.module_bank.finish_catalog_death()
 	if not plan.pockets.lifetime.is_empty():PocketHistory.finish(plan.pockets.lifetime)
 	if not portable_profile:
 		CloneHistory.finish(w,clone_tx)

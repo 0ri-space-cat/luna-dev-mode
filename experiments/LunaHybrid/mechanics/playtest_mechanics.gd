@@ -621,7 +621,9 @@ func delete_entity(id:String):
 	# A successful actual editor deletion of an authored identity creates
 	# the only portable deletion witness for that fixed startup actor.
 	if profile_authored_fauna.has(id):profile_deleted_authored[id]=b.species
-	foxes.erase(id);b.queue_free();hud.close_hack()
+	if not module_bank.retain_catalog_death(b):
+		foxes.erase(id);b.queue_free()
+	hud.close_hack()
 func handle_hud_action(action:String):
 	if is_instance_valid(time_forward) and time_forward.active():return
 	if is_instance_valid(luna_nap) and luna_nap.active():return

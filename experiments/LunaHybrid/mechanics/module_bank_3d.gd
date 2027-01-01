@@ -2,6 +2,7 @@ extends RefCounted
 ## One finite shared stock of identity-bearing canonical module instances.
 ## EntityRecord owns the installed set; the scanner moves that exact token.
 ## No form, UI card, remote spawn or lake copy implicitly creates a module.
+const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const Components=preload("res://scripts/core/component_registry.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
 const REGENERATION:="REGENERATION"
@@ -16,6 +17,10 @@ var phases:Dictionary={}
 # Process-local custody receipt. Only genuine seed/Scanner/Catalog/Stamp or
 # validated profile staging and immutable rollback may refresh it.
 var history_receipt:Array=[]
+# At most one canonical token can be destroyed; retain only its actual
+# deleted Catalog body for the bounded in-process rewind lifetime.
+const DEATH_RETENTION:=75.
+var catalog_death:Dictionary={}
 func setup(owner:Node):game=owner
 static func supports(id:String)->bool:return id==REGENERATION
 func stock()->Dictionary:return _stock.duplicate(true)
@@ -114,6 +119,7 @@ func has_permanent(body:Node,id:String)->bool:
 func _has_regen(body:Node)->bool:
 	return has_permanent(body,REGENERATION) or (is_instance_valid(game.stamp_runtime) and game.stamp_runtime.temp_active(body.entity_id,REGENERATION))
 func tick(elapsed:float,luna_elapsed:=0.):
+	_prune_catalog_death()
 	# F6 canonical 1 HP per 2 simulation seconds, no precharged heals, no
 	# resurrection. Stored/stasis/portal bodies preserve phase without ticking.
 	for id in phases.keys():
@@ -224,7 +230,11 @@ func finish_profile_staging(plan:Dictionary)->bool:
 # The canonical token is logical, not a second RigidBody. Its only physical
 # owner, if any, must be the same actual body, RID, model and collider.
 func history_owner()->Array:
-	if not _seeded or _count(REGEN_TOKEN)!=1:return []
+	if not _seeded:return []
+	var count:=_count(REGEN_TOKEN)
+	if count==0:
+		return ["DESTROYED",catalog_death.descriptor.duplicate(true)] if _death_valid(false) else []
+	if count!=1:return []
 	var canonical:Dictionary={REGEN_TOKEN:{"ability_id":REGENERATION,"enabled":true,"protected":false}}
 	if not _stock.is_empty():
 		return ["BANK",[str(get_instance_id())]] if _stock==canonical and _stamp_slot.is_empty() else []
@@ -257,3 +267,55 @@ func temporal_install(plan:Dictionary):
 		var b:RigidBody3D=game.foxes[id]
 		b.record.set_components(plan.assignments[id])
 	_stock=plan.stock.duplicate(true);phases=plan.phases.duplicate(true);history_receipt=plan.receipt.duplicate(true)
+	# The validated immutable JSON receipt names the same native destruction;
+	# retain the process-local descriptor, not JSON-decoded numeric types.
+	if history_receipt[1]=="DESTROYED":history_receipt=[int(history_receipt[0]),"DESTROYED",catalog_death.descriptor.duplicate(true)]
+
+
+# Actual editor Delete retains the native object only as an invisible,
+# collisionless, unregistered lifetime witness. Its token is destroyed
+# in live gameplay (no bank refund and no active regeneration).
+func retain_catalog_death(b:RigidBody3D)->bool:
+	if not catalog_death.is_empty() or not _body_valid(b) or b.stored or b.held or b.hand_carried or b.mounted or b.portal_pending() or not b.visible or b.freeze or b.collision_layer!=4 or not game.direct_hack.authority() or not game.ordinary_hack_reachable(b):return false
+	var canonical:Dictionary={REGEN_TOKEN:{"ability_id":REGENERATION,"enabled":true,"protected":false}}
+	if b.record.get_components()!={"ABILITY_SET":{"ids":[],"instances":canonical}} or _count(REGEN_TOKEN)!=1 or not _stock.is_empty() or not _stamp_slot.is_empty():return false
+	var owner:=history_owner()
+	var mark:=CatalogHistory.mark(game,b)
+	if owner.is_empty() or owner[0]!=b.entity_id or history_receipt.size()!=3 or history_receipt[1]!=owner[0] or history_receipt[2]!=owner[1] or mark.is_empty() or not CatalogHistory._valid_birth(b.entity_id,mark,1,game.serial):return false
+	var stamp:float=game.world_clock.world_seconds
+	var descriptor:Array=[b.entity_id,owner[1].duplicate(true),mark.duplicate(true),stamp]
+	var old_receipt:=history_receipt.duplicate(true);var process:int=b.process_mode
+	var set:Dictionary=b.record.get_component("ABILITY_SET");set.instances={}
+	if not b.record.set_component("ABILITY_SET",set):return false
+	b.process_mode=Node.PROCESS_MODE_DISABLED;b.freeze=true;b.collision_layer=0;b.collision_mask=0;b.hide()
+	b.linear_velocity=Vector3.ZERO;b.angular_velocity=Vector3.ZERO;b._world_restore_pending.clear()
+	game.foxes.erase(b.entity_id);phases.erase(b.entity_id)
+	catalog_death={"descriptor":descriptor,"body":b,"owner":old_receipt,"process":process,"expired":false}
+	history_receipt=[int(old_receipt[0])+1,"DESTROYED",descriptor.duplicate(true)]
+	return true
+func _death_valid(require_body:=true)->bool:
+	if catalog_death.is_empty() or not catalog_death.get("descriptor") is Array or catalog_death.descriptor.size()!=4 or not _stock.is_empty() or not _stamp_slot.is_empty() or _count(REGEN_TOKEN)!=0:return false
+	var d:Array=catalog_death.descriptor
+	if not d[0] is String or not d[1] is Array or d[1].size()!=4 or not d[2] is Array or d[2].size()!=2 or not d[2][0] is Array or d[2][0].size()!=5 or not d[2][1] is Array or d[2][1].size()!=4 or not (d[3] is int or d[3] is float) or not is_finite(float(d[3])) or d[3]<0.:return false
+	var id:String=d[0];var owner:Variant=catalog_death.get("owner",[])
+	if not owner is Array or owner.size()!=3 or not (owner[0] is int or owner[0] is float) or not is_finite(float(owner[0])) or owner[0]<0 or float(owner[0])!=floorf(float(owner[0])) or owner[1]!=id or owner[2]!=d[1] or not CatalogHistory._valid_birth(id,d[2],1,game.serial):return false
+	if game.foxes.has(id) or history_receipt.size()!=3 or history_receipt[0]!=int(owner[0])+1 or history_receipt[1]!="DESTROYED" or history_receipt[2]!=d:return false
+	if catalog_death.expired:return not require_body and not is_instance_valid(catalog_death.body)
+	var b:RigidBody3D=catalog_death.body
+	if not is_instance_valid(b) or b.is_queued_for_deletion() or b.entity_id!=id or b.record.id!=id or b.get_parent()!=game or not is_instance_valid(b.model) or not is_instance_valid(b.collider) or b.model.get_parent()!=b or b.collider.get_parent()!=b or b.visible or not b.freeze or b.collision_layer!=0 or b.collision_mask!=0 or b.process_mode!=Node.PROCESS_MODE_DISABLED or not instances(b).is_empty():return false
+	if [str(b.get_instance_id()),str(b.get_rid().get_id()),str(b.model.get_instance_id()),str(b.collider.get_instance_id())]!=d[1] or CatalogHistory.mark(game,b)!=d[2]:return false
+	return true
+func retained_death()->Dictionary:
+	_prune_catalog_death()
+	return catalog_death if _death_valid() else {}
+func _prune_catalog_death():
+	if catalog_death.is_empty() or catalog_death.expired:return
+	if game.world_clock.world_seconds-float(catalog_death.descriptor[3])<=DEATH_RETENTION:return
+	var b:RigidBody3D=catalog_death.body
+	if is_instance_valid(b) and not game.foxes.has(b.entity_id):b.queue_free()
+	catalog_death.body=null;catalog_death.expired=true
+func finish_catalog_death():
+	if catalog_death.is_empty():return
+	var b:RigidBody3D=catalog_death.body
+	if is_instance_valid(b) and game.foxes.get(b.entity_id)!=b:b.queue_free()
+	catalog_death.clear()

@@ -1,6 +1,8 @@
 extends RefCounted
 ## Finite authored module custody, independent immutable process receipt.
 ## No new token, innate ability, Stamp lease, or missing body reconstruction.
+## Actual deleted module-bearing Catalog bodies may revive only from
+## their bounded, retained native destruction lifetime.
 ## Genuine later module-bearing Catalog births may be discarded, not synthesized.
 const Stable=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
@@ -60,12 +62,25 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catal
   if not verifies(raw,witness_value):return {}
  elif canon(target)!=canon(current) or canon(raw.module_stock)!=canon(g.module_bank.stock()) or canon(raw.module_phases)!=canon(g.module_bank.phases):return {}
  if not raw.module_stock.is_empty() and raw.module_stock!=CANONICAL:return {}
- var holder:="BANK" if raw.module_stock==CANONICAL else "";var assignments:Dictionary={};var changes:Dictionary={};var retiring:Dictionary={}
+ var holder:="BANK" if raw.module_stock==CANONICAL else "";var assignments:Dictionary={};var changes:Dictionary={};var retiring:Dictionary={};var recovering:Dictionary={};var consume_death:=false
+ var death:Dictionary={}
+ if current[1]=="DESTROYED" and target[1]!="DESTROYED":
+  if not trusted or target[0]>=current[0]:return {}
+  death=g.module_bank.retained_death()
+  if death.is_empty():return {}
+  consume_death=true
+  var dead_id:String=death.descriptor[0]
+  if raw.fauna.has(dead_id):
+   var row:Variant=raw.fauna[dead_id]
+   if not row is Dictionary or row.get("stored",true) or not catalog_plan.get("creating",{}).has(dead_id) or canon(catalog_plan.members.get(dead_id))!=canon(death.descriptor[2]) or row.get("instance")!=death.descriptor[1][0]:return {}
+   recovering[dead_id]=death.body
+  elif not CatalogHistory._valid_birth(dead_id,death.descriptor[2],int(raw.serial)+1,g.serial):return {}
+ elif target[1]=="DESTROYED" and (current[1]!="DESTROYED" or canon(target)!=canon(current)):return {}
  for id:String in raw.fauna:
   var row:Variant=raw.fauna[id]
   if not row is Dictionary or not row.get("components") is Dictionary:return {}
   var desired:Dictionary=row.components.duplicate(true)
-  var b:RigidBody3D=g.foxes.get(id)
+  var b:RigidBody3D=g.foxes.get(id,recovering.get(id))
   if not is_instance_valid(b):
    # Do not widen structural history: missing native module carriers,
    # including printed creatures, cannot be synthesized by this slice.
@@ -87,6 +102,7 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catal
    if canon(old_other)!=canon(new_other):return {}
    changes[id]=true
   assignments[id]=desired
+ if target[1]=="DESTROYED" and holder.is_empty():holder="DESTROYED"
  if holder.is_empty() or holder!=target[1]:return {}
  for id:String in g.foxes:
   if raw.fauna.has(id):continue
@@ -94,21 +110,23 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catal
   if b.record.get_components().is_empty():continue
   if not trusted or not catalog_plan.get("removing",{}).has(id) or not _later_module_print(g,b,target,current):return {}
   retiring[id]=true
- if current[1]!="BANK" and not raw.fauna.has(current[1]) and not retiring.has(current[1]):return {}
+ if current[1] not in ["BANK","DESTROYED"] and not raw.fauna.has(current[1]) and not retiring.has(current[1]):return {}
  if holder=="BANK":
   if target[2]!=[str(g.module_bank.get_instance_id())]:return {}
+ elif holder=="DESTROYED":
+  if not raw.module_phases.is_empty() or canon(target)!=canon(current):return {}
  else:
-  if not assignments.has(holder) or target[2]!=_native(g,g.foxes[holder]) or raw.fauna[holder].instance!=target[2][0]:return {}
+  if not assignments.has(holder) or target[2]!=_native(g,g.foxes.get(holder,recovering.get(holder))) or raw.fauna[holder].instance!=target[2][0]:return {}
  if canon(current)!=canon(target) and not trusted:return {}
  if target[0]==current[0] and canon(current)!=canon(target):return {}
  # Only the actual living holder may carry a fractional regeneration phase.
  for id:String in raw.module_phases:
   var value:Variant=raw.module_phases[id]
-  if id!=holder or holder=="BANK" or not (value is int or value is float) or not is_finite(float(value)) or float(value)<=0. or float(value)>=2.:return {}
+  if id!=holder or holder in ["BANK","DESTROYED"] or not (value is int or value is float) or not is_finite(float(value)) or float(value)<=0. or float(value)>=2.:return {}
   var row:Dictionary=raw.fauna[id]
   if not row.get("parameters") is Dictionary or row.parameters.get("alive")!=true or not (row.get("hp") is float or row.get("hp") is int) or not (row.parameters.get("max_health") is float or row.parameters.get("max_health") is int) or row.hp<=0 or row.hp>=row.parameters.max_health:return {}
- return {"receipt":target.duplicate(true),"stock":raw.module_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"assignments":assignments,"changes":changes,"retiring":retiring}
+ return {"receipt":target.duplicate(true),"stock":raw.module_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"assignments":assignments,"changes":changes,"retiring":retiring,"recovering":recovering,"consume_death":consume_death}
 static func matches(g:Node,plan:Dictionary)->bool:
  for id:String in plan.retiring:
   if g.foxes.has(id):return false
- return canon(capture(g))==canon(plan.receipt) and canon(g.module_bank.stock())==canon(plan.stock) and canon(g.module_bank.phases)==canon(plan.phases) and g.module_bank._count(TOKEN)==1
+ return canon(capture(g))==canon(plan.receipt) and canon(g.module_bank.stock())==canon(plan.stock) and canon(g.module_bank.phases)==canon(plan.phases) and g.module_bank._count(TOKEN)==(0 if plan.receipt[1]=="DESTROYED" else 1)
