@@ -216,7 +216,7 @@ func _present_angel(body:Node3D,s:Dictionary):
 		for bone_name in ["HatRoot","HatCurl","HatTip"]:
 			var joint:=rig.find_bone(bone_name)
 			if joint>=0:top=maxf(top,rig.to_global(rig.get_bone_global_pose(joint).origin).y)
-		top+=.15*_size(body)
+		top+=.43*_size(body)
 	else:
 		# Inspect the actual authored head geometry, including visible ears;
 		# leave room for the existing injury-health label above its pin.
@@ -227,7 +227,7 @@ func _present_angel(body:Node3D,s:Dictionary):
 			if not mesh.is_visible_in_tree() or mesh.mesh==null:continue
 			var bounds:=mesh.get_aabb()
 			for corner in 8:top=maxf(top,(mesh.global_transform*bounds.get_endpoint(corner)).y)
-		top=maxf(top+.10,body.collider.global_position.y+shape.height*.5+.34)
+		top=maxf(top+.10,body.collider.global_position.y+shape.height*.5+.59)
 	s.angel_art.present(shape.radius,top-body.global_position.y,gameplay.world_clock.world_seconds)
 func _finish_angel(body:Node3D,s:Dictionary):
 	if is_instance_valid(s.get("angel_art")):s.angel_art.hide();s.angel_art.queue_free()
