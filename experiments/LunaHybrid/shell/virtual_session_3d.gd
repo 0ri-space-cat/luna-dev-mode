@@ -129,7 +129,7 @@ func _resize_window(extent:Vector2):
 	desktop.present(game_rect(),true,false);_place_resize()
 func set_display_mode(mode:String)->bool:
 	if mode not in [FULLSCREEN,WINDOWED]:return false
-	if mode==FULLSCREEN and frame_runtime.outside and not frame_runtime.return_to_game(true,"FULLSCREEN"):return false
+	if frame_runtime.outside:return false
 	if minimized:restore_window()
 	if mode==display_mode:return true
 	cancel_world_capture();_release_clip();dragging=false;resizing=false
@@ -147,7 +147,7 @@ func restore_window():
 	minimized=false;get_tree().paused=previous_pause
 	_layout();_refresh_rights();frame.grab_focus()
 func _frame_mouse_exit():
-	if frame_runtime.outside:return
+	if not is_instance_valid(world) or frame_runtime.outside:return
 	var d:Node=world.gameplay.direct_hack
 	if not frame_runtime.solid and desktop_unlocked() and bool(d.flags.DRAG_PLAYER) and (d.dragging_player() or d.mouse_candidate.get("body")==world.player):return
 	cancel_world_capture()

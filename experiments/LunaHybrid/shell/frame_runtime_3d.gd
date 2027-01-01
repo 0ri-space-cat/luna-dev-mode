@@ -121,8 +121,15 @@ func _desktop_ground(point:Vector2)->Vector3:
  return q if q is Vector3 else Vector3.INF
 func _clamp_outside(point:Vector2)->Vector2:
  var lo:=Vector2(maxf(10.,margins.x+4.),maxf(82.,margins.y+4.))
- var hi:=Vector2(maxf(lo.x,host.size.x-margins.z-4.),maxf(lo.y,host.size.y-maxf(14.,margins.w+4.)))
- return point.clamp(lo,hi)
+ var hi:=Vector2(minf(host.size.x-10.,host.size.x-margins.z-4.),minf(host.size.y-14.,host.size.y-margins.w-4.))
+ if lo.x>hi.x:lo.x=10.;hi.x=host.size.x-10.
+ if lo.y>hi.y:lo.y=82.;hi.y=host.size.y-14.
+ var safe:=point.clamp(lo,hi)
+ # Never clamp a physically outside foot into the game, including a
+ # hacked giant model beside a narrow desktop margin (same F6 rule).
+ if not host.minimized and not host.game_rect().has_point(point) and host.game_rect().has_point(safe):
+  return point.clamp(Vector2(10.,82.),host.size-Vector2(10.,14.))
+ return safe
 func _position_model():
  if not outside:return
  var p:=_desktop_ground(outer_point)

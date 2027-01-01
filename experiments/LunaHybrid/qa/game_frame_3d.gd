@@ -71,6 +71,14 @@ func test():
  assert(runtime.outside and w.player_outside and not w.player.visible and w.player.collision_layer==0 and w.player.collision_mask==0 and not ui.visible,str([runtime.outside,w.player.global_position,w.camera.unproject_position(w.player.global_position), runtime._quiet_departure()]))
  assert(w.player.get_rid()==rid and w.girl==model and model.get_parent()==runtime.desktop_stage)
  assert(runtime.desktop_camera.unproject_position(model.global_position).distance_to(runtime.outer_point)<1.,str([runtime.desktop_camera.unproject_position(model.global_position),runtime.outer_point]))
+ assert(not host.set_display_mode("FULLSCREEN") and runtime.outside)
+ # The original clamp exception matters for giant hacked silhouettes:
+ # desktop bounds must never snap a real outside foot inside the frame.
+ var old_margins:Vector4=runtime.margins
+ runtime.margins=Vector4(500.,250.,500.,80.)
+ var narrow_edge:Vector2=host.game_rect().end-Vector2(-2.,host.frame.size.y*.5)
+ assert(not host.game_rect().has_point(runtime._clamp_outside(narrow_edge)))
+ runtime.margins=old_margins
  var clock:float=g.world_clock.world_seconds;await frames(hz/2)
  assert(g.world_clock.world_seconds>clock)
  await screenshot("03-luna-outside")
