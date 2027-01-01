@@ -34,9 +34,12 @@ var cursor_overlay:Control
 var cursor_clipped:=false
 var cursor_hidden:=false
 var clipped_pointer:=Vector2.ZERO
+var window_inertia:=preload("res://mechanics/window_inertia_3d.gd").new()
 
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
+	process_physics_priority=-10
+	window_inertia.setup(self)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT);mouse_filter=Control.MOUSE_FILTER_STOP
 	frame=PointerFrame.new();frame.name="GameFrame";frame.stretch=true;frame.mouse_filter=Control.MOUSE_FILTER_STOP;frame.focus_mode=Control.FOCUS_ALL
 	frame.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;add_child(frame)
@@ -68,11 +71,13 @@ func _refresh_rights():
 	var allowed:=desktop_unlocked() or minimized
 	if desktop.interaction_enabled!=allowed:desktop.set_interaction_enabled(allowed)
 	for i in window_buttons.size():window_buttons[i].disabled=i==0 or not allowed
-	if not allowed:dragging=false;resizing=false
+	if not allowed:dragging=false;resizing=false;window_inertia.reset()
 	if allowed and cursor_hidden:_release_clip()
 	if is_instance_valid(resize_handle):resize_handle.queue_redraw()
 func _process(_dt:float):
 	if is_instance_valid(world):_refresh_rights()
+func _physics_process(dt:float):
+	window_inertia.step(dt)
 func _clamp_extent(extent:Vector2)->Vector2:
 	var maximum:Vector2=(size-Vector2(28,94)).max(Vector2(1,1))
 	var minimum:Vector2=(size*Vector2(.46,.43)).min(maximum)
@@ -82,6 +87,7 @@ func _clamp_window(at:Vector2)->Vector2:
 func _home_position()->Vector2:
 	return Vector2(roundf(size.x-frame.size.x-size.x*.06),roundf((size.y-frame.size.y)*.5+15.))
 func _layout():
+	window_inertia.reset()
 	if not is_instance_valid(frame) or not is_instance_valid(title_bar):return
 	if is_instance_valid(world):cancel_world_capture()
 	var extent:=size.floor()
@@ -106,9 +112,12 @@ func _place_resize():
 func _move_window(at:Vector2):
 	var old:Vector2=frame.position
 	frame.position=_clamp_window(at);window_offset+=frame.position-old
+	if dragging and window_inertia.permitted():window_inertia.add_title_motion(frame.position-old)
+	else:window_inertia.reset()
 	title_bar.position=frame.position-Vector2(0,30)
 	desktop.present(game_rect(),true,false);_place_resize()
 func _resize_window(extent:Vector2):
+	window_inertia.reset()
 	var old:Vector2=frame.position
 	window_extent=_clamp_extent(extent);frame.size=window_extent
 	frame.position=_clamp_window(old);window_offset=frame.position-_home_position()
@@ -171,7 +180,7 @@ func _input(event:InputEvent):
 			get_viewport().set_input_as_handled();return
 		if event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and event.pressed and display_mode==WINDOWED and not minimized and desktop_unlocked() and not desktop.is_menu_open():
 			if resize_handle.get_global_rect().has_point(event.position):
-				cancel_world_capture();resizing=true;resize_origin=event.position;resize_extent=frame.size
+				cancel_world_capture();window_inertia.reset();resizing=true;resize_origin=event.position;resize_extent=frame.size
 				get_viewport().set_input_as_handled();return
 			if title_bar.get_global_rect().has_point(event.position) and event.position.x>title_bar.position.x+94.:
 				cancel_world_capture();dragging=true;grab=event.position-frame.position
@@ -187,7 +196,7 @@ func _input(event:InputEvent):
 	game_viewport.push_input(event,true);get_viewport().set_input_as_handled()
 func _notification(what:int):
 	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT]:
-		cancel_world_capture();dragging=false;resizing=false;_release_clip()
+		cancel_world_capture();dragging=false;resizing=false;window_inertia.reset();_release_clip()
 func _exit_tree():_release_clip()
 func _paint_cursor():
 	if cursor_clipped:cursor_overlay.draw_texture(Cursor,clipped_pointer-Vector2(4,4))

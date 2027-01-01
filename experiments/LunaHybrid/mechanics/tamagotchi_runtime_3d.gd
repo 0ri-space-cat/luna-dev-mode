@@ -44,6 +44,7 @@ func open()->bool:
  game.cancel_pointer();game.magic_held=false;game.click_goal=Vector3.INF;game.click_run=false
  game.inventory.cancel_drag()
  game.world.jump_queued=false
+ game.world.window_slide.clear(game.world.player,true)
  game.world.player.velocity.x=0.;game.world.player.velocity.z=0.
  former_hud=game.hud.hud.visible
  stage_id=game.world.stage.get_instance_id()

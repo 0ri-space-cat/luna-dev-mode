@@ -15,12 +15,13 @@ var stasis_velocity:=Vector3.ZERO
 func in_stasis()->bool:return magic_stasis_remaining>0.
 func begin_magic_stasis(seconds:float)->bool:
 	if in_stasis() or portal_in_transit or action=="BIRTH" or not is_finite(seconds) or seconds<1. or seconds>5.:return false
-	stasis_velocity=velocity;velocity=Vector3.ZERO;magic_stasis_remaining=seconds
+	stasis_velocity=velocity;window_slide.clear(self,true);velocity=Vector3.ZERO;magic_stasis_remaining=seconds
 	return true
 func end_magic_stasis():
 	if not in_stasis():return
 	magic_stasis_remaining=0.;velocity=stasis_velocity;portal_flight=maxf(portal_flight,.12)
 var portal_flight:=0.
+var window_slide:=preload("res://mechanics/window_slide_3d.gd").new()
 var portal_in_transit:=false
 var _portal_layer:=4
 var _portal_mask:=1|2|4|8
@@ -84,10 +85,10 @@ func _step_size(dt:float):
 		else:size_goal=body_size
 func begin_portal_route():
 	if in_stasis():return
-	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
+	window_slide.clear(self,true);local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0;velocity=Vector3.ZERO;hide()
 func finish_portal_route(at:Vector3,v:Vector3):
-	global_position=at;velocity=v
+	window_slide.clear(self,true);global_position=at;velocity=v
 	collision_layer=_portal_layer;collision_mask=_portal_mask;portal_in_transit=false
 	portal_flight=.34 if not v.is_zero_approx() else 0.
 	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
@@ -140,7 +141,7 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 			var p:=Stage.source_point(position)
 			dest=Stage.ground_point(Vector2(p.x,680)) if p.y<655. else gate
 			if position.distance_to(gate)<.33:
-				local_history_epoch+=1;position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
+				window_slide.clear(self,true);local_history_epoch+=1;position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
 	elif ai_enabled:
 		turn_time-=dt
 		if turn_time<=0. or position.distance_to(roaming_goal)<.2:
@@ -153,6 +154,7 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	if not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
 	var target:=direction*speed*(1.9 if running else .75)
 	portal_flight=maxf(0.,portal_flight-dt)
+	window_slide.before_drive(self,dt)
 	if portal_flight<=0.:
 		velocity.x=move_toward(velocity.x,target.x,dt*22.)
 		velocity.z=move_toward(velocity.z,target.z,dt*22.)
@@ -161,17 +163,20 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	else:
 		var field:float=w.gameplay.gravity_for("AFFECTS_CREATURES") if is_instance_valid(w.gameplay) else 1.
 		velocity.y-=19.*gravity_scale_value*field*dt
+	window_slide.add_to_body(self)
 	var previous:=position
 	var incoming:=velocity
 	velocity*=pace
 	move_and_slide()
 	velocity/=pace
-	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):return
+	window_slide.after_sweep(self)
+	if is_instance_valid(w.gameplay) and w.gameplay.portals.step_clone(self,previous,incoming):window_slide.clear(self,true);return
 	var actual:Vector3=(position-previous)/maxf(dt,.001)
 	var distance:=Vector2(actual.x,actual.z).length()*dt
 	if distance>.001:_face(actual,dt)
 	amount=move_toward(amount,clampf(distance/maxf(dt*speed,.001),0.,1.),dt*9.)
 	if is_on_floor():phase=fposmod(phase+distance/(Model.Gait.cycle(1. if running else 0.)*girl.scale.x),1.)
 	girl.motion_pose(phase,amount,age,1. if running else 0.,0. if is_on_floor() else 1.,0.,dt,actual,is_on_floor())
+	girl.present_window_brace(window_slide.velocity)
 func _face(direction:Vector3,dt:float):
 	if Vector2(direction.x,direction.z).length()>.01:girl.rotation.y=lerp_angle(girl.rotation.y,atan2(direction.x,direction.z),1.-exp(-dt*12.))

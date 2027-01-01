@@ -246,7 +246,7 @@ func use(row:Dictionary)->bool:
 	if not _path(world.stage,origin,front,row.body.get_rid()):return false
 	trip={"source":row,"dest":dest,"fresh":fresh,"origin":origin,"front":front,"approach":maxf(.08,origin.distance_to(front)/WALK_SPEED),"crossed":false}
 	age=0.;gameplay.cancel_pointer();gameplay.release_pull();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
-	world.player.velocity=Vector3.ZERO;world.portal_flight=0.;world.jump_queued=false;world.magic_jump_kind=-1
+	world.window_slide.clear(world.player,true);world.player.velocity=Vector3.ZERO;world.portal_flight=0.;world.jump_queued=false;world.magic_jump_kind=-1
 	fade.modulate.a=0.;fade.show();hint.hide();proof_log.append("enter")
 	return true
 func advance(dt:float):

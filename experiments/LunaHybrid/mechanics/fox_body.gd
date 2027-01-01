@@ -30,6 +30,7 @@ var hand_yaw:=0.
 var mounted:=false
 var hp:=100
 var comic_nudge_grace:=0.
+var window_brace:=Vector3.ZERO
 var frozen:=0.
 var earth_encased:=false
 func begin_earth_encase()->bool:
@@ -283,6 +284,12 @@ func take_comic_nudge(impulse:Vector3)->bool:
 	comic_nudge_grace=.30
 	sim_impulse(impulse)
 	return true
+func take_window_jolt(dv:Vector3)->bool:
+	if not dv.is_finite() or dv.is_zero_approx() or stored or held or hand_carried or mounted or portal_pending() or in_stasis() or freeze or earth_encased or frozen>0. or has_meta("flora_rooted") or has_meta("water_bubble") or not bool(record.get_parameter("alive")):return false
+	sleeping=false;sim_impulse(dv*mass)
+	comic_nudge_grace=maxf(comic_nudge_grace,.30)
+	window_brace=(window_brace+dv).limit_length(2.8)
+	return true
 func heal_body(value:int)->bool:
 	# Handheld care can heal while the same living body is stowed.
 	# No possible care action resurrects a zero-HP or deleted body.
@@ -350,6 +357,7 @@ func capture():
 	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried or mounted:return
 	_end_joy()
 	local_history_epoch+=1;stored=true
+	window_brace=Vector3.ZERO
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
 	held=false
@@ -373,6 +381,7 @@ func release_at(point:Vector3)->bool:
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
 	if stored or portal_in_transit or in_stasis() or earth_encased or mounted:return
+	window_brace=Vector3.ZERO
 	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -385,6 +394,7 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	freeze=false
 func relocate_local(at:Vector3):
 	if earth_encased:return
+	window_brace=Vector3.ZERO
 	_local_pending=at
 	global_position=at;previous=at;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
@@ -412,6 +422,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 
 func _physics_process(real_dt:float):
 	if not collision_ready or stored or portal_in_transit or in_stasis() or earth_encased:
+		if stored or portal_in_transit or earth_encased:window_brace=Vector3.ZERO
 		pursuit.clear()
 		if is_instance_valid(model) and model.has_method("present_aggression"):model.present_aggression(false,"")
 		return
@@ -421,6 +432,8 @@ func _physics_process(real_dt:float):
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
 	comic_nudge_grace=maxf(0.,comic_nudge_grace-dt)
+	window_brace*=exp(-dt*9.)
+	if window_brace.length_squared()<.0001:window_brace=Vector3.ZERO
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
 	# A critically near-damped spring with a small overshoot. Every visible
 	# step is also the actual capsule; growth never enters occupied geometry.
@@ -501,6 +514,7 @@ func _physics_process(real_dt:float):
 	var strength:=clampf(travel.length()/1.25,0.,1.)
 	if hand_carried:model.motion_pose(phase,0.,phase_time,0.,1.,0.,dt,Vector3.ZERO,false)
 	else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
+	if not hand_carried and model.has_method("present_window_brace") and not window_brace.is_zero_approx():model.present_window_brace(window_brace)
 	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
 	if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)
 	_present_joy(dt)

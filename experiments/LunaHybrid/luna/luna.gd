@@ -52,6 +52,23 @@ func motion_pose(phase:float,amount:float,time:float,run:float,air:float,rising:
 	pose(phase,amount,time,run,air,rising,last_foot_targets)
 	secondary.update(dt,velocity,amount,run,phase,time,air)
 
+# Physical window slip uses the same authored skeleton and anchored feet.
+# Only the torso/head counterbalance and arm openings change; no root roll,
+# detached hair/hat, sprite swap or new hitbox.
+func present_window_brace(impulse:Vector3):
+	if impulse.length_squared()<.0001:return
+	var local:Vector3=global_basis.orthonormalized().inverse()*impulse
+	var lean:=Vector2(local.z,-local.x).limit_length(2.4)*.105
+	var strength:=clampf(impulse.length()/2.2,0.,1.)
+	var spine:Quaternion=rig.get_bone_pose_rotation(joints.Spine)
+	var head:Quaternion=rig.get_bone_pose_rotation(joints.Head)
+	rig.set_bone_pose_rotation(joints.Spine,spine*Quaternion.from_euler(Vector3(lean.x,0.,lean.y)))
+	rig.set_bone_pose_rotation(joints.Head,head*Quaternion.from_euler(Vector3(-lean.x*.42,0.,-lean.y*.48)))
+	for side:int in [-1,1]:
+		var key:="ShoulderL" if side<0 else "ShoulderR"
+		var shoulder:Quaternion=rig.get_bone_pose_rotation(joints[key])
+		rig.set_bone_pose_rotation(joints[key],shoulder*Quaternion.from_euler(Vector3(-.12*strength,0.,.20*strength*side)))
+
 func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
 	var a = phase*TAU
 	var swing = sin(a)

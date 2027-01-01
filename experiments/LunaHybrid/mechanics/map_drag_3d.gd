@@ -24,7 +24,7 @@ func eligible()->bool:
  if not is_instance_valid(ui) or not is_instance_valid(ui.hud):return false
  var g:Node=game();var w:Node=ui.get_parent();var hud:Control=ui.hud
  if not is_instance_valid(g) or not is_instance_valid(w.shell_host) or not w.shell_host.desktop_unlocked() or w.shell_host.minimized:return false
- if not g.self_hack.authority() or g.get_tree().paused or not g.eyes_open() or g.health<=0. or not w.player.is_on_floor():return false
+ if not g.self_hack.authority() or g.get_tree().paused or not g.eyes_open() or g.health<=0. or not w.player.is_on_floor() or w.window_slide.active():return false
  if g.magic_held or g.cast_button or g.cast_channel or g.pending_spell>=0 or g.pull_held or g.pockets.selected() or g.pockets.busy() or not g.inventory.dragging_id.is_empty() or g.slap.busy() or g.ride.busy() or g.hand_carry.busy() or g.phantom_wand.active() or g.flute.playing or g.alchemy.active() or g.camera_runtime.released_luna or g.door_runtime.busy() or g.portals.player_transit.active() or w.stage.underlayer_visible or w.portal_flight>0.:return false
  if ui.editor.visible or ui.remote.visible or ui.pause_menu.visible or ui.bestiary.visible or hud.wheel_open or hud.catalog_open or hud.surveying or hud.blind_map_hidden:return false
  for panel in [ui.scanner_panel,ui.stamp_panel,ui.ori_catalog,ui.notebook_panel,ui.tamagotchi_panel]:

@@ -29,9 +29,9 @@ func _reject(cause:String):last_rejection=cause
 func _compatible(b:Node3D)->bool:
 	if not is_instance_valid(b) or not b.is_visible_in_tree() or b.is_queued_for_deletion() or not b.has_method("in_stasis") or b.in_stasis():return false
 	if b is Fox:
-		if gameplay.foxes.get(b.entity_id)!=b or not bool(b.get_parameter("alive")) or b.stored or b.held or b.portal_pending() or b.freeze or b._local_pending.is_finite() or gameplay.capsule_flight.get("body")==b:return false
+		if not b.window_brace.is_zero_approx() or gameplay.foxes.get(b.entity_id)!=b or not bool(b.get_parameter("alive")) or b.stored or b.held or b.portal_pending() or b.freeze or b._local_pending.is_finite() or gameplay.capsule_flight.get("body")==b:return false
 	elif b is Clone:
-		if world.lake.clones.get(b.entity_id)!=b or b.portal_in_transit or b.action=="BIRTH":return false
+		if world.lake.clones.get(b.entity_id)!=b or b.portal_in_transit or b.action=="BIRTH" or b.window_slide.active():return false
 	else:return false
 	var p:Vector3=b.global_position
 	return (p.x>20.)==world.lake.inside and world.stage.is_walkable(p) and not world.stage.in_water(p)

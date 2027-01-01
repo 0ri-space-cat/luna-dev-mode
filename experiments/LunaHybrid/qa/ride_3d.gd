@@ -65,7 +65,9 @@ func test():
  await frames(3)
  tap(KEY_R);await frames(ceili(hz*.65));assert(not g.ride.busy() and not fox.held and not fox.mounted and fox.get_rid()==rid and w.player.get_rid()==player_rid and is_equal_approx(fox.mass,1.6) and is_equal_approx(w.collider.shape.height,h) and w.player.is_on_floor(),str([w.player.global_position,fox.global_position,g.ride.busy(),w.player.is_on_floor()]))
  await screenshot("03-safe-dismount")
- # Contextual E targets the real rideable fox; R remains a direct gesture.
+ # Contextual E with the remote still targets the real rideable fox;
+ # with the equipped developer wand E now belongs to the author's directional hack. R remains a direct ride gesture.
+ g.select_tool("remote");await frames(3)
  var cursor:=Vector2.INF
  for f:float in [.58,.45,.72,.35]:
   var pos:Vector2=w.camera.unproject_position(fox.global_position+Vector3.UP*fox.collider.shape.height*f)

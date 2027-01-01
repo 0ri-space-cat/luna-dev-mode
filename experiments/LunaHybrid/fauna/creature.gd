@@ -221,7 +221,9 @@ func motion_pose(phase:float,strength:float,clock:float,_run:float,_air:float,_v
  for i in pivots.size():
   var swing:=sin(TAU*phase+(PI if i in [1,2] else 0.))*strength*.38
   pivots[i].rotation.x=lerpf(pivots[i].rotation.x,swing if grounded else -.25,mix_value)
+  pivots[i].rotation.z=0.
  head.rotation.x=sin(clock*2.7)*.035+sin(TAU*phase*2.)*strength*.035
+ head.rotation.z=0.
  tail.rotation.y=sin(clock*2.7)*.14+sin(TAU*phase)*strength*.32
  for i in fins.size():fins[i].rotation.y=sin(clock*3.1+i*.7)*.12
  var blink:=fposmod(clock+blink_seed,4.2)
@@ -237,3 +239,10 @@ func present_joy(t:float,strength:float):
 func present_sleep()->void:
  for eye in eyes:eye.scale.y=.08
  head.rotation.x=.13
+
+func present_window_brace(impulse:Vector3):
+ var local:Vector3=global_basis.orthonormalized().inverse()*impulse
+ var amount:=clampf(impulse.length()/2.2,0.,1.)
+ head.rotation.x+=clampf(local.z*.065,-.14,.14)
+ head.rotation.z+=clampf(-local.x*.075,-.16,.16)
+ for limb:Node3D in pivots:limb.rotation.z=signf(limb.position.x)*.12*amount

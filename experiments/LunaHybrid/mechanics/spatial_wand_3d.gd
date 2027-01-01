@@ -73,7 +73,7 @@ func tick():
 		# after the first move; identity, record and physical capsule survive.
 		if b is Fox:b.relocate_local(body_dest)
 		else:
-			b.global_position=body_dest;b.velocity=Vector3.ZERO;b.roaming_goal=Vector3.INF;b.birth_exit=body_dest;b.portal_flight=0.;b.girl.reset_motion();b.reset_physics_interpolation()
+			b.window_slide.clear(b,true);b.global_position=body_dest;b.velocity=Vector3.ZERO;b.roaming_goal=Vector3.INF;b.birth_exit=body_dest;b.portal_flight=0.;b.girl.reset_motion();b.reset_physics_interpolation()
 		gameplay.portals.locks[b.get_instance_id()]=b
 		_move_player(luna_dest)
 		_commit(id,origin,luna_dest,b.entity_id)
@@ -133,6 +133,7 @@ func _dry_support(shape:CapsuleShape3D,feet:Vector3,excluded:Array[RID])->bool:
 
 func _move_player(at:Vector3):
 	var p:CharacterBody3D=world.player
+	world.window_slide.clear(p,true)
 	p.global_position=at;p.velocity=Vector3.ZERO;p.reset_physics_interpolation()
 	world.portal_flight=0.;world.magic_jump_kind=-1;world.jump_queued=false
 	world.amount=0.;world.sprint=0.;world.air=0.;world.last_input=Vector2.ZERO

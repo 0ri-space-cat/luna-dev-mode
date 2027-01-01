@@ -48,13 +48,15 @@ func test():
  real_click(ui.editor.global_position+Vector2(226,ui.editor.size.y-41));await frames(4)
  assert(not ui.editor.visible and not d.flags.WINDOW_LIMIT and host.desktop_unlocked())
  motion(Vector2(70,170));await frames(2);assert(not host.cursor_clipped)
- # Real title drag and resize alter only virtual window, not Luna or an OS window.
- var start:Vector2=host.title_bar.position+Vector2(200,15);var old:Vector2=host.frame.position;var base:Vector3=w.player.global_position
+ # Real title drag changes virtual window and may impart physical inertia.
+ # Resize itself must never impart a new window impulse or change OS mode.
+ var start:Vector2=host.title_bar.position+Vector2(200,15);var old:Vector2=host.frame.position;var base:Vector3=w.player.global_position;var jolt_count:int=host.window_inertia.applied_count
  motion(start);button(start,true);motion(start-Vector2(80,25),true);await frames(2);button(start-Vector2(80,25),false);await frames(2)
- assert(host.frame.position.distance_to(old)>30. and w.player.global_position.distance_to(base)<.1,str([old,host.frame.position,base,w.player.global_position]))
+ assert(host.frame.position.distance_to(old)>30. and w.player.get_rid()==rid and host.window_inertia.applied_count>jolt_count and w.player.global_position.distance_to(base)<1.5,str([old,host.frame.position,base,w.player.global_position]))
+ await frames(hz*2);jolt_count=host.window_inertia.applied_count
  var extent:Vector2=host.frame.size;start=host.resize_handle.get_global_rect().get_center()
  motion(start);button(start,true);motion(start-Vector2(100,50),true);await frames(2);button(start-Vector2(100,50),false);await frames(4)
- assert(host.frame.size.x<extent.x-50. and host.game_viewport.size==Vector2i(host.frame.size))
+ assert(host.frame.size.x<extent.x-50. and host.game_viewport.size==Vector2i(host.frame.size) and host.window_inertia.applied_count==jolt_count)
  motion(outer(Vector2(320,220)));await frames(2);assert(g.mouse_pos.distance_to(Vector2(320,220))<1.,str(g.mouse_pos))
  await screenshot("04-window-moved-resized")
  # Minimize is real suspension preserving the world and original state.

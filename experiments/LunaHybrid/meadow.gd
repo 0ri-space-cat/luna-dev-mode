@@ -40,6 +40,7 @@ var steps:=0
 var reset_count:=0
 var physical_size:=1.0
 var portal_flight:=0.
+var window_slide:=preload("res://mechanics/window_slide_3d.gd").new()
 var size_goal:=1.0
 var size_velocity:=0.0
 var collider:CollisionShape3D
@@ -186,6 +187,7 @@ func reset_player():
 		if is_instance_valid(gameplay.hand_carry):gameplay.hand_carry.force_detach()
 		if is_instance_valid(gameplay.ride):gameplay.ride.force_detach()
 		gameplay.portals.player_transit.cancel();gameplay.portals.player_transit.reset_flip()
+	window_slide.clear(player,true)
 	player.position=start_pos
 	player.velocity=Vector3.ZERO
 	portal_flight=0.
@@ -236,19 +238,23 @@ func _physics_process(real_dt:float):
 	steps+=1
 	clock+=dt
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.door_runtime) and gameplay.door_runtime.busy():
+		window_slide.clear(player,true)
 		gameplay.door_runtime.advance(real_dt)
 		_finish_frame(real_dt)
 		return
 	if is_instance_valid(gameplay) and gameplay.portals.player_transit.active():
+		window_slide.clear(player,true)
 		gameplay.portals.player_transit.advance(real_dt)
 		jump_queued=false;magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.ride) and gameplay.ride.busy():
+		window_slide.clear(player,true)
 		gameplay.ride.advance(dt,real_dt)
 		_finish_frame(real_dt)
 		return
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.direct_hack) and gameplay.direct_hack.dragging_player():
+		window_slide.clear(player,true)
 		player.velocity=Vector3.ZERO;jump_queued=false
 		_finish_frame(real_dt)
 		return
@@ -267,6 +273,7 @@ func _physics_process(real_dt:float):
 	var speed:=lerpf(base_speed,base_speed*(RUN/WALK),sprint)
 	if stage.in_water(player.position):speed*=.58
 	portal_flight=maxf(0.,portal_flight-dt)
+	window_slide.before_drive(player,dt)
 	var planar:=Vector2(player.velocity.x,player.velocity.z)
 	var vaulting:=portal_flight>0. and (not player.is_on_floor() or player.velocity.y>.1)
 	if vaulting:
@@ -293,6 +300,7 @@ func _physics_process(real_dt:float):
 		if player.position.y>1.16 and player.velocity.y>0. and portal_flight<=0.:player.velocity.y=0.
 	jump_queued=false
 	if is_instance_valid(gameplay):player.velocity=gameplay.reverse_pull_motion(player.velocity,dt)
+	window_slide.add_to_body(player)
 	var prev:=player.position
 	var incoming:=player.velocity
 	# CharacterBody's sweep integrates the real solver delta. Keep canonical
@@ -301,9 +309,11 @@ func _physics_process(real_dt:float):
 	player.velocity*=pace
 	player.move_and_slide()
 	player.velocity/=pace
+	window_slide.after_sweep(player)
 	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
 	if is_instance_valid(gameplay):gameplay.reverse_pull_after_move(teleported)
 	if teleported:
+		window_slide.clear(player,true)
 		magic_jump_kind=-1
 		_finish_frame(real_dt)
 		return
@@ -337,6 +347,7 @@ func _physics_process(real_dt:float):
 	air=move_toward(air,0. if player.is_on_floor() else 1.,dt*11.)
 	var rising:=clampf(player.velocity.y/JUMP,-1.,1.)
 	girl.motion_pose(phase,amount,clock,sprint,air,rising,dt,real_velocity,player.is_on_floor())
+	girl.present_window_brace(window_slide.velocity)
 	if is_instance_valid(gameplay):gameplay.portals.player_transit.update_flight(dt)
 	_finish_frame(real_dt)
 

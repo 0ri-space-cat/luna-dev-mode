@@ -248,3 +248,15 @@ func pose(phase:float,amount:float,time:float,run:float=0.,air:float=0.,rising:f
  var tail_rig:Skeleton3D=tail.get_node("TailRig")
  tail_rig.set_bone_pose_rotation(1,Quaternion.from_euler(Vector3(.050*sin(time*4.-.60)+.035*a*cos(phase-.5),-.048*sin(time*2.8-.45)-turn_speed*.017,.025*sin(time*3.-.66))))
  tail_rig.set_bone_pose_rotation(2,Quaternion.from_euler(Vector3(.062*sin(time*4.-1.)+.031*a*cos(phase-.9),-.056*sin(time*2.8-.8)-turn_speed*.02,.028*sin(time*3.-1.05))))
+
+# Actual head and leg joint bracing on a physical window impulse.
+func present_window_brace(impulse:Vector3):
+ var local:Vector3=global_basis.orthonormalized().inverse()*impulse
+ var amount:=clampf(impulse.length()/2.2,0.,1.)
+ head.rotation.x+=clampf(local.z*.075,-.15,.15)
+ head.rotation.z+=clampf(-local.x*.085,-.18,.18)
+ for i in paws.size():
+  var leg:Skeleton3D=paws[i].get_node("LegRig")
+  var side:float=-1. if i<2 else 1.
+  var hip:Quaternion=leg.get_bone_pose_rotation(0)
+  leg.set_bone_pose_rotation(0,hip*Quaternion.from_euler(Vector3(0.,0.,side*.12*amount)))

@@ -268,10 +268,10 @@ func _pointed_body(screen:Vector2)->Node3D:
 # sprite, body creation, hidden cross-region transport or early mutation.
 func _drag_allowed(b:Node3D)->bool:
 	if not controls() or not is_instance_valid(b):return false
-	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor()
+	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor() and not game.world.window_slide.active()
 	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b):return false
 	if b is Fox:return b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))
-	return game.registered_hack_clone(b) and b.is_on_floor() and b.action!="BIRTH" and b.portal_flight<=0. and not b.in_stasis()
+	return game.registered_hack_clone(b) and not b.window_slide.active() and b.is_on_floor() and b.action!="BIRTH" and b.portal_flight<=0. and not b.in_stasis()
 func dragging_subject(b:Node3D)->bool:return not drag.is_empty() and drag.body==b
 func dragging_player()->bool:return dragging_subject(game.world.player)
 func _drag_still_valid()->bool:

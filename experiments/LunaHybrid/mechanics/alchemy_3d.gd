@@ -67,7 +67,7 @@ func available()->bool:
 func open()->bool:
 	if not available():return false
 	gameplay.cancel_pointer();gameplay.click_goal=Vector3.INF;gameplay.click_run=false
-	gameplay.inventory.cancel_drag();gameplay.magic_held=false;world.player.velocity=Vector3.ZERO
+	gameplay.inventory.cancel_drag();gameplay.magic_held=false;world.window_slide.clear(world.player,true);world.player.velocity=Vector3.ZERO
 	previous_hud_visible=gameplay.hud.hud.visible;gameplay.hud.hud.hide()
 	var entries:Array[Dictionary]=[]
 	# The development sandbox exposes the original fifteen rune stones;

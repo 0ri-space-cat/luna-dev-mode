@@ -88,6 +88,7 @@ func filter_direction(raw:Vector2,dt:float)->Vector2:
  if _clear(body,destination) and _path(body,body.global_position,destination):return raw
  # The real body cannot squeeze through a bush/wall by overlapping Luna.
  # Stop planar locomotion before the creature is pressed into her torso.
+ world.window_slide.clear(world.player,true)
  world.player.velocity.x=0.;world.player.velocity.z=0.
  return Vector2.ZERO
 func interact(pointed:RigidBody3D=null)->bool:
