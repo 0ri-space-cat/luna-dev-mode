@@ -25,7 +25,13 @@ var voxel_palette:Array[Dictionary]=[]
 var voxel_nodes:Array[MeshInstance3D]=[]
 var voxel_light:DirectionalLight3D
 var voxel_root:Node3D
+var voxel_container:SubViewportContainer
+var voxel_view:SubViewport
+var voxel_camera:Camera3D
+var saved_cull_mask:=0
 var voxel_cell:=12.
+var voxel_width:=90.
+var voxel_height:=160.
 var captured_voxels:=false
 func start(owner:RefCounted,variant:int):
  driver=owner;kind=variant;active=true;t=0.
@@ -231,7 +237,10 @@ func _pixel(c:Control,center:Vector2,k:float):
 
 func _clear_voxels():
  if is_instance_valid(voxel_root):voxel_root.queue_free()
- voxel_root=null;voxel_light=null;voxel_nodes.clear()
+ if is_instance_valid(voxel_container):voxel_container.queue_free()
+ if saved_cull_mask!=0 and is_instance_valid(driver):
+  driver.host.frame_runtime.desktop_camera.cull_mask=saved_cull_mask
+ saved_cull_mask=0;voxel_root=null;voxel_light=null;voxel_container=null;voxel_view=null;voxel_camera=null;voxel_nodes.clear()
 func _capture_voxels()->bool:
  if DisplayServer.get_name()=="headless":return false
  var f:RefCounted=driver.host.frame_runtime
@@ -252,10 +261,20 @@ func _capture_voxels()->bool:
    color.a=1.
    voxel_palette.append({"p":Vector2(uv.x-.5,uv.y-1.),"color":color,"row":uv.y})
  voxel_cell=maxf(8.,float(used.size.y)/float(rows))
+ voxel_height=float(used.size.y);voxel_width=float(used.size.x)
  return voxel_palette.size()>=12
 func _build_voxels():
  _clear_voxels()
  var f:RefCounted=driver.host.frame_runtime
+ # Use a second *camera layer*, not another actor. The outgoing raster
+ # shader must not accidentally dim the real cubes on the shared model
+ # viewport. The same 3D world contains both; cameras isolate render layers.
+ saved_cull_mask=f.desktop_camera.cull_mask;f.desktop_camera.cull_mask=saved_cull_mask & ~(1<<15)
+ voxel_container=SubViewportContainer.new();voxel_container.name="VolumeCellForeground";voxel_container.stretch=true;voxel_container.mouse_filter=Control.MOUSE_FILTER_IGNORE;voxel_container.z_index=12
+ driver.host.add_child(voxel_container);voxel_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+ voxel_view=SubViewport.new();voxel_view.world_3d=f.desktop_viewport.world_3d;voxel_view.transparent_bg=true;voxel_view.msaa_3d=f.desktop_viewport.msaa_3d;voxel_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS;voxel_container.add_child(voxel_view)
+ voxel_camera=Camera3D.new();voxel_camera.projection=Camera3D.PROJECTION_ORTHOGONAL;voxel_camera.cull_mask=1<<15;voxel_camera.near=.1;voxel_camera.far=100.;voxel_view.add_child(voxel_camera);voxel_camera.current=true
+ voxel_camera.global_transform=f.desktop_camera.global_transform;voxel_camera.size=f.desktop_camera.size
  voxel_root=Node3D.new();voxel_root.name="NativeAvatarVolumeCells";f.desktop_stage.add_child(voxel_root)
  voxel_light=DirectionalLight3D.new();voxel_light.light_cull_mask=1<<15
  voxel_light.rotation=Vector3(-.6,-.7,.1);voxel_light.light_energy=1.5;voxel_root.add_child(voxel_light)
@@ -275,23 +294,26 @@ func _voxels(progress:float):
   elif not driver.entering and not voxel_palette.is_empty():
    captured_voxels=true
  if voxel_nodes.is_empty():return
- var strength:=smoothstep(.10,.39,progress)*(1.-smoothstep(.62,.95,progress))
+ var strength:=smoothstep(.08,.30,progress)*(1.-smoothstep(.70,.97,progress))
  var cam:Camera3D=f.desktop_camera
  var basis:=cam.global_basis
  var unit:=cam.size/maxf(1.,driver.host.size.y)
- var depth:=lerpf(1.,.045,smoothstep(.12,.72,progress)) if driver.entering else lerpf(.045,1.,smoothstep(.16,.76,progress))
- var w:=height*.56
+ voxel_camera.global_transform=cam.global_transform;voxel_camera.size=cam.size
+ var target_height:=lerpf(voxel_height,height,smoothstep(.12,.55,progress)) if driver.entering else lerpf(height,voxel_height,smoothstep(.45,.94,progress))
+ var w:=voxel_width*target_height/maxf(1.,voxel_height)
  for i in voxel_nodes.size():
   var cell:Dictionary=voxel_palette[i]
   var cube:MeshInstance3D=voxel_nodes[i]
-  var stagger:=smoothstep(.0,.32,progress-cell.row*.14)*smoothstep(.0,.30,1.-progress-(1.-cell.row)*.14)
+  var row:float=cell.row
+  var depth:=lerpf(1.,.045,smoothstep(.12+row*.16,.61+row*.15,progress)) if driver.entering else lerpf(.045,1.,smoothstep(.12+(1.-row)*.18,.69+(1.-row)*.10,progress))
+  var stagger:=smoothstep(.0,.23,progress-row*.12)*smoothstep(.0,.26,1.-progress-(1.-row)*.11)
   var k:=clampf(strength*stagger*1.6,0.,1.)
   if k<.015:cube.hide();continue
   cube.show()
   var spread:=sin(PI*progress)*(.08+.17*depth)
   var p:Vector2=cell.p
-  var screen:=point+Vector2(p.x*w,p.y*height)*(1.+spread)+Vector2(sin(float(i)*2.1)*12.*depth,sin(float(i)*1.7)*7.*depth)
+  var screen:=point+Vector2(p.x*w,p.y*target_height)*(1.+spread)+Vector2(sin(float(i)*2.1)*12.*depth,sin(float(i)*1.7)*7.*depth)
   cube.global_position=cam.project_position(screen,20.0)
-  var angle:=Vector3(.34*depth,.56*depth,.04*sin(float(i)))
-  var edge:=voxel_cell*unit*lerpf(.75,1.,k)
+  var angle:=Vector3(.52*depth,.70*depth,.04*sin(float(i)))
+  var edge:=voxel_cell*unit*lerpf(.85,1.10,k)
   cube.global_basis=basis*Basis.from_euler(angle)*Basis.from_scale(Vector3(edge,edge,maxf(edge*.045,edge*depth))*maxf(.04,k))
