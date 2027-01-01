@@ -12,6 +12,8 @@ const SECRET_HOLD:=3.
 const SECRET_DISCOVERY:=6.
 const SECRET_SILENCE:=3.
 const CURSOR_REACH:=36.*Stage.UNIT
+const CREATURE_RETURN_SECONDS:=.32
+const CREATURE_SAFE_SAMPLES:=1024
 const Fox=preload("res://mechanics/fox_body.gd")
 const HookSwing=preload("res://tools3d/hook_swing.gd")
 const OUTLINES:=["res://fox/line.gdshader","res://cat/sdf_cat_line.gdshader","res://luna/line.gdshader","res://tools3d/tool_line.gdshader"]
@@ -433,6 +435,20 @@ func _drag_allowed(b:Node3D)->bool:
 	return game.registered_hack_clone(b) and not b.window_slide.active() and b.is_on_floor() and b.action!="BIRTH" and b.portal_flight<=0. and not b.in_stasis()
 func dragging_subject(b:Node3D)->bool:return not drag.is_empty() and drag.body==b
 func dragging_player()->bool:return dragging_subject(game.world.player)
+func dragging_creature()->bool:return not drag.is_empty() and drag.body!=game.world.player
+func creature_returning()->bool:return dragging_creature() and drag.get("returning",false)
+func creature_pointer_owned()->bool:
+	return dragging_creature() or not mouse_candidate.is_empty() and is_instance_valid(mouse_candidate.get("body")) and mouse_candidate.body!=game.world.player
+func _creature_host()->Node:
+	return game.world.shell_host if is_instance_valid(game.world.shell_host) else null
+func _alpha_drag_rect()->Rect2:
+	var host:=_creature_host()
+	return host.creature_drag_alpha_rect() if is_instance_valid(host) and dragging_creature() else Rect2()
+func _drag_foot_screen(screen:Vector2)->Vector2:
+	return screen+game.world.camera.unproject_position(drag.body.global_position)-Vector2(drag.point)
+func _alpha_blocks_drag(screen:Vector2)->bool:
+	var host:=_creature_host()
+	return is_instance_valid(host) and dragging_creature() and (host.creature_drag_alpha_blocks(screen) or host.creature_drag_alpha_blocks(_drag_foot_screen(screen)))
 func _drag_still_valid()->bool:
 	if drag.is_empty() or not _same(drag) or not controls():return false
 	var b:Node3D=drag.body
@@ -449,7 +465,7 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	var at:Vector3=visual.global_position
 	var depth:float=-cam.to_local(at).z
 	pending.clear();_clear_ink()
-	drag={"body":body,"visual":visual,"local":visual.transform,"start":at,"basis":visual.global_basis,"point":row.point,"screen":row.point,"depth":depth,"swing":HookSwing.new(),"grab_vector":at-cam.project_position(row.point,depth),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	drag={"body":body,"visual":visual,"visual_parent":visual.get_parent(),"local":visual.transform,"start":at,"basis":visual.global_basis,"point":row.point,"screen":row.point,"depth":depth,"swing":HookSwing.new(),"grab_vector":at-cam.project_position(row.point,depth),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count,"last_legal":[],"sample_screen":Vector2.INF,"sample_rect":Rect2(),"sample_camera":Transform3D.IDENTITY,"sample_camera_size":-1.}
 	if body==game.world.player:
 		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.jump_queued=false
 	elif game.registered_hack_clone(body):
@@ -462,22 +478,26 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	_preview_drag(screen)
 	return true
 func _preview_drag(screen:Vector2,retarget:=true):
-	if drag.is_empty() or not is_instance_valid(drag.visual):return
+	if drag.is_empty() or not is_instance_valid(drag.visual) or not screen.is_finite() or creature_returning():return
 	var cam:Camera3D=game.world.camera
+	var host:=_creature_host()
+	if dragging_creature() and is_instance_valid(host):
+		if _alpha_drag_rect().has_area():host.creature_drag_overlay.begin(drag.visual,drag.visual_parent)
+		host.creature_drag_overlay.sync_camera()
 	if retarget:drag.swing.retarget(screen);drag.screen=screen
 	var rotation:Basis=drag.swing.rotation_in(cam.global_basis)
 	var grabbed:=cam.project_position(screen,float(drag.depth))
 	var base:Basis=drag.basis
 	drag.visual.global_basis=rotation*base
 	drag.visual.global_position=grabbed+rotation*Vector3(drag.grab_vector)
+	_record_creature_sample(screen)
 func _drag_destination(screen:Vector2)->Vector3:
-	if not _drag_still_valid() or game.hud.is_pointer_over_ui(screen) or not game.get_viewport().get_visible_rect().has_point(screen):return Vector3.INF
+	if not _drag_still_valid() or not screen.is_finite() or game.hud.is_pointer_over_ui(screen) or not game.get_viewport().get_visible_rect().has_point(screen) or _alpha_blocks_drag(screen):return Vector3.INF
 	var body:Node3D=drag.body
 	if not is_instance_valid(body):return Vector3.INF
 	var cam:Camera3D=game.world.camera
 	# Preserve the original cursor-to-foot offset for a precise real drop.
-	var origin_foot:=cam.unproject_position(body.global_position)
-	var foot_screen:=screen+(origin_foot-Vector2(drag.point))
+	var foot_screen:=_drag_foot_screen(screen)
 	if not game.get_viewport().get_visible_rect().has_point(foot_screen):return Vector3.INF
 	var excluded:Array[RID]=[body.get_rid()]
 	var start:=cam.project_ray_origin(foot_screen)
@@ -487,8 +507,15 @@ func _drag_destination(screen:Vector2)->Vector3:
 	var at:Vector3=hit.position
 	if (at.x>20.)!=(body.global_position.x>20.) or not game.world.stage.is_walkable(at) or game.world.stage.in_water(at):return Vector3.INF
 	var dest:Vector3=at+Vector3.UP*game.spatial_wand.CLEARANCE
+	if not _drag_world_clear(dest):return Vector3.INF
+	return dest
+func _drag_world_clear(dest:Vector3)->bool:
+	if not _drag_still_valid() or not dest.is_finite():return false
+	var body:Node3D=drag.body
+	if (dest.x>20.)!=(body.global_position.x>20.) or not game.world.stage.is_walkable(dest) or game.world.stage.in_water(dest):return false
+	var excluded:Array[RID]=[body.get_rid()]
 	var shape:CapsuleShape3D=game.world.collider.shape if body==game.world.player else body.collider.shape
-	if not game.spatial_wand._dry_support(shape,dest,excluded) or not game.spatial_wand._space(shape,dest,excluded):return Vector3.INF
+	if not game.spatial_wand._dry_support(shape,dest,excluded) or not game.spatial_wand._space(shape,dest,excluded):return false
 	# The cursor can carry the real body around the visible region, but it
 	# cannot through-drag a capsule across a solid world wall. Moving
 	# creatures do not block the carry; real occupancy at landing still does.
@@ -496,14 +523,74 @@ func _drag_destination(screen:Vector2)->Vector3:
 	var sweep:PhysicsShapeQueryParameters3D=game.spatial_wand._query(shape,origin+Vector3.UP*.055,excluded)
 	sweep.collision_mask=1|8;sweep.motion=dest-origin
 	var clear:PackedFloat32Array=game.world.get_world_3d().direct_space_state.cast_motion(sweep)
-	if clear.size()!=2 or clear[0]<.997:return Vector3.INF
-	return dest
+	return clear.size()==2 and clear[0]>=.997
+func _record_creature_sample(screen:Vector2):
+	var rect:=_alpha_drag_rect()
+	if not rect.has_area() or not dragging_creature():return
+	var prior:Vector2=drag.sample_screen;var cam:Camera3D=game.world.camera
+	if prior.is_finite() and prior.distance_to(screen)<2. and rect==drag.sample_rect and (drag.sample_camera as Transform3D).is_equal_approx(cam.global_transform) and is_equal_approx(float(drag.sample_camera_size),cam.size):return
+	drag.sample_screen=screen;drag.sample_rect=rect;drag.sample_camera=cam.global_transform;drag.sample_camera_size=cam.size
+	var at:=_drag_destination(screen)
+	if at.is_finite():
+		var samples:Array=drag.last_legal
+		if samples.is_empty() or Vector3(samples[-1].world).distance_to(at)>.006:
+			samples.append({"screen":screen,"world":at})
+			if samples.size()>CREATURE_SAFE_SAMPLES:samples.pop_front()
+func _is_historic_creature_point(at:Vector3)->bool:
+	if not _drag_world_clear(at):return false
+	var cam:Camera3D=game.world.camera
+	if cam.is_position_behind(at):return false
+	var foot:=cam.unproject_position(at);var cursor:=foot-cam.unproject_position(drag.body.global_position)+Vector2(drag.point)
+	var view:=game.get_viewport().get_visible_rect()
+	return view.has_point(foot) and view.has_point(cursor) and not game.hud.is_pointer_over_ui(cursor) and not _alpha_blocks_drag(cursor)
+func _last_creature_point()->Vector3:
+	var samples:Array=drag.last_legal
+	for i in range(samples.size()-1,-1,-1):
+		var at:Vector3=samples[i].world
+		if _is_historic_creature_point(at):return at
+	return Vector3.INF
+func _begin_creature_return():
+	if not dragging_creature() or not is_instance_valid(drag.visual):_finish_drag(false);return
+	drag.return_attempts=0
+	_set_creature_return_target(_last_creature_point())
+func _set_creature_return_target(at:Vector3):
+	drag.returning=true;drag.return_age=0.;drag.return_dest=at
+	drag.return_from=drag.visual.global_transform
+	var target:Transform3D=drag.body.global_transform*drag.local
+	if at.is_finite():target.origin+=at-drag.body.global_position
+	drag.return_to=target
+func _step_creature_return(dt:float):
+	if not creature_returning():return
+	if not _drag_still_valid() or not is_instance_valid(drag.visual):_release_drag(Vector3.INF);return
+	var host:=_creature_host()
+	if is_instance_valid(host):host.creature_drag_overlay.sync_camera()
+	drag.return_age=minf(CREATURE_RETURN_SECONDS,float(drag.return_age)+dt)
+	var t:=smoothstep(0.,1.,float(drag.return_age)/CREATURE_RETURN_SECONDS)
+	var a:Transform3D=drag.return_from;var b:Transform3D=drag.return_to
+	var q:=a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(),t)
+	var scale_v:=a.basis.get_scale().lerp(b.basis.get_scale(),t)
+	drag.visual.global_transform=Transform3D(Basis(q).scaled_local(scale_v),a.origin.lerp(b.origin,t))
+	if float(drag.return_age)<CREATURE_RETURN_SECONDS:return
+	var target:Vector3=drag.return_dest
+	if target.is_finite() and not _is_historic_creature_point(target):
+		drag.return_attempts+=1
+		_set_creature_return_target(_last_creature_point() if int(drag.return_attempts)<4 else Vector3.INF)
+		return
+	_release_drag(target)
 func _finish_drag(commit:bool,screen:=Vector2.INF):
 	if drag.is_empty():return
-	var dest:=_drag_destination(screen) if commit else Vector3.INF
+	if commit and not creature_returning() and _alpha_blocks_drag(screen):
+		_preview_drag(screen)
+		_begin_creature_return();return
+	_release_drag(_drag_destination(screen) if commit else Vector3.INF)
+func _release_drag(dest:Vector3):
 	var row:=drag.duplicate();drag.clear()
 	var b:Node3D=row.body
-	if is_instance_valid(row.visual):row.visual.transform=row.local
+	var host:=_creature_host()
+	if is_instance_valid(host):host.creature_drag_overlay.stop(row.visual)
+	if is_instance_valid(row.visual):
+		if is_instance_valid(row.visual_parent) and row.visual.get_parent()!=row.visual_parent:row.visual.reparent(row.visual_parent,false)
+		row.visual.transform=row.local
 	if not is_instance_valid(b):return
 	if b==game.world.player:
 		if dest.is_finite():game.spatial_wand._move_player(dest)
@@ -524,6 +611,7 @@ func route_world(e:InputEvent)->bool:
 		if pending.get("kind","") in ["self_e","hud","cursor","wand_upgrade"]:cancel();return true
 		return false
 	if e is InputEventMouse:game.mouse_pos=e.position
+	if creature_returning() and e is InputEventMouse:return true
 	if e is InputEventMouseMotion:
 		if not drag.is_empty():
 			if not (e.button_mask&MOUSE_BUTTON_MASK_LEFT) or not _drag_still_valid():cancel()
@@ -705,6 +793,7 @@ func pose_hack(dt:float)->bool:
 func tick(dt:float):
 	if not drag.is_empty():
 		if not _drag_still_valid():_finish_drag(false)
+		elif creature_returning():_step_creature_return(dt)
 		else:drag.swing.tick(dt);_preview_drag(drag.screen,false)
 	if pending.is_empty():return
 	if not _valid_pending():cancel();return
@@ -787,7 +876,7 @@ func _process(dt:float):
 		return
 	if not drag.is_empty():
 		if not _drag_still_valid():cancel()
-		else:_preview_drag(game.mouse_pos)
+		elif not creature_returning():_preview_drag(game.mouse_pos)
 		return
 	if not pending.is_empty():return
 	if cursor_enabled() and controls():_set_ink(_pointed_body(game.mouse_pos))

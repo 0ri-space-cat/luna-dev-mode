@@ -18,6 +18,7 @@ var fx:Control
 # Approved fairy animation. Other variants remain selectable only by QA.
 var transition_variant:=1
 var visual_transfer:=TransferFX.new()
+var window_shake:=preload("res://shell/alpha_window_shake_3d.gd").new()
 var apparent_ratio:=1.
 var viewport:SubViewport
 var scene:Node2D
@@ -52,6 +53,7 @@ func setup(owner:Control):
  window=Control.new();window.mouse_filter=Control.MOUSE_FILTER_IGNORE;window.z_index=6;host.add_child(window);window.hide();window.draw.connect(_paint_window)
  content=TextureRect.new();content.mouse_filter=Control.MOUSE_FILTER_IGNORE;content.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;content.stretch_mode=TextureRect.STRETCH_SCALE;content.texture_filter=CanvasItem.TEXTURE_FILTER_LINEAR;window.add_child(content)
  fx=Control.new();fx.mouse_filter=Control.MOUSE_FILTER_IGNORE;fx.z_index=11;host.add_child(fx);fx.draw.connect(_paint_transfer);fx.hide()
+ window_shake.setup(self)
  layout()
 func layout():
  if not is_instance_valid(trash):return
@@ -60,7 +62,7 @@ func layout():
  app.position=Vector2(16,46);app.size=Vector2(273,115)
  fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
  var width:=minf(host.size.x*.70,host.size.y*.76*1280./800.)
- window.position=Vector2(22,92);window.size=Vector2(width,width*800./1280.+30)
+ window.size=Vector2(width,width*800./1280.+30);window.position=window_shake.position_for(Vector2(22,92))
  content.position=Vector2(0,30);content.size=window.size-Vector2(0,30)
  trash.queue_redraw();bin.queue_redraw();app.queue_redraw();window.queue_redraw()
 func _panel(c:Control,title:String):
@@ -326,6 +328,7 @@ func route(event:InputEvent)->bool:
  if not is_instance_valid(trash):return false
  if held_transfer and event is InputEventMouse:return _grab_event(event)
  if transition>=0.:return true
+ if window_shake.route(event):return true
  if scene!=null and scene.active:
   if event is InputEventMouse:
    var e:=event as InputEventMouse
