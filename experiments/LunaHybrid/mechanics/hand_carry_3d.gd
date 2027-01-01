@@ -110,7 +110,7 @@ func interact(pointed:RigidBody3D=null)->bool:
    if not _clear(b,upper) or not _path(b,target,upper):continue
   if not _clear(b,target) or not _path(b,b.global_position+Vector3.UP*.035,target):continue
   body=b;age=0.;lifting_overhead=overhead;last_target=target;last_safe=b.global_position;release_goal=Vector3.INF;release_age=0.
-  b.held=true;b.hand_carried=true;b.local_history_epoch+=1
+  b.held=true;b.window_knockdown.clear();b.hand_carried=true;b.local_history_epoch+=1
   b.add_collision_exception_with(world.player);world.player.add_collision_exception_with(b)
   b.sleeping=false
   world.girl.rotation.y=atan2((b.global_position-world.player.global_position).x,(b.global_position-world.player.global_position).z)

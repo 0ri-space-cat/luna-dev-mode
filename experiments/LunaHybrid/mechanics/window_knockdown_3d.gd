@@ -19,12 +19,12 @@ func tick(dt:float):
  if not active():return
  age+=dt;remaining=maxf(0.,remaining-dt)
  if not active():age=0.
-func _clear_side(body:CharacterBody3D,model:Node3D,stage:Node3D,direction:Vector3)->bool:
+func _clear_side(body:PhysicsBody3D,model:Node3D,stage:Node3D,direction:Vector3)->bool:
  # The standing collider stays unchanged (original F6 rule); the chosen
  # visual landing must also fit real dry floor and static wall geometry.
  var axis:=Vector3(direction.x,0.,direction.z).normalized()
  var foot:=body.global_position
- var extent:=model.global_basis.x.length()
+ var extent:=model.global_basis.x.length()*(1. if body is CharacterBody3D else .68)
  for offset:float in [-.63,0.,1.32]:
   var point:=foot+axis*offset*extent
   if not stage.is_walkable(point) or stage.in_water(point):return false
@@ -34,7 +34,7 @@ func _clear_side(body:CharacterBody3D,model:Node3D,stage:Node3D,direction:Vector
   q.exclude=[body.get_rid()]
   if not body.get_world_3d().direct_space_state.intersect_ray(q).is_empty():return false
  return true
-func add_shear(dv:Vector3,body:CharacterBody3D,model:Node3D,stage:Node3D)->bool:
+func add_shear(dv:Vector3,body:PhysicsBody3D,model:Node3D,stage:Node3D)->bool:
  if not is_instance_valid(body) or not is_instance_valid(model) or not is_instance_valid(stage):return false
  var shear:=Vector2(dv.x,dv.z).length()/Stage.UNIT
  balance=minf(200.,balance+maxf(0.,shear-24.)*.85)
@@ -43,7 +43,8 @@ func add_shear(dv:Vector3,body:CharacterBody3D,model:Node3D,stage:Node3D)->bool:
    if remaining<RISE:age=FALL_END
    remaining=maxf(remaining,.72)
   return false
- if not body.is_on_floor() or stage.in_water(body.global_position) or balance<=86. or shear<=38.:return false
+ var grounded:bool=body.is_on_floor() if body is CharacterBody3D else bool(body.get("grounded"))
+ if not grounded or stage.in_water(body.global_position) or balance<=86. or shear<=38.:return false
  # Fall in the actual ground-plane impulse direction. The pelvis axis
  # must depend on world direction, not the current character yaw: a
  # sideways screen jolt must not be foreshortened into an upright pose.

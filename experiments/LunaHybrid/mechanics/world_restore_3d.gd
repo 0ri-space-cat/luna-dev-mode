@@ -206,7 +206,7 @@ func _quiet()->bool:
 	if not w.lake.clones.is_empty():return false
 	for b:Node3D in g.foxes.values():
 		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
-		if not b.stored and not b.window_brace.is_zero_approx():return false
+		if not b.stored and (not b.window_brace.is_zero_approx() or b.window_knockdown.active() or b.window_knockdown.balance>.01):return false
 		if "music_goal" in b and b.music_goal.is_finite():return false
 		if is_instance_valid(b.joy_fx) or b.frozen>0. or b.burned>0. or b.wind_spin_elapsed<b.WIND_SPIN_SECONDS or b.color_progress<1. or b.illusion_goal.is_finite():return false
 	return true

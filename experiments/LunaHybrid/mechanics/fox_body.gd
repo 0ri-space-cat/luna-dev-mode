@@ -31,10 +31,12 @@ var mounted:=false
 var hp:=100
 var comic_nudge_grace:=0.
 var window_brace:=Vector3.ZERO
+var window_knockdown:=preload("res://mechanics/window_knockdown_3d.gd").new()
 var frozen:=0.
 var earth_encased:=false
 func begin_earth_encase()->bool:
 	if earth_encased or stored or held or portal_pending() or freeze or in_stasis() or not grounded or not bool(record.get_parameter("alive")):return false
+	window_knockdown.clear();window_brace=Vector3.ZERO;model.reset_motion()
 	earth_encased=true;local_history_epoch+=1;freeze=true;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	return true
 func end_earth_encase():
@@ -289,6 +291,8 @@ func take_window_jolt(dv:Vector3)->bool:
 	sleeping=false;sim_impulse(dv*mass)
 	comic_nudge_grace=maxf(comic_nudge_grace,.30)
 	window_brace=(window_brace+dv).limit_length(2.8)
+	var owner:Node=get_parent()
+	if is_instance_valid(owner) and is_instance_valid(owner.world):window_knockdown.add_shear(dv,self,model,owner.world.stage)
 	return true
 func heal_body(value:int)->bool:
 	# Handheld care can heal while the same living body is stowed.
@@ -304,6 +308,7 @@ func damage(value:int):
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	hp=maxi(0,hp-value)
 	if hp==0:
+		window_knockdown.clear();window_brace=Vector3.ZERO
 		local_history_epoch+=1;record.set_parameter("alive",false);end_magic_stasis()
 func spell_contact(spell:int,axis:Vector3):
 	if portal_in_transit:return
@@ -357,7 +362,7 @@ func capture():
 	if stored or portal_in_transit or in_stasis() or earth_encased or hand_carried or mounted:return
 	_end_joy()
 	local_history_epoch+=1;stored=true
-	window_brace=Vector3.ZERO
+	window_brace=Vector3.ZERO;window_knockdown.clear()
 	wind_spin_elapsed=WIND_SPIN_SECONDS
 	_portal_pending.clear()
 	held=false
@@ -381,7 +386,7 @@ func release_at(point:Vector3)->bool:
 func portal_pending()->bool:return portal_in_transit or not _portal_pending.is_empty() or _local_pending.is_finite()
 func begin_portal_route():
 	if stored or portal_in_transit or in_stasis() or earth_encased or mounted:return
-	window_brace=Vector3.ZERO
+	window_brace=Vector3.ZERO;window_knockdown.clear()
 	local_history_epoch+=1;portal_in_transit=true;_portal_layer=collision_layer;_portal_mask=collision_mask
 	collision_layer=0;collision_mask=0
 	linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
@@ -394,7 +399,7 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	freeze=false
 func relocate_local(at:Vector3):
 	if earth_encased:return
-	window_brace=Vector3.ZERO
+	window_brace=Vector3.ZERO;window_knockdown.clear()
 	_local_pending=at
 	global_position=at;previous=at;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
 	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
@@ -422,7 +427,7 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 
 func _physics_process(real_dt:float):
 	if not collision_ready or stored or portal_in_transit or in_stasis() or earth_encased:
-		if stored or portal_in_transit or earth_encased:window_brace=Vector3.ZERO
+		if stored or portal_in_transit or earth_encased:window_brace=Vector3.ZERO;window_knockdown.clear()
 		pursuit.clear()
 		if is_instance_valid(model) and model.has_method("present_aggression"):model.present_aggression(false,"")
 		return
@@ -432,6 +437,7 @@ func _physics_process(real_dt:float):
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
 	_portal_grace=maxf(0.,_portal_grace-real_dt)
 	comic_nudge_grace=maxf(0.,comic_nudge_grace-dt)
+	window_knockdown.tick(dt)
 	window_brace*=exp(-dt*9.)
 	if window_brace.length_squared()<.0001:window_brace=Vector3.ZERO
 	gravity_scale=float(record.get_parameter("gravity_scale"))*gravity_multiplier*time_pace*time_pace
@@ -463,7 +469,7 @@ func _physics_process(real_dt:float):
 	var canonical:=sim_velocity()
 	grounded=not contact.is_empty() and absf(canonical.y)<.8
 	var travel:=Vector2(canonical.x,canonical.z)
-	if _portal_grace<=0. and comic_nudge_grace<=0. and not held and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
+	if _portal_grace<=0. and comic_nudge_grace<=0. and not window_knockdown.active() and not held and not has_meta("flora_rooted") and not has_meta("water_bubble") and bool(record.get_parameter("alive")) and bool(record.get_parameter("ai_enabled")) and not bool(get_parameter("asleep")) and grounded:
 		var mode:=str(record.get_parameter("behavior_mode"))
 		var social:=str(get_meta("alchemy_social",""))
 		if mode=="AUTO":
@@ -493,7 +499,8 @@ func _physics_process(real_dt:float):
 	else:
 		pursuit.clear()
 		if (frozen>0. or bool(get_parameter("asleep")) or has_meta("flora_rooted")) and grounded:sim_force(-Vector3(canonical.x,0.,canonical.z)*mass*7.)
-	if hand_carried:
+	if window_knockdown.active():model.rotation.y=window_knockdown.yaw
+	elif hand_carried:
 		model.rotation.y=lerp_angle(model.rotation.y,hand_yaw,1.-exp(-dt*12.))
 	elif wind_spin_elapsed<WIND_SPIN_SECONDS:
 		wind_spin_elapsed=minf(WIND_SPIN_SECONDS,wind_spin_elapsed+dt)
@@ -514,7 +521,8 @@ func _physics_process(real_dt:float):
 	var strength:=clampf(travel.length()/1.25,0.,1.)
 	if hand_carried:model.motion_pose(phase,0.,phase_time,0.,1.,0.,dt,Vector3.ZERO,false)
 	else:model.motion_pose(phase,strength,phase_time,clampf((travel.length()-1.1)/2.,0.,1.),0. if grounded else 1.,clampf(canonical.y/4.,-1.,1.),dt,canonical,grounded)
-	if not hand_carried and model.has_method("present_window_brace") and not window_brace.is_zero_approx():model.present_window_brace(window_brace)
+	if not window_knockdown.active() and not hand_carried and model.has_method("present_window_brace") and not window_brace.is_zero_approx():model.present_window_brace(window_brace)
 	if bool(get_parameter("asleep")) and model.has_method("present_sleep"):model.present_sleep()
 	if model.has_method("present_aggression"):model.present_aggression(pursuit.angry, pursuit.phase)
 	_present_joy(dt)
+	if window_knockdown.active() and not hand_carried and model.has_method("present_knockdown"):model.present_knockdown(window_knockdown,global_position.y)

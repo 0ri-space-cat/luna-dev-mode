@@ -18,6 +18,10 @@ var tail:Node3D
 var last_fur:Color
 var last_strength:=0.0
 var blink_seed:=0.
+var down_floor:=preload("res://fauna/pose_floor_3d.gd").new()
+var down_offset:=0.
+var down_rotated:=false
+var down_yaw:=0.
 func _init(kind:String):
  species=kind
  original=TURTLE if kind=="turtle" else AXO
@@ -197,8 +201,10 @@ func build_axo():
  ell(tail,"TailMuscle",Vector3(0,-.022,-.115),Vector3(.091,.080,.21),tint("f8bdd3"))
 func _ready():
  sculpt.paint.set_shader_parameter("height_scale",.36)
+ down_floor.setup(self,species)
 func set_face_variant(_style:int):pass
 func reset_motion():
+ _reset_down_root()
  for limb in pivots:limb.rotation=Vector3.ZERO
 func set_fur_color(color:Color,strength:=1.):
  last_fur=color;last_strength=0. if color.is_equal_approx(original) else strength
@@ -217,6 +223,7 @@ func set_color_wave(from:Color,to:Color,progress:float):
  sculpt.paint.set_shader_parameter("wave",clampf(progress,0.,1.))
  if progress>=1.:set_fur_color(to)
 func motion_pose(phase:float,strength:float,clock:float,_run:float,_air:float,_vy:float,dt:float,_vel:Vector3,grounded:bool):
+ _reset_down_root()
  var mix_value:=1.-exp(-dt*12.)
  for i in pivots.size():
   var swing:=sin(TAU*phase+(PI if i in [1,2] else 0.))*strength*.38
@@ -246,3 +253,31 @@ func present_window_brace(impulse:Vector3):
  head.rotation.x+=clampf(local.z*.065,-.14,.14)
  head.rotation.z+=clampf(-local.x*.075,-.16,.16)
  for limb:Node3D in pivots:limb.rotation.z=signf(limb.position.x)*.12*amount
+
+func _reset_down_root():
+ if down_rotated:
+  position.y-=down_offset;down_offset=0.;rotation=Vector3(0.,down_yaw,0.);down_rotated=false
+func present_knockdown(state:RefCounted,foot_y:float):
+ var weights:Vector2=state.pose_weights();var lie:=weights.x;var catch_pose:=weights.y
+ var side:float=state.side;var mix_value:=clampf(maxf(lie,catch_pose*.8),0.,1.)
+ if mix_value<=.001:return
+ down_rotated=true
+ # Turtle really lands on its rounded shell, axolotl on its side.
+ down_yaw=state.yaw
+ var axis:=Vector3.UP.cross(Vector3(state.local_direction)).normalized()
+ if axis.is_zero_approx():axis=Vector3.FORWARD
+ quaternion=Quaternion(Vector3.UP,down_yaw)*Quaternion(axis,lie*(PI if species=="turtle" else 1.43)+catch_pose*.22)*Quaternion(Vector3.RIGHT,.08*catch_pose)
+ head.rotation.x=lerpf(head.rotation.x,-.16 if species=="turtle" else .18,mix_value)
+ head.rotation.z=lerpf(head.rotation.z,side*.19,mix_value)
+ tail.rotation.y=lerpf(tail.rotation.y,-side*.24,mix_value)
+ for j in pivots.size():
+  var limb:Node3D=pivots[j]
+  var side_limb:=signf(limb.position.x)
+  limb.rotation.x=lerpf(limb.rotation.x,.38 if j%2==0 else -.36,mix_value)
+  limb.rotation.z=side_limb*(.35+.10*sin(state.age*15.+j))*mix_value
+ var minimum:=down_floor.minimum_y()
+ if is_finite(minimum):
+  # Position is in the body's coordinates. The model's own scale is
+  # already present in the measured transformed vertices.
+  down_offset=clampf(foot_y+.015-minimum,-.65,.85)*smoothstep(0.,.35,mix_value)
+  position.y+=down_offset

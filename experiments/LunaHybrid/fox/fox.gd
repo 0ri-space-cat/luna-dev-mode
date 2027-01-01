@@ -42,6 +42,9 @@ var blink_close_time:=.10
 var blink_dwell_time:=.055
 var blink_open_time:=.115
 var blink_rng:=RandomNumberGenerator.new()
+var down_floor:=preload("res://fauna/pose_floor_3d.gd").new()
+var down_offset:=0.
+var down_rotated:=false
 
 
 func _init(variant:int=3)->void:
@@ -80,6 +83,7 @@ func _notification(what:int)->void:
 func _ready()->void:
  set_notify_transform(true)
  _sync_wave_height()
+ down_floor.setup(self,"fox_%d"%body_variant)
 
 func _sync_wave_height()->void:
  sculpt.paint.set_shader_parameter("ground_y",global_position.y)
@@ -205,6 +209,8 @@ func motion_pose(phase:float,amount:float,time:float,run:float,air:float,rising:
  pose(current_phase,current_amount,time,run,air if not grounded else 0.,rising)
 
 func pose(phase:float,amount:float,time:float,run:float=0.,air:float=0.,rising:float=0.)->void:
+ if down_rotated:
+  model.position.y-=down_offset;down_offset=0.;model.quaternion=Quaternion.IDENTITY;down_rotated=false
  phase*=TAU
  var a:=clampf(amount,0.,1.)
  var r:=clampf(run,0.,1.)
@@ -260,3 +266,32 @@ func present_window_brace(impulse:Vector3):
   var side:float=-1. if i<2 else 1.
   var hip:Quaternion=leg.get_bone_pose_rotation(0)
   leg.set_bone_pose_rotation(0,hip*Quaternion.from_euler(Vector3(0.,0.,side*.12*amount)))
+
+# Roll the actual sculpt volume on its side, while hip/knee/ankle chains,
+# neck and tail independently articulate. The sampled posed mesh sets
+# ground contact; no sprite or flat card rotates.
+func present_knockdown(state:RefCounted,foot_y:float):
+ var weights:Vector2=state.pose_weights();var lie:=weights.x;var catch_pose:=weights.y
+ var side:float=state.side;var mix_value:=clampf(maxf(lie,catch_pose*.8),0.,1.)
+ if mix_value<=.001:return
+ down_rotated=true
+ var axis:=Vector3.UP.cross(Vector3(state.local_direction)).normalized()
+ if axis.is_zero_approx():axis=Vector3.FORWARD
+ model.quaternion=Quaternion(axis,lie*1.48+catch_pose*.24)*Quaternion(Vector3.RIGHT,.10*catch_pose)
+ head.rotation.x=lerpf(head.rotation.x,.16,mix_value)
+ head.rotation.z=lerpf(head.rotation.z,side*.24,mix_value)
+ tail.rotation.y=lerpf(tail.rotation.y,-side*.38,mix_value)
+ for i in paws.size():
+  var leg:Skeleton3D=paws[i].get_node("LegRig")
+  var s:float=-1. if i<2 else 1.
+  var low:bool=s*side>0.
+  var hip:=Quaternion.from_euler(Vector3(-.44 if low else -.62,0.,s*.18))
+  var knee:=Quaternion(Vector3.RIGHT,.72 if low else .98)
+  var ankle:=Quaternion(Vector3.RIGHT,-.32)
+  for j in 3:
+   var q:Quaternion=[hip,knee,ankle][j]
+   leg.set_bone_pose_rotation(j,leg.get_bone_pose_rotation(j).slerp(q,mix_value))
+ var minimum:=down_floor.minimum_y()
+ if is_finite(minimum):
+  down_offset=clampf((foot_y+.015-minimum)/maxf(.001,global_basis.y.length()),-.55,.75)*smoothstep(0.,.35,mix_value)
+  model.position.y+=down_offset
