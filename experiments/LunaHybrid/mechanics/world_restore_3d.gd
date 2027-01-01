@@ -428,6 +428,7 @@ func _same_keys(a:Dictionary,b:Dictionary)->bool:
 	return a.size()==b.size() and a.keys().all(func(k):return b.has(k))
 func _capsule(radius:float,height:float)->CapsuleShape3D:
 	var s:=CapsuleShape3D.new();s.radius=maxf(.01,radius-.012);s.height=maxf(s.radius*2.,height-.024);return s
+const RestoreGeometryNarrow=preload("res://mechanics/restore_geometry_narrow_3d.gd")
 func _add_geometry(plans:Array[Dictionary],shape:Shape3D,pose:Transform3D,bounds:AABB,excluded:Array[RID])->bool:
 	var q:=PhysicsShapeQueryParameters3D.new();q.shape=shape;q.transform=pose;q.collision_mask=MASK;q.exclude=excluded;q.margin=.001
 	if not w.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():return false
@@ -441,6 +442,10 @@ func _add_geometry(plans:Array[Dictionary],shape:Shape3D,pose:Transform3D,bounds
 				var p:Vector3=pose.origin;var o:Vector3=row.pose.origin
 				var horizontal:=Vector2(p.x-o.x,p.z-o.z).length()
 				if horizontal>=shape.radius+row.shape.radius-.012:continue
+			# A capsule's rounded corner is not its enclosing rectangle. Only
+			# bypass a mixed capsule/box envelope when exact narrow phase
+			# proves separation with a conservative contact margin.
+			if RestoreGeometryNarrow.disjoint(shape,pose,row.shape,row.pose):continue
 			return false
 	plans.append({"shape":shape,"pose":pose,"bounds":bounds});return true
 func _position(p:Vector3)->bool:
