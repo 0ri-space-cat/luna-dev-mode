@@ -256,6 +256,12 @@ func _input(event:InputEvent):
 	if not is_instance_valid(world):return
 	# White Void owns native game input, not hacked cursor/world transfers.
 	if is_instance_valid(world.temporal_realm) and world.temporal_realm.busy() and event is InputEventMouse and game_rect().has_point(event.position) and not dragging and not resizing:return
+	# In-world authored dialogue captures input only outside the temporal realm.
+	if is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.dialogue) and world.gameplay.dialogue.active() and not (is_instance_valid(world.temporal_realm) and world.temporal_realm.busy()):
+		if event is InputEventMouse:
+			if game_rect().has_point(event.position):game_viewport.push_input(_creature_pointer_local(event),true)
+		else:game_viewport.push_input(event,true)
+		get_viewport().set_input_as_handled();return
 	if is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
 	if event is InputEventMouse and _route_creature_capture(event):get_viewport().set_input_as_handled();return
 	if alpha.owns_outside() and alpha.route(event):get_viewport().set_input_as_handled();return
