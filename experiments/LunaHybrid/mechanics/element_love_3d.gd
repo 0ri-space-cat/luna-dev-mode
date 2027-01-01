@@ -247,6 +247,10 @@ func on_magic_landed(kind:int,point:Vector3,size_value:float):
 func landing(point:Vector3,size_value:float):
  mode="landing";duration=.62;landing_center=point;critter_variant=0;leap_strength=size_value
 func _process(dt:float):
+ # STOP freezes presentation age with the native projectile/world domain.
+ var owner:=get_parent()
+ if is_instance_valid(owner) and "world_clock" in owner and owner.world_clock!=null:
+  if owner.world_clock.simulation_scale()<=0. and (mode!="beam" or owner.world_clock.luna_scale()<=0.):dt=0.
  if mode.is_empty():return
  age+=dt
  match mode:

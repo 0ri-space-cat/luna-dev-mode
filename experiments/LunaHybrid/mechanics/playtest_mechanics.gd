@@ -912,6 +912,8 @@ func show_tool(aim:Vector3):
 	tool_aim=aim
 	tool_show=.34
 func begin_spell():
+	# A stopped caster cannot start a windup; independent UI stays live.
+	if world_clock.luna_scale()<=0.:return
 	if is_instance_valid(pockets) and (pockets.selected() or pockets.busy()):return
 	if is_instance_valid(slap) and slap.busy():return
 	if not tool_is_carried("wand"):return
@@ -1466,9 +1468,10 @@ func tick(dt:float):
 	if is_instance_valid(prism):prism.tick()
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
-	if not cast_channel:mana=minf(100.,mana+dt*4.)
-	if pending_spell>=0:
-		pending_delay-=dt
+	var actor_dt:float=dt if world_clock.luna_scale()>0. else 0.
+	if not cast_channel:mana=minf(100.,mana+actor_dt*4.)
+	if pending_spell>=0 and actor_dt>0.:
+		pending_delay-=actor_dt
 		if pending_delay<=0.:
 			var id:=pending_spell;pending_spell=-1
 			_release_spell(id,pending_aim)
@@ -1479,7 +1482,8 @@ func tick(dt:float):
 	time_echo.tick()
 	if is_instance_valid(illusion_wand):illusion_wand.tick(world_clock.sim_delta(dt))
 	if is_instance_valid(spatial_wand):spatial_wand.tick()
-	_tick_magic(dt);_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
+	if actor_dt>0.:_tick_magic(actor_dt)
+	_tick_projectiles(world_clock.sim_delta(dt));_tick_capsule(world_clock.sim_delta(dt))
 	var elemental_dt:float=world_clock.sim_delta(dt)
 	if elemental_dt>0.:
 		earth_spell.tick(elemental_dt);water_spell.tick(elemental_dt);flora_spell.tick(elemental_dt)

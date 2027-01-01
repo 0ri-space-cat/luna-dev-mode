@@ -169,6 +169,10 @@ func contact_matches(at:Vector3,target:Node3D)->bool:
 	return mode=="lightning_contact" and contact_target==target and contact_world.distance_to(at)<.22
 
 func _process(dt:float):
+	# STOP freezes presentation age with the native projectile/world domain.
+	var owner:=get_parent()
+	if is_instance_valid(owner) and "world_clock" in owner and owner.world_clock!=null:
+		if owner.world_clock.simulation_scale()<=0. and (mode!="beam" or owner.world_clock.luna_scale()<=0.):dt=0.
 	age+=dt
 	if is_instance_valid(elemental_art):
 		if mode=="lightning_contact":

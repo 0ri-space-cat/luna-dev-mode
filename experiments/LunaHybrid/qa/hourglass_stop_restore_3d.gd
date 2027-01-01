@@ -1,4 +1,5 @@
 extends "res://qa/hybrid_hourglass.gd"
+const Session=preload("res://shell/session_3d.tscn")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 func quiet_state(core:RefCounted)->Dictionary:
  for i in hz*5:
@@ -10,7 +11,11 @@ func quiet_state(core:RefCounted)->Dictionary:
 func _test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz;root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_STOP_PROOF")
- w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
+ if OS.get_environment("LUNA_PROFILE_SHELL")=="1":
+  var host:Node=Session.instantiate();host.preferences_path="user://hourglass_stop_qa_%s_%s.cfg"%[hz,get_script().resource_path.get_file()]
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path));root.add_child(host);current_scene=host;w=host.world
+ else:w=Meadow.instantiate();root.add_child(w);current_scene=w
+ await frames(hz/2)
  g=w.gameplay;ui=g.hud;fox=g.foxes.MEADOWS_FOX
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO
  var i:=0

@@ -1,4 +1,5 @@
 extends "res://qa/hybrid_hourglass.gd"
+const Session=preload("res://shell/session_3d.tscn")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 func stop_input():
  var edge:Vector2=ui.hud.hourglass_arc_point(.1);var beyond:Vector2=ui.hud.hourglass_secret_point(-1)
@@ -14,11 +15,19 @@ func legal_food(r:Dictionary,exclude:Vector3)->Vector3:
    var at:Vector3=g.pockets._floor_anchor(r,p)
    if at.is_finite():return at
  return Vector3.INF
+func key(code:Key,down:bool):
+ var ev:=InputEventKey.new();ev.keycode=code;ev.physical_keycode=code;ev.pressed=down;root.push_input(ev,true)
+func attempt_short_cast(point:Vector2):
+ motion(point,false);key(KEY_SHIFT,true);await frames(6);button(point,true);button(point,false);key(KEY_SHIFT,false);await frames(5)
 func _test():
  hz=30 if OS.get_environment("LUNA_MODULE_FPS")=="30" else 60
  Engine.physics_ticks_per_second=hz;var prior_scale:=Engine.time_scale
  root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_STOP_PROOF")
- w=Meadow.instantiate();root.add_child(w);current_scene=w;await frames(hz/2)
+ if OS.get_environment("LUNA_PROFILE_SHELL")=="1":
+  var host:Node=Session.instantiate();host.preferences_path="user://hourglass_stop_qa_%s_%s.cfg"%[hz,get_script().resource_path.get_file()]
+  DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path));root.add_child(host);current_scene=host;w=host.world
+ else:w=Meadow.instantiate();root.add_child(w);current_scene=w
+ await frames(hz/2)
  g=w.gameplay;ui=g.hud;fox=g.foxes.MEADOWS_FOX
  for b:RigidBody3D in g.foxes.values():b.capture()
  g.select_tool("hourglass");await frames(3)
@@ -69,13 +78,23 @@ func _test():
  assert(fox.phase_time==phase and c.age==clone_age and g.world_clock.world_seconds==clock and g.world_clock.day_minute==minute)
  assert(absf(float(g.cooldowns[0])-(1.-(g.physics_clock-start_real)))<.03 and Engine.time_scale==prior_scale)
  await shot("01-stop-real-midair-bodies")
+ # Real short-cast input cannot charge/launch or replenish the frozen caster.
+ g.select_tool("wand");await frames(3);g.select_spell(0);g.mana=74.;g.cooldowns.clear()
+ var casts:int=g.releases;var target:Vector2=w.camera.unproject_position(w.player.global_position+Vector3(-2.,.76,-.22))
+ await attempt_short_cast(target)
+ assert(g.releases==casts and g.projectiles.is_empty() and g.mana==74.)
+ g.select_tool("hourglass");await frames(3)
  # Same real frozen actor/RID: resume canonical momentum, never zero it
  # through a ratio or start a fresh replacement body.
  var rid:RID=fox.get_rid();var remote_rid:RID=remote.get_rid();var food_rid:RID=food.body.get_rid()
  await rate(1.)
  assert(fox.get_rid()==rid and remote.get_rid()==remote_rid and food.body.get_rid()==food_rid and not fox.freeze and not remote.freeze and not food.body.freeze)
  assert(fox.global_position.distance_to(positions[1])>.015 and c.global_position.distance_to(positions[4])>.015)
- await seconds(.9)
+ # Wait for genuine native contacts after release, not just a changed pose.
+ for i in hz*4:
+  if fox.grounded and w.player.is_on_floor() and g.inventory._grounded(artifact) and food.body.get_contact_count()>0:break
+  await frames(1)
+ assert(fox.grounded and w.player.is_on_floor() and g.inventory._grounded(artifact) and food.body.get_contact_count()>0,str([fox.grounded,w.player.is_on_floor(),g.inventory._grounded(artifact),food.body.get_contact_count()]))
  # The actual original AFFECTS_LUNA hack previously transferred: use its
  # native ordinary editor at positive pace, then re-enter STOP.
  for b:RigidBody3D in g.foxes.values():b.capture()
@@ -87,7 +106,18 @@ func _test():
  tap(KEY_SPACE);await frames(6)
  assert(w.player.global_position.y>start.y+.10 and g.world_clock.world_seconds==t)
  await shot("02-stop-exempt-luna")
- await rate(1.)
+ # An exempt caster actually fires through native input, while the legal
+ # projectile's native position, remaining range and artist age stay stopped.
+ g.select_tool("wand");await frames(3);g.select_spell(0);g.mana=74.;g.cooldowns.clear()
+ casts=g.releases;target=w.camera.unproject_position(w.player.global_position+Vector3(-2.,.76,-.22))
+ await attempt_short_cast(target)
+ assert(g.releases==casts+1 and g.projectiles.size()==1)
+ var shot_row:Dictionary=g.projectiles[0];var projectile:Node3D=shot_row.node;var projectile_pos:Vector3=shot_row.pos;var age:float=projectile.age;var remaining:float=shot_row.left
+ await seconds(.55)
+ assert(is_instance_valid(projectile) and shot_row.pos==projectile_pos and projectile.global_position==projectile_pos and projectile.age==age and shot_row.left==remaining)
+ await shot("03-stop-exempt-projectile")
+ g.select_tool("hourglass");await frames(3);await rate(1.)
+ assert(not is_instance_valid(projectile) or projectile.global_position.distance_to(projectile_pos)>.025)
  assert(Engine.time_scale==prior_scale and not g.world_clock.superposition_active())
- print("PASS original deliberate STOP, real native midair Luna/fox/tool/food/clone suspension, exact resume RID, stationary calendar and independent exempt movement/jump; ",hz)
+ print("PASS original deliberate STOP, real native midair Luna/fox/tool/food/clone suspension, exact resume RID, stationary calendar, real contacts on resume, frozen caster vs real exempt projectile and artist age; ",hz)
  quit()

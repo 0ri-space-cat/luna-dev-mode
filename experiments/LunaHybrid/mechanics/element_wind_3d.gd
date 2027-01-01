@@ -305,6 +305,10 @@ func _landing_ribbons(at_age:float,fade:float,radius:float,y:float):
 			inks.append(c)
 		ribbon(_put,pts,dirs,widths,inks,outer,8 if not fine else 6)
 func _process(dt:float):
+	# STOP freezes presentation age with the native projectile/world domain.
+	var owner:=get_parent()
+	if is_instance_valid(owner) and "world_clock" in owner and owner.world_clock!=null:
+		if owner.world_clock.simulation_scale()<=0. and (mode!="beam" or owner.world_clock.luna_scale()<=0.):dt=0.
 	if not is_instance_valid(mesh):return
 	age+=dt
 	var life:=IMPACT_SECONDS if mode=="impact" else .62 if mode=="landing" else -1.
