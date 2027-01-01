@@ -69,8 +69,15 @@ func _test():
   var overlay:RefCounted=host.flat_drag_overlay
   var exact_art:Texture2D=ui.hud.pocket_art(item.id)
   assert(overlay.layer.visible and overlay.texture==exact_art and overlay.source_id==item.id and ui.hud.shell_flat_overlay)
+  # process_frame is emitted before node _process and native drawing.
+  # At 60 Hz comparing here otherwise samples a previous render tilt:
+  # measured 0.274 px before sync, exactly 0 afterwards. Compare the
+  # actual post-draw instant (or its explicit presentation tick headless).
+  if DisplayServer.get_name()=="headless":overlay.sync()
+  else:await RenderingServer.frame_post_draw
   var expected:Vector2=target+Vector2(0.,ui.hud.drag_flat_edge*.34).rotated(ui.hud.drag_tilt)
-  assert(overlay.transform.origin.distance_to(_outer(expected))<.2,"actual shell point and original icon")
+  expected=host.frame.position+expected*host.frame.size/Vector2(host.game_viewport.size)
+  assert(overlay.transform.origin.distance_to(expected)<.2,str([overlay.transform.origin,expected]))
   await shot("alpha-item-held-exact-icon")
   button(target,false)
   assert(pocket.drag.is_empty() and item.slot==source_slot and item.body.get_rid()==item_rid and not item.body.visible and ui.hud.returning_drag_item==item.id and puffs_for(item_rid).is_empty())
