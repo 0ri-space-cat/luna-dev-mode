@@ -2,6 +2,7 @@ extends RefCounted
 ## One finite shared stock of identity-bearing canonical module instances.
 ## EntityRecord owns the installed set; the scanner moves that exact token.
 ## No form, UI card, remote spawn or lake copy implicitly creates a module.
+const ProfileDeath=preload("res://mechanics/profile_module_death_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const Components=preload("res://scripts/core/component_registry.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
@@ -21,6 +22,8 @@ var history_receipt:Array=[]
 # deleted Catalog body for the bounded in-process rewind lifetime.
 const DEATH_RETENTION:=75.
 var catalog_death:Dictionary={}
+# Disk reload proves logical destruction but has no retained native body.
+var portable_death:Dictionary={}
 func setup(owner:Node):game=owner
 static func supports(id:String)->bool:return id==REGENERATION
 func stock()->Dictionary:return _stock.duplicate(true)
@@ -191,7 +194,12 @@ func profile_plan(raw:Dictionary,fresh:Dictionary)->Dictionary:
 		if not Components.validate_collection(state.components):return {}
 		if existing:proposed[id]=state.components.duplicate(true)
 		else:generated[id]=state.components.duplicate(true)
-	if n!=1:return {}
+	var death:Dictionary={}
+	if raw.has("profile_module_death"):
+		if n!=0 or not ProfileDeath.valid(raw,raw.profile_module_death):return {}
+		death=raw.profile_module_death.duplicate(true)
+		if fresh.fauna.has(death.carrier) or int(death.print_serial)<=int(fresh.serial):return {}
+	elif n!=1:return {}
 	for id in raw.module_phases:
 		var phase:Variant=raw.module_phases[id]
 		if (id!=holder and not stamp.marks.has(id)) or not (phase is int or phase is float) or not is_finite(float(phase)) or float(phase)<=0. or float(phase)>=INTERVAL:return {}
@@ -200,7 +208,7 @@ func profile_plan(raw:Dictionary,fresh:Dictionary)->Dictionary:
 		else:
 			var state:Dictionary=raw.fauna[id]
 			if not state.get("parameters") is Dictionary or state.parameters.get("alive")!=true or not (state.get("hp") is int or state.get("hp") is float) or not (state.parameters.get("max_health") is float or state.parameters.get("max_health") is int) or float(state.hp)<=0. or float(state.hp)>=float(state.parameters.max_health):return {}
-	return {"existing":proposed,"generated":generated,"stock":source_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"holder":holder,"stamp":stamp.slot.duplicate(true),"reserve":canonical if generated.has(holder) else source_stock.duplicate(true)}
+	return {"existing":proposed,"generated":generated,"stock":source_stock.duplicate(true),"phases":raw.module_phases.duplicate(true),"holder":holder,"stamp":stamp.slot.duplicate(true),"reserve":canonical if generated.has(holder) else source_stock.duplicate(true),"death":death}
 
 # Normalize only the disposable core plan. The actual saved file still
 # carries the complete token and phase; the finite token waits in the
@@ -209,22 +217,25 @@ func normalize_profile_creation(raw:Dictionary,plan:Dictionary):
 	for id:String in plan.generated:
 		raw.fauna[id].components={};raw.module_phases.erase(id)
 	raw.module_stock=plan.reserve.duplicate(true)
+	raw.erase("profile_module_death")
 func prepare_profile_staging(plan:Dictionary)->bool:
 	if not game.get_meta(&"profile_import_staging",false):return false
 	for id:String in plan.existing:
 		if not game.foxes[id].record.set_components(plan.existing[id]):return false
 	_stock=plan.reserve.duplicate(true);_stamp_slot=plan.stamp.duplicate(true)
-	return _count(REGEN_TOKEN)==1
+	return _count(REGEN_TOKEN)==(0 if not plan.death.is_empty() else 1)
 func finish_profile_staging(plan:Dictionary)->bool:
-	if not game.get_meta(&"profile_import_staging",false) or _count(REGEN_TOKEN)!=1 or _stock!=plan.reserve or _stamp_slot!=plan.stamp:return false
+	if not game.get_meta(&"profile_import_staging",false) or _count(REGEN_TOKEN)!=(0 if not plan.death.is_empty() else 1) or _stock!=plan.reserve or _stamp_slot!=plan.stamp:return false
 	for id:String in plan.generated:
 		var b:RigidBody3D=game.foxes.get(id)
 		if not _body_valid(b) or not b.record.get_components().is_empty():return false
 	for id:String in plan.generated:
 		if not game.foxes[id].record.set_components(plan.generated[id]):return false
 	_stock=plan.stock.duplicate(true);phases=plan.phases.duplicate(true)
-	history_receipt=[];_note_history(false)
-	return _count(REGEN_TOKEN)==1
+	history_receipt=[];portable_death=plan.death.duplicate(true)
+	if portable_death.is_empty():_note_history(false)
+	else:history_receipt=[int(portable_death.destruction_revision),"DESTROYED",["PORTABLE",portable_death.duplicate(true)]]
+	return _count(REGEN_TOKEN)==(0 if not plan.death.is_empty() else 1)
 
 
 # The canonical token is logical, not a second RigidBody. Its only physical
@@ -233,6 +244,9 @@ func history_owner()->Array:
 	if not _seeded:return []
 	var count:=_count(REGEN_TOKEN)
 	if count==0:
+		if not portable_death.is_empty():
+			if not catalog_death.is_empty() or not _stock.is_empty() or not _stamp_slot.is_empty() or history_receipt.size()!=3 or history_receipt[0]!=int(portable_death.destruction_revision) or history_receipt[1]!="DESTROYED" or history_receipt[2]!=["PORTABLE",portable_death]:return []
+			return ["DESTROYED",["PORTABLE",portable_death.duplicate(true)]]
 		return ["DESTROYED",catalog_death.descriptor.duplicate(true)] if _death_valid(false) else []
 	if count!=1:return []
 	var canonical:Dictionary={REGEN_TOKEN:{"ability_id":REGENERATION,"enabled":true,"protected":false}}
@@ -269,7 +283,9 @@ func temporal_install(plan:Dictionary):
 	_stock=plan.stock.duplicate(true);phases=plan.phases.duplicate(true);history_receipt=plan.receipt.duplicate(true)
 	# The validated immutable JSON receipt names the same native destruction;
 	# retain the process-local descriptor, not JSON-decoded numeric types.
-	if history_receipt[1]=="DESTROYED":history_receipt=[int(history_receipt[0]),"DESTROYED",catalog_death.descriptor.duplicate(true)]
+	if history_receipt[1]=="DESTROYED":
+		var descriptor:Array=["PORTABLE",portable_death.duplicate(true)] if not portable_death.is_empty() else catalog_death.descriptor.duplicate(true)
+		history_receipt=[int(history_receipt[0]),"DESTROYED",descriptor]
 
 
 # Actual editor Delete retains the native object only as an invisible,
@@ -319,3 +335,14 @@ func finish_catalog_death():
 	var b:RigidBody3D=catalog_death.body
 	if is_instance_valid(b) and game.foxes.get(b.entity_id)!=b:b.queue_free()
 	catalog_death.clear()
+
+
+# Only the real live native destruction witness or a previously validated
+# disk logical absence can be serialized. No process-local RIDs cross disk.
+func profile_death_certificate()->Dictionary:
+	if _count(REGEN_TOKEN)!=0:return {}
+	if not portable_death.is_empty():
+		return portable_death.duplicate(true) if not history_owner().is_empty() else {}
+	if not _death_valid(false):return {}
+	var d:Array=catalog_death.descriptor
+	return ProfileDeath.make(d[0],d[2][0][4],int(d[2][1][0]),int(history_receipt[0]),floori(float(d[3])*1000.))
