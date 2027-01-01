@@ -3,6 +3,7 @@ extends RefCounted
 ## red close button until the whole 3D world has portable coverage.
 ## This does not reinterpret elapsed time or preserve process-local RIDs:
 ## stable authored logical ids are rebound only in a fresh staging scene.
+const ModuleDeath=preload("res://mechanics/profile_module_death_3d.gd")
 const Store=preload("res://shell/profile_store_3d.gd")
 const CameraProfile=preload("res://shell/profile_camera_3d.gd")
 const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
@@ -32,6 +33,7 @@ static func valid_payload(data:Dictionary)->bool:
  if raw.get("version")!=1 or not raw.get("player") is Dictionary or not raw.get("fauna") is Dictionary or not raw.get("artifacts") is Dictionary or not raw.get("pockets") is Dictionary or not raw.get("extensions") is Dictionary:return false
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
  if raw.player.has("instance") or not raw.pockets.get("items") is Array:return false
+ if raw.has("profile_module_death") and not ModuleDeath.valid(raw,raw.profile_module_death):return false
  for section:Dictionary in [raw.fauna,raw.artifacts]:
   for id in section:
    if not id is String or not section[id] is Dictionary or section[id].has("instance"):return false
@@ -149,6 +151,12 @@ func capture(game:Node)->Dictionary:
   for id:String in section:section[id].erase("instance")
  for row:Dictionary in raw.pockets.items:row.erase("instance");row.erase("model")
  raw.pockets.progress={"consumed":game.pockets.consumed,"last_consumed":game.pockets.last_consumed}
+ # A zero-token save must originate from the actual deletion lifetime
+ # or a validated prior logical absence, never silent missing stock.
+ if game.module_bank._count(game.module_bank.REGEN_TOKEN)==0:
+  var death:Dictionary=game.module_bank.profile_death_certificate()
+  if death.is_empty() or not ModuleDeath.valid(raw,death):last_rejection="module_destruction_custody";return {}
+  raw.profile_module_death=death
  var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
  # Optional world variant; old no-cat profiles never need rewriting.
  if game.world.meadow_cat_enabled:result["authored_cat"]=true
@@ -249,6 +257,9 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not PortalProfile.restore_staging(game,raw.get("profile_portals",PortalProfile.empty_state())):return _fail("portal_restore")
  if not game.alchemy.ghost.restore_profile(raw.get("profile_ghost",{})):return _fail("ghost_restore")
  if not game.alchemy.sink.restore_profile(raw.get("profile_sink",{}),core):return _fail("sink_restore")
+ # A disk logical destruction is not a native retained life. Clear
+ # the fresh staging world’s seed-era records, not the source world.
+ if not module_plan.death.is_empty():game.world_history.reset()
  game.remove_meta(&"profile_import_staging")
  return true
 
