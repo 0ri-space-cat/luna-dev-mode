@@ -1,0 +1,62 @@
+name: Native wand pickup, legacy support and protected authority
+on:
+  push:
+    branches: [proof/luna-portable-wand-pickup-elio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30, 60]
+        shell: [0, 1]
+        qa: [portable_profile_wands_3d, wand_upgrade_3d, world_restore_wand_upgrade_3d, protected_temporal_portal]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.hz }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install verified official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Actual native gameplay and STOP regressions
+        working-directory: experiments/LunaHybrid
+        run: |
+          out="$GITHUB_WORKSPACE/proof"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          export LUNA_SUPERPOSITION_PROOF="$out"
+          export LUNA_STOP_PROOF="$out"
+          export LUNA_PROFILE_WANDS_PROOF="$out"
+          export LUNA_WAND_UPGRADE_PROOF="$out"
+          export LUNA_WAND_REWIND_PROOF="$out"
+          script="${{ matrix.qa }}"
+          tests="$script"
+          if [ "$script" = protected_temporal_portal ]; then tests="wand_basic_authority_3d wand_pair_profiles item_rest_support_3d world_restore_portals_3d hourglass_stop_restore_3d hourglass_superposition_integration_3d"; fi
+          for script in $tests; do
+            xvfb-run -a -s '-screen 0 1280x720x24' timeout 750 godot --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$script.gd" > "$out/$script.log" 2>&1
+            cat "$out/$script.log"
+            grep -q PASS "$out/$script.log"
+            if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/$script.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: temporal-${{ matrix.qa }}-${{ matrix.hz }}-${{ matrix.shell }}
+          path: proof/
+          retention-days: 7
