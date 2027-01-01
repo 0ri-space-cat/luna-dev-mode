@@ -329,12 +329,10 @@ static func _wand(p:Node3D):
 	_add(p,_lathe_profile(handle,1.0),Vector3.ZERO,axis_basis,"ce9ae7",.0035)
 	# A softly bevelled rose clasp separates shaft and moon; no extraneous
 	# decorative bands or a separate floating handle.
-	var collar:Array[Vector2]=[Vector2(.038,-.039),Vector2(.049,-.035),Vector2(.065,-.021),Vector2(.068,0.),Vector2(.064,.021),Vector2(.049,.035),Vector2(.038,.038)]
+	var collar:Array[Vector2]=[Vector2(.038,-.039),Vector2(.047,-.035),Vector2(.056,-.021),Vector2(.058,0.),Vector2(.056,.021),Vector2(.047,.035),Vector2(.038,.038)]
 	_add(p,_lathe_profile(collar),axis*.331,axis_basis,"ff85be",.0034)
-	# Tiny lavender socket that makes the join look constructed rather than
-	# an arbitrary crescent intersecting a stick.
-	var socket:Array[Vector2]=[Vector2(.036,-.028),Vector2(.047,-.019),Vector2(.052,.0),Vector2(.045,.018),Vector2(.034,.031)]
-	_add(p,_lathe_profile(socket),axis*.414,axis_basis,"b989dc",.0022)
+	# Shaft ends inside the closed crystal; an overlaid socket would
+	# produce a spurious round facet on the front of the crescent.
 	var tilt:=Basis(Vector3.BACK,.21)
 	_wand_crescent(p,hub,tilt)
 	var star_center:=hub+(tilt*Vector3(.056,0,0))*Vector3(1.34,1.34,1.13)
