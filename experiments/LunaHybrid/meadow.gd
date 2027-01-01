@@ -57,6 +57,26 @@ var collider:CollisionShape3D
 var view_ratio:=.86
 var camera_ratio:=.86
 var camera_pan:=Vector2.ZERO
+const UnderlayerActorStyle=preload("res://rendering/underlayer_actor_style_3d.gd")
+var _underlayer_actor_active:=false
+var _underlayer_actor_refresh:=0.
+func _refresh_underlayer_actors(dt:float,force:=false):
+	if not is_instance_valid(stage):return
+	var enabled:bool=stage.underlayer_visible
+	var changed:=enabled!=_underlayer_actor_active
+	_underlayer_actor_refresh-=dt
+	if not force and not changed and (not enabled or _underlayer_actor_refresh>0.):return
+	_underlayer_actor_active=enabled;_underlayer_actor_refresh=.15
+	UnderlayerActorStyle.apply(girl,enabled)
+	if is_instance_valid(gameplay):
+		for body in gameplay.foxes.values():
+			if is_instance_valid(body):UnderlayerActorStyle.apply(body.model,enabled)
+	if is_instance_valid(lake):
+		for copy in lake.clones.values():
+			if is_instance_valid(copy):UnderlayerActorStyle.apply(copy.girl,enabled)
+	for tree in maples.values():
+		if is_instance_valid(tree):tree.set_underlayer_style(enabled)
+
 
 func _ready():
 	magic_landed.connect(_wind_magic_landed)
@@ -243,8 +263,7 @@ func _unhandled_key_input(e:InputEvent):
 			stage.set_code_filter(not stage.code_filter)
 		else:
 			stage.set_underlayer(not stage.underlayer_visible)
-			for tree in maples.values():
-				if is_instance_valid(tree):tree.set_underlayer_style(stage.underlayer_visible)
+			_refresh_underlayer_actors(0.,true)
 	if e.keycode==KEY_F9 and e.pressed and not e.echo:stage.cycle_art()
 	if e.keycode==KEY_F10 and e.pressed and not e.echo:contact_shadows_enabled=not contact_shadows_enabled
 	if e.keycode==KEY_F11 and e.pressed and not e.echo:gameplay.cycle_fox_face()
@@ -464,6 +483,7 @@ func _finish_frame(dt:float):
 	if is_instance_valid(gameplay):
 		if is_instance_valid(gameplay.time_forward):gameplay.time_forward.finish_tick(dt,_forward_before,_forward_region)
 		gameplay.world_history.observe()
+	_refresh_underlayer_actors(dt)
 	_update_camera(dt)
 
 func _update_fox_shadows():
@@ -533,7 +553,7 @@ func _update_camera(dt:float):
 	var ref:=Vector2(centre.x,centre.z*Stage.S-(centre.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var foot:=Vector2(observed.x,observed.z*Stage.S-(observed.y-Stage.FOCUS.y)*Stage.C)/Stage.UNIT
 	var half:Vector2=Stage.VIEW*.5*camera_ratio
-	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art and not stage.underlayer_visible else Stage.ART_BOUNDS
+	var art_bounds:Rect2=Rect2(Vector2.ZERO,Stage.VIEW) if stage.adapted_art or stage.underlayer_visible else Stage.ART_BOUNDS
 	var low:Vector2=art_bounds.position-Stage.VIEW*.5+half
 	var high:Vector2=art_bounds.end-Stage.VIEW*.5-half
 	# The normal wide composition stays still. At a real elevated ledge

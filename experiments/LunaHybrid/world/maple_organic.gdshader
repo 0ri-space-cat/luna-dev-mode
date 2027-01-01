@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_back,shadows_disabled,fog_disabled;
+#include "res://rendering/underlayer_actor_palette_3d.gdshaderinc"
 uniform vec4 pigment_dark : source_color=vec4(.08,.30,.31,1.);
 uniform vec4 pigment_mid : source_color=vec4(.36,.63,.30,1.);
 uniform vec4 pigment_light : source_color=vec4(.72,.80,.20,1.);
@@ -46,4 +47,5 @@ void fragment(){
   color=mix(color,mid,.13*smoothstep(.60,.90,grain));
  }
  ALBEDO=color*daylight_ambient;
+ ALBEDO=underlayer_fill(ALBEDO,NORMAL);
 }

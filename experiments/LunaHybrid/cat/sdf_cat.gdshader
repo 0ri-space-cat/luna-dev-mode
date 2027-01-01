@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_back, fog_disabled;
+#include "res://rendering/underlayer_actor_palette_3d.gdshaderinc"
 #include "res://cat/sdf_cat_deform.gdshaderinc"
 #include "res://rendering/toon_style_3d.gdshaderinc"
 #include "res://rendering/wand_hack_feedback_3d.gdshaderinc"
@@ -82,5 +83,6 @@ void fragment(){
     ALBEDO*=daylight_ambient;
     ALBEDO=luna_hack_wash(ALBEDO,FRAGCOORD.xy);
     ALBEDO=luna_rain_mix(ALBEDO,SCREEN_UV);
+    ALBEDO=underlayer_fill(ALBEDO,NORMAL);
     if(portrait_mask){ALBEDO=vec3(pigment*(1.0-eye)*(1.0-nose),0.,0.);}
 }

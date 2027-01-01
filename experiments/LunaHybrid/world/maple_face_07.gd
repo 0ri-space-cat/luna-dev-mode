@@ -188,7 +188,17 @@ func _cheeks(y:float,gap:float,w:float):
 		_ellipsoid(p,Vector3.ZERO,Vector3(w,w*.44,.022),CHEEK)
 
 var shade:=Color.WHITE
+var underlayer:=false
+func set_underlayer(enabled:bool):
+	if underlayer==enabled:return
+	underlayer=enabled
+	_refresh_palette()
+func _refresh_palette():
+	for color:String in materials:
+		var original:=Color(color)
+		var l:=original.r*.299+original.g*.587+original.b*.114
+		materials[color].albedo_color=Color("1b5268").lerp(Color("79dcec"),smoothstep(.15,.92,l)) if underlayer else original*shade
 func set_ambient(value:Color):
 	if shade==value:return
 	shade=value
-	for color:String in materials:materials[color].albedo_color=Color(color)*shade
+	_refresh_palette()

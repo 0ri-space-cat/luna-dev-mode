@@ -1,6 +1,7 @@
 shader_type spatial;
 uniform float outline_scale : hint_range(0.5,1.0) = 0.75;
 render_mode unshaded, cull_front, fog_disabled, shadows_disabled;
+#include "res://rendering/underlayer_actor_palette_3d.gdshaderinc"
 uniform float stroke = 1.0;
 uniform float sleeve_detail : hint_range(0.0,1.0) = 1.0;
 uniform float join_detail : hint_range(0.0,1.0) = 1.0;
@@ -14,7 +15,7 @@ void vertex(){
 	vec4 pos = MODELVIEW_MATRIX * vec4(VERTEX,1.);
 	float pixels_per_m = luna_toon_pixels_per_metre(VIEWPORT_SIZE.y,PROJECTION_MATRIX[1][1]);
 	float pixels = luna_toon_ink_px(pixels_per_m,.020,1.85,3.4);
- pixels *= outline_scale;
+ pixels = underlayer_width(pixels * outline_scale);
 	float inner = max(0.0,UV2.y) * sleeve_detail;
 	float detail = max(0.0,-UV2.y);
 	float pom = step(2.5,detail)*(1.-step(4.,detail))*join_detail;
@@ -45,4 +46,5 @@ void fragment(){
 	ALBEDO = mix(mix(ink,vec3(.26,.143,.29),max(0.0,UV2.y)*sleeve_detail*.25),vec3(.19,.095,.23),clamp(-UV2.y,0.0,1.0)*join_detail*.65);
 
  ALBEDO*=daylight_ambient;
+ ALBEDO=underlayer_line(ALBEDO);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
+#include "res://rendering/underlayer_actor_palette_3d.gdshaderinc"
 
 varying vec3 world_n;
 varying vec3 base;
@@ -44,4 +45,5 @@ void fragment() {
  ALBEDO*=daylight_ambient;
  ALBEDO=luna_hack_wash(ALBEDO,FRAGCOORD.xy);
  ALBEDO=luna_rain_mix(ALBEDO,SCREEN_UV);
+ ALBEDO=underlayer_fill(ALBEDO,NORMAL);
 }

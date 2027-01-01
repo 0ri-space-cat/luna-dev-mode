@@ -1,5 +1,7 @@
 extends SceneTree
 const Meadow=preload("res://meadow.tscn")
+const Lake=preload("res://world/lake_stage.gd")
+const Style=preload("res://rendering/underlayer_actor_style_3d.gd")
 var w:Node
 var out:=""
 var frame:=0
@@ -34,7 +36,17 @@ func _test():
  await wait_frames(15);assert(w.lake.near_gate());tap(KEY_E);await wait_frames(15);assert(w.lake.inside)
  tap(KEY_F8);await wait_frames(3);check_painted();await capture(45)
  Input.action_press("walk_forward");await capture(30);Input.action_release("walk_forward");await capture(15)
- check_painted();assert(frame==180)
- print("PASS rendered semantic art-registered code in painted Meadow and Lake, frames=",frame," fps=30")
+ check_painted()
+ # Native lake law creates the second real Luna, not a visual duplicate.
+ w.player.position=Lake.ground_point(Vector2(610.,Lake.shore_y(610.)-35.))+Vector3.UP*.1
+ w.player.velocity=Vector3.ZERO
+ await capture(60)
+ assert(w.lake.clones.size()>=1)
+ for copy in w.lake.clones.values():
+  var mats:Dictionary={};Style._collect(copy.girl,mats)
+  assert(not mats.is_empty())
+  for mat:ShaderMaterial in mats.values():assert(mat.get_shader_parameter("underlayer_enabled"))
+ check_painted();assert(frame==240)
+ print("PASS rendered unified code, grass grid, and native neon Luna copy in Meadow and Lake, frames=",frame," fps=30")
  w.set_physics_process(false);w.queue_free();await process_frame;await process_frame
  quit()

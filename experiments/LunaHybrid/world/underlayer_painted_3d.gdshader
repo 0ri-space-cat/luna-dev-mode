@@ -36,7 +36,11 @@ void fragment(){
   float glow=smoothstep(.15,.55,c.g-c.r)*max(far,near);
   c=mix(c,c*(1.0+.11*sin(bounded.y*.12-TIME*5.0)),glow*.52);
  }
- c=apply_art_code(c,uv,canvas);
- float margin=smoothstep(0.0,66.0,length(p-bounded));
- ALBEDO=mix(c,vec3(.014,.047,.077),margin);
+ if(meadow_water)c=lake_palette(c);
+ // The main camera is clamped to the actual authored image. In an
+ // intentional free-camera overscan, blend to the same blue field, never
+ // stretch a hard horizontal strip of the border upwards.
+ float margin=smoothstep(0.0,34.0,length(p-bounded));
+ c=mix(c,vec3(.012,.103,.17),margin);
+ ALBEDO=apply_art_code(c,uv,p,meadow_water);
 }

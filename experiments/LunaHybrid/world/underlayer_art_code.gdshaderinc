@@ -17,40 +17,49 @@ float code_shape(vec2 within,int g){
  int bit=px.x+px.y*4;
  return float((code_glyph_bits(g)>>bit)&1);
 }
-float rock_stream(vec2 pos){
- vec2 p=pos/vec2(25.0,22.0);
+// A single low-contrast, evenly distributed field, not isolated patches.
+// A continuous artwork mask only modulates direction, never cuts the code off.
+float unified_code(vec2 pos,float down){
+ vec2 p=pos/vec2(34.0,28.0);
  float col=floor(p.x),seed=code_hash(vec2(col,3.8));
- if(code_hash(vec2(col,12.3))>.53)return 0.0;
- p.y-=TIME*(1.1+seed*.8)+seed*31.0;
- vec2 cell=floor(p);float trail=mod(cell.y+17.0*seed,14.0);
- if(trail>5.0)return 0.0;
- int sym=int(floor(code_hash(cell+vec2(floor(TIME*.55),0.0))*16.0));
- return code_shape(fract(p),sym)*(.10+.43*(1.0-smoothstep(0.0,5.0,trail)));
+ p.y-=down*(TIME*(.78+seed*.37)+seed*4.0);
+ vec2 cell=floor(p),f=fract(p);
+ float noise=code_hash(cell+vec2(11.0,5.0));
+ float pulse=.60+.40*sin(TIME*.87+noise*6.28+cell.y*.31);
+ int sym=int(floor(code_hash(cell+vec2(5.0,floor(TIME*.27)))*16.0));
+ float glyph=code_shape(f,sym);
+ return glyph*(.18+.28*pulse)*(1.0-.52*smoothstep(.72,1.0,noise));
 }
-float water_shimmer(vec2 pos){
- // The water symbols are anchored in the painted surface, horizontal/compressed,
- // with their brightness changing and slight wave motion, never falling like rain.
- vec2 p=pos/vec2(34.0,20.0);vec2 cell=floor(p);
- float seed=code_hash(cell+vec2(11.0,5.0));if(seed>.48)return 0.0;
- float wave=.5+.5*sin(TIME*1.65+cell.x*.38+cell.y*.64+seed*3.0);
- int sym=int(floor(code_hash(cell+vec2(5.0,floor(TIME*.42)))*16.0));
- vec2 f=fract(p);f.x+=.035*sin(TIME*1.5+cell.y*.7);
- return code_shape(f,sym)*pow(wave,2.1)*.43;
+float level_grid(vec2 pos){
+ // The world uses fixed orthographic pitch 25°. Same physical-size grid
+ // on the horizontal field: rectangular on screen, square in world space.
+ vec2 tile=pos/vec2(55.0,23.24);
+ vec2 line=abs(fract(tile+.5)-.5);
+ vec2 aa=max(fwidth(tile),vec2(.0001));
+ vec2 g=1.0-smoothstep(aa*.20,aa*1.35,line);
+ return max(g.x,g.y);
 }
-float ground_shimmer(vec2 pos){
- // Discrete short runs of tiny horizontal code on the level bank/field.
- vec2 p=pos/vec2(27.0,18.0);vec2 cell=floor(p);
- float cluster=code_hash(vec2(floor(cell.x/3.0),cell.y)+vec2(15.0,4.0));
- if(cluster>.30)return 0.0;
- float pulse=.5+.5*sin(TIME*1.0+cluster*18.0+cell.y*.6);
- int sym=int(floor(code_hash(cell+vec2(floor(TIME*.35),3.0))*16.0));
- return code_shape(fract(p),sym)*pow(pulse,2.5)*.24;
+vec3 lake_palette(vec3 color){
+ // Match the Lake's deep-blue darks and restrained turquoise highlights;
+ // preserve the composition and the actual drawn boundaries exactly.
+ float peak=max(color.r,max(color.g,color.b));
+ float dark=1.0-smoothstep(.10,.43,peak);
+ vec3 c=color+vec3(.012,.065,.092)*dark;
+ float hi=smoothstep(.20,.90,peak);
+ c=mix(c,c*vec3(.88,.82,.95),hi*.72);
+ return c;
 }
-vec3 apply_art_code(vec3 color,vec2 uv,vec2 art_size){
- if(!code_enabled)return color;
+vec3 apply_art_code(vec3 color,vec2 uv,vec2 pos,bool grass){
  vec3 masks=texture(region_mask,clamp(uv,vec2(0.0),vec2(1.0))).rgb;
- vec2 pos=uv*art_size;
- float glyph=masks.r*rock_stream(pos)+masks.g*water_shimmer(pos)+masks.b*ground_shimmer(pos);
- float preserve_edges=1.0-.82*smoothstep(.22,.74,max(color.r,max(color.g,color.b)));
- return mix(color,code_ink,clamp(glyph*preserve_edges*code_intensity,0.0,.62));
+ float peak=max(color.r,max(color.g,color.b));
+ float preserve_edges=1.0-.86*smoothstep(.22,.74,peak);
+ // The outline and underlying paint are preserved; the square mesh only
+ // appears on grass; its color and thinness follow the Lake's geometry lines.
+ if(grass)color=mix(color,vec3(.10,.39,.50),level_grid(pos)*masks.b*.29*preserve_edges);
+ if(!code_enabled)return color;
+ float flow=clamp(masks.r*.92,0.0,1.0);
+ float glyph=unified_code(pos,flow);
+ float scan=.5+.5*sin(pos.y*.52-TIME*.55);
+ float film=.012+.012*scan;
+ return mix(color,code_ink,clamp((glyph*.23+film)*preserve_edges*code_intensity,0.0,.22));
 }
