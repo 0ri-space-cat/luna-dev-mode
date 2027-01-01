@@ -7,6 +7,7 @@ const ItemGlow=preload("res://mechanics/alchemy_item_glow_3d.gd")
 const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
+const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const DoorHistory=preload("res://mechanics/temporal_doors_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
@@ -250,9 +251,11 @@ func _quiet(portable_profile:=false)->bool:
 	# A disk profile can explicitly preserve a player-only static camera.
 	# The history/rewind contract remains strictly FOLLOW, unchanged.
 	if g.camera_runtime.mode!=g.camera_runtime.FOLLOW and (not portable_profile or g.camera_runtime.mode!=g.camera_runtime.LOCKED or not g.camera_runtime.target_id.is_empty()):return false
-	# CharacterBody floor-contact itself is not serializable yet. Only
-	# grounded Luna is accepted here; airborne rigid fauna retain momentum.
-	if not w.player.is_on_floor() and not (portable_profile and w.player.has_meta("alchemy_sink_active")):return false
+	# Disk staging still requires grounded Luna. In-process history can
+	# reconcile one real sweep after restoring an ordinary airborne pose.
+	if portable_profile:
+		if not w.player.is_on_floor() and not w.player.has_meta("alchemy_sink_active"):return false
+	elif not LunaMotion.live_ordinary(w):return false
 	if not g.ice_ground.groups.is_empty() or not g.ice_prisons.is_empty() or not w.lake.births.is_empty() or w.stage.underlayer_visible or w.magic_jump_kind>=0 or w.portal_flight>0.:return false
 	if "pockets" in g and is_instance_valid(g.pockets):
 		if g.pockets.busy() or g.pockets.snapshot().get("busy",false) or not g.pockets.active_id().is_empty():return false
@@ -359,6 +362,9 @@ func capture(portable_profile:=false)->Dictionary:
 	if item_glows.is_empty():return {}
 	if item_glows!=ItemGlow.empty_state():saved.item_glows=item_glows
 	if not portable_profile:
+		var luna_motion:=LunaMotion.capture(w)
+		if luna_motion.is_empty():return {}
+		saved.temporal_luna_motion=luna_motion
 		var temporal:=CloneHistory.capture(w)
 		if temporal.is_empty():return {}
 		if temporal!=CloneHistory.empty_state():saved.temporal_clones=temporal
@@ -587,7 +593,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples")):return _fail("temporal_history_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	var portal_plan:Dictionary={}
@@ -698,6 +704,10 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if _canon(raw.module_stock)!=_canon(g.module_bank.stock()):return _fail("unsupported_module_or_mode_change")
 	var same_wand:bool=_canon(raw.wand_modes)==_canon(g.wands.modes) and _canon(raw.get("wand_upgrade",{}))==_canon(g.wands.upgrade_witness)
 	if not same_wand and (portable_profile or not historical or not g.wands.can_rewind_upgrade(raw)):return _fail("unsupported_module_or_mode_change")
+	var luna_motion_plan:Dictionary={}
+	if not portable_profile:
+		luna_motion_plan=LunaMotion.plan(w,player,raw.get("temporal_luna_motion"),historical,history._active_luna_witness)
+		if luna_motion_plan.is_empty():return _fail("temporal_luna_motion")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]):return _fail("clock_schema")
 	if not bound(clock.seconds,0.,1.e12) or not bound(clock.minute,0.,1440.) or not bound(clock.rate,.10,8.) or not bound(clock.effective,.10,8.) or not clock.affects_luna is bool:return _fail("clock")
@@ -725,7 +735,14 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var p:=read_vec(player.position)
 	if not p.is_finite() or history.address(p)!=raw.region:return _fail("player_region")
 	var factor:float=float(player.size)*w.BASE_SCALE/1.05
-	if not _capsule_geometry(planned,p,.21*factor,1.42*factor,excluded):return _fail("player_geometry")
+	if not luna_motion_plan.is_empty() and not luna_motion_plan.grounded:
+		# Airborne history has no supporting floor-contact tolerance: probe
+		# the true native capsule at the exact intended transform.
+		var air_shape:=CapsuleShape3D.new();air_shape.radius=.21*factor;air_shape.height=1.42*factor
+		var air_center:=p+Vector3.UP*(air_shape.height*.5)
+		var air_size:=Vector3(air_shape.radius*2.,air_shape.height,air_shape.radius*2.)
+		if not _position(p) or not _add_geometry(planned,air_shape,Transform3D(Basis.IDENTITY,air_center),AABB(air_center-air_size*.5,air_size),excluded):return _fail("player_geometry")
+	elif not _capsule_geometry(planned,p,.21*factor,1.42*factor,excluded):return _fail("player_geometry")
 	var stored_ids:Array[String]=[]
 	var normalized:Dictionary={}
 	for id:String in bodies:
@@ -809,7 +826,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	var tr:=Transform3D(Basis.from_euler(rotation),at)
@@ -835,6 +852,7 @@ func _apply(plan:Dictionary):
 	var player:Dictionary=raw.player
 	w._write_body_size(float(player.size));w.size_goal=float(player.size_goal);w.size_velocity=float(player.size_velocity)
 	w.player.global_position=read_vec(player.position);w.player.velocity=read_vec(player.velocity);w.player.reset_physics_interpolation()
+	if not plan.luna_motion.is_empty():w.history_contact_pending=-1 if w.player.is_on_floor()==bool(plan.luna_motion.grounded) else int(plan.luna_motion.grounded)
 	w.girl.rotation.y=float(player.yaw);w.girl.reset_motion()
 	w.phase=float(player.phase);w.amount=float(player.amount);w.sprint=float(player.sprint);w.air=float(player.air)
 	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
@@ -885,6 +903,7 @@ func _apply(plan:Dictionary):
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):g.tama_runtime.refresh_appearance()
 	g.hud.set_status([g.health,g.mana,g.stamina],[g.max_health,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
 	for id in Magic.MEADOWS_SPELLS.size():g.hud.set_spell_cooldown(id,float(g.cooldowns.get(id,0.)))
+	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty():LunaMotion.apply(w,plan.luna_motion.pose)
 # Stage new nodes off-tree only after BOTH complete physical plans
 # validate. Their fresh real RID is allocated by Godot, never copied
 # from the historical witness. Removed live nodes are parked, not
@@ -945,6 +964,7 @@ func _matches(plan:Dictionary)->bool:
 	if not plan.doors.is_empty() and not DoorHistory.matches(g.door_runtime,plan.doors):return false
 	if not plan.portals.is_empty() and not PortalHistory.matches(g.portals,plan.portals):return false
 	if not plan.maples.is_empty() and not MapleHistory.matches(w,plan.maples):return false
+	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty() and not LunaMotion.matches(w,plan.luna_motion.pose):return false
 	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()):return false
@@ -1008,6 +1028,8 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 	if rollback.is_empty():last_rejection="rollback_preflight";return false
 	var portal_presentation:Dictionary=PortalHistory.presentation(g.portals) if not portable_profile else {}
 	var maple_presentation:Dictionary=MapleHistory.presentation(w) if not portable_profile else {}
+	var luna_presentation:Dictionary=LunaMotion.presentation(w) if not portable_profile else {}
+	var old_history_contact:int=w.history_contact_pending
 	var tx:=_prepare_structure(plan)
 	if tx.is_empty():last_rejection="construction_preflight";return false
 	var clone_tx:Dictionary={}
@@ -1045,6 +1067,7 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		if not portable_profile:
 			PortalHistory.restore_presentation(g.portals,portal_presentation)
 			MapleHistory.restore_presentation(w,maple_presentation)
+			LunaMotion.apply(w,luna_presentation);w.history_contact_pending=old_history_contact
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)

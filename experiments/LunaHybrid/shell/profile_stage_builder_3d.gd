@@ -95,7 +95,9 @@ func _try_validate(source:Node,payload:Dictionary)->bool:
   await get_tree().process_frame
   if not is_instance_valid(source) or get_tree().paused or not is_instance_valid(staging_game):
    last_rejection="staging_interrupted";_dispose();return false
-  if i<2:continue
+  # The temporal core now also records ordinary airborne movement. Disk
+  # staging still requires an actual native floor contact in its new scene.
+  if i<2 or not staging_world.player.is_on_floor():continue
   var core:RefCounted=staging_game.world_history.restore_core
   var fresh:Dictionary=core.capture()
   if not fresh.is_empty() and not core._validate(fresh).is_empty():ready=true;break

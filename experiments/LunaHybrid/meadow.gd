@@ -44,6 +44,9 @@ var start_pos:Vector3
 var last_floor:=0.
 var last_input:=Vector2.ZERO
 var jump_queued:=false
+# A history relocation cannot directly mutate CharacterBody floor cache.
+# Reconcile on the next real native sweep, without inventing contact.
+var history_contact_pending:=-1
 var magic_jump_kind:=-1
 var steps:=0
 var reset_count:=0
@@ -226,6 +229,7 @@ func set_fabric_color(value:Color,strength:float):
 	material.set_shader_parameter("recolor_strength",clampf(strength,0.,1.))
 
 func reset_player():
+	history_contact_pending=-1
 	if is_instance_valid(gameplay):
 		if is_instance_valid(gameplay.luna_nap):gameplay.luna_nap.interrupt("RESET")
 		if is_instance_valid(gameplay.alchemy) and is_instance_valid(gameplay.alchemy.sink):gameplay.alchemy.sink.clear_body(player,true)
@@ -361,7 +365,10 @@ func _physics_process(real_dt:float):
 	else:planar=planar.move_toward(input*speed,dt*(ACCEL if active else STOP))
 	player.velocity.x=planar.x
 	player.velocity.z=planar.y
-	var was_on_floor:=player.is_on_floor()
+	var history_contact:=history_contact_pending
+	history_contact_pending=-1
+	if history_contact==1 and not player.is_on_floor():player.apply_floor_snap()
+	var was_on_floor:=player.is_on_floor() and history_contact!=0
 	if magic_jump_kind>=0 and (not is_instance_valid(gameplay) or not gameplay.magic_held or gameplay.active_tool!="wand" or gameplay.spell!=magic_jump_kind):
 		magic_jump_kind=-1
 	var jet:bool=player.has_meta("alchemy_jet_active") and not profile_staging and not (is_instance_valid(gameplay) and is_instance_valid(gameplay.time_forward) and gameplay.time_forward.active()) and Input.is_action_pressed("jump") and not rooted and not ice_statue and not fallen_before and not gameplay.modal() and not gameplay.camera_runtime.released_luna and not gameplay.hand_carry.busy() and not (stage.liquid_contact(player.position) if stage.has_method("liquid_contact") else stage.in_water(player.position))
@@ -402,7 +409,10 @@ func _physics_process(real_dt:float):
 	# velocities in simulation seconds so a pace change never adds momentum,
 	# and portals continue to transform the canonical incoming vector.
 	player.velocity*=pace
+	var previous_snap:=player.floor_snap_length
+	if history_contact==0:player.floor_snap_length=0.
 	player.move_and_slide()
+	if history_contact==0:player.floor_snap_length=previous_snap
 	player.velocity/=pace
 	window_slide.after_sweep(player);magnetic_slide.after_sweep(player)
 	var teleported:bool=is_instance_valid(gameplay) and gameplay.portals.step_player(prev,incoming)
