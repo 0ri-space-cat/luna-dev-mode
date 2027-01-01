@@ -63,7 +63,22 @@ func tick(delta:float,identities:Dictionary):
 		if distance<=CAPTURE_RADIUS:
 			if b.begin_vortex_capture():captured[identity]=b
 		elif _floor(b.global_position+offset.normalized()*18.*Stage.UNIT):
-			b.sim_impulse(offset.normalized()*minf(210.*delta,85.*b.mass)*Stage.UNIT)
+			# F6 applies its ground-plane impulse after the ground drag.
+			# Native contact friction would cancel that small impulse entirely.
+			# Add only the actual support's Coulomb threshold; keep the body's
+			# own material, mass, inertia, contact and velocity unchanged.
+			var q:=PhysicsRayQueryParameters3D.create(b.global_position+Vector3.UP*.13,b.global_position-Vector3.UP*.13,1)
+			var hit:=world.get_world_3d().direct_space_state.intersect_ray(q)
+			var body_mat:PhysicsMaterial=b.physics_material_override
+			var ground_mat:PhysicsMaterial=(hit.collider as StaticBody3D).physics_material_override if hit.get("collider") is StaticBody3D else null
+			var body_friction:=body_mat.friction if body_mat!=null else 1.
+			var ground_friction:=ground_mat.friction if ground_mat!=null else 1.
+			var friction:=minf(body_friction,ground_friction)
+			if body_mat!=null and body_mat.rough:friction=body_friction
+			if ground_mat!=null and ground_mat.rough:friction=maxf(friction,ground_friction) if body_mat!=null and body_mat.rough else ground_friction
+			var gravity:=float(ProjectSettings.get_setting("physics/3d/default_gravity",9.8))*b.gravity_scale/maxf(.001,b.time_pace*b.time_pace)
+			var compensation:=friction*gravity*b.mass*delta
+			b.sim_impulse(offset.normalized()*(minf(210.*delta,85.*b.mass)*Stage.UNIT+compensation))
 	_redraw()
 
 func release():
