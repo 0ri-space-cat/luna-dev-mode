@@ -323,7 +323,7 @@ func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Te
 func show_remote_spawner(entries: Array[Dictionary]) -> void:
 	close_hack()
 	_remote_entity=""
-	remote.open_spawner(entries,false)
+	remote.open_spawner(entries)
 
 func close_remote() -> void:
 	if is_instance_valid(remote): remote.hide()

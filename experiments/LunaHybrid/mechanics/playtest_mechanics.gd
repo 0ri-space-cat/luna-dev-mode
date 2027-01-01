@@ -113,6 +113,7 @@ var capsule_flight:Dictionary={}
 var physics_clock:=0.
 var capsule_node:Node3D
 var remote_target:=""
+var remote_printer:Node
 var last_spell_contact:=""
 var releases:=0
 var rejected_edits:=0
@@ -199,6 +200,7 @@ func setup(owner:Node3D):
 	flute=preload("res://mechanics/flute_runtime_3d.gd").new();add_child(flute);flute.setup(self)
 	tama_runtime=preload("res://mechanics/tamagotchi_runtime_3d.gd").new();add_child(tama_runtime);tama_runtime.setup(self)
 	alchemy=preload("res://mechanics/alchemy_3d.gd").new();add_child(alchemy);alchemy.setup(self)
+	remote_printer=preload("res://mechanics/remote_printer_3d.gd").new();add_child(remote_printer);remote_printer.setup(self)
 	notebook=preload("res://mechanics/notebook_runtime_3d.gd").new();add_child(notebook);notebook.setup(self)
 	hand_carry=preload("res://mechanics/hand_carry_3d.gd").new();add_child(hand_carry);hand_carry.setup(self)
 	ride=preload("res://mechanics/ride_3d.gd").new();add_child(ride);ride.setup(self)
@@ -291,6 +293,7 @@ func select_tool(id:String):
 	if is_instance_valid(luna_nap) and luna_nap.active():return
 	if is_instance_valid(world.player) and world.player.has_meta("alchemy_ice_active"):return
 	if id not in Tools.IDS or not tool_is_carried(id):return
+	if id!="remote" and is_instance_valid(remote_printer) and remote_printer.busy():remote_printer.cancel()
 	if is_instance_valid(pockets):pockets.deselect()
 	active_tool=id
 	cancel_pointer()
@@ -634,7 +637,7 @@ func handle_hud_action(action:String):
 		portals.adjust_aim(-1. if action=="PORTAL_SIZE_DEC" else 1.);return
 	if action in ["CLOCK","PORTRAIT"]:return # ordinary HUD click never opens a hidden editor
 func open_remote(body:RigidBody3D):
-	if not tool_is_carried("remote") or not _near(body):return
+	if not tool_is_carried("remote") or not _near(body) or (is_instance_valid(remote_printer) and remote_printer.busy()):return
 	remote_target=body.entity_id
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.4)
@@ -653,14 +656,8 @@ func remote_action(action:String,payload:Dictionary):
 			var p:=hue*10.;var i:=mini(9,floori(p))
 			target=Color(PAINT_COLORS[i]).lerp(Color(PAINT_COLORS[i+1]),p-i)
 		var rain:=Rain.new(body,target,hue);add_child(rain)
-	elif action=="spawn_selected":
-		var id:=str(payload.get("id","")).to_lower()
-		if id in ["fox","turtle","axolotl","cat"]:
-			for i in 12:
-				var dir:Vector3=world.girl.global_basis.z.rotated(Vector3.UP,TAU*float(i)/12.)
-				var p:Vector3=world.player.global_position+dir*1.2
-				if is_instance_valid(spawn_fox(p,{},FoxBody.COLOR_ORIGINAL,-1.,id)):
-					hud.close_remote();break
+	elif action=="spawn_selected" and is_instance_valid(remote_printer):
+		remote_printer.begin_placement(str(payload.get("id","")))
 # The F6 ground artifact owns this parameter, not Luna or the HUD.
 func set_reverse_pull_threshold(value:Variant)->bool:
 	if not (value is int or value is float) or not is_finite(float(value)) or float(value)<0. or float(value)>10.:return false
@@ -1145,9 +1142,11 @@ func cancel_pointer():
 		else:cast_button=false
 func _notification(what:int):
 	if what==NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		if is_instance_valid(remote_printer) and remote_printer.placing():remote_printer.cancel()
 		magic_held=false;cancel_pointer()
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
+	if is_instance_valid(remote_printer) and remote_printer.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(luna_nap) and luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(time_forward) and time_forward.active():get_viewport().set_input_as_handled();return
 	if is_instance_valid(world) and world.profile_staging:return
@@ -1170,6 +1169,7 @@ func _input(e:InputEvent):
 			if cast_channel:finish_spell()
 			else:cast_button=false
 func handle_input(e:InputEvent)->bool:
+	if is_instance_valid(remote_printer) and remote_printer.route(e):return true
 	if is_instance_valid(time_forward) and time_forward.active():return true
 	if is_instance_valid(luna_nap) and luna_nap.active():return true
 	if world.player_outside:return true
@@ -1255,17 +1255,7 @@ func handle_input(e:InputEvent)->bool:
 				if b:repel(b);return true
 			if active_tool=="compass":set_gravity_index((gravity_index+1)%4 if gravity_index<4 else 0);return true
 		if e.keycode==KEY_E and is_instance_valid(direct_hack) and direct_hack.begin_self():return true
-		if e.keycode==KEY_ENTER and active_tool=="remote" and is_instance_valid(hud):
-			if hud.has_method("show_remote_spawner"):
-				var art=load("res://fauna/fox-portrait.png")
-				var entries:Array[Dictionary]=[{"id":"fox","label":"Лиса","name":"Лиса","category":"Существа","texture":art,"art":art,"description":"Луговая фауна"}]
-				entries.append({"id":"turtle","label":"Черепаха","name":"Черепаха","category":"Существа","texture":load("res://fauna/turtle-portrait.png"),"art":load("res://fauna/turtle-portrait.png"),"description":"Луговая фауна"})
-				entries.append({"id":"axolotl","label":"Аксолотль","name":"Аксолотль","category":"Существа","texture":load("res://fauna/axolotl-portrait.png"),"art":load("res://fauna/axolotl-portrait.png"),"description":"Луговая фауна"})
-				if ResourceLoader.exists("res://fauna/cat-portrait.png"):
-					var cat_art:Texture2D=load("res://fauna/cat-portrait.png")
-					entries.append({"id":"cat","label":"Котик","name":"Котик","category":"Существа","texture":cat_art,"art":cat_art,"description":"Луговая фауна"})
-				hud.show_remote_spawner(entries)
-				return true
+		if e.keycode in [KEY_ENTER,KEY_KP_ENTER] and active_tool=="remote" and is_instance_valid(remote_printer):return remote_printer.open()
 	if e is InputEventMouseButton and e.pressed:
 		if not world.get_viewport().get_visible_rect().has_point(e.position):return false
 		if is_instance_valid(hud) and hud.is_pointer_over_ui(e.position):return false
@@ -1332,6 +1322,7 @@ func _portal_shot(screen:Vector2,slot:int):
 		if not candidate.is_empty():show_tool(candidate.center)
 
 func input_direction(raw:Vector2,dt:=1./60.)->Vector2:
+	if is_instance_valid(remote_printer) and remote_printer.placing():return Vector2.ZERO
 	if is_instance_valid(luna_nap) and luna_nap.active():return Vector2.ZERO
 	if is_instance_valid(time_forward) and time_forward.active():return time_forward.drive(dt)
 	if is_instance_valid(direct_hack):
@@ -1427,7 +1418,7 @@ func pose_tool(dt:float):
 	if active_tool=="wand" and is_instance_valid(hidden_hack) and hidden_hack.windup>=0.:tool_aim=hidden_hack.aim
 	elif active_tool=="wand" and pending_spell>=0:tool_aim=pending_aim
 	elif active_tool=="wand" and (cast_button or preparing):tool_aim=spell_aim(mouse_pos)
-	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and hud.remote.visible
+	var remote_hold:bool=active_tool=="remote" and is_instance_valid(hud) and (hud.remote.visible or (is_instance_valid(remote_printer) and remote_printer.placing()))
 	var flute_play:bool=is_instance_valid(flute) and flute.playing
 	var prism_hold:bool=is_instance_valid(prism) and prism.held()
 	if prism_hold:tool_aim=world.player.global_position+world.girl.global_basis.z+Vector3.UP*.6
@@ -1467,6 +1458,7 @@ func tick(dt:float):
 	if is_instance_valid(stamp_runtime):stamp_runtime.tick(dt,world_clock.sim_delta(dt))
 	if is_instance_valid(module_bank):module_bank.tick(world_clock.sim_delta(dt),0. if world.player_outside else world_clock.luna_delta(dt))
 	if is_instance_valid(catalog):catalog.tick(world_clock.sim_delta(dt))
+	if is_instance_valid(remote_printer):remote_printer.tick(dt)
 	if is_instance_valid(prism):prism.tick()
 	script_recovery.tick(dt);supernova.tick(world_clock.sim_delta(dt))
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
