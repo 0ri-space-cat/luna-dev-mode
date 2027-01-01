@@ -197,6 +197,7 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	newborn.set_meta(&"profile_spawn_origin","lake_copy")
 	newborn.set_meta(&"profile_spawn_parent",b.entity_id)
 	newborn.set_meta(&"profile_lake_copy_index",fauna_count)
+	newborn.set_meta(&"lake_history_birth",[str(b.get_instance_id()),fauna_count,world.gameplay.serial])
 	newborn.set_meta(&"lake_birth_active",true)
 	births[newborn.entity_id]={"body":newborn,"exit":p.exit,"age":0.}
 	return true
