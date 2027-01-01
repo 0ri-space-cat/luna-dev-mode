@@ -374,3 +374,6 @@ HEAL+REGEN, прошлое до/после, реальные RID/модели, �
 `pocket_history_retention_3d.gd` подтверждает действительный ход
 75 секунд и освобождение старого тела, не создавая его при возврате
 к уже съеденному состоянию. Публичная полная Кнопка времени закрыта.
+
+### Native laboratory birth
+F6 `MeadowProfile.make` and restore include `recipes` and `brew_serial`. The in-world discovered recipe ledger and serial therefore rewind, not the player's memory. The 3D local random stream is restored exactly from independently witnessed immutable history as well. A completed actual laboratory brew marks the original native one-dose recipe. A discarded future birth must have that mark, matching effect profile, complete serial interval, ordinary revision and spend accounting. A pre-existing body is never recreated; a future body is parked hidden/noncolliding through atomic apply/rollback and freed only on successful branch commit. A later real brew may reuse the logical F6 serial but gets a fresh body/RID/model. Missing required births, modified recipe/portions, active mixing/flight and raw lifetime changes remain unsupported. Portable disk profiles retain their independent logical staging law. The public time direction remains gated.

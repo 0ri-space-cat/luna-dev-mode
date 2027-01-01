@@ -123,6 +123,7 @@ func _finish_brew(recipe:String,effects:Array):
 	if slot<0:panel.set_note("Рюкзак полон");return
 	var id:="BREWED_VIAL_%d"%(serial+1)
 	if not p.create_consumable(id,"drink",effects,slot):panel.set_note("Не получилось");return
+	p.records[id]["brew_recipe"]=recipe
 	serial+=1;learned[recipe]=true;dismiss()
 	gameplay.hud.hud.bag_open=true
 	if p.has_method("select_slot"):p.select_slot(slot)

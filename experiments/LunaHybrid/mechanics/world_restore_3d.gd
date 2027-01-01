@@ -490,7 +490,7 @@ func _default_care(row:Dictionary)->bool:
 	if row.is_empty() or row.get("has_care",true) or row.get("has_cared",true) or row.get("cared",true):return false
 	var care:Variant=row.get("care")
 	return care is Array and care.size()==2 and number(care[0]) and number(care[1]) and absf(float(care[0])-.55)<.0001 and absf(float(care[1])-.66)<.0001
-func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array[String])->bool:
+func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array[String],historical:bool)->bool:
 	var expected:Dictionary=raw.get("extensions",{}).duplicate(true)
 	var current:=_extension_fingerprint()
 	# Only default, never-cared ordinary additions/removals can disappear
@@ -504,6 +504,12 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 		for id:String in removing:
 			if not _default_care(current.tama.pets.get(id,{})):return false
 			current.tama.pets.erase(id)
+	if historical and not history._active_pocket_witness.is_empty():
+		var pocket_lifetime:Variant=raw.get("temporal_pockets")
+		if not PocketHistory.verifies(raw.get("pockets"),pocket_lifetime,history._active_pocket_witness) or _canon(expected.get("alchemy"))!=_canon(pocket_lifetime.get("alchemy")):return false
+		# With no intervening brew serial, recipe knowledge cannot have changed.
+		if expected.alchemy.serial==current.alchemy.serial and _canon(expected.alchemy.learned)!=_canon(current.alchemy.learned):return false
+		expected.erase("alchemy");current.erase("alchemy")
 	return _canon(expected)==_canon(current)
 # Finite native pockets: immutable lifetime authorization is distinct
 # from the existing same-roster mutable custody adapter.
@@ -695,7 +701,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		removing.append(id)
 	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
 	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
-	if not _compatible_extensions(raw,creating,removing):return _fail("unsupported_extension_change")
+	if not _compatible_extensions(raw,creating,removing,historical):return _fail("unsupported_extension_change")
 	var statuses:Variant=raw.get("temporary_statuses",{})
 	if not statuses is Dictionary:return _fail("status_schema")
 	var live_statuses:Dictionary=_status_capture().rows
@@ -1092,6 +1098,7 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
+	if not plan.pockets.lifetime.is_empty():PocketHistory.finish(plan.pockets.lifetime)
 	if not portable_profile:
 		CloneHistory.finish(w,clone_tx)
 		DoorHistory.finish(door_tx)
