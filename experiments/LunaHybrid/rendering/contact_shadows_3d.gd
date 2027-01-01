@@ -3,6 +3,13 @@ extends Node3D
 ## collider; never darken the authored backdrop, HUD or underlayer directly.
 const SHADER=preload("res://rendering/contact_shadow_3d.gdshader")
 const PROFILE_04:=Vector2(.44,.30)
+# At the ordinary Luna jump apex (~.50 m), and well before the taller
+# creature jump apex, the contact mark must be entirely absent.
+const AIR_FADE_START:=.045
+const AIR_FADE_END:=.44
+const SMALL_ITEM_ALPHA:=.78
+const SMALL_ITEM_FOOTPRINT:=.56
+const SMALL_ITEM_EDGE:=.035
 const RAYS:=16
 var world:Node3D
 var entries:Dictionary={}
@@ -60,7 +67,7 @@ func _item(key:String,r:Dictionary,ground:bool):
 	var bounds:AABB=c.global_transform*AABB(-half,half*2.)
 	var base:Vector3=bounds.get_center()
 	base.y=bounds.position.y
-	_cast(key,base,Vector2(bounds.size.x,bounds.size.z)*.65+Vector2(.05,.05),ground and b.is_visible_in_tree() and not c.disabled)
+	_cast(key,base,Vector2(bounds.size.x,bounds.size.z)*SMALL_ITEM_FOOTPRINT+Vector2.ONE*SMALL_ITEM_EDGE,ground and b.is_visible_in_tree() and not c.disabled,0.,SMALL_ITEM_ALPHA)
 
 func _receiver(at:Vector3)->Dictionary:
 	var query:=PhysicsRayQueryParameters3D.create(at+Vector3.UP*.15,at-Vector3.UP*2.7,1)
@@ -74,7 +81,7 @@ func _receiver(at:Vector3)->Dictionary:
 	if stage.liquid_contact(hit.position):return {}
 	return hit
 
-func _cast(key:String,feet:Vector3,radii:Vector2,active:bool,angle:=0.):
+func _cast(key:String,feet:Vector3,radii:Vector2,active:bool,angle:=0.,opacity_scale:=1.):
 	seen[key]=true
 	var shade:MeshInstance3D=entries.get(key)
 	if not active and not is_instance_valid(shade):return
@@ -92,13 +99,15 @@ func _cast(key:String,feet:Vector3,radii:Vector2,active:bool,angle:=0.):
 		shade.hide();metrics.erase(key);return
 	var point:Vector3=center.position
 	var altitude:=maxf(0.,feet.y-point.y)
-	var fade:=1.-smoothstep(.07,1.9,altitude)
-	if fade<.008:shade.hide();metrics.erase(key);return
-	var spread:=1.-.52*smoothstep(0.,1.35,altitude)
+	var airborne:=smoothstep(AIR_FADE_START,AIR_FADE_END,altitude)
+	var fade:=1.-airborne
+	if altitude>=AIR_FADE_END:
+		shade.hide();metrics.erase(key);return
+	var spread:=1.-.60*airborne
 	var radius:Vector2=radii*spread
 	var profile:Vector2=PROFILE_04
 	var mat:ShaderMaterial=shade.material_override
-	mat.set_shader_parameter("strength",profile.x*fade*lerpf(1.,.72,world.daylight.night_mix))
+	mat.set_shader_parameter("strength",profile.x*opacity_scale*fade*lerpf(1.,.72,world.daylight.night_mix))
 	mat.set_shader_parameter("core",profile.y)
 	mat.set_shader_parameter("ink",Color("#1a2e47") if point.x>20. else Color("#263b23"))
 	# No world transforms changed: world-space mesh vertices are local to the

@@ -36,45 +36,62 @@ func test():
  for b:RigidBody3D in g.foxes.values():assert(renderer.entries["fauna:"+b.entity_id].visible,str([b.species,b.global_position]))
  assert(renderer.entries["item:QA_GROUND_DONUT"].visible and renderer.entries["tool:remote"].visible)
  for id in w.maples:assert(renderer.entries["tree:"+id].visible)
- var key:String="fauna:"+fox.entity_id
- var before:float=renderer.metrics[key].fade
- var radius:Vector2=renderer.metrics[key].radius
- var strength:float=renderer.entries[key].material_override.get_shader_parameter("strength")
- assert(absf(strength-.44)<.02 and is_equal_approx(float(renderer.entries[key].material_override.get_shader_parameter("core")),.30))
+ var fox_key:String="fauna:"+fox.entity_id
+ var before:float=renderer.metrics[fox_key].fade
+ var radius:Vector2=renderer.metrics[fox_key].radius
+ var strength:float=renderer.entries[fox_key].material_override.get_shader_parameter("strength")
+ assert(absf(strength-.44)<.02 and is_equal_approx(float(renderer.entries[fox_key].material_override.get_shader_parameter("core")),.30))
  await screenshot("01-04-default-grounded")
- # Real simulation impulse, apex and natural landing; same actor and scene.
+ # Real simulation impulse. The low ascent still shows a progressively
+ # smaller mark, at the apex it is absent, descent revives it and landing
+ # restores the identical approved ground profile.
+ var fox_start:Vector3=fox.global_position
  fox.sleeping=false;fox.apply_central_impulse(Vector3.UP*fox.mass*7.0)
- var lifted:=false
- var max_y:float=fox.global_position.y
- var min_fade:=1.
- var min_radius:=radius.length()
+ var ascent:=false;var apex:=false;var descending:=false
  for i in ceili(hz*1.1):
   await frames(1)
-  max_y=maxf(max_y,fox.global_position.y)
-  if renderer.metrics.has(key):
-   min_fade=minf(min_fade,renderer.metrics[key].fade);min_radius=minf(min_radius,renderer.metrics[key].radius.length())
-  if renderer.metrics.has(key) and renderer.metrics[key].fade<before-.06 and renderer.metrics[key].radius.length()<radius.length()*.97 and fox.linear_velocity.y<=0.:
-   lifted=true;break
- if not lifted:
-  push_error("Physical launch did not reach measurable smaller/fainter mark: "+str([fox.global_position,fox.linear_velocity,renderer.metrics.get(key,{}),max_y,min_fade,min_radius]))
+  if not ascent and fox.linear_velocity.y>0. and renderer.metrics.has(fox_key) and renderer.metrics[fox_key].fade<before-.08 and renderer.metrics[fox_key].radius.length()<radius.length()*.97:
+   ascent=true
+   await screenshot("02-04-low-ascent")
+  if fox.linear_velocity.y<=0. and fox.global_position.y-fox_start.y>.44:
+   assert(not renderer.entries[fox_key].visible and not renderer.metrics.has(fox_key),"Fox shadow is forbidden at actual apex")
+   apex=true;await screenshot("03-04-fox-apex-no-shadow");break
+ if not ascent or not apex:
+  push_error("Physical launch did not traverse visible fade and hidden apex")
   quit(1);return
- var apex:Dictionary=renderer.metrics[key].duplicate()
- var apex_strength:float=renderer.entries[key].material_override.get_shader_parameter("strength")
- assert(apex_strength<strength and apex.radius.length()<radius.length())
- await screenshot("02-04-airborne-smaller-fainter")
  var landed:=false
  for i in ceili(hz*3.):
   await frames(1)
-  if fox.grounded and renderer.metrics.has(key) and absf(renderer.metrics[key].radius.length()-radius.length())<.025 and absf(renderer.metrics[key].fade-before)<.025:
+  if renderer.metrics.has(fox_key) and renderer.metrics[fox_key].fade<before-.04 and renderer.metrics[fox_key].fade>0.:
+   descending=true
+  if fox.grounded and renderer.metrics.has(fox_key) and absf(renderer.metrics[fox_key].radius.length()-radius.length())<.025 and absf(renderer.metrics[fox_key].fade-before)<.025:
    landed=true;break
- if not landed:push_error("Landing never restored contact mark");quit(1);return
- await screenshot("03-04-landed-restored")
+ if not landed or not descending:push_error("Falling did not revive the initial shadow profile");quit(1);return
+ await screenshot("04-04-fox-landed-restored")
+ # Luna's real ordinary spacebar jump is much shorter than the fox launch.
+ # Its true apex still must have no shadow, with a visible return on descent.
+ var luna_radius:Vector2=renderer.metrics.luna.radius
+ var luna_peak:=false;var luna_fade:=false;var luna_return:=false;var luna_landed:=false
+ await screenshot("05-04-luna-grounded")
+ key(KEY_SPACE,true);await frames(1);key(KEY_SPACE,false)
+ for i in ceili(hz*1.4):
+  await frames(1)
+  if renderer.metrics.has("luna") and renderer.metrics.luna.fade<.92 and renderer.metrics.luna.fade>0.:
+   if w.player.velocity.y>0.:luna_fade=true
+   elif luna_peak:luna_return=true
+  if not luna_peak and w.player.velocity.y<=0. and w.player.global_position.y-origin.y>.44:
+   assert(not w.shadow.visible and not renderer.metrics.has("luna"),"Luna shadow is forbidden at actual apex")
+   luna_peak=true;await screenshot("06-04-luna-apex-no-shadow")
+  if luna_peak and w.player.is_on_floor() and renderer.metrics.has("luna") and absf(renderer.metrics.luna.fade-1.)<.015 and renderer.metrics.luna.radius.distance_to(luna_radius)<.025:
+   luna_landed=true;break
+ if not luna_fade or not luna_peak or not luna_return or not luna_landed:push_error("Luna jump did not traverse fade, hidden apex and return: "+str([luna_fade,luna_peak,luna_return,luna_landed]));quit(1);return
+ await screenshot("07-04-luna-landed-restored")
  # Normal size hack reuses real collider; carries don't leave duplicate marks.
  await move_fox(fox,origin+Vector3(-1.05,0.,.42))
  assert(g.ordinary_hack_reachable(fox) and fox.can_place(fox.global_position,1.5),str([fox.global_position,w.player.global_position]))
  g.apply_hack(fox.entity_id,{"size":1.5});await frames(ceili(hz*2.))
- assert(renderer.metrics[key].radius.length()>radius.length()*1.25,str([fox.size_current,fox.size_goal,renderer.metrics[key],radius]))
- fox.capture();await frames(2);assert(not renderer.entries[key].visible)
+ assert(renderer.metrics[fox_key].radius.length()>radius.length()*1.25,str([fox.size_current,fox.size_goal,renderer.metrics[fox_key],radius]))
+ fox.capture();await frames(2);assert(not renderer.entries[fox_key].visible)
  assert(fox.release_at(origin+positions.fox));await frames(hz/2)
  g.inventory.take_record("remote");await frames(2);assert(not renderer.entries["tool:remote"].visible)
  var clone_at:Vector3=origin+Vector3(-1.8,.1,.9)
@@ -82,7 +99,7 @@ func test():
  assert(is_instance_valid(clone));clone.ai_enabled=false;await frames(hz/2)
  var ck:String="clone:"+clone.entity_id
  assert(renderer.entries[ck].visible)
- await screenshot("04-04-clone-and-resized-fox")
+ await screenshot("08-04-clone-and-resized-fox")
  # Travel to the actual normal lake, validate a dry bank and reject wet floor.
  w.lake.arrive_via_portal(w.lake.cave)
  var dry:=Vector3.INF;var wet:=Vector3.INF
@@ -98,13 +115,13 @@ func test():
  assert(dry.is_finite() and wet.is_finite(),str([dry,wet]))
  w.player.global_position=dry+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz)
  assert(w.shadow.visible and renderer._receiver(wet).is_empty())
- await screenshot("05-04-normal-lake-dry-bank")
+ await screenshot("09-04-normal-lake-dry-bank")
  w.player.global_position=wet+Vector3.UP*.06;w.player.velocity=Vector3.ZERO;await frames(4)
  assert(not w.shadow.visible)
- await screenshot("06-04-water-no-shadow")
+ await screenshot("10-04-water-no-shadow")
  w.stage.set_underlayer(true);await frames(3);assert(not w.shadow.visible and renderer.entries.values().all(func(n):return not n.visible))
- await screenshot("07-04-underlayer-unchanged")
+ await screenshot("11-04-underlayer-unchanged")
  w.stage.set_underlayer(false);await frames(3)
- g.foxes.erase(fox.entity_id);fox.queue_free();await frames(3);assert(not renderer.entries.has(key))
- print("PASS APPROVED CONTACT SHADOW 04: startup default, actual jump shrinks/fades and restores, resized fauna, clone, held/stored/despawn, normal lake/dry/water/underlayer, fps=",hz," shell=",is_instance_valid(host))
+ g.foxes.erase(fox.entity_id);fox.queue_free();await frames(3);assert(not renderer.entries.has(fox_key))
+ print("PASS APPROVED CONTACT SHADOW 04: startup default, actual fox and Luna jumps fade fully at apex and return, resized fauna, clone, held/stored/despawn, normal lake/dry/water/underlayer, fps=",hz," shell=",is_instance_valid(host))
  quit()

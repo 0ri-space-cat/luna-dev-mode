@@ -96,11 +96,17 @@ func run():
   if not renderer.entries.has(key) or not renderer.entries[key].visible or not renderer.metrics.has(key):
    push_error("Physical bank item lacks a ground shadow: "+str([id,row.body.global_position,row.collider.shape.size,renderer.metrics.get(key,{})]))
    quit(1);return
-  assert(renderer.metrics[key].radius.length()>.05 and renderer.metrics[key].fade>.5)
- await shot("08-04-all-physical-food-and-potions")
+  assert(renderer.metrics[key].radius.length()>.035 and renderer.metrics[key].fade>.5)
+  var half:Vector3=row.collider.shape.size*.5
+  var bounds:AABB=row.collider.global_transform*AABB(-half,half*2.)
+  var old_radius:=Vector2(bounds.size.x,bounds.size.z)*.65+Vector2.ONE*.05
+  assert(renderer.metrics[key].radius.length()<old_radius.length()*.91,str([id,renderer.metrics[key].radius,old_radius]))
+  var shadow_strength:float=renderer.entries[key].material_override.get_shader_parameter("strength")
+  assert(shadow_strength<=.44*.78+.002,str([id,shadow_strength]))
+ await shot("12-04-all-physical-food-and-potions")
  # The pollen visual does not carry a registered physics identity yet. It
  # must not fabricate a ground mark, custody or an ingestion rule.
  assert(not p.records.has("POLLEN"))
  if shell:DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
- print("PASS APPROVED SHADOW BANK: all 13 real ground food and potion bodies carry 04; parked pockets do not; pollen remains art-only")
+ print("PASS APPROVED SHADOW BANK: all 13 real ground food and potion bodies carry lighter smaller 04; parked pockets do not; pollen remains art-only")
  quit()
