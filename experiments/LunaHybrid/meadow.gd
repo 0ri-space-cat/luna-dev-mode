@@ -14,6 +14,7 @@ const GRAVITY:=19.0
 const JUMP:=4.10
 const ACCEL:=22.
 const STOP:=29.
+var shell_host:Node
 var stage:Node3D
 var daylight:Node
 var gameplay:Node3D

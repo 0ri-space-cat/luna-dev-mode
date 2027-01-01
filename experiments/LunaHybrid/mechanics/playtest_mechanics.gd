@@ -290,6 +290,7 @@ func cursor_ray(screen:Vector2,mask:int=PICK_MASK)->Dictionary:
 	req.exclude=[world.player.get_rid()]
 	return world.get_world_3d().direct_space_state.intersect_ray(req)
 func aim_point(screen:Vector2)->Vector3:
+	if not screen.is_finite():return world.player.global_position
 	var hit:=cursor_ray(screen)
 	if not hit.is_empty():return hit.position
 	var ray:Vector3=world.camera.project_ray_normal(screen)

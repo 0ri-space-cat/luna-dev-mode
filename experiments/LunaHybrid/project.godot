@@ -3,7 +3,7 @@ config_version=5
 [application]
 config/name="LUNA · Большие луга"
 config/features=PackedStringArray("4.8", "GL Compatibility")
-run/main_scene="res://meadow.tscn"
+run/main_scene="res://shell/session_3d.tscn"
 
 [display]
 window/size/viewport_width=1280

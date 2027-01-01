@@ -30,6 +30,7 @@ var last_target:=""
 var feedback:Node
 func setup(g:Node):
 	game=g;name="DirectHack";process_mode=Node.PROCESS_MODE_ALWAYS
+	if is_instance_valid(game.world.shell_host):flags["WINDOW_LIMIT"]=true
 	feedback=preload("res://mechanics/wand_hack_feedback_3d.gd").new();add_child(feedback);feedback.setup(g)
 	outline=preload("res://mechanics/wand_selection_outline_3d.gd").new();add_child(outline);outline.setup(g)
 func authority()->bool:return game.self_hack.authority()
