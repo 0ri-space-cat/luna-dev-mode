@@ -1,0 +1,60 @@
+name: Native item rest poses
+on:
+  push:
+    branches: [proof/luna-item-resting-v3-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: ${{ matrix.fps }}
+      LUNA_REST_SHELL: ${{ matrix.shell }}
+      LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+      LUNA_HOOK_SHELL: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install checked Godot
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Native gameplay and custody
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -e
+          out="$GITHUB_WORKSPACE/rest-proof"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          export LUNA_REST_PROOF="$out/frames"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 300 godot --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/item_rest_pose_3d.gd > "$out/rest.log" 2>&1
+          cat "$out/rest.log"
+          grep -q 'PASS item authored rest native' "$out/rest.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error:' "$out/rest.log"
+          ffmpeg -loglevel error -framerate 10 -pattern_type glob -i "$out/frames/drop-*.png" -c:v libx264 -crf 15 -pix_fmt yuv420p "$out/rest.mp4"
+          for test in physical_ui_drop_clearance_3d hourglass_stop_3d hourglass_stop_notebook_contacts_3d world_restore_pockets_3d item_rest_support_3d; do
+            timeout 180 godot --headless --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$test.gd" > "$out/$test.log" 2>&1
+            cat "$out/$test.log"
+            grep -q PASS "$out/$test.log"
+            ! grep -Eq 'SCRIPT ERROR|Parse Error:' "$out/$test.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rest-native-${{ matrix.fps }}-${{ matrix.shell }}
+          path: rest-proof/
+          retention-days: 3
