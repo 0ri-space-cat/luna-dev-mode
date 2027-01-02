@@ -88,9 +88,10 @@ func _sync():
  if not selected():ui.hud.slot_selected=-1
  ui.hud.queue_redraw()
 
-func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:Vector3=Vector3.INF,portions_value:int=1)->bool:
+func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:Vector3=Vector3.INF,portions_value:int=1,lake_birth:Dictionary={})->bool:
  if not id.is_valid_identifier() or owns(id) or retired.has(id) or id=="LUNA" or gameplay.foxes.has(id) or (is_instance_valid(world.lake) and world.lake.owns_clone(id)) or gameplay.wands.is_identity(id) or id.length()>96 or not _supports(kind,effects) or portions_value<1 or portions_value>16:return false
  if slot>=capacity or slot< -1 or (slot>=0 and not slots[slot].is_empty()):return false
+ if not lake_birth.is_empty() and not world.lake.item_birth.permits_factory(id,kind,effects,slot,position,lake_birth):return false
  var model:=Models.food(id) if kind=="food" else make_dose_model(effects)
  var body:=RestBody.new();body.name="Pocket_"+id;body.set_meta("pocket_id",id)
  body.freeze=true;body.collision_layer=0;body.collision_mask=0;body.continuous_cd=true
@@ -108,7 +109,12 @@ func create_consumable(id:String,kind:String,effects:Array,slot:int=-1,position:
  records[id]=row
  if slot>=0:slots[slot]=id
  else:
-  var anchor:=_floor_anchor(row,position)
+  var anchor:=_floor_anchor(row,position) if lake_birth.is_empty() else position
+  if not lake_birth.is_empty():
+   row.edible=lake_birth.edible;row.portions=int(lake_birth.portions)
+   if kind=="food":install_food_size(row,float(lake_birth.size))
+   if not world.lake.item_birth.clear_anchor(row,anchor):
+    records.erase(id);body.queue_free();return false
   if not anchor.is_finite():records.erase(id);body.queue_free();return false
   _place(row,anchor)
  _sync()
@@ -534,6 +540,8 @@ func _finish_drag(screen:Vector2):
   elif from<0 and slots[to].is_empty():_store(r,to)
  else:
   if not ((from>=0 and r.slot==from and slots[from]==r.id) or (from<0 and _reachable(r))):return
+  if world.lake.item_birth.dip(r,screen):
+   _sync();return
   var p:=_surface(r,screen)
   if p.is_finite() and (from<0 or _release_clear(r,p)):
    _place(r,p)

@@ -4,6 +4,7 @@ extends RefCounted
 const Stable=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const Recipes=preload("res://mechanics/alchemy_recipes_3d.gd")
 const Dose=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
+const LakeBirth=preload("res://mechanics/lake_item_receipts_3d.gd")
 const Remote=preload("res://mechanics/remote_printer_state_3d.gd")
 static func _canon(v:Variant)->String:return Stable._canon(v)
 static func identity(p:Node,r:Dictionary)->Array:
@@ -16,6 +17,7 @@ static func _mark(p:Node,r:Dictionary)->Dictionary:
  var mark:Dictionary={"native":ids,"spent":int(r.spent_count),"revision":int(r.portion_revision),"brew":str(r.get("brew_recipe",""))}
  var printed:String=r.get("remote_print","")
  if not printed.is_empty():mark.remote=printed
+ if not str(r.get("lake_birth","")).is_empty():mark.lake=str(r.lake_birth)
  return mark
 static func _retired_ok(r:Dictionary)->bool:
  var b:RigidBody3D=r.body
@@ -43,6 +45,9 @@ static func capture(p:Node)->Dictionary:
  var remote:Dictionary=p.gameplay.remote_printer.snapshot()
  if not Remote.valid(remote,data.alchemy.learned):return {}
  if not remote.is_empty():data.remote=remote
+ var lake:Dictionary=p.gameplay.world.lake.item_birth.snapshot()
+ if not LakeBirth.valid(lake,remote,data.alchemy):return {}
+ if not lake.is_empty():data.lake_items=lake
  return data
 static func witness(p:Node)->Array:
  var data:=capture(p);var snapshot:Dictionary=p.snapshot()
@@ -51,7 +56,9 @@ static func witness(p:Node)->Array:
 static func verifies(snapshot:Variant,data:Variant,mark:Variant)->bool:
  return snapshot is Dictionary and data is Dictionary and mark is Array and mark.size()==1 and mark[0]==_canon({"pockets":snapshot,"lifetime":data}).sha256_text()
 static func _valid_mark(mark:Variant)->bool:
- return mark is Dictionary and mark.size() in [4,5] and (mark.size()==4 and not mark.has("remote") or mark.size()==5 and mark.get("remote") in [Remote.DONUT,Remote.VIAL]) and mark.get("brew") is String and mark.get("native") is Array and mark.native.size()==5 and Dose.whole_in_range(mark.get("spent"),0,1000000000) and Dose.whole_in_range(mark.get("revision"),0,1000000000)
+ if not mark is Dictionary:return false
+ var extra:=int(mark.has("remote"))+int(mark.has("lake"))
+ return extra<=1 and mark.size()==4+extra and (not mark.has("remote") or mark.remote in [Remote.DONUT,Remote.VIAL]) and (not mark.has("lake") or mark.lake is String and not mark.lake.is_empty()) and mark.get("brew") is String and mark.get("native") is Array and mark.native.size()==5 and Dose.whole_in_range(mark.get("spent"),0,1000000000) and Dose.whole_in_range(mark.get("revision"),0,1000000000)
 static func _progress(r:Variant)->bool:
  return r is Dictionary and r.size()==2 and Dose.whole_in_range(r.get("consumed"),0,1000000000) and r.get("last_consumed") is String and (int(r.consumed)==0)==r.last_consumed.is_empty()
 static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness_value:Array)->Dictionary:
@@ -64,10 +71,12 @@ static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness
   # Raw custody/size restore retains existing consumption and identities;
   # never grant a changed portion or resurrect from a mutable dictionary.
   data=live
- if not data is Dictionary or data.size() not in [4,5] or (data.size()==5 and not data.has("remote")) or not _valid_alchemy(data.get("alchemy")) or not data.get("live") is Dictionary or not data.get("retired") is Dictionary or not _progress(data.get("progress")) or not snapshot.get("items") is Array:return {}
+ if not data is Dictionary or data.size()!=4+int(data.has("remote"))+int(data.has("lake_items")) or not _valid_alchemy(data.get("alchemy")) or not data.get("live") is Dictionary or not data.get("retired") is Dictionary or not _progress(data.get("progress")) or not snapshot.get("items") is Array:return {}
  if snapshot.items.size()!=data.live.size():return {}
  var target_remote:Dictionary=data.get("remote",{});var current_remote:Dictionary=live.get("remote",{})
  if not Remote.valid(target_remote,data.alchemy.learned) or not Remote.valid(current_remote,live.alchemy.learned) or not Remote.ancestor(target_remote,current_remote):return {}
+ var target_lake:Dictionary=data.get("lake_items",{});var current_lake:Dictionary=live.get("lake_items",{})
+ if not LakeBirth.valid(target_lake,target_remote,data.alchemy) or not LakeBirth.valid(current_lake,current_remote,live.alchemy) or not LakeBirth.ancestor(target_lake,current_lake):return {}
  var rows:Dictionary={};var dead:Dictionary={};var current:Dictionary=p.records.duplicate()
  for id:String in p.retired:
   if current.has(id):return {}
@@ -78,7 +87,7 @@ static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness
   var id:String=item.id
   if rows.has(id) or not current.has(id) or not data.live.has(id) or data.retired.has(id):return {}
   var r:Dictionary=current[id];var mark:Variant=data.live[id]
-  if not _valid_mark(mark) or _canon(mark.native)!=_canon(identity(p,r)) or int(mark.revision)!=int(r.portion_revision) or mark.brew!=str(r.get("brew_recipe","")) or str(mark.get("remote",""))!=str(r.get("remote_print","")) or Remote.kind_for(id,target_remote)!=str(r.get("remote_print","")) or not Dose.whole_in_range(item.get("portions"),0,16):return {}
+  if not _valid_mark(mark) or _canon(mark.native)!=_canon(identity(p,r)) or int(mark.revision)!=int(r.portion_revision) or mark.brew!=str(r.get("brew_recipe","")) or str(mark.get("remote",""))!=str(r.get("remote_print","")) or Remote.kind_for(id,target_remote)!=str(r.get("remote_print","")) or str(mark.get("lake",""))!=str(r.get("lake_birth","")) or (not LakeBirth.receipt(id,target_lake).is_empty())!=(str(r.get("lake_birth",""))==id) or (mark.has("lake") and (mark.lake!=id or not LakeBirth.row_valid(id,r,target_lake))) or not Dose.whole_in_range(item.get("portions"),0,16):return {}
   if int(item.portions)+int(mark.spent)!=int(r.portions)+int(r.spent_count):return {}
   if not trusted and (not p.records.has(id) or int(item.portions)!=int(r.portions)):return {}
   delta+=int(r.spent_count)-int(mark.spent);rows[id]=r
@@ -90,10 +99,10 @@ static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness
   # tombstone aged out there is nothing to reconstruct; retain absence,
   # never permit a missing target LIVE identity.
   if not current.has(id):
-   if not trusted or row.get("id")!=id or row.get("portions")!=0 or row.get("slot")!=-1 or Remote.kind_for(id,target_remote)!=str(mark.get("remote","")):return {}
+   if not trusted or row.get("id")!=id or row.get("portions")!=0 or row.get("slot")!=-1 or Remote.kind_for(id,target_remote)!=str(mark.get("remote","")) or (not LakeBirth.receipt(id,target_lake).is_empty())!=(str(mark.get("lake",""))==id):return {}
    expired.append(id);continue
   var r:Dictionary=current[id]
-  if _canon(mark.native)!=_canon(identity(p,r)) or int(mark.revision)!=int(r.portion_revision) or mark.brew!=str(r.get("brew_recipe","")) or str(mark.get("remote",""))!=str(r.get("remote_print","")) or Remote.kind_for(id,target_remote)!=str(r.get("remote_print","")) or row.get("id")!=id or row.get("kind")!=r.kind or row.get("instance")!=str(r.body.get_instance_id()) or row.get("model")!=str(r.model.get_instance_id()) or row.get("slot")!=-1 or row.get("portions")!=0 or row.get("edible")!=r.edible or _canon(row.get("effects"))!=_canon(r.effects) or not p.valid_food_size(row.get("size")) or (r.kind!="food" and float(row.size)!=1.):return {}
+  if _canon(mark.native)!=_canon(identity(p,r)) or int(mark.revision)!=int(r.portion_revision) or mark.brew!=str(r.get("brew_recipe","")) or str(mark.get("remote",""))!=str(r.get("remote_print","")) or Remote.kind_for(id,target_remote)!=str(r.get("remote_print","")) or str(mark.get("lake",""))!=str(r.get("lake_birth","")) or (not LakeBirth.receipt(id,target_lake).is_empty())!=(str(r.get("lake_birth",""))==id) or (mark.has("lake") and (mark.lake!=id or not LakeBirth.row_valid(id,r,target_lake))) or row.get("id")!=id or row.get("kind")!=r.kind or row.get("instance")!=str(r.body.get_instance_id()) or row.get("model")!=str(r.model.get_instance_id()) or row.get("slot")!=-1 or row.get("portions")!=0 or row.get("edible")!=r.edible or _canon(row.get("effects"))!=_canon(r.effects) or not p.valid_food_size(row.get("size")) or (r.kind!="food" and float(row.size)!=1.):return {}
   for k in ["position","rotation","velocity","angular_velocity"]:
    if not Stable._numbers(row.get(k),3,-250.,250.):return {}
   if not Stable._pt(row.velocity).is_zero_approx() or not Stable._pt(row.angular_velocity).is_zero_approx() or (row.get("last_support")!=null and not Stable._numbers(row.last_support,3,-250.,250.)):return {}
@@ -104,12 +113,15 @@ static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness
  # serial interval must be complete, and each actual native record must
  # still prove its original one-dose recipe. Raw arbitrary pocket creation
  # or edited recipes/portions cannot masquerade as a lab birth.
- var discarded:Dictionary={};var births:Dictionary={};var remote_births:Dictionary={};var learned:Dictionary=data.alchemy.learned.duplicate(true)
+ var discarded:Dictionary={};var births:Dictionary={};var remote_births:Dictionary={};var lake_births:Dictionary={};var learned:Dictionary=data.alchemy.learned.duplicate(true)
  var a:Dictionary=live.alchemy
  if not _valid_alchemy(a) or data.alchemy.initial_bound!=a.initial_bound or int(data.alchemy.serial)>int(a.serial):return {}
  for id:String in current:
   if rows.has(id) or dead.has(id):continue
   var r:Dictionary=current[id];var recipe:String=r.get("brew_recipe","")
+  if not str(r.get("lake_birth","")).is_empty():
+   if not trusted or r.lake_birth!=id or not LakeBirth.receipt(id,target_lake).is_empty() or not LakeBirth.origin_valid(id,r,current_lake) or not str(r.get("brew_recipe","")).is_empty() or not str(r.get("remote_print","")).is_empty() or identity(p,r).is_empty():return {}
+   lake_births[id]=true;discarded[id]=r;delta+=int(r.spent_count);continue
   var printed:String=r.get("remote_print","")
   if not printed.is_empty():
    if not trusted or Remote.kind_for(id,current_remote)!=printed or not Remote.kind_for(id,target_remote).is_empty() or not Remote.row_valid(printed,r) or not recipe.is_empty() or int(r.portion_revision)!=0 or int(r.spent_count)+int(r.portions)!=1 or identity(p,r).is_empty():return {}
@@ -119,6 +131,10 @@ static func plan(p:Node,snapshot:Dictionary,data:Variant,historical:bool,witness
   var n:=int(suffix)
   if id!="BREWED_VIAL_%d"%n or n<=int(data.alchemy.serial) or n>int(a.serial) or births.has(n):return {}
   births[n]=true;discarded[id]=r;learned[recipe]=true;delta+=int(r.spent_count)
+ var old_lake:Array=target_lake.get("copies",[]);var new_lake:Array=current_lake.get("copies",[])
+ if lake_births.size()!=new_lake.size()-old_lake.size():return {}
+ for i:int in range(old_lake.size(),new_lake.size()):
+  if not lake_births.has(LakeBirth.id_for(str(new_lake[i].form),i+1)):return {}
  var previous_prints:Array=target_remote.get("prints",[]);var current_prints:Array=current_remote.get("prints",[])
  if remote_births.size()!=current_prints.size()-previous_prints.size():return {}
  for i:int in range(previous_prints.size(),current_prints.size()):
@@ -147,6 +163,7 @@ static func install(p:Node,plan:Dictionary):
  var a:Node=p.gameplay.alchemy;var brew:Dictionary=plan.data.alchemy
  a.learned=brew.learned.duplicate(true);a.serial=int(brew.serial);a.rng.state=str(brew.rng).to_int()
  p.gameplay.remote_printer.apply_snapshot(plan.data.get("remote",{}))
+ p.gameplay.world.lake.item_birth.apply_snapshot(plan.data.get("lake_items",{}))
 static func finish(plan:Dictionary):
  # Only a successfully committed branch has no future samples referring
  # to these native objects. Never free them while rollback is possible.

@@ -2,6 +2,8 @@ extends Node3D
 const Lake=preload("res://world/lake_stage.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
 const Egress=preload("res://mechanics/lake_fauna_egress_3d.gd")
+const ItemBirth=preload("res://mechanics/lake_item_birth_3d.gd")
+var item_birth=ItemBirth.new()
 const Clone=preload("res://mechanics/luna_clone.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const MEADOW_GATE:=Vector2(1160,335)
@@ -25,7 +27,7 @@ var births:Dictionary={}
 var label:Label3D
 var rng:=RandomNumberGenerator.new()
 func setup(owner:Node3D):
-	world=owner;meadow=owner.stage
+	world=owner;meadow=owner.stage;item_birth.setup(self)
 	cave=Lake.new();cave.name="DuplicationLakeWorld";world.add_child(cave);cave.setup(world.camera)
 	label=Label3D.new();label.name="ContextualGate";label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=34;label.pixel_size=.005;label.outline_size=7;label.modulate=Color("#eaf9ff");add_child(label);label.hide()
 	rng.seed=23847
@@ -141,7 +143,7 @@ func _density()->float:
 		if is_instance_valid(c) and not c.portal_in_transit and c.region=="DUPLICATION_LAKE":amount+=pow(c.body_size,1.35)
 	for b in world.gameplay.foxes.values():
 		if is_instance_valid(b) and b.position.x>20. and not b.stored and not b.portal_pending():amount+=pow(b.size_current,1.35)
-	return amount
+	return amount+item_birth.density()
 # The existing independent CharacterBody registry is shared by lake
 # copies and genuine interrupted-portal doubles. No new player, inventory
 # or visual-only identity is introduced. Capacity remains bounded.
@@ -193,7 +195,7 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	# The factory copies the actual parameter record, not a transient
 	# rendering/resize lease of its parent. Preflight that newborn capsule.
 	var birth_size:=float(b.record.get_parameter("size"))
-	if not is_finite(birth_size) or birth_size<=0. or fauna_count>=MAX_FAUNA or _density()+pow(birth_size,1.35)>DENSITY_BUDGET:return false
+	if not is_finite(birth_size) or birth_size<=0. or fauna_count+item_birth.live_copies()>=MAX_FAUNA or _density()+pow(birth_size,1.35)>DENSITY_BUDGET:return false
 	var p:=_candidate(b.position,birth_size,b.shape_at(birth_size))
 	if p.is_empty():
 		# A blocked shore is not a birth. Retry bounded planning shortly,
@@ -261,3 +263,4 @@ func tick(real_dt:float,pace:=1.):
 		if is_instance_valid(b) and not b.stored and not b.portal_pending() and not b.in_stasis() and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
 			if _copy_fauna(b):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[b.entity_id]=COPY_INTERVAL;return
+	item_birth.tick()

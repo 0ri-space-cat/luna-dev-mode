@@ -6,6 +6,7 @@ extends RefCounted
 const Recipe=preload("res://mechanics/alchemy_recipes_3d.gd")
 const Dose=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
 const Store=preload("res://shell/profile_store_3d.gd")
+const LakeBirth=preload("res://mechanics/lake_item_receipts_3d.gd")
 const Remote=preload("res://mechanics/remote_printer_state_3d.gd")
 const AUTHORED_FOOD_IDS:=["DONUT","PIZZA","SUSHI","CUPCAKE","CAKE","BURGER"]
 const MAX_PORTABLE_ITEMS:=60
@@ -21,7 +22,7 @@ static func _brew_number(id:String)->int:
  if not suffix.is_valid_int():return -1
  var n:=suffix.to_int()
  return n if n>0 and n<=MAX_SERIAL and str(n)==suffix else -1
-static func _valid_id(id:String,serial:int,remote:Dictionary)->bool:return id in AUTHORED_FOOD_IDS or id=="HEALTH_POTION" or (_brew_number(id)>0 and _brew_number(id)<=serial) or not Remote.kind_for(id,remote).is_empty()
+static func _valid_id(id:String,serial:int,remote:Dictionary,lake:Dictionary)->bool:return id in AUTHORED_FOOD_IDS or id=="HEALTH_POTION" or (_brew_number(id)>0 and _brew_number(id)<=serial) or not Remote.kind_for(id,remote).is_empty() or not LakeBirth.receipt(id,lake).is_empty()
 
 static func plan(game:Node,raw:Dictionary)->Dictionary:
  var snapshot:Variant=raw.get("pockets");var alchemy:Variant=raw.get("extensions",{}).get("alchemy")
@@ -31,16 +32,21 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
  var serial:=int(alchemy.serial);var learned:Dictionary=alchemy.learned
  var remote:Variant=raw.get("extensions",{}).get("remote_printer",{})
  if not Remote.valid(remote,learned):return {}
+ var lake:Variant=raw.get("extensions",{}).get("lake_items",{})
+ if not LakeBirth.valid(lake,remote,alchemy):return {}
  if learned.size()>serial or not learned.keys().all(func(k):return k is String and k in Recipe.LIVE and learned[k] is bool and learned[k]):return {}
  var p:Node=game.pockets;var rows:Dictionary={};var order:Array[String]=[]
  for row in snapshot.items:
-  if not row is Dictionary or not row.get("id") is String or rows.has(row.id) or not _valid_id(row.id,serial,remote) or not row.get("kind") is String or not row.get("effects") is Array or not row.get("edible") is bool or not Dose.whole_in_range(row.get("portions"),0,16) or not Dose.whole_in_range(row.get("slot"),-1,snapshot.slots.size()-1):return {}
+  if not row is Dictionary or not row.get("id") is String or rows.has(row.id) or not _valid_id(row.id,serial,remote,lake) or not row.get("kind") is String or not row.get("effects") is Array or not row.get("edible") is bool or not Dose.whole_in_range(row.get("portions"),0,16) or not Dose.whole_in_range(row.get("slot"),-1,snapshot.slots.size()-1):return {}
   var id:String=row.id;var kind:String=row.kind;var effects:Array=row.effects
   if not p._supports(kind,effects):return {}
   var size:Variant=row.get("size",1.)
   if not p.valid_food_size(size) or kind!="food" and float(size)!=1.:return {}
   var printed:=Remote.kind_for(id,remote)
-  if id in AUTHORED_FOOD_IDS or printed==Remote.DONUT:
+  var copied:=LakeBirth.receipt(id,lake)
+  if not copied.is_empty():
+   if not LakeBirth.row_valid(id,row,lake):return {}
+  elif id in AUTHORED_FOOD_IDS or printed==Remote.DONUT:
    if kind!="food":return {}
   else:
    if kind!="drink" or row.edible!=true:return {}
@@ -55,14 +61,14 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
    var copy:=effect.duplicate(true)
    if copy.has("value"):copy.value=int(copy.value)
    normalized.append(copy)
-  rows[id]={"size":float(size),"kind":kind,"effects":normalized,"edible":row.edible,"portions":int(row.portions),"row":row,"remote_print":printed};order.append(id)
+  rows[id]={"size":float(size),"kind":kind,"effects":normalized,"edible":row.edible,"portions":int(row.portions),"row":row,"remote_print":printed,"lake_birth":id if not copied.is_empty() else ""};order.append(id)
  for i in snapshot.slots.size():
   var id:Variant=snapshot.slots[i]
   if not id is String or (id!="" and (not rows.has(id) or int(rows[id].row.slot)!=i)):return {}
  var progress:Variant=snapshot.get("progress",{"consumed":0,"last_consumed":""})
  if not progress is Dictionary or progress.size()!=2 or not Dose.whole_in_range(progress.get("consumed"),0,MAX_SERIAL) or not progress.get("last_consumed") is String:return {}
- if (int(progress.consumed)==0 and not progress.last_consumed.is_empty()) or (int(progress.consumed)>0 and not _valid_id(progress.last_consumed,serial,remote)):return {}
- return {"rows":rows,"order":order,"learned":learned.duplicate(true),"serial":serial,"rng":alchemy.rng.to_int(),"remote":remote.duplicate(true),"progress":{"consumed":int(progress.consumed),"last_consumed":progress.last_consumed}}
+ if (int(progress.consumed)==0 and not progress.last_consumed.is_empty()) or (int(progress.consumed)>0 and not _valid_id(progress.last_consumed,serial,remote,lake)):return {}
+ return {"rows":rows,"order":order,"learned":learned.duplicate(true),"serial":serial,"rng":alchemy.rng.to_int(),"remote":remote.duplicate(true),"lake":lake.duplicate(true),"progress":{"consumed":int(progress.consumed),"last_consumed":progress.last_consumed}}
 
 static func rebuild_staging(game:Node,prepared:Dictionary)->bool:
  if not game.get_meta(&"profile_import_staging",false) or prepared.is_empty():return false
@@ -88,10 +94,12 @@ static func rebuild_staging(game:Node,prepared:Dictionary)->bool:
   if not p.create_consumable(id,data.kind,data.effects,i,Vector3.INF,maxi(1,data.portions)):return false
   var actual:Dictionary=p.records[id];actual.edible=data.edible;actual.portions=data.portions
   if not str(data.remote_print).is_empty():actual.remote_print=data.remote_print
+  if not str(data.lake_birth).is_empty():actual.lake_birth=data.lake_birth
   if data.kind=="food" and not p.install_food_size(actual,float(data.size)):return false
   data.row.instance=str(actual.body.get_instance_id());data.row.model=str(actual.model.get_instance_id())
  a.learned=prepared.learned.duplicate(true);a.serial=prepared.serial;a.rng.state=prepared.rng
  game.remote_printer.apply_snapshot(prepared.remote)
+ game.world.lake.item_birth.apply_snapshot(prepared.lake)
  p._sync()
  return true
 
@@ -99,4 +107,4 @@ static func finish_staging(game:Node,prepared:Dictionary)->bool:
  if not game.get_meta(&"profile_import_staging",false) or prepared.is_empty():return false
  var p:Node=game.pockets;var a:Node=game.alchemy
  p.consumed=prepared.progress.consumed;p.last_consumed=prepared.progress.last_consumed
- return p.records.keys()==prepared.order and a.serial==prepared.serial and a.rng.state==prepared.rng and _same(a.learned,prepared.learned) and _same(game.remote_printer.snapshot(),prepared.remote) and p.consumed==prepared.progress.consumed and p.last_consumed==prepared.progress.last_consumed
+ return p.records.keys()==prepared.order and a.serial==prepared.serial and a.rng.state==prepared.rng and _same(a.learned,prepared.learned) and _same(game.remote_printer.snapshot(),prepared.remote) and _same(game.world.lake.item_birth.snapshot(),prepared.lake) and p.consumed==prepared.progress.consumed and p.last_consumed==prepared.progress.last_consumed
