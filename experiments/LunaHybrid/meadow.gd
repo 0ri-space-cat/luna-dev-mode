@@ -22,6 +22,7 @@ var maples:Dictionary={}
 var shell_host:Node
 @export var developer_demo:=true
 @export var meadow_cat_enabled:=false
+@export var kitten_family:=false
 var profile_staging:=false
 var player_outside:=false
 var stage:Node3D
@@ -87,6 +88,7 @@ func _refresh_underlayer_actors(dt:float,force:=false):
 
 
 func _ready():
+	if kitten_family:meadow_cat_enabled=true
 	magic_landed.connect(_wind_magic_landed)
 	magic_landed.connect(_element_magic_landed)
 	_setup_actions()

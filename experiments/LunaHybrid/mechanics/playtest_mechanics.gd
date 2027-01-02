@@ -225,6 +225,16 @@ func setup(owner:Node3D):
 			if is_instance_valid(cat):
 				module_bank.seed_authored_cat(cat)
 				break
+		if world.kitten_family:
+			for pattern in FoxBody.Cat.COATS.size():
+				for attempt in 16:
+					var a:=PI*(.12+pattern*.5+attempt*.125)
+					var pos:Vector3=world.start_pos+Vector3(cos(a),0.,sin(a))*1.96
+					var kitten:=spawn_fox(pos,{"size":FoxBody.Cat.BIRTH_SIZE},FoxBody.COLOR_ORIGINAL,-1.,"cat")
+					if is_instance_valid(kitten):
+						kitten.set_cat_coat(pattern)
+						module_bank.seed_authored_cat(kitten)
+						break
 	for id:String in foxes:
 		var actual:RigidBody3D=foxes[id]
 		profile_authored_fauna[id]=actual.species
@@ -620,6 +630,7 @@ func copy_entity(id:String):
 		var new_body:=spawn_fox(target,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue,b.species)
 		if is_instance_valid(new_body):
 			new_body.hp=b.hp
+			if b.species=="cat":new_body.set_cat_coat(b.cat_coat)
 			# Ordinary successful editor Copy is a distinct physical provenance.
 			new_body.set_meta(&"profile_spawn_origin","hack_copy")
 			new_body.set_meta(&"profile_spawn_parent",b.entity_id)

@@ -228,7 +228,7 @@ func _ready() -> void:
 	_parameters.add_theme_constant_override("separation",8)
 	specimen.add_child(_parameters)
 	_size_slider = _parameter("Размер",.5,2.0)
-	_size_slider.value_changed.connect(func(_value: float): _layout_portrait())
+	_size_slider.value_changed.connect(_resize_preview)
 	_speed_slider = _parameter("Скорость",0.0,5.0)
 
 	_colors_header = HBoxContainer.new()
@@ -590,11 +590,17 @@ func _refresh_palette(colors: Array) -> void:
 	_palette.max_value = colors.size()-1
 
 
+func _resize_preview(_value:float) -> void:
+	if _selected.get("id")=="cat" and is_instance_valid(_palette):
+		_select_color(int(_palette.value))
+	else:
+		_layout_portrait()
+
 func _select_color(index: int) -> void:
 	var colors: Array = _selected.get("colors",[])
 	var value: Dictionary = colors[index] if index >= 0 and index < colors.size() else {}
 	_color = str(value.get("id",""))
-	var variant := value.get("portrait") as Texture2D
+	var variant := value.get("small_portrait" if _size_slider.value<.8 and value.has("small_portrait") else "portrait") as Texture2D
 	_portrait.texture = variant if variant != null else _selected.get("portrait") as Texture2D
 	_apply_coat_preview(value)
 	_layout_portrait()
@@ -624,7 +630,8 @@ func _layout_portrait() -> void:
 func _apply_coat_preview(value: Dictionary) -> void:
 	var mask := _selected.get("coat_mask") as Texture2D
 	_portrait.material = null
-	if mask == null or value.get("id", "original") == "original":return
+	if _size_slider.value<.8 and value.has("small_mask"):mask=value.small_mask
+	if mask == null or value.has("pattern") or value.get("id", "original") == "original":return
 	var coat := ShaderMaterial.new()
 	coat.shader = PIGMENT
 	coat.set_shader_parameter("pigment_mask",mask)

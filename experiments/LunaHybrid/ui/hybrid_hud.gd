@@ -230,7 +230,7 @@ func open_bestiary()->void:
 			seen[id]=true
 			var spec:Dictionary=body.target_schema()
 			var portrait_path:="res://fauna/"+id+"-portrait.png"
-			if ResourceLoader.exists(portrait_path):spec["portrait"]=_hybrid_portrait(id).get("art")
+			if ResourceLoader.exists(portrait_path):spec["portrait"]=_hybrid_portrait(body.portrait_key()).get("art")
 			rows.append({"id":id,"label":spec.get("title","Существо"),"encountered":true,"portrait":spec.get("portrait"),"description":spec.get("subtitle",""),"traits":[]})
 	if is_instance_valid(mechanics):mechanics.show_tool(world.player.global_position+world.girl.global_basis.z)
 	close_hack();close_remote();bestiary.present(rows,false)
@@ -312,7 +312,11 @@ func show_remote(entity_id: String, title: String, art: Texture2D=null, mask: Te
 	# Native 3D portraits and masks are exact model renders, not substitutes
 	# using the wrong species. Legacy fox art remains only as fallback.
 	if paint_kind in ["fox","turtle","axolotl","cat"]:
-		var native:=_hybrid_portrait(paint_kind)
+		var key:=paint_kind
+		var game:Node=get_parent().get("gameplay")
+		if paint_kind=="cat" and is_instance_valid(game) and game.foxes.has(entity_id):
+			key=game.foxes[entity_id].portrait_key()
+		var native:=_hybrid_portrait(key)
 		if native.has("art"):
 			art=native.art;mask=native.mask
 			paint_kind="hybrid_"+paint_kind

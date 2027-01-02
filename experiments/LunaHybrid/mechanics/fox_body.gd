@@ -4,6 +4,7 @@ extends RigidBody3D
 ## force; the model animates measured displacement instead of moving a sprite.
 const Creature=preload("res://fauna/creature.gd")
 const Fox = preload("res://fox/fox.gd")
+const Kitten=preload("res://cat/kitten_3d.gd")
 const Cat=preload("res://cat/sdf_cat.gd")
 const Params = preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const Record = preload("res://scripts/core/entity_record.gd")
@@ -14,6 +15,14 @@ const BASE_SCALE:=.82
 const COLOR_ORIGINAL:=Color("#ffdba8")
 var entity_id:="MEADOWS_FOX"
 var species:="fox"
+var cat_coat:=0
+func portrait_key()->String:
+	return Cat.portrait_id(size_current,cat_coat) if species=="cat" else species
+func set_cat_coat(pattern:int):
+	if species!="cat" or pattern<0 or pattern>=Cat.COATS.size():return
+	cat_coat=pattern
+	model.proportions(size_current,cat_coat)
+
 var species_label:="Лиса"
 var original_color:=COLOR_ORIGINAL
 var brain:Node3D
@@ -183,6 +192,9 @@ func _write_size(value:float):
 	collider.position.y=shape.height*.5+.013
 	model.scale=Vector3.ONE*(display_scale_for(species)*value)
 	size_current=value
+	if species=="cat":
+		species_label="Котёнок" if value<.8 else "Котик"
+		model.proportions(value,cat_coat)
 func can_place(point:Vector3,value:float)->bool:
 	if not point.is_finite() or not is_inside_tree():return false
 	var shape:=shape_at(value)
@@ -267,7 +279,7 @@ func target_schema()->Dictionary:
 			fields.append(field)
 		tabs[tab]=fields
 	var result:Dictionary={"title":species_label,"subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":not record.has_enabled_ability_instance("NINE_LIVES"),"omit_empty_tabs":true}
-	var path:="res://fauna/"+species+"-portrait.png"
+	var path:="res://fauna/"+portrait_key()+"-portrait.png"
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result
 func apply_changes(changes:Dictionary)->bool:
@@ -492,6 +504,7 @@ func _physics_process(real_dt:float):
 		elif life_suspended_remaining<=dt:resume_suspended_life()
 		else:life_suspended_remaining-=dt
 	phase_time+=dt
+	if species=="cat" and size_goal<1.:Kitten.grow(self,dt)
 	pursuit.social_shove_cooldown=maxf(0.,pursuit.social_shove_cooldown-dt)
 	music_sleep_remaining=maxf(0.,music_sleep_remaining-dt)
 	voluntary_nap_remaining=maxf(0.,voluntary_nap_remaining-dt)
@@ -546,6 +559,9 @@ func _physics_process(real_dt:float):
 		elif (has_meta("alchemy_wet_active") or pursuit.garden_calm()) and (social=="RAGE" or mode in ["CHASE","ATTACK"]):pursuit.clear()
 		elif social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
 			desired=pursuit.alchemy_social(social,dt,speed)
+		elif mode=="WANDER" and species=="cat" and size_current<1. and is_instance_valid(brain) and "foxes" in get_parent():
+			pursuit.clear()
+			desired=Kitten.steer(self,dt,speed)
 		elif mode=="WANDER":
 			pursuit.clear()
 			wander_timer-=dt

@@ -6,7 +6,7 @@ const Props=preload("res://ui/meadows_slice/meadow_scanner_properties.gd")
 const ModuleHistory=preload("res://mechanics/temporal_modules_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
 const Fox=preload("res://mechanics/fox_body.gd")
-const FORMS={"fox":{"label":"Лиса","speed":1.25,"size":1.,"original":Color("#ffdba8")},"turtle":{"label":"Черепаха","speed":.62,"size":.8,"original":Color("#acc17a")},"axolotl":{"label":"Аксолотль","speed":.86,"size":1.,"original":Color("#f8b4ce"),"description":"Водяное существо с мягкими жабрами и хвостом."},"cat":{"label":"Котик","speed":.95,"size":1.,"original":Color("#f18130"),"description":"Трёхцветный луговой котик."}}
+const FORMS={"fox":{"label":"Лиса","speed":1.25,"size":1.,"original":Color("#ffdba8")},"turtle":{"label":"Черепаха","speed":.62,"size":.8,"original":Color("#acc17a")},"axolotl":{"label":"Аксолотль","speed":.86,"size":1.,"original":Color("#f8b4ce"),"description":"Водяное существо с мягкими жабрами и хвостом."},"cat":{"label":"Котик","speed":.95,"size":1.,"original":Color("#f18130"),"description":"Луговой кот. Маленькие котята подрастают и становятся самостоятельнее."}}
 const LIMIT=32
 var game:Node
 var bank:RefCounted
@@ -47,10 +47,23 @@ func forms()->Array[Dictionary]:
 		if art.is_empty():continue
 		var f:Dictionary=FORMS[id]
 		var colors:Array=[{"id":"original","label":"Исходный","tint":f.original,"hue":-1.}]
+		if id=="cat":
+			colors[0].label=Fox.Cat.COATS[0].label
+			for i in range(1,Fox.Cat.COATS.size()):
+				var base:Dictionary=Fox.Cat.COATS[i]
+				colors.append({"id":"coat_%d"%i,"label":base.label,"tint":base.tint,"hue":-1.,"pattern":i})
 		var names=["Коралловый","Персиковый","Золотой","Мятный","Бирюзовый","Небесный","Синий","Лиловый","Розовый"]
 		for i in names.size():
 			var hue:=float(i)/names.size()
 			colors.append({"id":"hue_%d"%i,"label":names[i],"tint":Color.from_hsv(hue,.56,.94),"hue":hue})
+		if id=="cat":
+			for value:Dictionary in colors:
+				var pattern:int=value.get("pattern",0)
+				var large:Dictionary=game.hud._hybrid_portrait(Fox.Cat.portrait_id(1.,pattern))
+				var small:Dictionary=game.hud._hybrid_portrait(Fox.Cat.portrait_id(Fox.Cat.BIRTH_SIZE,pattern))
+				value["portrait"]=large.art
+				value["small_portrait"]=small.art
+				value["small_mask"]=small.mask
 		result.append({"id":id,"label":f.label,"group":"Луговая фауна","studied":true,"available":true,"slots":4,"default_size":f.size,"default_speed":f.speed,"portrait":art.art,"coat_mask":art.mask,"colors":colors,"description":f.get("description","")})
 	return result
 func _bank_rows()->Array[Dictionary]:
@@ -138,6 +151,7 @@ func tick(dt:float):
 	if not _safe(data.point,data.id,data.size) or bank.catalog_selection(tokens)!=data.selected:return
 	var body:RigidBody3D=game.spawn_fox(data.point,{"size":data.size,"speed":data.speed},data.coat.tint,data.coat.hue,data.id)
 	if not is_instance_valid(body):return
+	if data.id=="cat":body.set_cat_coat(data.coat.get("pattern",0))
 	_install_body=body;_install_selected=data.selected
 	var installed:bool=bank.catalog_install(body,data.selected)
 	_install_body=null;_install_selected={}

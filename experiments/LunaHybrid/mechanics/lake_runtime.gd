@@ -211,6 +211,7 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	else:newborn=world.gameplay.spawn_fox(p.birth,b.record.parameters.duplicate(true),b.paint_color,b.remote_hue)
 	world.stage=previous
 	if not is_instance_valid(newborn):return false
+	if species=="cat":newborn.set_cat_coat(b.cat_coat)
 	newborn.hp=b.hp;fauna_count+=1
 	# Physical birth provenance is committed only after the actual Lake
 	# duplication succeeds, never inferred from a similar-looking creature.

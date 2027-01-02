@@ -20,7 +20,7 @@ func _custody()->bool:
 	return game.active_tool=="scanner" and game.tool_is_carried("scanner") and game.eyes_open() and not game.portals.player_transit.active()
 func open_target(body:RigidBody3D)->bool:
 	if not _custody() or game.modal() or game.get_tree().paused or not _valid(body) or not game._near(body):return false
-	var native:Dictionary=game.hud._hybrid_portrait(body.species)
+	var native:Dictionary=game.hud._hybrid_portrait(body.portrait_key())
 	if native.is_empty():return false
 	game.cancel_pointer();game.magic_held=false;game.click_goal=Vector3.INF;game.show_tool(body.global_position+Vector3.UP*.4)
 	target=body;stage_id=game.world.stage.get_instance_id();former_hud=game.hud.hud.visible
@@ -46,7 +46,7 @@ func _rows(data:Dictionary,side:int)->Array[Dictionary]:
 func _present():
 	if not _valid(target):return
 	offered=[{},{}]
-	var art:Dictionary=game.hud._hybrid_portrait(target.species)
+	var art:Dictionary=game.hud._hybrid_portrait(target.portrait_key())
 	panel.present(target.entity_id,target.species_label,art.get("art"),_rows(bank.instances(target),0),_rows(bank.stock(),1),art.get("mask"),target.paint_color,target.remote_hue>=0.)
 func _move(id:String,ability:String,side:int):
 	if not is_instance_valid(target) or target.entity_id!=id or not offered[side].has(ability) or not can_transfer(target):return

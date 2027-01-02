@@ -330,6 +330,7 @@ func _extension_fingerprint()->Dictionary:
 
 func _fauna_snapshot(b:RigidBody3D)->Dictionary:
 	var row:Dictionary={"instance":str(b.get_instance_id()),"catalog_printed":bool(b.get_meta(&"catalog_printed",false)),"spawn_origin":str(b.get_meta(&"profile_spawn_origin","")),"spawn_parent":str(b.get_meta(&"profile_spawn_parent","")),"lake_copy_index":int(b.get_meta(&"profile_lake_copy_index",0)),"model_style":int(b.model.body_variant) if b.species=="fox" else -1,"face_style":int(b.model.face_variant) if b.species=="fox" else -1,"species":b.species,"position":vec(b.global_position),"velocity":vec(b.sim_velocity()),"angular":vec(b.sim_angular_velocity()),"yaw":b.model.rotation.y,"parameters":_params(b),"components":b.record.get_components(),"roles":b.record.get_stored_roles(),"tags":b.record.get_tags(),"size":b.size_current,"goal":b.size_goal,"spring":b.size_velocity,"hp":b.hp,"stored":b.stored,"color":b.paint_color.to_html(),"hue":b.remote_hue,"phase":b.phase,"phase_time":b.phase_time,"wander_dir":vec(b.wander_dir),"wander_timer":b.wander_timer,"rng":str(b.rng.state),"grace":b._portal_grace,"comic_grace":b.comic_nudge_grace,"attack_cycle":b.pursuit.snapshot()}
+	if b.species=="cat" and b.cat_coat!=0:row["cat_coat"]=b.cat_coat
 	if b.life_suspended_remaining>0.:row.life_suspended=b.life_suspended_remaining
 	return row
 
@@ -881,6 +882,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		# absent catalog form is validated against the independent schema,
 		# not against an invented RID or a hidden substitute physical body.
 		if not state.instance is String or not state.instance.is_valid_int():return _fail("identity")
+		if state.has("cat_coat") and (state.species!="cat" or not bound(state.cat_coat,0.,Fox.Cat.COATS.size()-1.) or floorf(state.cat_coat)!=state.cat_coat):return _fail("cat_coat")
 		if is_instance_valid(b) and (state.instance!=str(b.get_instance_id()) or state.species!=b.species or not _same_spawn_origin(b,state)):return _fail("identity")
 		var record:RefCounted=b.record if is_instance_valid(b) else _catalog_defaults(id,state.species)
 		var registry:RefCounted=b.parameters if is_instance_valid(b) else Params.new()
@@ -1007,6 +1009,7 @@ func _apply(plan:Dictionary):
 		_rigid_pose(b,at,Vector3.ZERO,vel,ang);b.previous=at
 		if b.time_pace<=0.:StopMotion.restore_stopped(b,read_vec(state.velocity),read_vec(state.angular),not b.stored)
 		elif not b.stored:b._world_restore_pending={"position":at,"velocity":vel,"angular":ang};b.sleeping=false
+		if b.species=="cat":b.set_cat_coat(int(state.get("cat_coat",0)))
 		b.phase=float(state.phase);b.phase_time=float(state.phase_time);b.wander_dir=read_vec(state.wander_dir);b.wander_timer=float(state.wander_timer);b.rng.state=str(state.rng).to_int()
 		b._portal_grace=float(state.grace);b.comic_nudge_grace=float(state.comic_grace);b.model.rotation.y=float(state.yaw);b.model.reset_motion()
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
@@ -1114,6 +1117,7 @@ func _rollback_structure(tx:Dictionary):
 		b.size_goal=float(s.goal);b.size_velocity=float(s.spring);b._write_size(float(s.size))
 		b.set_time_pace(float(old.pace));b.gravity_multiplier=float(old.gravity);b._sync_physics()
 		_rigid_pose(b,read_vec(s.position),Vector3.ZERO,Vector3.ZERO,Vector3.ZERO);b.previous=old.previous;b.sleeping=old.sleeping
+		if b.species=="cat":b.set_cat_coat(int(s.get("cat_coat",0)))
 		b.phase=float(s.phase);b.phase_time=float(s.phase_time);b.wander_dir=read_vec(s.wander_dir);b.wander_timer=float(s.wander_timer);b.rng.state=str(s.rng).to_int()
 		b._portal_grace=float(s.grace);b.comic_nudge_grace=float(s.comic_grace);b.model.rotation.y=float(s.yaw);b.model.reset_motion()
 		b.pursuit.restore(s.get("attack_cycle",{"phase":"","remaining":0.}));b.paint_color=Color.html(s.color);b.color_from=old.color_from;b.color_progress=old.color_progress;b.remote_hue=float(s.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
@@ -1175,6 +1179,7 @@ func _matches(plan:Dictionary)->bool:
 		if _canon(b.record.get_components())!=_canon(s.components) or _canon(b.record.get_stored_roles())!=_canon(s.roles) or _canon(b.record.get_tags())!=_canon(s.tags) or _canon(b.pursuit.snapshot())!=_canon(s.get("attack_cycle",{"phase":"","remaining":0.})):return false
 		if b.species=="fox" and (b.model.body_variant!=int(s.model_style) or b.model.face_variant!=int(s.face_style)):return false
 		if not is_equal_approx(b.time_pace,float(raw.clock.effective)*_tempo_factor(actual_statuses.rows,id)):return false
+		if b.species=="cat" and b.cat_coat!=int(s.get("cat_coat",0)):return false
 		if b.paint_color!=Color.html(s.color) or absf(b.remote_hue-float(s.hue))>.001 or absf(b.size_goal-float(s.goal))>.001 or absf(b.size_velocity-float(s.spring))>.001 or absf(wrapf(b.model.rotation.y-float(s.yaw),-PI,PI))>.01 or (b.sim_angular_velocity()).distance_to(read_vec(s.angular))>.02:return false
 		var shape:CapsuleShape3D=b.shape_at(float(s.size))
 		if absf(b.collider.shape.radius-shape.radius)>.001 or absf(b.collider.shape.height-shape.height)>.001:return false

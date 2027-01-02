@@ -28,10 +28,11 @@ func _dispose():
   sandbox.queue_free()
  sandbox=null;staging_world=null;staging_game=null
 
-func _construct(source:Node,authored_cat:Variant=null)->bool:
+func _construct(source:Node,authored_cat:Variant=null,family:=false)->bool:
  if not is_instance_valid(source) or not is_instance_valid(source.world) or source.world.profile_staging:return false
  # Non-disk callers keep the source variant; disk staging always passes
  # the validated saved flag (including false for a legacy profile).
+ if authored_cat==null:family=source.world.kitten_family
  var cat_enabled:bool=source.world.meadow_cat_enabled if authored_cat==null else bool(authored_cat)
  sandbox=SubViewport.new();sandbox.name="IsolatedProfileStaging"
  sandbox.size=Vector2i(1280,720);sandbox.world_3d=World3D.new();sandbox.world_2d=World2D.new()
@@ -40,10 +41,10 @@ func _construct(source:Node,authored_cat:Variant=null)->bool:
  sandbox.gui_disable_input=true
  add_child(sandbox)
  if is_instance_valid(source.world.shell_host):
-  var session:Control=Session.instantiate();session.profile_staging=true;session.developer_demo=source.world.developer_demo;session.meadow_cat_enabled=cat_enabled
+  var session:Control=Session.instantiate();session.profile_staging=true;session.developer_demo=source.world.developer_demo;session.meadow_cat_enabled=cat_enabled;session.kitten_family=family
   sandbox.add_child(session);staging_world=session.world
  else:
-  staging_world=Meadow.instantiate();staging_world.profile_staging=true;staging_world.developer_demo=source.world.developer_demo;staging_world.meadow_cat_enabled=cat_enabled
+  staging_world=Meadow.instantiate();staging_world.profile_staging=true;staging_world.developer_demo=source.world.developer_demo;staging_world.meadow_cat_enabled=cat_enabled;staging_world.kitten_family=family
   sandbox.add_child(staging_world)
  staging_game=staging_world.gameplay
  if not is_instance_valid(staging_game) or staging_game==source:return false
@@ -85,7 +86,7 @@ func _prepare_region(payload:Dictionary,source:Node)->bool:
 func _try_validate(source:Node,payload:Dictionary)->bool:
  last_rejection=""
  var profile:=Profile.new()
- if not _construct(source,bool(payload.get("authored_cat",false))):last_rejection="staging_construction";_dispose();return false
+ if not _construct(source,bool(payload.get("authored_cat",false)),bool(payload.get("kitten_family",false))):last_rejection="staging_construction";_dispose();return false
  staging_started.emit()
  # Actual mechanics establish support in the new physics space, never
  # teleport or fake ground contact. The live world keeps its own inputs.

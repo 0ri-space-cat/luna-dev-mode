@@ -13,6 +13,8 @@ jobs:
         include:
           - case: portraits
             script: kitten_portraits_3d.gd
+          - case: family
+            script: kitten_family_3d.gd
     steps:
       - uses: actions/checkout@v4
         with:

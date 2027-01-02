@@ -14,6 +14,7 @@ class PointerFrame extends SubViewportContainer:
 @export var preferences_path:=Prefs.PATH
 @export var developer_demo:=true
 @export var meadow_cat_enabled:=false
+@export var kitten_family:=false
 signal display_mode_changed(mode:String)
 var profile_staging:=false
 var world:Node3D
@@ -68,8 +69,9 @@ func _ready():
 	_layout()
 	# Explicit developer launch switch. A staged profile always follows its own
 	# saved variant and ignores this live launch switch.
+	if not profile_staging and OS.get_cmdline_user_args().has("--kittens"):kitten_family=true
 	if not profile_staging and OS.get_cmdline_user_args().has("--meadow-cat"):meadow_cat_enabled=true
-	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.developer_demo=developer_demo;world.meadow_cat_enabled=meadow_cat_enabled;world.process_mode=Node.PROCESS_MODE_PAUSABLE
+	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.developer_demo=developer_demo;world.meadow_cat_enabled=meadow_cat_enabled;world.kitten_family=kitten_family;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
 	frame_runtime.setup(self)
 	alpha.setup(self)
