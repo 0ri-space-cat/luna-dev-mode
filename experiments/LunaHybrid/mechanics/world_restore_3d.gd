@@ -681,7 +681,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
 	var current_address:String=history.address(w.player.global_position)
 	var target_address:Variant=raw.get("region")
-	if raw.has("body_control"):return _fail("private_body_control_restore_not_integrated")
+	if raw.has("body_control") and (not portable_profile or not g.get_meta(&"private_luna_control_import",false)):return _fail("private_body_control_restore_not_integrated")
 	if raw.is_empty() or raw.get("version")!=1 or target_address not in ["MEADOWS","DUPLICATION_LAKE"] or (target_address!=current_address and (portable_profile or not cross_address)) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink") or raw.has("profile_scripts"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
@@ -861,7 +861,12 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var planned:Array[Dictionary]=[]
 	g.alchemy.supports.append_geometry(raw.get("alchemy_supports",[]),planned)
 	var p:=read_vec(player.position)
-	if not p.is_finite() or history.address(p)!=raw.region:return _fail("player_region")
+	var original_region:Variant=raw.region
+	if raw.has("body_control"):
+		if not ControlProfile.valid(raw.body_control,player,raw.get("profile_clones",{}),raw.region):return _fail("body_control_schema")
+		if raw.get("temporary_statuses",{}).has(PLAYER_STATUS_KEY):return _fail("private_body_control_status_not_integrated")
+		original_region=raw.body_control.rows.LUNA.region
+	if not p.is_finite() or history.address(p)!=original_region:return _fail("player_region")
 	var factor:float=float(player.size)*w.BASE_SCALE/1.05
 	if not luna_motion_plan.is_empty() and not luna_motion_plan.grounded:
 		# Airborne history has no supporting floor-contact tolerance: probe
@@ -1140,7 +1145,7 @@ func _matches(plan:Dictionary)->bool:
 	if not plan.portals.is_empty() and not PortalHistory.matches(g.portals,plan.portals):return false
 	if not plan.maples.is_empty() and not MapleHistory.matches(w,plan.maples):return false
 	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty() and not LunaMotion.matches(w,plan.luna_motion.pose):return false
-	if history.address(w.player.global_position)!=raw.region or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
+	if history.address(w.player.global_position)!=raw.get("body_control",{}).get("rows",{}).get("LUNA",{}).get("region",raw.region) or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()) or _canon(raw.get("console_state",{}))!=_canon(g.notebook.terminal.snapshot()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false

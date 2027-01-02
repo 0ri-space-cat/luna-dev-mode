@@ -38,6 +38,7 @@ static func valid(data:Variant,player:Dictionary,clone_state:Dictionary,active_r
 			var at:=CloneProfile.vec(player.get("position"))
 			if not at.is_finite() or row.region!=_address(at) or not _eq(row.health,player.get("health")) or not _eq(row.max_health,player.get("max_health",100.)) or not _eq(row.sprint,player.get("sprint")) or not _eq(row.air,player.get("air")):return false
 		else:
+			if not clone_state.rows[id] is Dictionary:return false
 			var native:Dictionary=clone_state.rows[id]
 			if row.ai!=native.get("ai") or row.epoch!=native.get("epoch") or row.region!=native.get("region"):return false
 	for id:String in data.rows:
@@ -103,3 +104,46 @@ static func verifies(state:Variant,mark:Variant,original:CharacterBody3D,instanc
 	if not state is Dictionary or not mark is Array or mark.size()!=2 or not mark[0] is Dictionary or mark[1]!=_fingerprint(state):return false
 	var receipt:Dictionary=instances.duplicate(true);receipt[ORIGINAL]=str(original.get_instance_id())
 	return JSON.stringify(receipt,"",true,true)==JSON.stringify(mark[0],"",true,true)
+
+# Disk imports use a fresh isolated staging game; no live profile can turn
+# on experimental body control. The caller has already checked native clone
+# geometry, the exact roster and canonical player state in the core.
+static func install_staged(world:Node3D,state:Dictionary)->bool:
+	var game:Node=world.gameplay
+	if not game.get_meta(&"profile_import_staging",false) or not game.get_meta(&"private_luna_control_import",false) or world.lake.control_foundation!=null:return false
+	var registry:=Registry.new()
+	if not registry.setup(world):return false
+	world.lake.control_foundation=registry;registry.selection_enabled=true
+	var plan:=prepare(world,state)
+	if plan.is_empty():return false
+	return install_members(world,plan)
+# Restore only after every target native body is allocated and validated.
+# Physical poses belong to the separate canonical core and clone rows.
+static func install_members(world:Node3D,plan:Dictionary)->bool:
+	var registry:RefCounted=world.lake.control_foundation
+	if registry==null or plan.is_empty():return false
+	var state:Dictionary=plan.state
+	for id:String in state.rows:
+		var b:CharacterBody3D=plan.bodies[id]
+		var local_state:RefCounted=world.body_state_for(b)
+		var row:Dictionary=state.rows[id]
+		if registry.body(id)!=b or local_state==null:return false
+		local_state.health=float(row.health);local_state.max_health=float(row.max_health)
+		local_state.sprint=float(row.sprint);local_state.air=float(row.air);local_state.body_history_epoch=int(row.epoch)
+		if id==ORIGINAL:
+			registry.original_ai=row.ai;registry.original_source=row.source
+		else:
+			# Exact already-restored clone action, momentum and age must
+			# not be reset by the interactive authorization transition.
+			b.ai_enabled=row.ai;b.control_source=row.source
+	var game:Node=world.gameplay
+	var target:CharacterBody3D=plan.bodies[state.active]
+	if world.player!=target:
+		game._retire_held();game.held_name=""
+		if not world.rebind_private_control(target):return false
+		registry.active_id=state.active
+		game.self_hack.rebind_native()
+		game.eyes.release(true)
+		game.camera_runtime.return_to_luna()
+		game._ensure_held()
+	return registry.active_id==state.active and world.player==target and _fingerprint(capture(world))==_fingerprint(state)

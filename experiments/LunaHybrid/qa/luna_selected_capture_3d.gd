@@ -4,7 +4,10 @@ extends SceneTree
 const Meadow=preload("res://meadow.tscn")
 const Session=preload("res://shell/session_3d.tscn")
 const Lake=preload("res://world/lake_stage.gd")
-const Control=preload("res://mechanics/luna_control_profile_3d.gd")
+const Profile=preload("res://shell/profile_checkpoint_3d.gd")
+const StageBuilder=preload("res://shell/profile_stage_builder_3d.gd")
+const Store=preload("res://shell/profile_store_3d.gd")
+const ControlProfile=preload("res://mechanics/luna_control_profile_3d.gd")
 const Motion=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const Registry=preload("res://mechanics/luna_control_registry_3d.gd")
 var w:Node;var g:Node;var host:Node;var hz:=60;var out:=""
@@ -127,13 +130,45 @@ func run():
  assert(Motion.identity(w,a)==motion_a.identity and Motion.identity(w,original)==motion_o.identity)
  assert(w.player==a and w.canonical_luna==original and w.collider==a.collider)
  var control:Dictionary=raw.body_control;var instances:Dictionary={a.entity_id:str(a.get_instance_id()),b.entity_id:str(b.get_instance_id())}
- var receipt:=Control.witness(w)
- assert(Control.verifies(control,receipt,original,instances))
+ var receipt:=ControlProfile.witness(w)
+ assert(ControlProfile.verifies(control,receipt,original,instances))
  var forged:Dictionary=control.duplicate(true);forged.active="foreign"
- assert(not Control.valid(forged,raw.player,raw.profile_clones,raw.region) and not Control.verifies(forged,receipt,original,instances))
+ assert(not ControlProfile.valid(forged,raw.player,raw.profile_clones,raw.region) and not ControlProfile.verifies(forged,receipt,original,instances))
  forged=control.duplicate(true);forged.rows[a.entity_id].health=0.
- assert(not Control.valid(forged,raw.player,raw.profile_clones,raw.region))
- assert(Control.legacy(raw.player,raw.profile_clones).active=="LUNA")
+ assert(not ControlProfile.valid(forged,raw.player,raw.profile_clones,raw.region))
+ assert(ControlProfile.legacy(raw.player,raw.profile_clones).active=="LUNA")
  assert(w.player==a and original.get_rid()==rid0 and a.get_rid()==rid1 and b.get_rid()==rid2)
- print("PASS actual canonical capture with active copy, distinct pose identities, immutable control witness, rejects foreign/dead active rows")
+
+ var builder:=StageBuilder.new();root.add_child(builder)
+ var store:=Store.new()
+ var path:="user://private_body_control_%s.json"%hz
+ for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
+ var witnessed:Dictionary={}
+ builder.staging_restored.connect(func():
+  var sw:Node=builder.staging_world
+  var reg:RefCounted=sw.lake.control_foundation
+  witnessed["active"]=reg.active_id
+  witnessed["canonical_rid"]=sw.canonical_luna.get_rid()
+  witnessed["active_rid"]=sw.player.get_rid()
+  witnessed["canonical_hp"]=sw.canonical_luna_state.health
+  witnessed["active_hp"]=sw.gameplay.health
+  witnessed["distinct"]=sw.player==sw.lake.clones[a.entity_id] and sw.player!=sw.canonical_luna and sw.collider==sw.player.collider and sw.girl==sw.player.girl
+  witnessed["saved"] = ControlProfile.capture(sw)
+ )
+ assert(await builder.validate_and_save(g,store,path),builder.last_rejection)
+ var saved:Dictionary=store.read(Profile.valid_payload,path)
+ assert(not saved.is_empty() and not saved.core.player.has("instance") and saved.core.body_control.active==a.entity_id)
+ assert(witnessed.distinct and witnessed.active==a.entity_id and witnessed.canonical_rid!=rid0 and witnessed.active_rid!=rid1 and witnessed.canonical_hp==91. and witnessed.active_hp==62.)
+ assert(w.player==a and original.get_rid()==rid0 and a.get_rid()==rid1 and b.get_rid()==rid2)
+ assert(ControlProfile._fingerprint(witnessed.saved)==ControlProfile._fingerprint(saved.core.body_control))
+ # The actual core geometry preflight still rejects a valid-structure
+ # profile with the original's physical capsule overlapping the clone.
+ var overlap:Dictionary=saved.duplicate(true)
+ overlap.core.profile_clones.rows[a.entity_id].position=overlap.core.player.position.duplicate()
+ assert(Profile.valid_payload(overlap))
+ assert(not await builder._try_validate(g,overlap),builder.last_rejection)
+ assert(w.player==a and original.get_rid()==rid0 and a.get_rid()==rid1)
+ for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
+ print("PASS private canonical portable body control actual independent staging, native fresh rigs and IDs, selected HP, forged overlap refuses")
  quit(0)
+

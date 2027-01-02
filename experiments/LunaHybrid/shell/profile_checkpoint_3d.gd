@@ -13,6 +13,7 @@ const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const DoorProfile=preload("res://mechanics/profile_door_state_3d.gd")
 const PortalProfile=preload("res://mechanics/profile_portal_state_3d.gd")
+const ControlProfile=preload("res://mechanics/luna_control_profile_3d.gd")
 const CloneProfile=preload("res://mechanics/profile_clone_state_3d.gd")
 const PocketProfile=preload("res://shell/profile_pockets_3d.gd")
 const Catalog=preload("res://mechanics/catalog_runtime_3d.gd")
@@ -36,6 +37,7 @@ static func valid_payload(data:Dictionary)->bool:
  if raw.get("version")!=1 or not raw.get("player") is Dictionary or not raw.get("fauna") is Dictionary or not raw.get("artifacts") is Dictionary or not raw.get("pockets") is Dictionary or not raw.get("extensions") is Dictionary:return false
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
  if raw.player.has("instance") or not raw.pockets.get("items") is Array:return false
+ if raw.has("body_control") and not ControlProfile.valid(raw.body_control,raw.player,raw.get("profile_clones",{}),raw.region):return false
  if raw.has("profile_module_death") and not ModuleDeath.valid(raw,raw.profile_module_death):return false
  if not ConsoleState.valid(raw.get("console_state",{}),raw.fauna,raw.get("serial")) or not WandAuthority.valid(raw.get("wand_authority",{}),raw):return false
  for section:Dictionary in [raw.fauna,raw.artifacts]:
@@ -187,6 +189,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  var fresh:Dictionary=core.capture(true)
  if fresh.is_empty():return _fail("fresh_not_quiet")
  var raw:Dictionary=payload.core.duplicate(true)
+ if raw.has("body_control") and not game.get_meta(&"private_luna_control_import",false):return _fail("private_body_control_import_disabled")
  # Match authored base identities, then validate any ordinary additions
  # against the real Catalog provenance, serial and known-form contract.
  if raw.get("region")!=fresh.region:return _fail("portable_roster_or_progression")
@@ -284,6 +287,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if not _install_care_staging(game,new_care_plan):return _fail("created_care_materialization")
  if not PocketProfile.finish_staging(game,pocket_plan):return _fail("pocket_progress")
  if not CloneProfile.restore_staging(game,raw.get("profile_clones",CloneProfile.empty_state())):return _fail("clone_restore")
+ if raw.has("body_control") and not ControlProfile.install_staged(w,raw.body_control):return _fail("body_control_materialization")
  if not game.script_recovery.restore(_technical_plan(payload.technical)):return _fail("technical_history")
  if not CameraProfile.restore_staging(game,payload.get("camera",CameraProfile.default_row()),raw.region):return _fail("camera_restore")
  for id:String in game.direct_hack.discoveries:game.direct_hack.discoveries[id]=payload.get("hack_discoveries",{}).get(id,false)
