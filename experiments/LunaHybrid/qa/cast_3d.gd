@@ -39,6 +39,7 @@ func test():
 				assert(frame.save_jpg(out.path_join("frame-%04d.jpg"%(j*96+i)),.96)==OK)
 	assert(seen.size()==15)
 	await closeups(scene,out)
+	if DisplayServer.get_name()!="headless":await outfit_views(scene,out)
 	scene.free()
 	if OS.get_environment("CAST_MEADOW")=="1":await in_meadow(out)
 	print("PASS cast ",seen.keys())
@@ -99,3 +100,28 @@ func closeups(scene:Node3D,out:String):
 			sheet.blit_rect(im,Rect2i(0,180,1280,360),Vector2i(0,(index-2)*360))
 		if DisplayServer.get_name()!="headless":
 			assert(sheet.save_png(out.path_join("portraits-%d.png"%roundi(rad_to_deg(yaw))))==OK)
+
+# Check the overlap of hair, prints and sleeves during both arm swings.
+func outfit_views(scene:Node3D,out:String):
+	for index in [2,3]:
+		scene.present(index)
+		for i in scene.models.size():
+			var a=scene.models[i]
+			a.position=Vector3((i-1)*1.12,-1.23*a.rig.scale.y,0)
+		scene.camera.size=1.89
+		scene.camera.look_at_from_position(Vector3(0,0,9),Vector3.ZERO)
+		for view in ["front","left","right"]:
+			scene.show_pose(0. if view=="front" else .85,.35 if view=="left" else .85,view!="front")
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var im:=root.get_texture().get_image()
+			assert(im.save_png(out.path_join("outfit-%d-%s.png"%[index,view]))==OK)
+	var oni=scene.models[0]
+	scene.camera.size=1.04
+	oni.position=Vector3(0,-.39,0)
+	for i in 3:
+		scene.show_pose([0.,.94,PI/2][i],[.2,.36,.78][i],i!=0)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var im:=root.get_texture().get_image()
+		assert(im.save_png(out.path_join("joints-%d.png"%i))==OK)

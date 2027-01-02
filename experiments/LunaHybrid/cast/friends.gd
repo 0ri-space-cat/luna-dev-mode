@@ -1,4 +1,4 @@
-extends "res://cast/wardrobe.gd"
+extends "res://cast/prints.gd"
 
 const FRIENDS=["ori","miya","yuki","oni","toffi","leya"]
 func friend_model():
@@ -26,9 +26,7 @@ func lab():
 		mirror=s
 		stroke([[7,143,12],[15,137,10],[11,134,13],[15,131,11],[10,126,13],[3,119,14.6]],dark,.86)
 		if miya:
-			oval(13,100,12,6,6,2,"e6e2fc",.53)
-			stroke([[8,105,14.2],[15,105,13],[17,105,12]],dark,.67)
-			for i in 2:stroke([[10+i*4,106,14-i],[10+i*4,113-i*2,13-i]],["1ecbde","ffa151"][i],1.2)
+			potion_pocket(s)
 		else:
 			joint="Thigh"+side_name()
 			stroke([[12,15,7],[12,37,7.3],[12,56,6.8],[12,67,7.6]],hair,1.4)
@@ -111,7 +109,8 @@ func oni():
 	tone="ffcebf"
 	hair="386bd3"
 	dark="333051"
-	shoes(tone,tone,tone,7.,true)
+	shoes(tone,tone,tone,7.,true,true)
+	android_legs()
 	for s in [-1,1]:
 		mirror=s
 		joint="Thigh"+side_name()
@@ -119,9 +118,7 @@ func oni():
 	mirror=1
 	pullover("42a8f3","1674cc")
 	joint="Coat"
-	oval(-1,114,17,8,4,1,"7ff4ff",.36)
-	stroke([[4,113,17],[8,114,16],[10,118,15]],"7ff4ff",1.3)
-	oval(-5,115,18,1,1,.6,INK,0.)
+	cosmo_print()
 	sculpt_head()
 	oval(0,178,-7,27,25,22,hair,.79,.53,0.,36)
 	oval(0,192,-1,26,14,22,"479bf4",.54,.56,0.,32)
@@ -166,7 +163,12 @@ func toffi():
 func ori():
 	tone="fffdfa"
 	dark="284063"
-	shoes("21497c",tone,tone,8.35,true)
+	shoes("f6f7ff",tone,tone,8.35,true)
+	for side in [-1,1]:
+		mirror=side
+		joint="Thigh"+side_name()
+		oval(12,57,6.65,5.25,6.25,1.95,"8ad9ff",.45,.32)
+	mirror=1
 	pullover(tone,"a1b7d3")
 	# The tail sweeps out to one side and curls back towards the feet.
 	joint="Pelvis"
@@ -175,9 +177,7 @@ func ori():
 	tuft([[-39,72,-36,10],[-58,68,-37,8],[-70,54,-38,.06]],tone,.66)
 	tuft([[-30,71,-25,7],[-34,60,-26,5],[-33,53,-25,.06]],tone,.62)
 	joint="Coat"
-	oval(0,114,17,9.3,9.3,1.18,"79bdfa",.21)
-	tuft([[-7,117,18,1],[-3,120,18,2.4],[2,118,18,1.6],[-1,115,18,2],[-2,107,18,.1]],"83d995",0.,.32)
-	tuft([[3,119,18,1],[6,116,18,2],[4,111,18,.1]],"8ed994",0.,.34)
+	earth_print()
 	sculpt_head()
 	for s in [-1,1]:
 		mirror=s

@@ -98,3 +98,57 @@ func miya_plait():
 	oval(17,111.5,16,4.15,1.65,4.15,"ef84bb",.56)
 	tuft([[17,111,16,2],[17.5,107,17,3.8],[17,104,17,3.1],[14.5,102,17,.06]],hair)
 	joint="Head"
+
+func potion_pocket(side:int):
+	# A round flask on one side and a tall reagent vial on the other.
+	var flask:=side<0
+	var liquid:="26bce3" if flask else "f58860"
+	var ink:="433e79"
+	var x:=10.8
+	var y:=111. if flask else 114.
+	# Glass lip, neck, stopper and its tiny highlight.
+	stack(x,14,[[102,2.4],[y+2,2.4],[y+2.6,2.9],[y+4,2.9],[y+4,0]],"d5f8ff",.6)
+	stack(x,14,[[y+4,1.74],[y+6.15,2.1],[y+6.45,0]],"b56b58",.5)
+	stroke([[x-1,y+4.4,15.7],[x-1,y+5.9,15.7]],"ffd69a",.35)
+	if flask:
+		oval(x,105.5,14,5.05,5.45,3.8,"c1e6ff",.67)
+		oval(x,104,15.6,4.48,3.8,2.88,liquid,0.,.32)
+		oval(x,107,17,3.85,.85,1.46,"7eefff",0.)
+	else:
+		stack(x,14,[[102,2.65],[108,2.65],[111,2.6]],"baddef",.43)
+		oval(x,106.7,16,2.1,4.15,1.22,liquid,0.,.25)
+		oval(x,110,16.3,2,.61,1,"ffd073",0.)
+		for i in 3:stroke([[x+.85,105+i*2,17.2],[x+1.94,105+i*2,17]],ink,.23)
+	stroke([[x-1.29,108,17.3],[x-1.3,110,17],[x-1.2,y+2,16.2]],"ffffff",.39)
+	oval(x+1.2,106.6,18.48,.57,.57,.3,WHITE,0.)
+	# Curved patch pocket obscures the bottom of the flask.
+	oval(x,98,15,6.84,7.36,4.15,"e3e3ff",.63,.32)
+	stroke([[4.6,103.3,17.6],[10.8,102.2,19.05],[16.4,103.7,16.45]],ink,.56)
+	stroke([[5.1,101.9,17.7],[10.8,100.8,19.2],[16.1,102.2,16.9]],"b5b3e4",.45)
+	stroke([[5.5,102,17.15],[5.9,96,17.85],[10.5,92,17.2],[15.4,95,17.4],[16.36,102,16.5]],"7976b5",.37)
+	oval(x,98,19.2,1.15,1.17,.44,"8871cb",.25)
+
+# Rigid knee and ankle pivots share the existing walking skeleton. A thin
+# unshaded ice-blue core, cyan rim and dark housing read even at game scale.
+func android_legs():
+	for side in [-1,1]:
+		mirror=side
+		var knee:=KNEE*100.
+		var ankle:=ANKLE*100.
+		joint="Thigh"+side_name()
+		stack(12,0,[[60,0],[60,5.65],[61,6.38],[67,7.1],[76,8.3],[89,7],[92,0]],tone,.7,.42)
+		joint="Shin"+side_name()
+		stack(12,0,[[22,0],[22,4.9],[24,5.2],[36,6.78],[42,7],[48,6.54],[52.7,5.84],[53.7,5.25],[53.7,0]],tone,.7,.42)
+		for y in [knee,ankle]:
+			var r:=6.56 if y==knee else 5.36
+			oval(12,y,0,r,r,r,"436a9e",.56,.34)
+			for k in [-1,1]:
+				var h:float=y+2.85*k
+				var w:=r*.941
+				stack(12,0,[[h-1,w-.28],[h-.51,w+.21],[h+.51,w+.21],[h+1,w-.28]],"49d6ff",0.,.03)
+				stack(12,0,[[h-.37,w+.29],[h+.37,w+.29]],"d2ffff",0.,0.)
+			oval(12+r*.86,y,0,1.36,r*.74,r*.74,"294e80",.37)
+			oval(12+r*.86+1.,y,0,.81,r*.57,r*.57,"7befff",0.,0.)
+			oval(12+r*.86+1.53,y,0,.44,r*.38,r*.38,"4a80bb",0.,.13)
+			oval(12+r*.86+1.94,y,0,.18,r*.16,r*.16,"c8ffff",0.,0.)
+	mirror=1

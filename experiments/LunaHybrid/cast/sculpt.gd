@@ -97,11 +97,12 @@ func tuft(knots:Array,c,line=.57,depth=.68):
 func side_name()->String:
 	return "L" if mirror<0 else "R"
 
-func shoes(pant,shoe,sole,leg=8.5,foot=false):
+func shoes(pant,shoe,sole,leg=8.5,foot=false,feet_only=false):
 	for s in [-1,1]:
 		mirror=s
-		joint="Thigh"+side_name()
-		stack(12,0,[[11,0],[12,leg*.73],[22,leg*(.76 if foot else .92)],[38,leg],[53,leg*.87],[57,leg*.94],[62,leg*.95],[79,leg*1.16],[89,leg],[92,0]],pant,.77,.50)
+		if not feet_only:
+			joint="Thigh"+side_name()
+			stack(12,0,[[11,0],[12,leg*.73],[22,leg*(.76 if foot else .92)],[38,leg],[53,leg*.87],[57,leg*.94],[62,leg*.95],[79,leg*1.16],[89,leg],[92,0]],pant,.77,.50)
 		joint="Foot"+side_name()
 		if foot:
 			oval(12,6,5,7.4,5.9,11.2,shoe,.68,.44)
