@@ -311,7 +311,7 @@ func set_gravity_index(idx:int):
 	if active_tool=="compass":show_tool(world.player.global_position+world.girl.global_basis.z)
 func gravity_for(group:String)->float:
 	return float(GRAVITY_STRENGTHS[gravity_index]) if gravity_groups.get(group,false) and is_instance_valid(hud) and hud.tool_is_carried("compass") else 1.
-func modal()->bool:return (is_instance_valid(dialogue) and dialogue.active()) or (is_instance_valid(hud) and hud.is_modal_open())
+func modal(ignore_wheel:=false)->bool:return (is_instance_valid(dialogue) and dialogue.active()) or (is_instance_valid(hud) and hud.is_modal_open(ignore_wheel))
 func cursor_ray(screen:Vector2,mask:int=PICK_MASK)->Dictionary:
 	if not screen.is_finite():return {}
 	var p:Vector3=world.camera.project_ray_origin(screen)

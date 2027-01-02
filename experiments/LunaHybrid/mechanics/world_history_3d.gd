@@ -1,5 +1,5 @@
 extends Node
-const RiftProfile=preload("res://mechanics/rift_camera_profile_3d.gd")
+const RiftProfile=preload("res://mechanics/rift_tool_profile_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## One actual world checkpoint history for temporal mechanics. The immutable
 ## JSON payload stores world state, not a per-spell coordinate track. A process
@@ -117,7 +117,7 @@ func _capture()->Dictionary:
 	state.core_restore_ready=not core.is_empty()
 	if not core.is_empty():
 		state.core=core
-		var rift_witness:=RiftProfile.witness(gameplay,gameplay.rift_camera.snapshot())
+		var rift_witness:=RiftProfile.witness(gameplay,gameplay.rift_camera.snapshot_all())
 		if not rift_witness.is_empty():witnesses["RIFT_CAMERA"]=rift_witness
 	return {"state":state,"witnesses":witnesses}
 func observe():
@@ -231,7 +231,7 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	if decoded.core.has("temporal_modules") and not ModuleHistory.verifies(decoded.core,module_witness):
 		last_restore_rejection="module_witness";return false
 	var rift_witness:Dictionary=selected.witnesses.get("RIFT_CAMERA",{})
-	if (decoded.core.has("rift_camera") or not gameplay.rift_camera.state.is_empty()) and not RiftProfile.verifies(gameplay,decoded.core.get("rift_camera",{}),rift_witness):
+	if (not RiftProfile.normalize(decoded.core).is_empty() or not gameplay.rift_camera.states.is_empty()) and not RiftProfile.verifies(gameplay,RiftProfile.normalize(decoded.core),rift_witness):
 		last_restore_rejection="rift_camera_witness";return false
 	_active_rift_witness=rift_witness
 	_active_module_witness=module_witness
