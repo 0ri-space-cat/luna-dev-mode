@@ -10,12 +10,14 @@ const PROFILES={
 	"toffi":[[148,.2,10,9],[149,6,15,4],[153,14,19,-4],[159,19.5,21,-11],[166,21,22,-16],[177,22,20,-19],[186,21,17,-17],[193,18,12,-13],[198,11,8,-9],[200,0,0,0]]
 }
 
+var profile:Array[Vector4]=[]
+
 func cheek(x:float,y:float)->float:
-	var rows:Array=PROFILES[role]
+	var rows:Array=profile
 	for i in range(1,rows.size()):
-		var b:Array=rows[i]
+		var b:Vector4=rows[i]
 		if y>b[0]:continue
-		var a:Array=rows[i-1]
+		var a:Vector4=rows[i-1]
 		var t:=inverse_lerp(a[0],b[0],y)
 		var w:=lerpf(a[1],b[1],t)
 		var front:=lerpf(a[2],b[2],t)
@@ -27,9 +29,18 @@ func sculpt_head():
 	joint="Head"
 	var first:=verts.size()
 	const N=48
-	var rows:Array=PROFILES[role]
+	var controls:Array[Vector4]=[]
+	for p in PROFILES[role]:
+		controls.append(Vector4(p[0],p[1],p[2],p[3]))
+	# Smooth the cheek into the jaw without rounding the point of the chin.
+	for i in controls.size()-1:
+		profile.append(controls[i])
+		if i>0 and i<controls.size()-2:
+			profile.append(controls[i].cubic_interpolate(controls[i+1],controls[i-1],controls[i+2],.5))
+	profile.append(controls.back())
+	var rows:Array=profile
 	for j in rows.size():
-		var p:Array=rows[j]
+		var p:Vector4=rows[j]
 		for k in N:
 			var a:=TAU*k/N
 			verts.append(Vector3(p[1]*cos(a),p[0],.5*(p[2]+p[3]+(p[2]-p[3])*sin(a)))*.01)
@@ -110,8 +121,13 @@ func expression():
 		if not animal:
 			patch(13,163.7,2.85,1.13,"ff9b94",.31,.07)
 		if role=="miya":
-			loop(9.6,170,22.3,8.35,8.56,"343057",.79)
-			stroke([[17.8,170,22.3],[20.7,170,13],[22,170,3]],"343057",.67)
+			var rim:=[]
+			for i in 33:
+				var a:=TAU*i/32
+				var xx:=9.6+8.35*cos(a)
+				rim.append([xx,170+8.56*sin(a),22.3-.011*xx*xx])
+			stroke(rim,"343057",.71)
+			stroke([[17.8,170,18.75],[20.7,170,13],[22,170,3]],"343057",.67)
 	mirror=1
 	if role=="miya":stroke([[-1.8,171,22.3],[0,172,22.7],[1.8,171,22.3]],"343057",.9)
 	if not animal:
@@ -132,6 +148,6 @@ func expression():
 			for s in [-1,1]:
 				mirror=s
 				pen([[2.7,164.3,.18],[2.4,163.3,.56],[1.5,162.6,.15]],dark)
-				pen([[3.5,159.6,1.1],[4.,157.5,.01]],dark)
+				pen([[3.5,159.6,.88],[4.,158.0,.01]],dark)
 			mirror=1
 			pen([[-7.,160.7,.05],[-3,159.1,.76],[1,158.95,.75],[6,160.,.62],[8,162,.02]],dark)

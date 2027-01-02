@@ -26,6 +26,9 @@ func _ready():
 	if character in Builder.FRIENDS:
 		var heights:={"miya":1.02,"yuki":1.01,"leya":.985,"oni":.945,"toffi":.965,"ori":.89}
 		rig.scale=Vector3.ONE*heights[character]
+		var neck:=rig.get_bone_rest(joints.Head).origin
+		neck.y-=.04 if character in ["miya","yuki","ori"] else .021
+		rig.set_bone_pose_position(joints.Head,neck)
 		pose(0.,0.,0.)
 		return
 	rig.scale=Vector3(.86,.685,.86)
@@ -40,6 +43,9 @@ func motion_pose(phase:float,amount:float,time:float,run:float,air:float,rising:
 func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
 	if character not in ["administrator","oracle"]:
 		super(phase,amount,time,run,air,rising,feet)
+		if character in Builder.FRIENDS:
+			var pitch:=Quaternion(Vector3.RIGHT,.070)
+			rig.set_bone_pose_rotation(joints.Head,rig.get_bone_pose_rotation(joints.Head)*pitch)
 		if joints.has("HemFront"):
 			# The shared skirt follows the foremost knee, not either leg alone.
 			var left:=rig.get_bone_pose_rotation(joints.ThighL).get_euler().x
