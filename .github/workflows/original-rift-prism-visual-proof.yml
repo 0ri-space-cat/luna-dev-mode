@@ -1,0 +1,128 @@
+name: Original F6 authored Meadow Prism rift reference
+on: [push]
+jobs:
+  original:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: game
+      - run: |
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a /tmp/Godot_v4.8-stable_linux.x86_64" | sha256sum -c
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb xauth libgl1-mesa-dri
+      - name: Original actual native scene
+        working-directory: game
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          XDG_DATA_HOME: /tmp/original-f6-rift
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/original-proof"
+          cat > tests/canonical_original_rift_prism_reference.gd <<'GD'
+          extends SceneTree
+          const Session=preload("res://scenes/meadows/meadow_session.tscn")
+          const Travel=preload("res://scripts/meadows/meadow_travel.gd")
+          const Rift=preload("res://scripts/meadows/meadow_rift.gd")
+          const Region="ET_MEADOWS_ART_TEST"
+          const ID="MEADOW_PLAYTEST_RIFT"
+          var w:Node
+          func _initialize():call_deferred("_test")
+          func frames(t:float):
+           for i in ceili(t*30.):await physics_frame
+           await process_frame
+          func mouse(p:Vector2,down:bool):
+           var e:=InputEventMouseButton.new()
+           e.position=p;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=down
+           w._input(e)
+          func aim(p:Vector2):
+           var e:=InputEventMouseMotion.new()
+           e.position=p;e.button_mask=MOUSE_BUTTON_MASK_LEFT
+           w._input(e)
+          func shot(name:String):
+           await RenderingServer.frame_post_draw
+           var out:=OS.get_environment("GITHUB_WORKSPACE")+"/original-proof/"+name+".png"
+           assert(root.get_texture().get_image().save_png(out)==OK)
+          func _test():
+           Engine.physics_ticks_per_second=30
+           root.size=Vector2i(1280,720)
+           var host:=Session.instantiate()
+           host.profile_path="user://canonical_rift_prism_reference.json"
+           root.add_child(host);current_scene=host
+           await frames(.4)
+           w=host.world
+           assert(w.rift.geometry.has(ID))
+           assert(w.rift.geometry[ID].point==Vector2(530,440))
+           if w.actor.location_id!=Region:assert(Travel.move_to_address(w,w.actor,Region))
+           assert(Travel._place(w,w.actor,Vector2(480,440),0.,Region))
+           w.actor.velocity=Vector2.ZERO;w.actor._impulse_velocity=Vector2.ZERO
+           w.cam.position_smoothing_enabled=false
+           await frames(.3);w.cam.force_update_scroll()
+           assert(w.hud.activate_tool("prism"))
+           await frames(.1);await shot("01-F6-authored-rift")
+           var p:Vector2=w.get_viewport().get_canvas_transform()*Vector2(530,440)
+           mouse(w.hud.tool_center(),true);assert(not w._drag_id.is_empty())
+           aim(p)
+           await frames(.95)
+           assert(w.rift.contaminated("prism",true))
+           await shot("02-F6-real-prism-dip")
+           mouse(p,false);await frames(.12)
+           assert(w._drag_id.is_empty() and w.tool_is_carried("prism"))
+           var k:String=Rift.tool_key("prism")
+           var phase:=0
+           var zoom:float=w._prism_zoom_target
+           for i in 30*20:
+            await frames(1./30.)
+            var row:Dictionary=w.rift.states.get(k,{})
+            var seq:Dictionary=row.get("sequence",{})
+            if phase==5 and seq.is_empty():break
+            if seq.is_empty() or int(seq.step)<=phase:continue
+            phase=int(seq.step)
+            assert(w._prism_zoom_target==zoom)
+            if phase%2==1:
+             assert(absf(float(row.delay)-.5)<.055)
+             assert(w.rift.prism_scene_center().is_finite())
+             await frames(.10)
+             await shot("03-F6-actual-held-phase-%d"%phase)
+            else:assert(float(row.delay)>=.51 and float(row.delay)<=.82)
+            print("F6 Prism phase ",phase)
+           assert(phase==5 and w._prism_zoom_target==zoom)
+           assert(Travel._place(w,w.actor,Vector2(1020,350),0.,Region))
+           w.actor.velocity=Vector2.ZERO;w.actor._impulse_velocity=Vector2.ZERO
+           await frames(.4);w.cam.force_update_scroll()
+           var rune:Node2D=w._prism_inscriptions.get_node("EastLedge")
+           assert(rune.parameter_id=="IS_ALIVE")
+           var drop:=Vector2.INF
+           for radius:float in [40.,55.,70.]:
+            for i in 16:
+             var angle:=float(i)*TAU/16.
+             var point:Vector2=w.actor.position+Vector2(cos(angle),sin(angle))*radius
+             var screen:Vector2=w.get_viewport().get_canvas_transform()*point
+             var address:Vector3=w._tool_floor_address("prism",screen)
+             if not address.is_finite():continue
+             if preload("res://scripts/skeleton/elevation_body_2d.gd").segment_clears_walls(Vector3(address.x,address.y,address.z+16.),rune.sight_point(),w._walls):
+              drop=screen;break
+            if drop.is_finite():break
+           assert(drop.is_finite())
+           mouse(w.hud.tool_center(),true);aim(drop);await frames(.2);mouse(drop,false);await frames(1.0)
+           assert(not w.tool_is_carried("prism"))
+           for i in 30*12:
+            await frames(1./30.)
+            if rune._rift_active and rune.visible and not w._prism_glass.visible:break
+           assert(rune._rift_active and rune.visible and not w._prism_glass.visible)
+           await shot("04-F6-real-dropped-prism-optical-rune")
+           print("PASS original F6 ordinary Meadow rift real Prism dip, three held optical pulses and actual grounded EastLedge rune")
+           quit()
+          GD
+          /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$GITHUB_WORKSPACE/original-proof/import.log" 2>&1
+          set -o pipefail
+          timeout 1200 xvfb-run -a -s '-screen 0 1600x1000x24' /tmp/Godot_v4.8-stable_linux.x86_64 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --script res://tests/canonical_original_rift_prism_reference.gd 2>&1 | tee "$GITHUB_WORKSPACE/original-proof/reference.log"
+          grep -q '^PASS original F6' "$GITHUB_WORKSPACE/original-proof/reference.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed' "$GITHUB_WORKSPACE/original-proof/reference.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-F6-rift-prism
+          path: original-proof
