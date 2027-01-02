@@ -311,6 +311,8 @@ func _extension_fingerprint()->Dictionary:
 	if is_instance_valid(g.remote_printer):
 		var printer:Dictionary=g.remote_printer.snapshot()
 		if not printer.is_empty():out.remote_printer=printer
+	var lake_items:Dictionary=w.lake.item_birth.snapshot()
+	if not lake_items.is_empty():out.lake_items=lake_items
 	if "alchemy" in g and is_instance_valid(g.alchemy):
 		out.alchemy={"learned":g.alchemy.learned.duplicate(true),"serial":g.alchemy.serial,"initial_bound":g.alchemy.initial_bound,"rng":str(g.alchemy.rng.state)}
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
@@ -559,6 +561,8 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 		expected.erase("alchemy");current.erase("alchemy")
 		if _canon(expected.get("remote_printer",{}))!=_canon(pocket_lifetime.get("remote",{})):return false
 		expected.erase("remote_printer");current.erase("remote_printer")
+		if _canon(expected.get("lake_items",{}))!=_canon(pocket_lifetime.get("lake_items",{})):return false
+		expected.erase("lake_items");current.erase("lake_items")
 	if historical and not history._active_catalog_witness.is_empty():
 		if not CatalogHistory.verifies(raw,history._active_catalog_witness):return false
 		expected.erase("catalog");current.erase("catalog")

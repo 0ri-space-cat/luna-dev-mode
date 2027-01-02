@@ -2,6 +2,8 @@ extends Node3D
 const Lake=preload("res://world/lake_stage.gd")
 const Stage=preload("res://world/hybrid_stage.gd")
 const Egress=preload("res://mechanics/lake_fauna_egress_3d.gd")
+const ItemBirth=preload("res://mechanics/lake_item_birth_3d.gd")
+var item_birth=ItemBirth.new()
 const Clone=preload("res://mechanics/luna_clone.gd")
 const Params=preload("res://scripts/skeleton/entity_parameters_2d.gd")
 const MEADOW_GATE:=Vector2(1160,335)
@@ -25,7 +27,7 @@ var births:Dictionary={}
 var label:Label3D
 var rng:=RandomNumberGenerator.new()
 func setup(owner:Node3D):
-	world=owner;meadow=owner.stage
+	world=owner;meadow=owner.stage;item_birth.setup(self)
 	cave=Lake.new();cave.name="DuplicationLakeWorld";world.add_child(cave);cave.setup(world.camera)
 	label=Label3D.new();label.name="ContextualGate";label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=34;label.pixel_size=.005;label.outline_size=7;label.modulate=Color("#eaf9ff");add_child(label);label.hide()
 	rng.seed=23847
@@ -135,19 +137,20 @@ func _candidate(source:Vector3,size_value:float,fauna_shape:CapsuleShape3D=null)
 		if not world.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty():continue
 		return {"birth":birth,"exit":exit}
 	return {}
+func _density_cost(value:float)->float:return clampf(pow(maxf(.1,value),1.35),.30,DENSITY_BUDGET)
 func _density()->float:
-	var amount:float=pow(world.physical_size,1.35) if inside else 0.
+	var amount:float=_density_cost(world.physical_size) if inside else 0.
 	for c in clones.values():
-		if is_instance_valid(c) and not c.portal_in_transit and c.region=="DUPLICATION_LAKE":amount+=pow(c.body_size,1.35)
+		if is_instance_valid(c) and not c.portal_in_transit and c.region=="DUPLICATION_LAKE":amount+=_density_cost(c.body_size)
 	for b in world.gameplay.foxes.values():
-		if is_instance_valid(b) and b.position.x>20. and not b.stored and not b.portal_pending():amount+=pow(b.size_current,1.35)
-	return amount
+		if is_instance_valid(b) and b.position.x>20. and not b.stored and not b.portal_pending():amount+=_density_cost(b.size_current)
+	return amount+item_birth.density()
 # The existing independent CharacterBody registry is shared by lake
 # copies and genuine interrupted-portal doubles. No new player, inventory
 # or visual-only identity is introduced. Capacity remains bounded.
 func spawn_portal_clone(at:Vector3,size_value:float,outgoing:Vector3,yaw:float,source:Vector3,stage:Node3D)->Node3D:
 	if stage not in [meadow,cave] or not at.is_finite() or not outgoing.is_finite() or not is_finite(yaw) or size_value<.55 or size_value>1.55 or clones.size()>=MAX_LUNA:return null
-	if stage==cave and _density()+pow(size_value,1.35)>DENSITY_BUDGET:return null
+	if stage==cave and _density()+_density_cost(size_value)>DENSITY_BUDGET:return null
 	if not stage.is_walkable(at) or stage.in_water(at):return null
 	var pair:Node=world.gameplay.portals
 	var shape:=CapsuleShape3D.new();shape.radius=.21*.70/1.05*size_value;shape.height=1.42*.70/1.05*size_value
@@ -178,7 +181,7 @@ func spawn_portal_clone(at:Vector3,size_value:float,outgoing:Vector3,yaw:float,s
 	return b
 
 func _copy_luna(source:Node3D,id:String,size_value:float)->bool:
-	if clones.size()>=MAX_LUNA or _density()+pow(size_value,1.35)>DENSITY_BUDGET:return false
+	if clones.size()>=MAX_LUNA or _density()+_density_cost(size_value)>DENSITY_BUDGET:return false
 	var p:=_candidate(source.position,size_value)
 	if p.is_empty():return false
 	serial+=1
@@ -193,7 +196,7 @@ func _copy_fauna(b:RigidBody3D)->bool:
 	# The factory copies the actual parameter record, not a transient
 	# rendering/resize lease of its parent. Preflight that newborn capsule.
 	var birth_size:=float(b.record.get_parameter("size"))
-	if not is_finite(birth_size) or birth_size<=0. or fauna_count>=MAX_FAUNA or _density()+pow(birth_size,1.35)>DENSITY_BUDGET:return false
+	if not is_finite(birth_size) or birth_size<=0. or fauna_count>=MAX_FAUNA or item_birth.live_fauna_copies()+item_birth.live_copies()>=MAX_FAUNA or _density()+_density_cost(birth_size)>DENSITY_BUDGET:return false
 	var p:=_candidate(b.position,birth_size,b.shape_at(birth_size))
 	if p.is_empty():
 		# A blocked shore is not a birth. Retry bounded planning shortly,
@@ -261,3 +264,4 @@ func tick(real_dt:float,pace:=1.):
 		if is_instance_valid(b) and not b.stored and not b.portal_pending() and not b.in_stasis() and b.hp>0 and not births.has(b.entity_id) and cave.copy_water(b.position) and float(cooldowns.get(b.entity_id,0.))<=0.:
 			if _copy_fauna(b):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[b.entity_id]=COPY_INTERVAL;return
+	item_birth.tick()

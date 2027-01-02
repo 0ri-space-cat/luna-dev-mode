@@ -207,6 +207,7 @@ func restore_staging(game:Node,payload:Dictionary)->bool:
  if pocket_plan.is_empty():return _fail("portable_pockets_or_recipes")
  ext.erase("alchemy");live.erase("alchemy")
  ext.erase("remote_printer");live.erase("remote_printer")
+ ext.erase("lake_items");live.erase("lake_items")
  if not ext.get("tama") is Dictionary or not ext.tama.get("pets") is Dictionary or not live.get("tama") is Dictionary or not live.tama.get("pets") is Dictionary or not _keys(ext.tama.pets,raw.fauna):return _fail("portable_extension")
  var new_care_plan:Dictionary={}
  for id:String in catalog_plan.additions:
