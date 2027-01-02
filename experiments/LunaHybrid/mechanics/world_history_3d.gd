@@ -5,6 +5,7 @@ const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## witness is separate solely to invalidate recycled IDs and custody changes.
 ## These are observational checkpoints, not yet a full save/restore contract.
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
+const ControlProfile=preload("res://mechanics/luna_control_profile_3d.gd")
 const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const ModuleHistory=preload("res://mechanics/temporal_modules_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
@@ -26,6 +27,8 @@ var restore_core:RefCounted
 var last_restore_rejection:=""
 var _active_maple_witness:Dictionary={}
 var _active_luna_witness:Array=[]
+var _active_control_witness:Array=[]
+var _active_clone_motion_witness:Array=[]
 var _active_pocket_witness:Array=[]
 var _active_lake_fauna_witness:Array=[]
 var _active_catalog_witness:Array=[]
@@ -51,27 +54,29 @@ func _permanent_ground(b:Node3D)->bool:
 	return not hit.is_empty() and hit.collider is StaticBody3D and not hit.collider.has_meta("temporary_alchemy_support") and (hit.normal as Vector3).y>=cos(world.player.floor_max_angle) and not stage.in_water(hit.position) and absf(float(hit.position.y)-p.y)<=.15
 func _body_snapshot(b:Node3D,id:String)->Dictionary:
 	var rigid:=b is RigidBody3D
-	var player:bool=b==world.player
+	var player:bool=b==world.canonical_luna
+	var active:bool=b==world.player
+	var hero:bool=player or not rigid
 	var stored:bool=not player and rigid and b.stored
-	var transit:bool=(world.player_outside or gameplay.portals.player_transit.active()) if player else b.portal_pending() if rigid else b.portal_in_transit
+	var transit:bool=(world.player_outside or gameplay.portals.player_transit.active()) if active else world.canonical_luna_state.passive_portal_in_transit if player else b.portal_pending() if rigid else b.portal_in_transit
 	# A reserved cursor body is not an available past pose for local Echo.
 	if is_instance_valid(gameplay.direct_hack) and gameplay.direct_hack.dragging_subject(b):transit=true
-	if player and (gameplay.ride.busy() or gameplay.hand_carry.busy() or gameplay.door_runtime.busy() or gameplay.camera_runtime.released_luna):transit=true
-	if (player and (world.window_slide.active() or world.magnetic_slide.active())) or (not player and not rigid and b.window_slide.active()) or (rigid and (not b.window_brace.is_zero_approx() or b.window_knockdown.active())):transit=true
-	var alive:bool=gameplay.health>0. if player else bool(b.get_parameter("alive")) if rigid else true
+	if active and (gameplay.ride.busy() or gameplay.hand_carry.busy() or gameplay.door_runtime.busy() or gameplay.camera_runtime.released_luna):transit=true
+	if (hero and (world.body_state_for(b).window_slide.active() or world.body_state_for(b).magnetic_slide.active())) or (rigid and (not b.window_brace.is_zero_approx() or b.window_knockdown.active())):transit=true
+	var alive:bool=world.body_state_for(b).health>0. if hero else bool(b.get_parameter("alive"))
 	var v:Vector3=b.sim_velocity() if rigid else b.velocity
 	var state:Dictionary={"id":id,"position":_v(b.global_position),"address":address(b.global_position),"stored":stored,"alive":alive,"transit":transit,"grounded":not stored and not transit and absf(v.y)<.65 and _permanent_ground(b),"velocity":_v(v)}
 	if player:
-		state.merge({"kind":"player","size":world.physical_size,"health":gameplay.health,"max_health":gameplay.max_health,"mana":gameplay.mana,"stamina":gameplay.stamina,"speed":gameplay.luna_speed,"gravity":gameplay.luna_gravity})
+		state.merge({"kind":"player","size":world.canonical_luna_state.physical_size,"health":world.canonical_luna_state.health,"max_health":world.canonical_luna_state.max_health,"mana":gameplay.mana,"stamina":gameplay.stamina,"speed":world.canonical_luna_state.speed,"gravity":world.canonical_luna_state.gravity_scale})
 	elif rigid:
 		state.merge({"kind":b.species,"parameters":b.record.parameters.duplicate(true),"size":b.size_current,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"health":b.hp,"held":b.held,"color":b.paint_color.to_html(),"hue":b.remote_hue,"frozen":b.frozen,"burned":b.burned,"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"angular_velocity":_v(b.sim_angular_velocity()),"stasis_angular_velocity":_v(b.stasis_angular_velocity),"rng_state":str(b.rng.state),"wander_timer":b.wander_timer,"wander_direction":_v(b.wander_dir)})
 	else:
 		state.merge({"kind":"luna_clone","size":b.body_size,"size_goal":b.size_goal,"size_velocity":b.size_velocity,"speed":b.speed,"gravity":b.gravity_scale_value,"ai":b.ai_enabled,"age":b.age,"action":b.action,"roaming_goal":_v(b.roaming_goal),"birth_exit":_v(b.birth_exit),"stasis":b.magic_stasis_remaining,"stasis_velocity":_v(b.stasis_velocity),"color":b.visual_color.to_html(),"recolor_strength":b.color_strength,"rng_state":str(b.rng.state)})
 	return state
 func _capture()->Dictionary:
-	var entities:Array[Dictionary]=[_body_snapshot(world.player,"LUNA")]
+	var entities:Array[Dictionary]=[_body_snapshot(world.canonical_luna,"LUNA")]
 	var witnesses:Dictionary={}
-	if entities[0].alive and not entities[0].transit and world.player.visible:witnesses["LUNA"]=[world.player.get_instance_id(),entities[0].address,world.reset_count,branch]
+	if entities[0].alive and not entities[0].transit and world.canonical_luna.visible:witnesses["LUNA"]=[world.canonical_luna.get_instance_id(),entities[0].address,world.reset_count,branch]
 	for registry:Dictionary in [gameplay.foxes,world.lake.clones]:
 		for id:String in registry:
 			var b:Node3D=registry[id]
@@ -101,8 +106,14 @@ func _capture()->Dictionary:
 	if not lake_fauna_witness.is_empty():witnesses["LAKE_FAUNA"]=lake_fauna_witness
 	var pocket_witness:=PocketHistory.witness(gameplay.pockets)
 	if not pocket_witness.is_empty():witnesses["POCKET_LIFETIME"]=pocket_witness
-	var luna_motion_witness:=LunaMotion.witness(world)
+	var luna_motion_witness:=LunaMotion.witness(world,world.canonical_luna)
 	if not luna_motion_witness.is_empty():witnesses["LUNA_MOTION"]=luna_motion_witness
+	var control_witness:=ControlProfile.witness(world)
+	if not control_witness.is_empty():
+		witnesses["LUNA_CONTROL"]=control_witness
+		if world.player!=world.canonical_luna:
+			var selected_pose:=LunaMotion.witness(world,world.player)
+			if not selected_pose.is_empty():witnesses["LUNA_SELECTED_MOTION"]=selected_pose
 	var maple_witnesses:=MapleHistory.witnesses(world)
 	for id:String in maple_witnesses:witnesses["MAPLE:"+id]=maple_witnesses[id]
 	var mouths:Array=[]
@@ -152,7 +163,7 @@ func echo_position(b:Node3D,seconds:float)->Vector3:
 	if not is_instance_valid(b) or not is_finite(seconds) or seconds<=0. or seconds>60. or now<seconds:return Vector3.INF
 	var desired:=now-seconds
 	var previous:=now
-	var player:bool=b==world.player
+	var player:bool=b==world.canonical_luna
 	var id:String="LUNA" if player else b.entity_id
 	var expected:Array=[b.get_instance_id(),address(b.global_position),world.reset_count,branch] if player else [b.get_instance_id(),address(b.global_position),b.local_history_epoch]
 	for i in range(_records.size()-1,-1,-1):
@@ -213,6 +224,12 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	var luna_witness:Array=selected.witnesses.get("LUNA_MOTION",[])
 	if decoded.core.has("temporal_luna_motion") and not LunaMotion.verifies(decoded.core.temporal_luna_motion,luna_witness):
 		last_restore_rejection="luna_motion_witness";return false
+	var control_witness:Array=selected.witnesses.get("LUNA_CONTROL",[])
+	var selected_motion:Array=selected.witnesses.get("LUNA_SELECTED_MOTION",[])
+	if decoded.core.has("body_control") and not ControlProfile.verifies(decoded.core.body_control,control_witness,world.canonical_luna,clones):
+		last_restore_rejection="body_control_witness";return false
+	if decoded.core.has("temporal_selected_motion") and not LunaMotion.verifies(decoded.core.temporal_selected_motion,selected_motion):
+		last_restore_rejection="selected_motion_witness";return false
 	var pocket_witness:Array=selected.witnesses.get("POCKET_LIFETIME",[])
 	if decoded.core.has("temporal_pockets") and not PocketHistory.verifies(decoded.core.pockets,decoded.core.temporal_pockets,pocket_witness):
 		last_restore_rejection="pocket_witness";return false
@@ -225,12 +242,13 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	var module_witness:Array=selected.witnesses.get("MODULE_CUSTODY",[])
 	if decoded.core.has("temporal_modules") and not ModuleHistory.verifies(decoded.core,module_witness):
 		last_restore_rejection="module_witness";return false
+	_active_control_witness=control_witness;_active_clone_motion_witness=selected_motion
 	_active_module_witness=module_witness
 	_active_catalog_witness=catalog_witness
 	_active_lake_fauna_witness=lake_fauna_witness
 	_active_maple_witness=maple_witness;_active_luna_witness=luna_witness;_active_pocket_witness=pocket_witness
 	var restored:bool=restore_core.restore(decoded.core,false,true)
-	_active_maple_witness={};_active_luna_witness=[];_active_pocket_witness=[];_active_lake_fauna_witness=[];_active_catalog_witness=[];_active_module_witness=[]
+	_active_control_witness=[];_active_clone_motion_witness=[];_active_maple_witness={};_active_luna_witness=[];_active_pocket_witness=[];_active_lake_fauna_witness=[];_active_catalog_witness=[];_active_module_witness=[]
 	if not restored:
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are

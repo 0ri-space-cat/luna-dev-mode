@@ -580,7 +580,7 @@ func _finish_frame(dt:float):
 	if is_instance_valid(daylight):daylight.present(dt)
 	if is_instance_valid(gameplay):
 		if is_instance_valid(gameplay.time_forward):gameplay.time_forward.finish_tick(dt,_forward_before,_forward_region)
-		if not is_instance_valid(lake) or lake.control_foundation==null or not lake.control_foundation.selection_enabled:gameplay.world_history.observe()
+		gameplay.world_history.observe()
 	_refresh_underlayer_actors(dt)
 	_update_camera(dt)
 

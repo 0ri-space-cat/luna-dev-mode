@@ -119,7 +119,7 @@ static func install_staged(world:Node3D,state:Dictionary)->bool:
 	return install_members(world,plan)
 # Restore only after every target native body is allocated and validated.
 # Physical poses belong to the separate canonical core and clone rows.
-static func install_members(world:Node3D,plan:Dictionary)->bool:
+static func install_members(world:Node3D,plan:Dictionary,verify_capture:=true)->bool:
 	var registry:RefCounted=world.lake.control_foundation
 	if registry==null or plan.is_empty():return false
 	var state:Dictionary=plan.state
@@ -146,4 +146,4 @@ static func install_members(world:Node3D,plan:Dictionary)->bool:
 		game.eyes.release(true)
 		game.camera_runtime.return_to_luna()
 		game._ensure_held()
-	return registry.active_id==state.active and world.player==target and _fingerprint(capture(world))==_fingerprint(state)
+	return registry.active_id==state.active and world.player==target and (not verify_capture or _fingerprint(capture(world))==_fingerprint(state))

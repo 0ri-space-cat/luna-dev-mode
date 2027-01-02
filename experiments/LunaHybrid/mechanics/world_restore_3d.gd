@@ -441,11 +441,19 @@ func capture(portable_profile:=false)->Dictionary:
 		if stamp.is_empty():return {}
 		saved.profile_stamp=stamp
 	if w.lake.control_foundation!=null and w.lake.control_foundation.selection_enabled:
+		if saved.temporary_statuses.has(PLAYER_STATUS_KEY):return {}
 		var controls:=ControlProfile.capture(w)
 		var clone_rows:Dictionary=saved.get("profile_clones",saved.get("temporal_clones",CloneHistory.empty_state()).state)
 		if not ControlProfile.valid(controls,player,clone_rows,saved.region):return {}
 		saved.body_control=controls
+		if not portable_profile and w.player!=w.canonical_luna:
+			var selected_pose:=LunaMotion.capture(w,w.player)
+			if selected_pose.is_empty():return {}
+			saved.temporal_selected_motion=selected_pose
 	return saved
+
+func _clone_motion_fields(row:Dictionary,control:Dictionary)->Dictionary:
+	return {"position":row.position,"velocity":row.velocity,"yaw":row.yaw,"size":row.size,"size_goal":row.goal,"size_velocity":row.spring,"phase":row.phase,"amount":row.amount,"sprint":control.sprint,"air":control.air}
 
 func _numbers(row:Dictionary,keys:Array)->bool:
 	for k in keys:
@@ -681,12 +689,15 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
 	var current_address:String=history.address(w.player.global_position)
 	var target_address:Variant=raw.get("region")
-	if raw.has("body_control") and (not portable_profile or not g.get_meta(&"private_luna_control_import",false)):return _fail("private_body_control_restore_not_integrated")
+	if raw.has("body_control"):
+		if portable_profile and not g.get_meta(&"private_luna_control_import",false):return _fail("private_body_control_import_disabled")
+		if not portable_profile and (w.lake.control_foundation==null or not w.lake.control_foundation.selection_enabled):return _fail("private_body_control_restore_disabled")
+	elif not portable_profile and w.lake.control_foundation!=null and w.lake.control_foundation.selection_enabled:return _fail("body_control_missing")
 	if raw.is_empty() or raw.get("version")!=1 or target_address not in ["MEADOWS","DUPLICATION_LAKE"] or (target_address!=current_address and (portable_profile or not cross_address)) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink") or raw.has("profile_scripts"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
 		if not raw[key] is Dictionary:return _fail("schema")
-	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_pockets") or raw.has("temporal_lake_fauna") or raw.has("temporal_catalog") or raw.has("temporal_modules")):return _fail("temporal_history_not_portable")
+	if portable_profile and (raw.has("temporal_clones") or raw.has("temporal_doors") or raw.has("temporal_portals") or raw.has("temporal_maples") or raw.has("temporal_luna_motion") or raw.has("temporal_selected_motion") or raw.has("temporal_pockets") or raw.has("temporal_lake_fauna") or raw.has("temporal_catalog") or raw.has("temporal_modules")):return _fail("temporal_history_not_portable")
 	if portable_profile and not _valid_profile_deletions(raw):return _fail("portable_authored_deletion")
 	if portable_profile and PortalProfile.plan(g,raw.get("profile_portals",PortalProfile.empty_state())).is_empty():return _fail("portable_portal_geometry")
 	var portal_plan:Dictionary={}
@@ -796,7 +807,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if not (_ordinary_catalog(id,ordinary_row,history.address(b.global_position)) and (portable_profile or not catalog_plan.is_empty() and catalog_plan.removing.has(id)) or portable_profile and _authored_profile_removal(b,id,raw) or not lake_fauna_plan.is_empty() and lake_fauna_plan.removing.has(id) and _ordinary_copy(id,_fauna_snapshot(b),history.address(b.global_position))) or (g.module_bank.phases.has(id) and not later_module_print) or b==g.capsule:return _fail("roster")
 		removing.append(id)
 	if (not creating.is_empty() or not removing.is_empty()) and (not is_instance_valid(g.catalog) or bodies.size()>g.catalog.LIMIT):return _fail("roster")
-	if player.instance!=str(w.player.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
+	if player.instance!=str(w.canonical_luna.get_instance_id()) or raw.wand_duplicate!=g.wands.duplicate_exists:return _fail("identity")
 	if not _compatible_extensions(raw,creating,removing,historical):return _fail("unsupported_extension_change")
 	var statuses:Variant=raw.get("temporary_statuses",{})
 	if not statuses is Dictionary:return _fail("status_schema")
@@ -829,7 +840,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not same_wand and (portable_profile or not historical or not g.wands.can_rewind_upgrade(raw)):return _fail("unsupported_module_or_mode_change")
 	var luna_motion_plan:Dictionary={}
 	if not portable_profile:
-		luna_motion_plan=LunaMotion.plan(w,player,raw.get("temporal_luna_motion"),historical,history._active_luna_witness)
+		luna_motion_plan=LunaMotion.plan(w,player,raw.get("temporal_luna_motion"),historical,history._active_luna_witness,w.canonical_luna)
 		if luna_motion_plan.is_empty():return _fail("temporal_luna_motion")
 	var clock:Dictionary=raw.clock
 	if not clock.has_all(["seconds","minute","rate","effective","affects_luna"]) or not clock.get("superposition",false) is bool:return _fail("clock_schema")
@@ -849,7 +860,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not portable_profile:
 		clone_plan=CloneHistory.plan(w,raw.get("temporal_clones",CloneHistory.empty_state()),raw.lake_serial,historical)
 		if clone_plan.is_empty():return _fail("temporal_clone_identity")
-	var excluded:Array[RID]=[w.player.get_rid()]
+	var excluded:Array[RID]=[w.canonical_luna.get_rid()]
 	excluded.append_array(g.alchemy.supports.rids())
 	for b:RigidBody3D in g.foxes.values():excluded.append(b.get_rid())
 	for b:Node3D in w.lake.clones.values():excluded.append(b.get_rid())
@@ -862,10 +873,24 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	g.alchemy.supports.append_geometry(raw.get("alchemy_supports",[]),planned)
 	var p:=read_vec(player.position)
 	var original_region:Variant=raw.region
+	var controls:Dictionary={};var selected_motion:Dictionary={}
 	if raw.has("body_control"):
-		if not ControlProfile.valid(raw.body_control,player,raw.get("profile_clones",{}),raw.region):return _fail("body_control_schema")
+		var clone_rows:Variant=raw.get("profile_clones",{}) if portable_profile else clone_plan.state
+		if not clone_rows is Dictionary or not ControlProfile.valid(raw.body_control,player,clone_rows,raw.region):return _fail("body_control_schema")
 		if raw.get("temporary_statuses",{}).has(PLAYER_STATUS_KEY):return _fail("private_body_control_status_not_integrated")
-		original_region=raw.body_control.rows.LUNA.region
+		controls=raw.body_control.duplicate(true);original_region=controls.rows.LUNA.region
+		if not portable_profile:
+			if historical:
+				if not ControlProfile.verifies(controls,history._active_control_witness,w.canonical_luna,clone_plan.instances):return _fail("body_control_witness")
+			elif ControlProfile._fingerprint(controls)!=ControlProfile._fingerprint(ControlProfile.capture(w)):return _fail("body_control_unwitnessed")
+			if controls.active!="LUNA":
+				var target:CharacterBody3D=w.lake.control_foundation.body(controls.active)
+				if not is_instance_valid(target):return _fail("selected_motion_identity")
+				var fields:=_clone_motion_fields(clone_rows.rows[controls.active],controls.rows[controls.active])
+				selected_motion=LunaMotion.plan(w,fields,raw.get("temporal_selected_motion"),historical,history._active_clone_motion_witness,target)
+				if selected_motion.is_empty():return _fail("selected_motion")
+			elif raw.has("temporal_selected_motion"):return _fail("selected_motion_identity")
+	elif raw.has("temporal_selected_motion"):return _fail("selected_motion_identity")
 	if not p.is_finite() or history.address(p)!=original_region:return _fail("player_region")
 	var factor:float=float(player.size)*w.BASE_SCALE/1.05
 	if not luna_motion_plan.is_empty() and not luna_motion_plan.grounded:
@@ -968,7 +993,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	# only if its physical record already exists (no hidden new instance).
 	var active:String=retained if raw.active_tool=="wand" else raw.active_tool
 	if not artifacts.has(active):return _fail("uninstantiated_active_tool")
-	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"lake_fauna":lake_fauna_plan,"catalog":catalog_plan,"modules":module_plan}
+	return {"raw":raw,"normalized":normalized,"magic":magic,"creating":creating,"removing":removing,"materialized":materialized,"pockets":pocket_plan,"clones":clone_plan,"doors":door_plan,"portals":portal_plan,"maples":maple_plan,"luna_motion":luna_motion_plan,"controls":controls,"selected_motion":selected_motion,"lake_fauna":lake_fauna_plan,"catalog":catalog_plan,"modules":module_plan}
 
 func _rigid_pose(b:RigidBody3D,at:Vector3,rotation:Vector3,v:Vector3,angular:Vector3):
 	if b.has_method("reset_rest"):b.reset_rest()
@@ -993,15 +1018,28 @@ func _apply(plan:Dictionary):
 	g.world_clock._rate=float(clock.rate);g.world_clock._superposition=bool(clock.get("superposition",false));g.world_clock._effective_rate=float(clock.effective);g.world_clock.world_seconds=float(clock.seconds);g.world_clock.day_minute=float(clock.minute);g.world_clock.affects_luna=clock.affects_luna;g.world_clock._luna_base_rate=float(clock.get("luna_base",clock.effective if clock.affects_luna else 1.))
 	g.gravity_index=int(raw.gravity_index);g.gravity_groups=raw.gravity_groups.duplicate(true);g.reverse_pull_threshold=float(raw.get("reverse_pull_threshold",3.))
 	var player:Dictionary=raw.player
-	w._write_body_size(float(player.size));w.size_goal=float(player.size_goal);w.size_velocity=float(player.size_velocity)
-	w.player.global_position=read_vec(player.position);w.player.velocity=read_vec(player.velocity);w.player.reset_physics_interpolation()
-	if not plan.luna_motion.is_empty():w.history_contact_pending=-1 if w.player.is_on_floor()==bool(plan.luna_motion.grounded) else int(plan.luna_motion.grounded)
-	w.girl.rotation.y=float(player.yaw);w.girl.reset_motion()
-	w.phase=float(player.phase);w.amount=float(player.amount);w.sprint=float(player.sprint);w.air=float(player.air)
-	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
+	var original:CharacterBody3D=w.canonical_luna
+	var native:RefCounted=w.canonical_luna_state
+	var model:Node3D=native.model_for(original)
+	var shape_node:CollisionShape3D=native.collider_for(original)
+	native.physical_size=float(player.size);native.size_goal=float(player.size_goal);native.size_velocity=float(player.size_velocity)
+	model.scale=Vector3.ONE*(w.BASE_SCALE*native.physical_size)
+	var shape:=shape_node.shape as CapsuleShape3D;shape.radius=.21*native.physical_size*w.BASE_SCALE/1.05;shape.height=1.42*native.physical_size*w.BASE_SCALE/1.05
+	shape_node.position.y=shape.height*.5
+	original.global_position=read_vec(player.position);original.velocity=read_vec(player.velocity);original.reset_physics_interpolation()
+	if not plan.luna_motion.is_empty():native.history_contact_pending=-1 if original.is_on_floor()==bool(plan.luna_motion.grounded) else int(plan.luna_motion.grounded)
+	model.rotation.y=float(player.yaw);model.reset_motion()
+	native.phase=float(player.phase);native.amount=float(player.amount);native.sprint=float(player.sprint);native.air=float(player.air)
+	var mat:ShaderMaterial=model.rig.get_node("body").material_override
 	mat.set_shader_parameter("fabric_tint",Color.html(player.color));mat.set_shader_parameter("recolor_strength",float(player.color_strength))
-	g.max_health=float(player.get("max_health",100.));g.hud.hud.zoom_steps=int(player.get("map_zoom",0));g.health=float(player.health);g.mana=float(player.mana);g.stamina=float(player.stamina);g.luna_speed=float(player.speed);g.luna_gravity=float(player.gravity)
-	w.jump_queued=false;w.magic_jump_kind=-1;w.last_input=Vector2.ZERO;w.portal_flight=0.;g.click_goal=Vector3.INF;g.click_run=false
+	native.max_health=float(player.get("max_health",100.));native.health=float(player.health);native.speed=float(player.speed);native.gravity_scale=float(player.gravity)
+	g.hud.hud.zoom_steps=int(player.get("map_zoom",0));g.mana=float(player.mana);g.stamina=float(player.stamina)
+	native.jump_queued=false;native.magic_jump_kind=-1;native.last_input=Vector2.ZERO;native.portal_flight=0.;g.click_goal=Vector3.INF;g.click_run=false
+	if not plan.selected_motion.is_empty():
+		var selected:RefCounted=w.active_luna_state()
+		selected.history_contact_pending=-1 if w.player.is_on_floor()==bool(plan.selected_motion.grounded) else int(plan.selected_motion.grounded)
+		selected.jump_queued=false;selected.magic_jump_kind=-1;selected.last_input=Vector2.ZERO;selected.portal_flight=0.
+
 	g.capsule=null
 	for id:String in raw.fauna:
 		var state:Dictionary=raw.fauna[id];var b:RigidBody3D=g.foxes[id]
@@ -1051,7 +1089,8 @@ func _apply(plan:Dictionary):
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):g.tama_runtime.refresh_appearance()
 	g.hud.set_status([g.health,g.mana,g.stamina],[g.max_health,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
 	for id in Magic.MEADOWS_SPELLS.size():g.hud.set_spell_cooldown(id,float(g.cooldowns.get(id,0.)))
-	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty():LunaMotion.apply(w,plan.luna_motion.pose)
+	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty():LunaMotion.apply(w,plan.luna_motion.pose,w.canonical_luna)
+	if not plan.selected_motion.is_empty() and not plan.selected_motion.pose.is_empty():LunaMotion.apply(w,plan.selected_motion.pose,w.player)
 # Stage new nodes off-tree only after BOTH complete physical plans
 # validate. Their fresh real RID is allocated by Godot, never copied
 # from the historical witness. Removed live nodes are parked, not
@@ -1144,8 +1183,11 @@ func _matches(plan:Dictionary)->bool:
 	if not plan.doors.is_empty() and not DoorHistory.matches(g.door_runtime,plan.doors):return false
 	if not plan.portals.is_empty() and not PortalHistory.matches(g.portals,plan.portals):return false
 	if not plan.maples.is_empty() and not MapleHistory.matches(w,plan.maples):return false
-	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty() and not LunaMotion.matches(w,plan.luna_motion.pose):return false
-	if history.address(w.player.global_position)!=raw.get("body_control",{}).get("rows",{}).get("LUNA",{}).get("region",raw.region) or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
+	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty() and not LunaMotion.matches(w,plan.luna_motion.pose,w.canonical_luna):return false
+	if not plan.selected_motion.is_empty() and not plan.selected_motion.pose.is_empty() and not LunaMotion.matches(w,plan.selected_motion.pose,w.player):return false
+	if not plan.controls.is_empty() and not g.get_meta(&"profile_import_staging",false):
+		if not plan.get("control_applied",false) or ControlProfile._fingerprint(ControlProfile.capture(w))!=ControlProfile._fingerprint(plan.controls) or history.address(w.player.global_position)!=raw.region:return false
+	if history.address(w.canonical_luna.global_position)!=raw.get("body_control",{}).get("rows",{}).get("LUNA",{}).get("region",raw.region) or g.camera_runtime.region()!=raw.region or g.hud._location_id!=raw.region or w.stage!=(w.lake.cave if raw.region=="DUPLICATION_LAKE" else w.lake.meadow):return false
 	if raw.has("deleted_authored") and _canon(g.profile_deleted_authored)!=_canon(raw.deleted_authored):return false
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()) or _canon(raw.get("console_state",{}))!=_canon(g.notebook.terminal.snapshot()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
@@ -1159,11 +1201,12 @@ func _matches(plan:Dictionary)->bool:
 	if _canon(g.alchemy.item_glow.snapshot())!=_canon(raw.get("item_glows",ItemGlow.empty_state())):return false
 	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna or g.world_clock.superposition_active()!=bool(raw.clock.get("superposition",false)):return false
 	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false
-	if w.player.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(w.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
+	var native:RefCounted=w.canonical_luna_state
+	if w.canonical_luna.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(native.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
 	var player_factor:float=float(raw.player.size)*w.BASE_SCALE/1.05
-	var player_shape:CapsuleShape3D=w.collider.shape
-	if absf(w.size_goal-float(raw.player.size_goal))>.001 or absf(w.size_velocity-float(raw.player.size_velocity))>.001 or absf(player_shape.radius-.21*player_factor)>.001 or absf(player_shape.height-1.42*player_factor)>.001:return false
-	if g.max_health!=float(raw.player.get("max_health",100.)) or g.hud.hud.zoom_steps!=int(raw.player.get("map_zoom",0)) or absf(g.mana-float(raw.player.mana))>.001 or absf(g.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.player.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
+	var player_shape:CapsuleShape3D=native.collider_for(w.canonical_luna).shape
+	if absf(native.size_goal-float(raw.player.size_goal))>.001 or absf(native.size_velocity-float(raw.player.size_velocity))>.001 or absf(player_shape.radius-.21*player_factor)>.001 or absf(player_shape.height-1.42*player_factor)>.001:return false
+	if native.max_health!=float(raw.player.get("max_health",100.)) or g.hud.hud.zoom_steps!=int(raw.player.get("map_zoom",0)) or absf(g.mana-float(raw.player.mana))>.001 or absf(native.health-float(raw.player.health))>.001 or absf(g.stamina-float(raw.player.stamina))>.001 or w.canonical_luna.velocity.distance_to(read_vec(raw.player.velocity))>.005 or g.wands.retained_body!=raw.wand_retained:return false
 	if _canon(g.wands.modes)!=_canon(raw.wand_modes) or _canon(g.wands.upgrade_witness)!=_canon(raw.get("wand_upgrade",{})) or _canon(g.wands.authority_snapshot())!=_canon(raw.get("wand_authority",{})):return false
 	if _canon(g.wands.magic.snapshot({}))!=_canon(raw.wand) or _canon(g.cooldowns)!=_canon(raw.cooldowns) or absf(g.world_clock.day_minute-float(raw.clock.minute))>.001 or absf(g.world_clock.scale()-float(raw.clock.rate))>.001:return false
 	if absf(g.reverse_pull_threshold-float(raw.get("reverse_pull_threshold",3.)))>.001:return false
@@ -1209,8 +1252,10 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 	if rollback.is_empty():last_rejection="rollback_preflight";return false
 	var portal_presentation:Dictionary=PortalHistory.presentation(g.portals) if not portable_profile else {}
 	var maple_presentation:Dictionary=MapleHistory.presentation(w) if not portable_profile else {}
-	var luna_presentation:Dictionary=LunaMotion.presentation(w) if not portable_profile else {}
-	var old_history_contact:int=w.history_contact_pending
+	var luna_presentation:Dictionary=LunaMotion.presentation(w,w.canonical_luna) if not portable_profile else {}
+	var selected_presentation:Dictionary=LunaMotion.presentation(w,w.player) if not portable_profile and w.player!=w.canonical_luna else {}
+	var old_history_contact:int=w.canonical_luna_state.history_contact_pending
+	var old_selected_contact:int=w.history_contact_pending
 	var tx:=_prepare_structure(plan)
 	if tx.is_empty():last_rejection="construction_preflight";return false
 	var clone_tx:Dictionary={}
@@ -1232,23 +1277,31 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		DoorHistory.install(g.door_runtime,plan.doors,door_tx)
 		CloneHistory.install(w,plan.clones,clone_tx)
 	_install_structure(plan,tx)
+	if not portable_profile and not plan.controls.is_empty():
+		CloneHistory.apply(w,plan.clones)
+		var binding:=ControlProfile.prepare(w,plan.controls)
+		plan.control_applied=ControlProfile.install_members(w,binding,false)
 	_apply(plan)
-	if not portable_profile:CloneHistory.apply(w,plan.clones)
+	if not portable_profile and plan.controls.is_empty():CloneHistory.apply(w,plan.clones)
 	if not _matches(plan):
 		_rollback_structure(tx)
 		if not portable_profile:
 			CloneHistory.rollback(w,clone_tx)
 			g._retire_held();g.held_name=""
 			DoorHistory.rollback(g.door_runtime,door_tx)
+		if not portable_profile and not rollback.controls.is_empty():
+			CloneHistory.apply(w,rollback.clones)
+			rollback.control_applied=ControlProfile.install_members(w,ControlProfile.prepare(w,rollback.controls),false)
 		_apply(rollback)
-		if not portable_profile:CloneHistory.apply(w,rollback.clones)
+		if not portable_profile and rollback.controls.is_empty():CloneHistory.apply(w,rollback.clones)
 		if cross:
 			w.camera.global_transform=old_camera.transform;w.camera.size=old_camera.size;w.camera_pan=old_camera.pan;w.start_pos=old_camera.start
 			g.camera_runtime.previous_region=old_camera.previous_region;g.camera_runtime.mode_flash=old_camera.flash;w.reset_count=int(old_camera.reset)
 		if not portable_profile:
 			PortalHistory.restore_presentation(g.portals,portal_presentation)
 			MapleHistory.restore_presentation(w,maple_presentation)
-			LunaMotion.apply(w,luna_presentation);w.history_contact_pending=old_history_contact
+			LunaMotion.apply(w,luna_presentation,w.canonical_luna);w.canonical_luna_state.history_contact_pending=old_history_contact
+			if not selected_presentation.is_empty():LunaMotion.apply(w,selected_presentation,w.player);w.history_contact_pending=old_selected_contact
 		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
