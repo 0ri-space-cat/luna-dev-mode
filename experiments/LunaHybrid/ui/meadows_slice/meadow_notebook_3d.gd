@@ -8,6 +8,7 @@ signal program_selected(id:int)
 signal program_toggled(id:int)
 signal program_deleted(id:int)
 signal world_pick_requested(species:String,slot:String)
+const LibrarySummary=preload("res://ui/meadows_slice/meadow_yuki_library_summary_3d.gd")
 const Prism=preload("res://ui/meadows_slice/meadow_yuki_prism.gd")
 const Windows=preload("res://ui/meadows_slice/yuki_windows.gd")
 const Opening=preload("res://ui/meadows_slice/meadow_yuki_opening.gd")
@@ -220,9 +221,13 @@ func _fill_scripts(win:Control):
 		entries=[{"id":"preset","name":"Сонная лисичка","detail":"После броска · Засыпает","ready":true},{"id":"jump","name":"Невесомость","detail":"Прыжок · Гравитация  0,0","ready":false}]
 		entries=entries.filter(func(entry):return str(entry.id) not in used_references)
 		for id in list_records:
-			var p:Dictionary=list_records[id];var r:Dictionary=p.rules[0];var summary:String=("Таймер" if r.event=="TIMER" else str(r.event))+" · "+str(r.actions[0].field)
-			entries.append({"id":id,"name":p.name,"detail":summary,"ready":true,"enabled":p.enabled,"carrier_icon":p.get("carrier_icon",null)})
+			var p:Dictionary=list_records[id];var summary:=LibrarySummary.row(p,runtime_owner)
+			entries.append({"id":id,"name":p.name,"detail":summary.detail,"thumbnail":summary.thumbnail,"candy":summary.candy,"ready":true,"enabled":p.enabled,"carrier_icon":p.get("carrier_icon",null)})
 	var scroll:=ScrollContainer.new();scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;scroll.custom_minimum_size.y=minf(entries.size()*72.,288.);win.body.add_child(scroll)
+	var bar:=scroll.get_v_scroll_bar()
+	for state in [&"scroll",&"grabber",&"grabber_highlight",&"grabber_pressed"]:
+		var paint:=Color("#fae6f0") if state==&"scroll" else Color("#d190b2")
+		var style:=_library_skin(paint,paint,4);style.content_margin_left=4;style.content_margin_right=4;bar.add_theme_stylebox_override(state,style)
 	var list:=VBoxContainer.new();list.size_flags_horizontal=SIZE_EXPAND_FILL;list.add_theme_constant_override("separation",6);scroll.add_child(list)
 	for entry in entries:_library_row(list,entry)
 func _library_row(parent:Control,entry:Dictionary):
@@ -232,10 +237,11 @@ func _library_row(parent:Control,entry:Dictionary):
 		elif entry.ready:new_requested.emit();_example(id))
 	tile.custom_minimum_size.y=63;tile.size_flags_horizontal=SIZE_EXPAND_FILL;Prism.button(tile,Color("#fffbfe"),Prism.EDGE,16,6)
 	var inner:=HBoxContainer.new();tile.add_child(inner);inner.set_anchors_and_offsets_preset(PRESET_FULL_RECT);inner.offset_left=11;inner.offset_right=-11;inner.add_theme_constant_override("separation",10);inner.mouse_filter=MOUSE_FILTER_IGNORE
-	var art:=_reference_icon(str(id))
-	Prism.badge(inner,art,Color("#bdeffc") if str(id)=="jump" else Color("#ffe0ae"),43)
+	var art:Texture2D=entry.get("thumbnail",null)
+	if art==null:art=_reference_icon(str(id))
+	Prism.badge(inner,art,entry.get("candy",Color("#bdeffc") if str(id)=="jump" else Color("#ffe0ae")),43)
 	var stack:=VBoxContainer.new();stack.size_flags_horizontal=SIZE_EXPAND_FILL;stack.alignment=BoxContainer.ALIGNMENT_CENTER;stack.mouse_filter=MOUSE_FILTER_IGNORE;inner.add_child(stack)
-	var title:=_label(str(entry.name),17);title.mouse_filter=MOUSE_FILTER_IGNORE;stack.add_child(title)
+	var title:=_label(str(entry.name),17);title.mouse_filter=MOUSE_FILTER_IGNORE;title.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;stack.add_child(title)
 	var detail:=Label.new();detail.text=str(entry.detail);detail.add_theme_font_size_override("font_size",14);detail.mouse_filter=MOUSE_FILTER_IGNORE;detail.text_overrun_behavior=TextServer.OVERRUN_TRIM_ELLIPSIS;detail.add_theme_color_override("font_color",Prism.MUTED);stack.add_child(detail)
 	var chevron:=Label.new();chevron.text="›";chevron.add_theme_font_size_override("font_size",27);chevron.vertical_alignment=VERTICAL_ALIGNMENT_CENTER;chevron.add_theme_color_override("font_color",Color("#894dbd"));chevron.mouse_filter=MOUSE_FILTER_IGNORE;inner.add_child(chevron)
 	tile.disabled=not entry.ready
@@ -243,8 +249,12 @@ func _library_row(parent:Control,entry:Dictionary):
 	library_buttons[id]=tile
 	if typeof(id)==TYPE_INT:
 		var carrier:=TextureRect.new();carrier.texture=entry.get("carrier_icon") if entry.get("carrier_icon")!=null else preload("res://assets/meadows_slice/ui/notebook/book.svg");carrier.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;carrier.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;carrier.custom_minimum_size=Vector2(38,38);carrier.size_flags_vertical=SIZE_SHRINK_CENTER;row.add_child(carrier)
-		var toggle:=_button(row,"Вкл." if entry.enabled else "Выкл.",func():program_toggled.emit(id));toggle.custom_minimum_size.x=75;toggle.size_flags_vertical=SIZE_SHRINK_CENTER;toggle.add_theme_stylebox_override("normal",Prism.plate(Color("#cbf3e5") if entry.enabled else Color("#f3edf6"),Color("#7bbcaa") if entry.enabled else Color("#ccbad6"),16,8));toggle.tooltip_text="Выключить" if entry.enabled else "Включить";library_toggles[id]=toggle
-		var trash:=_button(row,"",func():program_deleted.emit(id));trash.icon=preload("res://assets/meadows_slice/ui/notebook/bin.svg");trash.expand_icon=true;trash.custom_minimum_size=Vector2(36,36);trash.size_flags_vertical=SIZE_SHRINK_CENTER;trash.tooltip_text="Удалить";library_deletes[id]=trash
+		var toggle:=_button(row,"Вкл." if entry.enabled else "Выкл.",func():program_toggled.emit(id));toggle.custom_minimum_size.x=75;toggle.size_flags_vertical=SIZE_SHRINK_CENTER;toggle.add_theme_stylebox_override("normal",_library_skin(Color("#cbf3e5") if entry.enabled else Color("#f3edf6"),Color("#7bbcaa") if entry.enabled else Color("#ccbad6"),16));toggle.tooltip_text="Выключить" if entry.enabled else "Включить";library_toggles[id]=toggle
+		var trash:=_button(row,"",func():program_deleted.emit(id));trash.icon=preload("res://assets/meadows_slice/ui/notebook/bin.svg");trash.custom_minimum_size=Vector2(30,30);trash.add_theme_constant_override("icon_max_width",30);trash.icon_alignment=HORIZONTAL_ALIGNMENT_CENTER;trash.size_flags_vertical=SIZE_SHRINK_CENTER;trash.tooltip_text="Удалить";library_deletes[id]=trash
+		for state in [&"normal",&"hover",&"pressed",&"focus"]:trash.add_theme_stylebox_override(state,StyleBoxEmpty.new())
+		trash.mouse_entered.connect(func():trash.modulate=Color("#f9e3ee"));trash.mouse_exited.connect(func():trash.modulate=Color.WHITE)
+func _library_skin(fill:Color,edge:Color,radius:int)->StyleBoxFlat:
+	var s:=StyleBoxFlat.new();s.bg_color=fill;s.border_color=edge;s.set_border_width_all(1);s.set_corner_radius_all(radius);s.content_margin_top=6;s.content_margin_bottom=6;s.content_margin_left=10;s.content_margin_right=10;return s
 func _reference_icon(id:String)->Texture2D:
 	# Same original glyph sheet and sampling pipeline as F6 YukiIcons.parameter.
 	var i:=3 if id=="jump" else 0
