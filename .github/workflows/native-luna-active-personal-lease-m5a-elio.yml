@@ -1,0 +1,70 @@
+name: Native private real hero personal status and potion collision
+on:
+  push:
+    branches: [proof/luna-active-personal-lease-m5a-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: ${{ matrix.fps }}
+      LUNA_REST_SHELL: ${{ matrix.shell }}
+      LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+      LUNA_HOOK_SHELL: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+          fetch-depth: 5
+      - name: Install checked Godot
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Native gameplay and custody
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -e
+          [[ "$(git rev-parse HEAD^)" == 4b92dd2748e38066312c9a0ed067f03361fea190 ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == ".github/workflows/native-luna-active-personal-lease-m5a-elio.yml" ]]
+          out="$GITHUB_WORKSPACE/shared-proof"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error:' "$out/import.log" || { cat "$out/import.log"; exit 1; }
+          for script in luna_selected_local_3d luna_selected_group_gate_3d luna_selected_portal_3d luna_selected_capture_3d luna_selected_history_3d luna_selected_rift_3d world_restore_health_leases_3d alchemy_thermal_tempo_3d alchemy_puddles_3d world_restore_pockets_3d; do
+            godot --headless --check-only --script "res://qa/$script.gd" > "$out/$script-check.log" 2>&1 || { cat "$out/$script-check.log"; exit 1; }
+            ! grep -Eq 'SCRIPT ERROR|Parse Error:' "$out/$script-check.log" || { cat "$out/$script-check.log"; exit 1; }
+            timeout 240 godot --headless --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$script.gd" > "$out/$script.log" 2>&1 || { cat "$out/$script.log"; exit 1; }
+            cat "$out/$script.log"
+            grep -q 'PASS' "$out/$script.log"
+            ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error:' "$out/$script.log"
+          done
+          for script in luna_selected_status_3d luna_selected_body_effects_3d; do
+            godot --headless --check-only --script "res://qa/$script.gd" > "$out/$script-check.log" 2>&1 || { cat "$out/$script-check.log"; exit 1; }
+            ! grep -Eq 'SCRIPT ERROR|Parse Error:' "$out/$script-check.log" || { cat "$out/$script-check.log"; exit 1; }
+            export LUNA_SHARED_PROOF="$out/$script"
+            timeout 480 xvfb-run -a -s '-screen 0 1280x720x24' godot --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$script.gd" > "$out/$script.log" 2>&1 || { cat "$out/$script.log"; exit 1; }
+            cat "$out/$script.log"
+            grep -q 'PASS private' "$out/$script.log"
+            ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error:' "$out/$script.log"
+          done
+          test "$(find "$out" -name '*.png' | wc -l)" -ge 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: personal-lease-m5a-${{ matrix.fps }}-${{ matrix.shell }}
+          path: shared-proof/
+          retention-days: 3
