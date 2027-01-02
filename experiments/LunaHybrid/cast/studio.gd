@@ -1,7 +1,7 @@
 extends Node3D
 const Actor=preload("res://cast/actor.gd")
-const GROUPS=[["luna","chibi"],["headphones","ponytail","courier","beanie","reader"],["ori","miya","yuki"],["oni","toffi","leya"]]
-const LABELS=["clones","city","friends","friends2"]
+const GROUPS=[["luna","chibi"],["headphones","ponytail","courier","beanie","reader"],["ori","miya","yuki"],["oni","toffi","leya"],["oracle","administrator"]]
+const LABELS=["clones","city","friends","friends2","keepers"]
 var group:=0
 var angle:=0.
 var clock:=0.
@@ -21,9 +21,9 @@ func present(index:int):
 	models.clear()
 	group=wrapi(index,0,GROUPS.size())
 	var ids:Array=GROUPS[group]
-	var gap:=1.52 if ids.size()<5 else 1.12
+	var gap:=1.96 if group==4 else 1.52 if ids.size()<5 else 1.12
 	camera.size=maxf(3.05,gap*ids.size()*.595)
-	var focus:=Vector3(0,1.20 if ids.size()<5 else .99,0)
+	var focus:=Vector3(0,1.32 if group==4 else 1.20 if ids.size()<5 else .99,0)
 	camera.look_at_from_position(focus+Vector3(0,1.0,9),focus)
 	for i in ids.size():
 		var actor=Actor.new()

@@ -19,6 +19,10 @@ func _ready():
 	wand=rig.get_node("Wand")
 	wand.hide()
 	gait=Gait.new(self)
+	if character in ["oracle","administrator"]:
+		rig.scale=Vector3.ONE*(1.09 if character=="administrator" else 1.)
+		pose(0.,0.,0.)
+		return
 	if character in Builder.FRIENDS:
 		var heights:={"miya":1.02,"yuki":1.01,"leya":.985,"oni":.945,"toffi":.965,"ori":.89}
 		rig.scale=Vector3.ONE*heights[character]
@@ -32,3 +36,19 @@ func motion_pose(phase:float,amount:float,time:float,run:float,air:float,rising:
 	last_foot_targets=gait.update(dt,phase,run,velocity/rig.scale,grounded)
 	pose(phase,amount,time,run,air,rising,last_foot_targets)
 	if secondary:secondary.update(dt,velocity,amount,run,phase,time,air)
+
+func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Dictionary={}):
+	if character not in ["administrator","oracle"]:
+		super(phase,amount,time,run,air,rising,feet)
+		return
+	var hover:=character=="administrator"
+	super(phase,0.,time)
+	rot("Head",-.045,0.,.04*sin(time))
+	if hover:
+		rig.position.y=.069+.05*sin(time*1.9)
+		rig.get_node("Halo").position.y=.016*sin(time*2.7+.3)
+		rig.get_node("Character").position.y=.022*cos(time*2.4)
+		for s in [-1,1]:
+			var suffix:="L" if s<0 else "R"
+			rot("Shoulder"+suffix,0.,s*.052*sin(time*1.9+.3))
+			rot("Elbow"+suffix,0.)
