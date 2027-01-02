@@ -4,6 +4,9 @@ func sculpt(parent:Node3D,id:String):
 	role=id
 	build_rig(parent)
 	bone("Eyes","Head",Vector3(0,1.70,.26))
+	if id=="miya":
+		for side in [-1,1]:
+			bone("Braid"+("L" if side<0 else "R"),"Spine",Vector3(.19*side,1.49,.12))
 	if role in ["leya","miya","yuki","toffi"]:
 		for edge in ["Front","Back"]:
 			bone("Hem"+edge,"Pelvis",Vector3.UP*PELVIS)

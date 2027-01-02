@@ -51,6 +51,12 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 		if character in Builder.FRIENDS:
 			var pitch:=Quaternion(Vector3.RIGHT,.070)
 			rig.set_bone_pose_rotation(joints.Head,rig.get_bone_pose_rotation(joints.Head)*pitch)
+		if character=="miya":
+			# A forward sleeve lifts the hanging end away from the flask and elbow.
+			for side in [-1,1]:
+				var suffix:="L" if side<0 else "R"
+				var reach:=clampf(-rig.get_bone_pose_rotation(joints["Shoulder"+suffix]).get_euler().x,0.,1.1)
+				rot("Braid"+suffix,-.24*reach,-side*.097*smoothstep(.22,.6,reach))
 		if joints.has("HemFront"):
 			# The shared skirt follows the foremost knee, not either leg alone.
 			var left:=rig.get_bone_pose_rotation(joints.ThighL).get_euler().x
