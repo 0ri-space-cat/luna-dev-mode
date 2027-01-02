@@ -9,6 +9,7 @@ var stage:Node3D
 var camera:Camera3D
 var visual:Node3D
 var parent:Node3D
+var custody_state:RefCounted
 
 func setup(owner:Control):
  host=owner
@@ -31,6 +32,9 @@ func begin(model:Node3D,original:Node3D)->bool:
  if not is_instance_valid(layer):_create()
  if host.world.camera.projection!=Camera3D.PROJECTION_ORTHOGONAL:return false
  visual=model;parent=original
+ custody_state=host.world.hero_state_for(original)
+ if custody_state!=null and not custody_state.bind_shell_visual(original,model,self,stage):
+  visual=null;parent=null;custody_state=null;return false
  viewport.world_3d.environment=host.world.get_world_3d().environment
  visual.reparent(stage,true)
  viewport.render_target_update_mode=SubViewport.UPDATE_ALWAYS;layer.show();sync_camera()
@@ -55,6 +59,7 @@ func stop(model:Node3D=null):
  if active() and (model==null or model==visual):
   if is_instance_valid(parent):visual.reparent(parent,true)
   else:visual.queue_free()
-  visual=null;parent=null
+  if custody_state!=null:custody_state.clear_shell_visual(self)
+  custody_state=null;visual=null;parent=null
  if not active() and is_instance_valid(layer):
   layer.hide();viewport.render_target_update_mode=SubViewport.UPDATE_DISABLED

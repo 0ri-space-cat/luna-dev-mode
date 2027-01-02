@@ -31,6 +31,26 @@ var _body:WeakRef
 var _model:WeakRef
 var _collider:WeakRef
 var _visual_registration:WeakRef
+var _shell_owner:WeakRef
+var _shell_stage:WeakRef
+func bind_shell_visual(body:CharacterBody3D,model:Node3D,owner:RefCounted,stage:Node3D)->bool:
+	if not owns(body) or _model.get_ref()!=model or model.get_parent()!=body or not is_instance_valid(owner) or not is_instance_valid(stage):return false
+	var host:Control=owner.get("host")
+	if not is_instance_valid(host) or host.get("world")!=body.get_parent():return false
+	var authorized:bool=(host.get("frame_runtime")==owner and owner.get("desktop_stage")==stage and owner.get("custody_body")==body and owner.get("custody_model")==model) or (host.get("creature_drag_overlay")==owner and owner.get("stage")==stage and owner.get("parent")==body and owner.get("visual")==model)
+	if not authorized:return false
+	_shell_owner=weakref(owner);_shell_stage=weakref(stage)
+	return true
+func clear_shell_visual(owner:RefCounted):
+	if _shell_owner!=null and _shell_owner.get_ref()==owner:_shell_owner=null;_shell_stage=null
+func _owns_shell_parent(body:CharacterBody3D,model:Node3D,parent:Node)->bool:
+	if _shell_owner==null or _shell_stage==null or not is_instance_valid(_shell_owner.get_ref()) or _shell_stage.get_ref()!=parent:return false
+	var owner:RefCounted=_shell_owner.get_ref()
+	var host:Control=owner.get("host")
+	if not is_instance_valid(host) or host.get("world")!=body.get_parent():return false
+	return (host.get("frame_runtime")==owner and owner.get("desktop_stage")==parent and owner.get("custody_body")==body and owner.get("custody_model")==model) or (host.get("creature_drag_overlay")==owner and owner.get("stage")==parent and owner.get("parent")==body and owner.get("visual")==model)
+func physical_identity(body:CharacterBody3D)->bool:
+	return _body!=null and is_instance_valid(body) and _body.get_ref()==body and _collider!=null and is_instance_valid(_collider.get_ref()) and _collider.get_ref().get_parent()==body
 func bind_visual_registration(body:CharacterBody3D,model:Node3D,wrapper:Node3D)->bool:
 	if not owns(body) or _model.get_ref()!=model or model.get_parent()!=body or wrapper.get_parent()!=body:return false
 	_visual_registration=weakref(wrapper)
@@ -41,13 +61,13 @@ func _owns_visual_parent(body:CharacterBody3D)->bool:
 	if _model==null or not is_instance_valid(_model.get_ref()):return false
 	var parent:Node=_model.get_ref().get_parent()
 	if parent==body:return true
-	return _visual_registration!=null and is_instance_valid(parent) and _visual_registration.get_ref()==parent and parent.get_parent()==body
+	return (_visual_registration!=null and is_instance_valid(parent) and _visual_registration.get_ref()==parent and parent.get_parent()==body) or _owns_shell_parent(body,_model.get_ref(),parent)
 func bind_native(body:CharacterBody3D,model:Node3D,collider:CollisionShape3D)->bool:
 	if _body!=null or not is_instance_valid(body) or not is_instance_valid(model) or not is_instance_valid(collider):return false
 	if model.get_parent()!=body or collider.get_parent()!=body:return false
 	_body=weakref(body);_model=weakref(model);_collider=weakref(collider)
 	return true
 func owns(body:CharacterBody3D)->bool:
-	return _body!=null and is_instance_valid(body) and _body.get_ref()==body and _owns_visual_parent(body) and _collider!=null and is_instance_valid(_collider.get_ref()) and _collider.get_ref().get_parent()==body
+	return physical_identity(body) and _owns_visual_parent(body)
 func model_for(body:CharacterBody3D)->Node3D:return _model.get_ref() as Node3D if owns(body) else null
 func collider_for(body:CharacterBody3D)->CollisionShape3D:return _collider.get_ref() as CollisionShape3D if owns(body) else null

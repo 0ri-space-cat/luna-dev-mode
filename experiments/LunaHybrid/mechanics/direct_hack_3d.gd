@@ -444,6 +444,9 @@ func _drag_allowed(b:Node3D)->bool:
 	if not advanced() or not controls() or not is_instance_valid(b) or b.has_meta("alchemy_rooted") or b.has_meta("alchemy_sink_active"):return false
 	if b==game.world.player:return bool(flags.DRAG_PLAYER) and b.is_on_floor() and not game.world.window_slide.active()
 	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b):return false
+	if b==game.world.canonical_luna:
+		var state:RefCounted=game.world.hero_state_for(b)
+		return state!=null and not state.window_slide.active() and b.is_on_floor() and state.portal_flight<=0. and not b.has_meta("temporal_discrete")
 	if b is Fox:return b.grounded and not b.held and not b.freeze and not b.in_stasis() and b.frozen<=0. and bool(b.get_parameter("alive"))
 	return game.registered_hack_clone(b) and not b.window_slide.active() and b.is_on_floor() and b.action!="BIRTH" and b.portal_flight<=0. and not b.in_stasis()
 func dragging_subject(b:Node3D)->bool:return not drag.is_empty() and drag.body==b
@@ -467,7 +470,9 @@ func _drag_still_valid()->bool:
 	var b:Node3D=drag.body
 	if not is_instance_valid(b):return false
 	if b==game.world.player:return bool(flags.DRAG_PLAYER)
-	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b) or b.in_stasis():return false
+	if not bool(flags.DRAG_ENTITIES) or not _valid_body(b):return false
+	if b==game.world.canonical_luna:return not b.has_meta("temporal_discrete") and not game.world.hero_in_transit(b)
+	if b.in_stasis():return false
 	if b is Fox:return bool(b.get_parameter("alive"))
 	return game.registered_hack_clone(b) and b.action!="BIRTH" and not b.portal_in_transit
 func _start_drag(row:Dictionary,screen:Vector2)->bool:
@@ -481,6 +486,8 @@ func _start_drag(row:Dictionary,screen:Vector2)->bool:
 	drag={"body":body,"visual":visual,"visual_parent":visual.get_parent(),"local":visual.transform,"start":at,"basis":visual.global_basis,"point":row.point,"screen":row.point,"depth":depth,"swing":HookSwing.new(),"grab_vector":at-cam.project_position(row.point,depth),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count,"last_legal":[],"sample_screen":Vector2.INF,"sample_rect":Rect2(),"sample_camera":Transform3D.IDENTITY,"sample_camera_size":-1.}
 	if body==game.world.player:
 		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.jump_queued=false
+	elif body==game.world.canonical_luna:
+		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;game.world.canonical_luna_state.body_history_epoch+=1
 	elif game.registered_hack_clone(body):
 		drag.velocity=body.velocity;body.velocity=Vector3.ZERO;body.local_history_epoch+=1
 	else:
@@ -527,7 +534,8 @@ func _drag_world_clear(dest:Vector3)->bool:
 	var body:Node3D=drag.body
 	if (dest.x>20.)!=(body.global_position.x>20.) or not game.world.stage.is_walkable(dest) or game.world.stage.in_water(dest):return false
 	var excluded:Array[RID]=[body.get_rid()]
-	var shape:CapsuleShape3D=game.world.collider.shape if body==game.world.player else body.collider.shape
+	var state:RefCounted=game.world.hero_state_for(body)
+	var shape:CapsuleShape3D=state.collider_for(body).shape if state!=null else body.collider.shape
 	if not game.spatial_wand._dry_support(shape,dest,excluded) or not game.spatial_wand._space(shape,dest,excluded):return false
 	# The cursor can carry the real body around the visible region, but it
 	# cannot through-drag a capsule across a solid world wall. Moving
@@ -608,6 +616,13 @@ func _release_drag(dest:Vector3):
 	if b==game.world.player:
 		if dest.is_finite():game.spatial_wand._move_player(dest)
 		else:b.velocity=row.velocity
+	elif b==game.world.canonical_luna:
+		var state:RefCounted=game.world.canonical_luna_state
+		state.body_history_epoch+=1
+		if dest.is_finite():
+			state.window_slide.clear(b,true);state.magnetic_slide.clear(b,true);b.global_position=dest;b.velocity=Vector3.ZERO;state.portal_flight=0.;state.jump_queued=false;state.magic_jump_kind=-1
+			state.amount=0.;state.sprint=0.;state.air=0.;state.last_input=Vector2.ZERO;state.model_for(b).reset_motion();b.reset_physics_interpolation();game.portals.locks[b.get_instance_id()]=b
+		elif not state.passive_portal_in_transit:b.velocity=row.velocity
 	elif game.registered_hack_clone(b):
 		b.local_history_epoch+=1
 		if dest.is_finite():

@@ -17,6 +17,9 @@ var player_layer:=0
 var player_mask:=0
 var inside_model_transform:=Transform3D.IDENTITY
 var captured_scale:=Vector3.ONE
+var custody_body:CharacterBody3D
+var custody_model:Node3D
+var custody_state:RefCounted
 var units_per_pixel:=.01
 var margins:=Vector4(32.,95.,32.,6.) # measured from the real silhouette
 var desktop_container:SubViewportContainer
@@ -165,6 +168,9 @@ func depart(point:Vector2,safe_anchor:Vector3,reason:String,drag_depart:=false)-
  if not point.is_finite() or not _quiet_departure(drag_depart):return false
  var w:Node=host.world;var g:Node=w.gameplay
  if not _safe(safe_anchor,w.stage):return false
+ custody_body=w.player;custody_model=w.girl;custody_state=w.body_state_for(custody_body)
+ if custody_state==null or not custody_state.bind_shell_visual(custody_body,custody_model,self,desktop_stage):
+  custody_body=null;custody_model=null;custody_state=null;return false
  var old_bounds:Rect2=g.self_hack.bounds()
  var screen_foot:Vector2=w.camera.unproject_position(w.player.global_position)
  # Retain exactly the authored physical scale and camera pixel scale.
@@ -203,12 +209,13 @@ func _safe_return(visible_required:bool)->Vector3:
 func return_to_game(allow_reframe:=false,reason:="WALK")->bool:
  if not outside:return false
  var w:Node=host.world;var g:Node=w.gameplay
+ if w.player!=custody_body or w.girl!=custody_model or custody_state==null or w.body_state_for(custody_body)!=custody_state:return false
  var at:=_safe_return(true)
  var reframe:=false
  if not at.is_finite() and allow_reframe:at=_safe_return(false);reframe=at.is_finite()
  if not at.is_finite():return false
  var yaw:float=tear_yaw if tear_fall>=0. else w.girl.rotation.y
- w.girl.reparent(w.player,false);w.girl.transform=inside_model_transform;w.girl.rotation.y=yaw;w.girl.reset_motion()
+ w.girl.reparent(w.player,false);custody_state.clear_shell_visual(self);custody_body=null;custody_model=null;custody_state=null;w.girl.transform=inside_model_transform;w.girl.rotation.y=yaw;w.girl.reset_motion()
  w.player.collision_layer=player_layer;w.player.collision_mask=player_mask;w.player.show();w.player_outside=false
  outside=false;last_return=reason;drag_held=false;drag_from_world=false
  in_meta_test_space=false;tear_fall=-1.;tear_cooldown=0.;void_layer.hide()

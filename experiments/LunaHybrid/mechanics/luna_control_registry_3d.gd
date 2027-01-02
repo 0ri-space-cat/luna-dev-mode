@@ -196,6 +196,7 @@ func select_local(target_id:String,together:bool,home:=false)->bool:
 func advance_passive_original(real_dt:float,pace:float):
 	if not selection_enabled or active_id==ORIGINAL or pace<=0. or not is_instance_valid(original):return
 	var b:=original
+	if world.gameplay.direct_hack.dragging_subject(b):return
 	var st:RefCounted=world.body_state_for(b)
 	if st.passive_portal_in_transit:return
 	var model:Node3D=st.model_for(b)

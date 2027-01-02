@@ -197,6 +197,11 @@ func active_luna_state()->LunaBodyRuntime:
 	if is_instance_valid(player) and player!=canonical_luna and is_instance_valid(lake) and lake.control_foundation!=null and lake.control_foundation.selection_enabled:
 		var state:RefCounted=body_state_for(player)
 		if state!=null:return state as LunaBodyRuntime
+		# Native body ownership cannot alias the canonical original even
+		# if an external renderer loses the model or a custody receipt.
+		var physical:RefCounted=player.body_state if "body_state" in player else null
+		assert(physical!=null and physical.physical_identity(player),"selected native body identity lost")
+		return physical as LunaBodyRuntime
 	return canonical_luna_state
 func rebind_private_control(subject:CharacterBody3D)->bool:
 	if not is_instance_valid(lake) or lake.control_foundation==null or not lake.control_foundation.selection_enabled:return false
