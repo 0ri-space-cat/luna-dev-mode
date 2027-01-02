@@ -99,34 +99,88 @@ func miya_plait():
 	tuft([[18.4,114,16,2],[18.6,110,16,3.24],[18,107,16,2.38],[16,105,16,.06]],hair)
 	joint="Head"
 
+# The centre seam follows the exact sections of the coat even at the hem.
+const LAB_ROWS=[[68,0],[68,26,21],[70,26,21],[84,25,20],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]]
+func coat_depth(x:float,y:float)->float:
+	for i in range(2,LAB_ROWS.size()-1):
+		var lo:Array=LAB_ROWS[i-1]
+		var hi:Array=LAB_ROWS[i]
+		if y>hi[0]:continue
+		var t:=inverse_lerp(lo[0],hi[0],y)
+		var radius:=lerpf(lo[1],hi[1],t)
+		return lerpf(lo[2],hi[2],t)*sqrt(maxf(.01,1.-x*x/(radius*radius)))
+	return 0.
+
+func lab_seams():
+	# Sample the same height breaks as the cloth so the placket never
+	# disappears into the moving fold above the knee.
+	var start:=verts.size()
+	for i in range(1,LAB_ROWS.size()-1):
+		var row:Array=LAB_ROWS[i]
+		for s in [-1,1]:
+			verts.append(point(Vector3(s*.38,row[0],row[2]+.18)))
+			colors.append(Color(Color("7776a6"),0.))
+		if i>1:
+			var k:=verts.size()-2
+			tri(k-2,k-1,k)
+			tri(k-1,k+1,k)
+	mark(start,0.,.04)
+	for y in [83.,94.,105.,116.]:
+		var z:=coat_depth(-2.66,y)
+		oval(-2.66,y,z+.25,1.05,1.05,.48,"52518d",0.,.2)
+		oval(-2.91,y+.31,z+.72,.26,.26,.09,"dbebff",0.,0.)
+
+# Each band is part of the curved patch. The raised lip actually masks
+# the glass. Its edges, side piping and bottom share vertices with the panel.
+func pocket_band(y0:float,y1:float,c:String):
+	const N=24
+	var start:=verts.size()
+	for y in [y0,y1]:
+		for i in N+1:
+			var u:=float(2*i)/N-1.
+			var x:=10.95+6.46*u
+			var edge:=absf(u)
+			var bottom:=1.-smoothstep(90.,95.,y)
+			var h:float=y+bottom*(1.9*pow(edge,5.))+.55*u*u
+			var depth:=(1.-pow(edge,4.))*smoothstep(90.,103.,y)*6.15
+			var z:=coat_depth(x,h)+.25+depth
+			var shade:="918fbd" if i==0 or i==N else c
+			verts.append(point(Vector3(x,h,z)))
+			colors.append(Color(Color(shade),0.))
+			if y==y1 and i:
+				var k:=verts.size()-1
+				var a:=k-N-2
+				if mirror>0:
+					tri(a,a+1,k)
+					tri(a,k,k-1)
+				else:
+					tri(a,k,a+1)
+					tri(a,k-1,k)
+	mark(start,0.,.14)
+
 func potion_pocket(side:int):
-	# A round flask on one side and a tall reagent vial on the other.
 	var flask:=side<0
-	var liquid:="26bce3" if flask else "f58860"
-	var ink:="433e79"
-	var x:=10.35
-	var y:=111. if flask else 114.
-	# Glass lip, neck, stopper and its tiny highlight.
-	stack(x,14,[[102,2.4],[y+2,2.4],[y+2.6,2.9],[y+4,2.9],[y+4,0]],"d5f8ff",.6)
-	stack(x,14,[[y+4,1.74],[y+6.15,2.1],[y+6.45,0]],"b56b58",.5)
-	stroke([[x-1,y+4.4,15.7],[x-1,y+5.9,15.7]],"ffd69a",.35)
-	if flask:
-		oval(x,105.5,14,5.05,5.45,3.8,"c1e6ff",.67)
-		oval(x,104,15.6,4.48,3.8,2.88,liquid,0.,.32)
-		oval(x,107,17,3.85,.85,1.46,"7eefff",0.)
-	else:
-		stack(x,14,[[102,2.65],[108,2.65],[111,2.6]],"baddef",.43)
-		oval(x,106.7,16,2.1,4.15,1.22,liquid,0.,.25)
-		oval(x,110,16.3,2,.61,1,"ffd073",0.)
-		for i in 3:stroke([[x+.85,105+i*2,17.2],[x+1.94,105+i*2,17]],ink,.23)
-	stroke([[x-1.29,108,17.3],[x-1.3,110,17],[x-1.2,y+2,16.2]],"ffffff",.39)
-	oval(x+1.2,106.6,18.48,.57,.57,.3,WHITE,0.)
-	# Curved patch pocket obscures the bottom of the flask.
-	oval(x,98,15,6.84,7.36,4.15,"e3e3ff",.63,.32)
-	stroke([[4.6,103.3,17.6],[10.8,102.2,19.05],[16.4,103.7,16.45]],ink,.56)
-	stroke([[5.1,101.9,17.7],[10.8,100.8,19.2],[16.1,102.2,16.9]],"b5b3e4",.45)
-	stroke([[5.5,102,17.15],[5.9,96,17.85],[10.5,92,17.2],[15.4,95,17.4],[16.36,102,16.5]],"7976b5",.37)
-	oval(x,98,19.2,1.15,1.17,.44,"8871cb",.25)
+	var x:=10.73
+	var z:=13.33
+	var w:=3.29 if flask else 2.74
+	var neck:=1.68 if flask else 2.29
+	var top:=112. if flask else 114.
+	# Opaque bands keep the little meniscus and the stopper legible in motion.
+	stack(x,z,[[99,0],[99,w*.82],[102,w],[106.7,w]],"2bb4d7" if flask else "ef8860",.39,.31)
+	stack(x,z,[[106.7,w],[107.46,w]],"76e7f8" if flask else "ffc08a",.39,.08)
+	stack(x,z,[[107.46,w],[108.1,w],[109,w*.9],[110.1,neck],[top,neck]],"c4e7f8",.39,.27)
+	stack(x,z,[[top,neck],[top+.24,neck+.49],[top+1.18,neck+.49],[top+1.46,neck],[top+1.46,0]],"91c5eb",.45,.24)
+	stack(x,z,[[top+1.4,neck*.76],[top+3.1,neck*.85],[top+3.27,neck*.68],[top+3.27,0]],"ba705a",.41,.4)
+	oval(x-1.25,106.97,z+w-.14,.39,1.92,.17,"f6ffff",0.,0.)
+	oval(x-.73,top+.73,z+neck+.42,.68,.22,.11,WHITE,0.,0.)
+	# Recess behind the folded lip, with the flask extending inside.
+	oval(x,103.67,13.43,5.36,.41,4.26,"8889b6",0.,.1)
+	pocket_band(90.,90.56,"9697c7")
+	for h in [90.56,93.,96.,99.]:
+		pocket_band(h,93. if h<93. else h+3.,"edeefe")
+	pocket_band(102.,102.44,"c3c5eb")
+	pocket_band(102.44,103.98,"fafaff")
+	pocket_band(103.98,104.64,"757ba9")
 
 # A continuous skin-coloured contour with two slim, softly lit seams.
 func android_legs():
