@@ -1146,6 +1146,8 @@ func _notification(what:int):
 		magic_held=false;cancel_pointer()
 		if is_instance_valid(direct_hack):direct_hack.e_down=false
 func _input(e:InputEvent):
+	# Tool E uses the live virtual pointer even when an overlay owns motion.
+	if e is InputEventMouseMotion and active_tool=="portal-gun":mouse_pos=e.position
 	if is_instance_valid(remote_printer) and remote_printer.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(luna_nap) and luna_nap.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(time_forward) and time_forward.active():get_viewport().set_input_as_handled();return
@@ -1215,6 +1217,7 @@ func handle_input(e:InputEvent)->bool:
 			if e.keycode==KEY_E:pockets.consume_active()
 			return true
 		if is_instance_valid(stamp_runtime) and stamp_runtime.route_key(e):return true
+		if e.keycode==KEY_E and _portal_e(mouse_pos):return true
 		if e.keycode==KEY_E and is_instance_valid(direct_hack) and direct_hack.begin_e():return true
 		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(door_runtime) and door_runtime.interact(mouse_pos):return true
 		if e.keycode in [KEY_E,KEY_F] and is_instance_valid(pockets) and pockets.pick_pointed(mouse_pos):return true
@@ -1313,6 +1316,54 @@ func handle_input(e:InputEvent)->bool:
 				return true
 			"tamagotchi":start_capsule(e.position);return true
 	return false
+# F6 contextual portal E: its equipped slot clears the pair, a deliberate
+# world action shoots orange, and a reachable physical threshold wins
+# only on close or projected intent. Source coordinates keep the 18px
+# threshold and the 65px projected aim envelope independent of camera zoom.
+func _portal_threshold_intent(point:Vector3,screen:Vector2)->bool:
+	var source:Vector2=world.stage.source_point(world.player.global_position)
+	var gate:Vector2=world.stage.source_point(point)
+	if source.distance_to(gate)<=18.:return true
+	if not screen.is_finite() or not world.get_viewport().get_visible_rect().has_point(screen) or hud.is_pointer_over_ui(screen):return false
+	var projected:Vector2=world.camera.unproject_position(point+Vector3.UP*(24.*Stage.UNIT))
+	var radius:float=world.camera.unproject_position(point+Vector3.RIGHT*(65.*Stage.UNIT)).distance_to(world.camera.unproject_position(point))
+	return screen.distance_to(projected)<radius
+
+func portal_e_context(screen:Vector2)->Dictionary:
+	if active_tool!="portal-gun" or not tool_is_carried("portal-gun") or not is_instance_valid(hud) or hud.hud.active_tool()!="portal-gun":return {}
+	# These existing actions own their input before tools. Lake's input
+	# listener must not steal E when a pocket/carry gesture owns it.
+	if (is_instance_valid(pockets) and (pockets.selected() or pockets.busy())) or (is_instance_valid(hand_carry) and hand_carry.busy()) or (is_instance_valid(ride) and ride.busy()):return {"kind":"DEFER"}
+	if world.player_outside or world.window_slide.knockdown.active() or world.player.has_meta("alchemy_ice_active") or world.player.has_meta("alchemy_sink_active") or modal() or hud.hud.bag_open or hud.hud.wheel_open or hud.hud.map_large or not inventory.dragging_id.is_empty() or not pockets.drag.is_empty():return {"kind":"BLOCK"}
+	var visible:bool=screen.is_finite() and world.get_viewport().get_visible_rect().has_point(screen)
+	if visible and hud.hud.hit(screen)=="WAND_SLOT":return {"kind":"CLEAR"}
+	if portals.player_transit.active():return {"kind":"BLOCK"}
+	var pointed:=visible and not hud.is_pointer_over_ui(screen)
+	if is_instance_valid(door_runtime) and door_runtime._valid():
+		# Explicitly pointed, physically reachable door beats an incidental
+		# nearest endpoint. No artificial proximity or new traversal route.
+		var target:Dictionary=door_runtime.pointed(screen) if pointed else {}
+		if not target.is_empty() and door_runtime._near(target):return {"kind":"DOOR","row":target}
+		var nearest:Dictionary=door_runtime.nearest()
+		if not nearest.is_empty() and _portal_threshold_intent(nearest.point,screen):return {"kind":"DOOR","row":nearest}
+	if is_instance_valid(world.lake) and world.lake.near_gate() and _portal_threshold_intent(world.lake.gate_point(),screen):return {"kind":"LAKE"}
+	if pointed:return {"kind":"ORANGE"}
+	return {"kind":"BLOCK"}
+
+func _portal_e(screen:Vector2)->bool:
+	var context:=portal_e_context(screen)
+	match str(context.get("kind","")):
+		"CLEAR":portals.clear_pair();return true
+		"DOOR":door_runtime.use(context.row);return true
+		"LAKE":world.lake.travel();return true
+		"ORANGE":
+			# As with Q, darkness denies aiming, without denying the physical
+			# threshold or the already-equipped slot's cancellation.
+			if eyes_open():_portal_shot(screen,1)
+			return true
+		"BLOCK":return true
+	return false
+
 func _portal_shot(screen:Vector2,slot:int):
 	if portals.fire(screen,slot):
 		click_goal=Vector3.INF;click_run=false

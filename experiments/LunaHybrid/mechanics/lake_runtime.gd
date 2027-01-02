@@ -74,6 +74,8 @@ func _input(e:InputEvent):
 	if is_instance_valid(world.gameplay.door_runtime) and world.gameplay.door_runtime.busy():get_viewport().set_input_as_handled();return
 	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
 		if is_instance_valid(world.gameplay.stamp_runtime) and world.gameplay.stamp_runtime.route_key(e):get_viewport().set_input_as_handled();return
+		var portal_context:Dictionary=world.gameplay.portal_e_context(world.gameplay.mouse_pos)
+		if not portal_context.is_empty() and portal_context.get("kind")!="LAKE":return
 		if travel():get_viewport().set_input_as_handled();return
 func clone_spec(b:Node3D)->Dictionary:
 	var params:=Params.new();var fields:Array[Dictionary]=[]
