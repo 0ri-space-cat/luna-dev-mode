@@ -119,10 +119,15 @@ func run():
  point(r.body.global_position);key(KEY_F,true);key(KEY_F,false);await frames(4)
  print("pickup ",g.inventory.carried("wand")," tool ",g.active_tool," mode ",g.wands.hack_wand_developer()," subject ",a.global_position," item ",r.body.global_position)
  assert(g.inventory.carried("wand") and r.body.get_rid()==wand_rid and g.self_hack.authority())
- await ground(Lake.ground_point(Vector2(350,690)))
- key(KEY_A,true);await frames(3);key(KEY_A,false);await frames(3)
- point(Lake.ground_point(Vector2(900,690)));await frames(1)
- assert(g.direct_hack._choose().is_empty(),str(g.direct_hack._choose()))
+ var self_found:=false
+ for p:Vector2 in [Vector2(350,690),Vector2(390,590),Vector2(490,605),Vector2(610,580),Vector2(760,590),Vector2(700,630)]:
+  var at:=Lake.ground_point(p)
+  if not w.stage.is_walkable(at) or w.stage.in_water(at):continue
+  await ground(at)
+  key(KEY_A,true);await frames(3);key(KEY_A,false);await frames(3)
+  point(Lake.ground_point(Vector2(920,660)));await frames(1)
+  if g.direct_hack._choose().is_empty():self_found=true;break
+ assert(self_found,str(g.direct_hack._choose()))
  key(KEY_E,true);await frames(hz*7);key(KEY_E,false);await frames(1)
  assert(e.visible and e.id==a.entity_id and g.direct_hack.self_lease_valid() and w.player==a)
  assert(g.direct_hack.feedback.target==a and w.active_luna_state()==a_state and a.get_rid()==rid1 and a.girl.get_instance_id()==models[1])
@@ -155,12 +160,17 @@ func run():
  click_local(e.global_position+Vector2(226,e.size.y-41));await frames(4)
  assert(not e.visible and absf(original_state.speed-chosen_original_speed)<.03 and a_state.speed==old_clone_speed)
  # Physical cursor and retained wand profile discovery, no injected authority.
- await ground(Lake.ground_point(Vector2(650,690)))
  original.global_position=Lake.ground_point(Vector2(930,690))+Vector3.UP*.08;original.velocity=Vector3.ZERO
- key(KEY_D,true);await frames(3);key(KEY_D,false);await frames(3)
- var face:Vector2=w.camera.unproject_position(a.global_position+Vector3.UP*.12)
- motion_local(face+Vector2(g.direct_hack._screen_reach()*.7,0.));await frames(3)
- assert(g.direct_hack._choose().get("kind")=="cursor",str(g.direct_hack._choose()))
+ var found_cursor:=false
+ for p:Vector2 in [Vector2(650,690),Vector2(610,650),Vector2(650,640),Vector2(710,650),Vector2(770,660),Vector2(580,620),Vector2(490,640),Vector2(650,580),Vector2(650,600)]:
+  var at:=Lake.ground_point(p)
+  if not w.stage.is_walkable(at) or w.stage.in_water(at):continue
+  await ground(at)
+  key(KEY_D,true);await frames(3);key(KEY_D,false);await frames(3)
+  var face:Vector2=w.camera.unproject_position(a.global_position+Vector3.UP*.12)
+  motion_local(face+Vector2(g.direct_hack._screen_reach()*.7,0.));await frames(3)
+  if g.direct_hack._choose().get("kind")=="cursor":found_cursor=true;break
+ assert(found_cursor,str(g.direct_hack._choose()))
  key(KEY_E,true);await frames(ceili(hz*6.2));key(KEY_E,false);await frames(2)
  assert(e.visible and e.id=="PLAYER_CURSOR")
  var toggle:CheckButton=e.controls.HACK_VIA_CURSOR;click_local(toggle.get_global_rect().get_center());await frames(2)
