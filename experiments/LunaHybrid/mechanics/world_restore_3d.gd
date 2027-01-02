@@ -10,6 +10,7 @@ const ItemGlow=preload("res://mechanics/alchemy_item_glow_3d.gd")
 const StampProfile=preload("res://mechanics/profile_stamp_state_3d.gd")
 const MapleProfile=preload("res://mechanics/profile_maple_state_3d.gd")
 const MapleHistory=preload("res://mechanics/temporal_maples_3d.gd")
+const ControlProfile=preload("res://mechanics/luna_control_profile_3d.gd")
 const LunaMotion=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const ModuleHistory=preload("res://mechanics/temporal_modules_3d.gd")
 const CatalogHistory=preload("res://mechanics/temporal_catalog_3d.gd")
@@ -348,11 +349,13 @@ func _lazy_carried_record(id:String,r:Dictionary,door_cache:=false)->bool:
 	return m.get_parent()==w.girl.rig and m==g.held_mesh and g.held_name==id and g.active_tool==id
 func capture(portable_profile:=false)->Dictionary:
 	if not _quiet(portable_profile):return {}
-	var p:CharacterBody3D=w.player
-	var mat:ShaderMaterial=w.girl.rig.get_node("body").material_override
+	var p:CharacterBody3D=w.canonical_luna
+	var state:RefCounted=w.canonical_luna_state
+	var model:Node3D=state.model_for(p)
+	var mat:ShaderMaterial=model.rig.get_node("body").material_override
 	var tint:Variant=mat.get_shader_parameter("fabric_tint")
 	var strength:Variant=mat.get_shader_parameter("recolor_strength")
-	var player:Dictionary={"instance":str(p.get_instance_id()),"position":vec(p.global_position),"velocity":vec(p.velocity),"yaw":w.girl.rotation.y,"size":w.physical_size,"size_goal":w.size_goal,"size_velocity":w.size_velocity,"health":g.health,"max_health":g.max_health,"map_zoom":g.hud.hud.zoom_steps,"mana":g.mana,"stamina":g.stamina,"speed":g.luna_speed,"gravity":g.luna_gravity,"phase":w.phase,"amount":w.amount,"sprint":w.sprint,"air":w.air,"color":(tint if tint is Color else Color(.57,.30,.76,1.)).to_html(),"color_strength":float(strength) if strength!=null else 0.}
+	var player:Dictionary={"instance":str(p.get_instance_id()),"position":vec(p.global_position),"velocity":vec(p.velocity),"yaw":model.rotation.y,"size":state.physical_size,"size_goal":state.size_goal,"size_velocity":state.size_velocity,"health":state.health,"max_health":state.max_health,"map_zoom":g.hud.hud.zoom_steps,"mana":g.mana,"stamina":g.stamina,"speed":state.speed,"gravity":state.gravity_scale,"phase":state.phase,"amount":state.amount,"sprint":state.sprint,"air":state.air,"color":(tint if tint is Color else Color(.57,.30,.76,1.)).to_html(),"color_strength":float(strength) if strength!=null else 0.}
 	var bodies:Dictionary={}
 	for id:String in g.foxes:
 		var b:RigidBody3D=g.foxes[id]
@@ -366,7 +369,7 @@ func capture(portable_profile:=false)->Dictionary:
 		var r:Dictionary=g.inventory.records[id];var b:RigidBody3D=r.body
 		if not is_instance_valid(b):return {}
 		artifacts[id]=_artifact_snapshot(r)
-	var saved:Dictionary={"version":1,"region":history.address(p.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
+	var saved:Dictionary={"version":1,"region":history.address(w.player.global_position),"player":player,"fauna":bodies,"fauna_order":g.foxes.keys().duplicate(),"artifacts":artifacts,"active_tool":g.active_tool,"capsule":g.capsule.entity_id if is_instance_valid(g.capsule) else "","serial":g.serial,"lake_serial":w.lake.serial,"lake_fauna_count":w.lake.fauna_count,"lake_cooldowns":w.lake.cooldowns.duplicate(true),"lake_global_cooldown":w.lake.global_cooldown,"lake_rng":str(w.lake.rng.state),"wand":g.wands.magic.snapshot({}),"wand_modes":g.wands.modes.duplicate(true),"wand_retained":g.wands.retained_body,"wand_duplicate":g.wands.duplicate_exists,"cooldowns":g.cooldowns.duplicate(true),"clock":{"seconds":g.world_clock.world_seconds,"minute":g.world_clock.day_minute,"rate":g.world_clock.scale(),"effective":g.world_clock.simulation_scale(),"luna_base":g.world_clock.luna_base_scale(),"affects_luna":g.world_clock.affects_luna},"gravity_index":g.gravity_index,"gravity_groups":g.gravity_groups.duplicate(true),"reverse_pull_threshold":g.reverse_pull_threshold,"catalog_last_id":g.catalog.last_id if is_instance_valid(g.catalog) else "","extensions":_extension_fingerprint(),"temporary_statuses":_status_capture().rows,"pockets":g.pockets.snapshot() if "pockets" in g and is_instance_valid(g.pockets) else {},"module_stock":g.module_bank.stock(),"module_phases":g.module_bank.phases.duplicate(true)}
 	# Ordinary F6 disk snapshots do retain the special clock flag. History
 	# still leaves a real gap and cannot use this portable-only witness.
 	if portable_profile and g.world_clock.superposition_active():saved.clock.superposition=true
@@ -402,7 +405,7 @@ func capture(portable_profile:=false)->Dictionary:
 		var pocket_history:=PocketHistory.capture(g.pockets)
 		if pocket_history.is_empty():return {}
 		saved.temporal_pockets=pocket_history
-		var luna_motion:=LunaMotion.capture(w)
+		var luna_motion:=LunaMotion.capture(w,w.canonical_luna)
 		if luna_motion.is_empty():return {}
 		saved.temporal_luna_motion=luna_motion
 		var temporal:=CloneHistory.capture(w)
@@ -437,6 +440,11 @@ func capture(portable_profile:=false)->Dictionary:
 		var stamp:=StampProfile.capture(g)
 		if stamp.is_empty():return {}
 		saved.profile_stamp=stamp
+	if w.lake.control_foundation!=null and w.lake.control_foundation.selection_enabled:
+		var controls:=ControlProfile.capture(w)
+		var clone_rows:Dictionary=saved.get("profile_clones",saved.get("temporal_clones",CloneHistory.empty_state()).state)
+		if not ControlProfile.valid(controls,player,clone_rows,saved.region):return {}
+		saved.body_control=controls
 	return saved
 
 func _numbers(row:Dictionary,keys:Array)->bool:
@@ -673,6 +681,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not _quiet(portable_profile):return _fail("unsupported_active_state")
 	var current_address:String=history.address(w.player.global_position)
 	var target_address:Variant=raw.get("region")
+	if raw.has("body_control"):return _fail("private_body_control_restore_not_integrated")
 	if raw.is_empty() or raw.get("version")!=1 or target_address not in ["MEADOWS","DUPLICATION_LAKE"] or (target_address!=current_address and (portable_profile or not cross_address)) or (not portable_profile and (raw.has("profile_clones") or raw.has("deleted_authored") or raw.has("profile_portals") or raw.has("profile_door") or raw.has("profile_maples") or raw.has("profile_stamp") or raw.has("profile_ghost") or raw.has("profile_sink") or raw.has("profile_scripts"))):return _fail("region_or_schema")
 	if not raw.has_all(["player","fauna","fauna_order","artifacts","active_tool","capsule","serial","lake_serial","lake_fauna_count","lake_cooldowns","lake_global_cooldown","lake_rng","wand","wand_modes","wand_retained","wand_duplicate","cooldowns","clock","gravity_index","gravity_groups","module_stock","module_phases"]):return _fail("schema")
 	for key:String in ["player","fauna","artifacts","wand","wand_modes","clock","gravity_groups","module_stock","module_phases","cooldowns","lake_cooldowns"]:
