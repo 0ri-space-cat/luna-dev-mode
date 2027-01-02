@@ -11,6 +11,8 @@ var iris := "739262"
 var role := ""
 const INK="311c36"
 const WHITE="fff8ed"
+const ONI_KNEE=.485
+const ONI_ANKLE=.129
 
 func point(v:Vector3)->Vector3:
 	return Vector3(v.x*mirror,v.y,v.z)*.01
@@ -21,7 +23,12 @@ func mark(first:int,line:float,light:float):
 		contour.append(Vector2(.82 if line>.1 else 0.,0.))
 		var y:=verts[i].y
 		var side:=joint.right(1)
-		if joint.begins_with("Thigh"):
+		if joint=="OniLeg":
+			if y<ONI_ANKLE+.065:
+				bind("Foot"+side_name(),"Shin"+side_name(),smoothstep(ONI_ANKLE-.065,ONI_ANKLE+.065,y))
+			else:
+				bind("Shin"+side_name(),"Thigh"+side_name(),smoothstep(ONI_KNEE-.084,ONI_KNEE+.084,y))
+		elif joint.begins_with("Thigh"):
 			bind(joint,"Shin"+side,1.-smoothstep(.48,.65,y))
 		elif joint.begins_with("Shoulder"):
 			bind(joint,"Elbow"+side,1.-smoothstep(1.05,1.20,y))
@@ -97,22 +104,80 @@ func tuft(knots:Array,c,line=.57,depth=.68):
 func side_name()->String:
 	return "L" if mirror<0 else "R"
 
-func shoes(pant,shoe,sole,leg=8.5,foot=false,feet_only=false):
+func shoes(pant,shoe,sole,leg=8.5,foot=false):
 	for s in [-1,1]:
 		mirror=s
-		if not feet_only:
-			joint="Thigh"+side_name()
-			stack(12,0,[[11,0],[12,leg*.73],[22,leg*(.76 if foot else .92)],[38,leg],[53,leg*.87],[57,leg*.94],[62,leg*.95],[79,leg*1.16],[89,leg],[92,0]],pant,.77,.50)
+		joint="Thigh"+side_name()
+		stack(12,0,[[11,0],[12,leg*.73],[22,leg*(.76 if foot else .92)],[38,leg],[53,leg*.87],[57,leg*.94],[62,leg*.95],[79,leg*1.16],[89,leg],[92,0]],pant,.77,.50)
 		joint="Foot"+side_name()
 		if foot:
-			oval(12,6,5,7.4,5.9,11.2,shoe,.68,.44)
-			oval(12,11,0,6.,8.5,6.6,shoe,.12,.33)
-			for k in 4:oval(7.5+k*3.1,4,14-k*.68,2.4,3.8,4,shoe,.24,.25)
+			bare_foot(shoe)
+		elif role in ["miya","yuki","leya"]:
+			fitted_shoe(shoe,sole)
 		else:
 			stack(12,3,[[.6,0],[.6,8,13],[1.6,10,15],[5,10,15],[6,9,14],[6,0]],sole,.72,.44)
 			stack(12,3,[[4,0],[4,9.7,14.7],[8,9.8,14.5],[11,9.3,13],[14,8.6,10],[19,8.6,9],[20,0]],shoe,.73)
 			for k in 2:stroke([[8,12+k*2,15-k*1.7],[12,12.4+k*2,15.7-k*1.7],[16,12+k*2,15-k*1.7]],sole,.76)
 	mirror=1
+
+# Horizontal contours with an offset centre. A narrow heel, an arch on
+# the inside and a broad asymmetric toe box form one continuous surface.
+func foot_form(rows:Array,c:String,line:float,light:float,arch:=false):
+	const N=36
+	var start:=verts.size()
+	for j in rows.size():
+		var p:Array=rows[j] # height, width radius, heel, toe, forefoot bias
+		for i in N:
+			var a:=TAU*i/N
+			var u:=cos(a)
+			var v:=sin(a)
+			var front:=maxf(0.,v)
+			var toe_bias:=1.-smoothstep(4.,10.,p[0])
+			var z:=lerpf(p[2],p[3],.5+.5*v)-1.15*u*front*front*toe_bias
+			var x:float=12.+p[1]*(u*(1.+p[4]*v)-.08*front*front*toe_bias)
+			var y:float=p[0]
+			if arch:
+				var hollow:=exp(-pow((z-4.)/4.2,2.))*maxf(0.,-u)
+				y+=hollow*1.78*(1.-smoothstep(1.,6.,y))
+				x+=hollow*.86
+			verts.append(point(Vector3(x,y,z)))
+			colors.append(Color(Color(c),0.))
+			if j:
+				var k:=start+j*N+i
+				var m:=start+j*N+(i+1)%N
+				if mirror>0:
+					tri(k-N,k,m)
+					tri(k-N,m,m-N)
+				else:
+					tri(k-N,m,k)
+					tri(k-N,m-N,m)
+	mark(start,line,light)
+
+func bare_foot(c:String,leg_rows:Array=[]):
+	# The toes share a low asymmetric tip.
+	var foot_rows:=[[.22,0,5,5,0],[.26,3.8,-4.6,14,.22],[.6,4.87,-5.7,16,.22],
+		[1.45,5.6,-6.45,17.4,.21],[2.65,5.85,-6.6,17.76,.21],
+		[3.6,5.78,-6.54,17.25,.2],[4.4,5.59,-6.3,15.3,.16],
+		[5.2,5.36,-6.14,12,.1],[6.36,5.1,-5.98,9.3,.08],
+		[7.94,4.82,-5.76,7.36,.06],[9.85,4.55,-5.33,5.9,.04],
+		[11.45,4.46,-4.46,4.46,0]]
+	if leg_rows.is_empty():
+		foot_rows.append_array([[13.2,4.41,-4.75,4.81,0],[14.,0,0,0,0]])
+	else:
+		for row in leg_rows:foot_rows.append([row[0],row[1],-row[1],row[1],0])
+	foot_form(foot_rows,c,.68,.44,true)
+
+func fitted_shoe(c:String,sole:String):
+	foot_form([[.48,0,3,3,0],[.55,7.3,-9.6,15.8,.12],[1.3,8.48,-10.1,16.46,.12],
+		[3.33,8.6,-10.03,16.55,.12],[3.85,8.18,-9.73,16.1,.12],[4.,0,3,3,0]],sole,.67,.40)
+	foot_form([[3.,0,3,3,0],[3.45,8.15,-9.44,16.03,.12],[5.3,8.44,-9.62,16.15,.12],
+		[7.4,8.23,-9.51,15.1,.11],[9.34,7.98,-9.35,12.62,.08],
+		[12.4,7.74,-9.04,9.94,.04],[15,7.66,-8.56,8.58,0],
+		[16.35,7.61,-8.06,8.06,0],[16.9,7.24,-7.65,7.73,0],[17,0,0,0,0]],c,.74,.57)
+	for j in 2:
+		var y:=10.+2.34*j
+		var z:=12.38-2.06*j
+		stroke([[8.8,y,z-1.11],[12,y+.23,z],[15.2,y,z-1.22]],sole,.59)
 
 func arms(sleeve,cuff,width=9.,short_sleeve=false):
 	for s in [-1,1]:

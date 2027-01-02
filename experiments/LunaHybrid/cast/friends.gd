@@ -109,7 +109,6 @@ func oni():
 	tone="ffcebf"
 	hair="386bd3"
 	dark="333051"
-	shoes(tone,tone,tone,7.,true,true)
 	android_legs()
 	for s in [-1,1]:
 		mirror=s

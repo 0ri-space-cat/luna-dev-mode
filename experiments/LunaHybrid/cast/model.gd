@@ -1,5 +1,12 @@
 extends "res://cast/keepers.gd"
 
+# Keep the rest skeleton and the mesh in the same space before skinning.
+func bone(label:String,parent:String,origin:Vector3):
+	if role=="oni":
+		if label.begins_with("Shin"):origin.y=ONI_KNEE
+		if label.begins_with("Foot"):origin.y=ONI_ANKLE
+	super.bone(label,parent,origin)
+
 func sculpt(parent:Node3D,id:String):
 	role=id
 	build_rig(parent)

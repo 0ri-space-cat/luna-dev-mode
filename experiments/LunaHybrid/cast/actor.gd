@@ -40,6 +40,18 @@ func _ready():
 	rig.set_bone_pose_scale(joints.Head,Vector3(1.32,1.56,1.32))
 	pose(0.,0.,0.)
 
+func solve(side:String,hip:Vector3,goal:Vector3,toe:float):
+	if character!="oni":
+		super.solve(side,hip,goal,toe)
+		return
+	# Keep the original sole target when transferring the gait to a lower
+	# ankle. The shared planted-leg solver reads actual rest bone lengths.
+	var pitch:=Quaternion(Vector3.RIGHT,toe)
+	var ankle:=goal+pitch*(Vector3.UP*(Builder.ONI_ANKLE-Builder.ANKLE))
+	_nap_leg_ground(side,ankle,1.)
+	var foot:int=joints["Foot"+side]
+	rig.set_bone_pose_rotation(foot,rig.get_bone_pose_rotation(foot)*pitch)
+
 func motion_pose(phase:float,amount:float,time:float,run:float,air:float,rising:float,dt:float,velocity:Vector3,grounded:bool):
 	last_foot_targets=gait.update(dt,phase,run,velocity/rig.scale,grounded)
 	pose(phase,amount,time,run,air,rising,last_foot_targets)

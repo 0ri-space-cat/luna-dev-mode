@@ -116,6 +116,18 @@ func outfit_views(scene:Node3D,out:String):
 			await RenderingServer.frame_post_draw
 			var im:=root.get_texture().get_image()
 			assert(im.save_png(out.path_join("outfit-%d-%s.png"%[index,view]))==OK)
+		# Compare the foot silhouette, arch and tread at a fixed scale.
+		scene.camera.size=1.12
+		for i in scene.models.size():
+			var a=scene.models[i]
+			a.position=Vector3((i-1)*.65,-.33,0)
+		for view in ["front","side","rear","step"]:
+			var yaw:float={"front":.2,"side":PI/2,"rear":PI,"step":1.08}[view]
+			scene.show_pose(yaw,.32,view=="step")
+			await process_frame
+			await RenderingServer.frame_post_draw
+			var im:=root.get_texture().get_image()
+			assert(im.save_png(out.path_join("feet-%d-%s.png"%[index,view]))==OK)
 	var oni=scene.models[0]
 	for other in scene.models.slice(1):other.hide()
 	scene.camera.size=1.04

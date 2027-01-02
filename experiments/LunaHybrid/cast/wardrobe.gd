@@ -128,27 +128,19 @@ func potion_pocket(side:int):
 	stroke([[5.5,102,17.15],[5.9,96,17.85],[10.5,92,17.2],[15.4,95,17.4],[16.36,102,16.5]],"7976b5",.37)
 	oval(x,98,19.2,1.15,1.17,.44,"8871cb",.25)
 
-# Rigid knee and ankle pivots share the existing walking skeleton. A thin
-# unshaded ice-blue core, cyan rim and dark housing read even at game scale.
+# A continuous skin-coloured contour with two slim, softly lit seams.
 func android_legs():
+	var k:=ONI_KNEE*100.
+	var a:=ONI_ANKLE*100.
 	for side in [-1,1]:
 		mirror=side
-		var knee:=KNEE*100.
-		var ankle:=ANKLE*100.
-		joint="Thigh"+side_name()
-		stack(12,0,[[60,0],[60,5.65],[61,6.38],[67,7.1],[76,8.3],[89,7],[92,0]],tone,.7,.42)
-		joint="Shin"+side_name()
-		stack(12,0,[[22,0],[22,4.9],[24,5.2],[36,6.78],[42,7],[48,6.54],[52.7,5.84],[53.7,5.25],[53.7,0]],tone,.7,.42)
-		for y in [knee,ankle]:
-			var r:=6.56 if y==knee else 5.36
-			oval(12,y,0,r,r,r,"436a9e",.56,.34)
-			for k in [-1,1]:
-				var h:float=y+2.85*k
-				var w:=r*.941
-				stack(12,0,[[h-1,w-.28],[h-.51,w+.21],[h+.51,w+.21],[h+1,w-.28]],"49d6ff",0.,.03)
-				stack(12,0,[[h-.37,w+.29],[h+.37,w+.29]],"d2ffff",0.,0.)
-			oval(12+r*.86,y,0,1.36,r*.74,r*.74,"294e80",.37)
-			oval(12+r*.86+1.,y,0,.81,r*.57,r*.57,"7befff",0.,0.)
-			oval(12+r*.86+1.53,y,0,.44,r*.38,r*.38,"4a80bb",0.,.13)
-			oval(12+r*.86+1.94,y,0,.18,r*.16,r*.16,"c8ffff",0.,0.)
+		joint="OniLeg"
+		bare_foot(tone,[[a-.54,4.17],[a,3.96],[a+.57,4.14],
+			[a+1.6,4.42],[19,4.59],[24,4.98],[31,6.12],[36,6.48],[40,6.18],
+			[k-3.1,5.64],[k-1.5,5.28],[k-.6,4.93],[k,4.75],[k+.6,4.94],
+			[k+1.5,5.37],[k+3,5.8],[58,6.55],[68,7.62],[77,8.22],[90,7],[92,0]])
+		for y in [a,k]:
+			var r:=4.81 if y==k else 4.02
+			stack(12,0,[[y-.75,r+.26],[y-.39,r+.24],[y,r+.21],[y+.39,r+.24],[y+.75,r+.26]],"95e3fa",0.,.04,32)
+			stack(12,0,[[y-.27,r+.268],[y+.27,r+.268]],"dcfcff",0.,0.,32)
 	mirror=1
