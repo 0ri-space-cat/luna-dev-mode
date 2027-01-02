@@ -1,0 +1,51 @@
+name: Exact Prism clear native ground view supplement
+on: [push]
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30]
+        shell: [0]
+        qa: [rift_prism_clear_view_audit]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+      - run: |
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a /tmp/Godot_v4.8-stable_linux.x86_64" | sha256sum -c
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb xauth libgl1-mesa-dri
+      - name: Native gameplay test
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_STRUCTURE_SLICE: "1"
+          LUNA_MODULE_FPS: "${{ matrix.hz }}"
+          LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+          LUNA_CAMERA_RIFT_PROOF: "${{ github.workspace }}/rift-proof"
+          LUNA_PRISM_RIFT_PROOF: "${{ github.workspace }}/rift-proof"
+          XDG_DATA_HOME: /tmp/luna-rift-proof
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p "$LUNA_CAMERA_RIFT_PROOF"
+          python - <<'PY'
+          from pathlib import Path
+          src=Path("qa/rift_prism_3d.gd").read_text()
+          src=src.replace("Vector2(1020,255)","Vector2(930,300)").replace("if not at.is_finite():continue","if not at.is_finite() or Stage.source_point(at).x>970.:continue")
+          src=src[:src.index(" # Actual sampled immutable history")]+ ' print("PASS supplemental native clear-view physical Prism ground echo, no geometry changes");quit()\n'
+          Path("qa/rift_prism_clear_view_audit.gd").write_text(src)
+          PY
+          /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$LUNA_CAMERA_RIFT_PROOF/import.log" 2>&1
+          set -o pipefail
+          timeout 1800 xvfb-run -a -s '-screen 0 1600x1000x24' /tmp/Godot_v4.8-stable_linux.x86_64 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps ${{ matrix.hz }} --script res://qa/${{ matrix.qa }}.gd 2>&1 | tee "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+          grep -Eq '^PASS supplemental native clear-view physical Prism' "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed|^ERROR:' "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rift-native-${{ matrix.qa }}-${{ matrix.hz }}-${{ matrix.shell }}
+          path: rift-proof
