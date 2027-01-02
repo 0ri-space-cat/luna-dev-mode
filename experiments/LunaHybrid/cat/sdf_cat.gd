@@ -4,6 +4,26 @@ extends Node3D
 const COAT=preload("res://cat/sdf_cat.gdshader")
 const INK=preload("res://cat/sdf_cat_line.gdshader")
 const DATA=preload("res://cat/sdf_cat_mesh_data.gd")
+# Coat identity is independent of a remote-applied tint.
+enum Coat { CALICO, SNOW, INK_BLACK, MARMALADE }
+const COATS:=[
+ {"label":"Трёхцветный","tint":Color("#f18130")},
+ {"label":"Белый","tint":Color("#fff9f3")},
+ {"label":"Чёрный","tint":Color("#302c40")},
+ {"label":"Рыжий","tint":Color("#ff993d")},
+]
+const BIRTH_SIZE:=.56
+static func youth(size:float)->float:return 1.-smoothstep(.60,1.,size)
+static func portrait_id(size:float,pattern:int)->String:
+ if size<.8:return "kitten-"+str(pattern)
+ return "cat" if pattern==Coat.CALICO else "cat-"+str(pattern)
+
+var kitten:=0.
+func proportions(size:float,pattern:int):
+ kitten=youth(size)
+ for m:ShaderMaterial in [material,outline]:m.set_shader_parameter("kitten",kitten)
+ material.set_shader_parameter("pattern",pattern)
+
 const ORIGINAL:=Color("#f18130")
 static var cached_mesh:ArrayMesh
 var material:ShaderMaterial

@@ -11,6 +11,7 @@ uniform float recolor_strength=0.;
 uniform float previous_strength=0.;
 uniform float wave=1.;
 uniform float burn_tint=0.;
+uniform int pattern = 0;
 uniform bool portrait_mask=false;
 varying vec3 rest_p;
 varying vec3 world_n;
@@ -41,6 +42,25 @@ void fragment(){
     // Only the ginger pigment is editable; vanilla fur and dark markings
     // remain the recognizable original calico pattern.
     float pigment=clamp(o*(1.0-dark)*(1.0-tail)+tail*tband*(1.0-smoothstep(.86,.884,p.y+.065*sin(p.x*11.0))),0.,1.);
+    if (pattern==1) {
+        c=vec3(1.,.983,.962);
+        pigment=.88;
+    } else if (pattern==2) {
+        c=mix(vec3(.146,.137,.204),vec3(.244,.232,.31),smoothstep(.24,.76,p.y));
+        pigment=1.;
+    } else if (pattern==3) {
+        // Marmalade tabby: arced forehead and flank stripes, white bib,
+        // muzzle and socks. Keep all markings locked to bind coordinates.
+        float forehead=fill(oval(vec2(abs(p.x)-.27*(p.y-.72),p.y),vec2(.093,.842),vec2(.029,.128)),.09);
+        forehead=max(forehead,fill(oval(p.xy,vec2(0.,.83),vec2(.027,.142)),.1))*smoothstep(.28,.4,p.z);
+        float stripes=smoothstep(.38,.60,sin(p.z*32.+p.y*4.))*smoothstep(.33,.51,p.y)*(1.-smoothstep(-.10,.08,p.z));
+        float rings=tail*smoothstep(.25,.55,sin(p.y*36.));
+        float bib=max(fill(ellipsoid(p,vec3(0.,.335,.432),vec3(.175,.18,.22)),.075),1.-smoothstep(.081,.099,p.y));
+        bib=max(bib,tail*smoothstep(.91,.935,p.y));
+        c=mix(vec3(1.,.582,.207),vec3(.82,.333,.105),max(forehead,max(stripes,rings))*.86);
+        c=mix(c,cream,bib);
+        pigment=1.-bib;
+    }
     vec3 luma=vec3(.2126,.7152,.0722);
     vec3 from=clamp(fur_from.rgb/max(.05,dot(fur_from.rgb,luma))*dot(c,luma),vec3(0.),vec3(1.));
     vec3 to=clamp(fur_to.rgb/max(.05,dot(fur_to.rgb,luma))*dot(c,luma),vec3(0.),vec3(1.));
@@ -55,6 +75,7 @@ void fragment(){
     // Features are surface pigment: never glued to an image/billboard.
     float face=smoothstep(.385,.428,p.z)*smoothstep(.33,.41,p.y)*(1.0-smoothstep(.74,.79,p.y));
     vec2 q=vec2(abs(p.x),p.y);
+    vec3 blank_face=c;
     float eye_y=.573;
     float aperture=max(.004,.069*(1.0-blink));
     vec2 eye_c=vec2(.143,eye_y);
@@ -67,12 +88,22 @@ void fragment(){
     c=mix(c,pupil,slit);
     float shine=fill(oval(vec2(p.x,p.y),vec2(sign(p.x)*.143-.017,eye_y+.025*(1.0-blink)),vec2(.014,max(.001,.018*(1.0-blink)))),.09)*eye;
     c=mix(c,vec3(1.,.992,.96),shine);
+    // Dot eyes replace the iris, slit and glint completely in kittens.
+    float dot_r=oval(q,vec2(.141,.548),vec2(.047,max(.004,.052*(1.-blink))));
+    float aa=max(.04,.55*fwidth(dot_r));
+    vec3 dots=mix(blank_face,vec3(.035,.024,.044),fill(dot_r,aa)*face);
+    if (pattern==2) {
+        float rim=fill(dot_r-.18,aa)*face;
+        dots=mix(dots,vec3(.90,.77,.62),rim*(1.-fill(dot_r,aa))*.91);
+    }
+    c=mix(c,dots,kitten);
     float nose=fill(oval(vec2(p.x,p.y),vec2(0.,.476),vec2(.026,.015)),.12)*face;
-    c=mix(c,vec3(.43,.26,.27),nose);
+    c=mix(c,pattern==2?vec3(1.,.66,.59):vec3(.43,.26,.27),nose);
     float mouth=fill(abs(p.y-(.438+.010*pow(abs(p.x)/.047,2.0)))-.004,.003)*step(abs(p.x),.048)*face;
     c=mix(c,vec3(.49,.35,.34),mouth);
-    float blush=fill(oval(q,vec2(.192,.455),vec2(.03,.012)),.12)*face;
+    float blush=fill(oval(q,vec2(.192,.455),mix(vec2(.03,.012),vec2(.042,.019),kitten)),.12)*face;
     c=mix(c,vec3(.98,.77,.71),blush*.62);
+    eye=mix(eye,fill(dot_r,aa)*face,kitten);
     // Same palette and lighting language as the approved fox and axolotl.
     vec3 n=normalize(world_n);
     float d=luna_toon_key(n);

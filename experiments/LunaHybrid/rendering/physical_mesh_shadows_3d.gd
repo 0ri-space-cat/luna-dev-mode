@@ -149,7 +149,7 @@ func _copy_mesh(src:MeshInstance3D,amount:float):
  var cat_skin:=actual.shader.resource_path=="res://cat/sdf_cat.gdshader"
  mat.set_shader_parameter("cat_skin",cat_skin)
  if cat_skin:
-  for param in ["gait_phase","gait_amount","idle_time","blink"]:
+  for param in ["gait_phase","gait_amount","idle_time","blink","kitten"]:
    mat.set_shader_parameter(param,actual.get_shader_parameter(param))
  proxy.show();rendered_meshes+=1
 

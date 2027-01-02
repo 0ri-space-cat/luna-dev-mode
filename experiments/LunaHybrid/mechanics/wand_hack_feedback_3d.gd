@@ -231,7 +231,7 @@ func _present_burst():
   if is_instance_valid(m):m.set_shader_parameter("wand_glitch_wash",strength)
  for row:Dictionary in ghost_rows:
   if is_instance_valid(row.get("cat_pose")):
-   for parameter:String in ["gait_phase","gait_amount","idle_time","blink"]:
+   for parameter:String in ["gait_phase","gait_amount","idle_time","blink","kitten"]:
     var current:Variant=row.cat_pose.get_shader_parameter(parameter)
     if is_instance_valid(row.mag):row.mag.set_shader_parameter(parameter,current)
     if is_instance_valid(row.cyan):row.cyan.set_shader_parameter(parameter,current)
