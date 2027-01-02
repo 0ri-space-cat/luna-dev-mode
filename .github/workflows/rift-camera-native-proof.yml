@@ -32,7 +32,7 @@ jobs:
           mkdir -p "$LUNA_CAMERA_RIFT_PROOF"
           /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$LUNA_CAMERA_RIFT_PROOF/import.log" 2>&1
           set -o pipefail
-          timeout 500 xvfb-run -a -s '-screen 0 1600x1000x24' /tmp/Godot_v4.8-stable_linux.x86_64 --rendering-method gl_compatibility --fixed-fps ${{ matrix.hz }} --script res://qa/rift_camera_3d.gd 2>&1 | tee "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+          timeout 500 xvfb-run -a -s '-screen 0 1600x1000x24' /tmp/Godot_v4.8-stable_linux.x86_64 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps ${{ matrix.hz }} --script res://qa/rift_camera_3d.gd 2>&1 | tee "$LUNA_CAMERA_RIFT_PROOF/rift.log"
           grep -q '^PASS exact authored native rift camera' "$LUNA_CAMERA_RIFT_PROOF/rift.log"
           ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed|^ERROR:' "$LUNA_CAMERA_RIFT_PROOF/rift.log"
       - uses: actions/upload-artifact@v4
@@ -60,7 +60,7 @@ jobs:
           /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$GITHUB_WORKSPACE/rift-regression/import.log" 2>&1
           set -o pipefail
           for script in camera_runtime_3d artifact_custody utility_artifact_hack_3d world_restore_lazy_artifacts_3d; do
-            XDG_DATA_HOME="/tmp/luna-rift-$script" timeout 350 /tmp/Godot_v4.8-stable_linux.x86_64 --headless --fixed-fps 60 --script "res://qa/$script.gd" 2>&1 | tee "$GITHUB_WORKSPACE/rift-regression/$script.log"
+            XDG_DATA_HOME="/tmp/luna-rift-$script" timeout 350 /tmp/Godot_v4.8-stable_linux.x86_64 --headless --audio-driver Dummy --fixed-fps 60 --script "res://qa/$script.gd" 2>&1 | tee "$GITHUB_WORKSPACE/rift-regression/$script.log"
             grep -q '^PASS' "$GITHUB_WORKSPACE/rift-regression/$script.log"
             ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed|^ERROR:' "$GITHUB_WORKSPACE/rift-regression/$script.log"
           done
