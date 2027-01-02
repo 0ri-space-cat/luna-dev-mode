@@ -28,9 +28,10 @@ func _ready():
 		rig.scale=Vector3.ONE*heights[character]
 		# Scale from the neck so eyelids, rims and hair follow the portrait.
 		match character:
-			"miya":rig.set_bone_pose_scale(joints.Head,Vector3(.98,.935,.98))
-			"oni":rig.set_bone_pose_scale(joints.Head,Vector3(.93,.90,.94))
-			"toffi":rig.set_bone_pose_scale(joints.Head,Vector3(1.09,1.015,1.06))
+			"miya":rig.set_bone_pose_scale(joints.Head,Vector3(1.035,.97,1.015))
+			"yuki":rig.set_bone_pose_scale(joints.Head,Vector3(.917,.952,.945))
+			"oni":rig.set_bone_pose_scale(joints.Head,Vector3(.975,.925,.96))
+			"toffi":rig.set_bone_pose_scale(joints.Head,Vector3(1.025,.975,1.025))
 		var neck:=rig.get_bone_rest(joints.Head).origin
 		neck.y-=.04 if character in ["miya","yuki","ori"] else .021
 		rig.set_bone_pose_position(joints.Head,neck)

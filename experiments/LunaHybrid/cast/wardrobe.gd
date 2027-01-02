@@ -57,7 +57,7 @@ func pullover(c:String,trim:String):
 		mirror=s
 		oval(7,139,3,12,5.6,12.5,c,.62,.7,-.31)
 		stroke([[6,140,15],[7,135,15.8],[8,129,15.7]],trim,.7)
-		oval(8,129,15.8,1.25,1.6,1.2,WHITE,0.)
+		oval(8,128.8,15.8,1.52,1.91,1.35,"dfedff" if role=="ori" else WHITE,.4)
 		stroke([[15,91,13],[12,94,15],[10,98,16.2],[0,98,17.2]],trim,.56)
 	mirror=1
 	tailored_arms(c,trim)
@@ -79,8 +79,12 @@ func striped_knit():
 		var x:=float(j)*3.2
 		var z:=13.6*sqrt(1.-x*x/196.)
 		stroke([[x*.98,141,z],[x,147,z+.6]],"e79e48",.27)
-	oval(8,126,15.6,5.4,5.4,1.8,WHITE,.38)
-	oval(8,126,16.5,4.15,4.15,1.8,amber,0.)
+	# Ribbing follows the elliptical hem, including the rear of the knit.
+	for j in 36:
+		var a:=TAU*j/36.
+		stroke([[23.75*cos(a),69,19.74*sin(a)],[23.87*cos(a),75,19.97*sin(a)],[24.16*cos(a),78,20.56*sin(a)]],"e79e48",.27)
+	oval(8,126,15.6,6.65,6.65,1.95,WHITE,.58)
+	oval(8,126,16.5,5.24,5.24,2.12,amber,0.)
 
 func miya_plait():
 	joint="Plait"
