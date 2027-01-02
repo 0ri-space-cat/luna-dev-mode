@@ -21,7 +21,9 @@ var speed:float:
 var gravity_scale_value:float:
 	get:return body_state.gravity_scale
 	set(value):body_state.gravity_scale=value
-var local_history_epoch:=0
+var local_history_epoch:int:
+	get:return body_state.body_history_epoch
+	set(value):body_state.body_history_epoch=value
 var magic_stasis_remaining:=0.
 var stasis_velocity:=Vector3.ZERO
 func in_stasis()->bool:return magic_stasis_remaining>0.
@@ -38,9 +40,15 @@ var portal_flight:float:
 const BodyWindowSlide=preload("res://mechanics/window_slide_3d.gd")
 var window_slide:BodyWindowSlide:
 	get:return body_state.window_slide
-var portal_in_transit:=false
-var _portal_layer:=4
-var _portal_mask:=1|2|4|8
+var portal_in_transit:bool:
+	get:return body_state.passive_portal_in_transit
+	set(value):body_state.passive_portal_in_transit=value
+var _portal_layer:int:
+	get:return body_state.passive_portal_layer
+	set(value):body_state.passive_portal_layer=value
+var _portal_mask:int:
+	get:return body_state.passive_portal_mask
+	set(value):body_state.passive_portal_mask=value
 var ai_enabled:=true
 # F6 source membership is separate from temporary ability to act.
 # This foundation is dormant unless a registered shared frame is supplied.
@@ -97,6 +105,7 @@ func setup(id:String,at:Vector3,exit:Vector3,scale_value:float,palette:Dictionar
 	region="DUPLICATION_LAKE"
 func _ready():
 	collision_layer=4;collision_mask=1|2|4|8;floor_snap_length=.15;safe_margin=.025
+	_portal_layer=collision_layer;_portal_mask=collision_mask
 	collider=CollisionShape3D.new();add_child(collider)
 	girl=Model.new();add_child(girl)
 	var bound:=body_state.bind_native(self,girl,collider)

@@ -62,7 +62,7 @@ func _receives(row:Dictionary)->bool:return not bool(row.ai) and row.source=="PL
 
 func _eligible(subject:CharacterBody3D)->bool:
 	if not is_instance_valid(subject) or not subject.visible:return false
-	if subject==original:return world.body_state_for(subject).health>0. and not world.player_outside
+	if subject==original:return world.body_state_for(subject).health>0. and not world.body_state_for(subject).passive_portal_in_transit and not world.player_outside
 	return world.body_state_for(subject)!=null and world.body_state_for(subject).health>0. and not subject.portal_in_transit and not subject.in_stasis() and subject.action!="BIRTH"
 
 # Read-only F6 selection preflight. The future owner-transfer transaction
@@ -107,7 +107,7 @@ func frame_for(subject:CharacterBody3D)->Dictionary:
 # until the later group and history contracts are implemented.
 func _quiet_local()->bool:
 	var g:Node=world.gameplay
-	return selection_enabled and not world.profile_staging and not world.player_outside and not g.modal() and g.eyes_open() and not g.luna_nap.active() and not g.camera_runtime.released_luna and not g.portals.player_transit.active() and g.portals.pair_mask()==0 and g.portals.other_routes.is_empty() and not g.door_runtime.busy() and not g.ride.busy() and not g.hand_carry.busy() and not g.direct_hack.busy() and not g.pockets.busy() and not g.pockets.selected() and not g.remote_printer.busy() and not g.cast_button and g.pending_spell<0 and not g.pull_held and not g.phantom_wand.active() and not g.time_forward.active() and not g.flute.playing and g.wands.authority_quiet()
+	return selection_enabled and not world.profile_staging and not world.player_outside and not g.modal() and g.eyes_open() and not g.luna_nap.active() and not g.camera_runtime.released_luna and not g.portals.player_transit.active() and g.portals.other_routes.is_empty() and not g.door_runtime.busy() and not g.ride.busy() and not g.hand_carry.busy() and not g.direct_hack.busy() and not g.pockets.busy() and not g.pockets.selected() and not g.remote_printer.busy() and not g.cast_button and g.pending_spell<0 and not g.pull_held and not g.phantom_wand.active() and not g.time_forward.active() and not g.flute.playing and g.wands.authority_quiet()
 
 func candidate(point:Vector2)->String:
 	if not _quiet_local():return ""
@@ -150,9 +150,8 @@ func select_local(target_id:String,together:bool,home:=false)->bool:
 	if plan.is_empty():return false
 	var previous:=body(active_id);var target:=body(target_id)
 	var g:Node=world.gameplay
-	# Local milestone cannot silently substitute a cross-region camera
-	# change for the later actual group travel/identity contract.
-	if (previous.global_position.x>20.)!=(target.global_position.x>20.):return false
+	var cross_region:bool=(previous.global_position.x>20.)!=(target.global_position.x>20.)
+	if cross_region and not home:return false
 	if world.body_state_for(target)==null or world.body_state_for(previous)==null:return false
 	var before:=state()
 	for id:String in plan.state.rows:
@@ -167,6 +166,7 @@ func select_local(target_id:String,together:bool,home:=false)->bool:
 	# goes through the native custody path, never a cloned tool model.
 	if target!=previous:
 		g.cancel_pointer();g.magic_held=false;g.click_goal=Vector3.INF;g.click_run=false
+		g.portals.player_transit.reset_flip();g.portals.player_transit.return_mouth.clear();g.portals.player_transit.reentry_armed=false
 		g._retire_held()
 		if plan.requires_wand_drop:g.inventory.commit_ground(g.inventory.physical_id("wand"),drop)
 		world.body_state_for(previous).jump_queued=false
@@ -174,11 +174,15 @@ func select_local(target_id:String,together:bool,home:=false)->bool:
 		world.body_state_for(previous).model_for(previous).set_held_eye_amount(0.)
 		var rebound:bool=world.rebind_private_control(target)
 		assert(rebound)
-		active_id=target_id
+		active_id=target_id;world.reset_count+=1
+		if cross_region:
+			world.lake.arrive_via_portal(world.lake.cave if target.global_position.x>20. else world.lake.meadow)
+			world._forward_region=world.stage
 		g.self_hack.rebind_native()
 		g.eyes.release(true)
 		world.jump_queued=false;world.magic_jump_kind=-1
 		g.camera_runtime.return_to_luna()
+		if cross_region:g.camera_runtime.region_reset()
 	for id:String in plan.state.rows:
 		var row:Dictionary=plan.state.rows[id]
 		if id==ORIGINAL:
@@ -192,6 +196,7 @@ func advance_passive_original(real_dt:float,pace:float):
 	if not selection_enabled or active_id==ORIGINAL or pace<=0. or not is_instance_valid(original):return
 	var b:=original
 	var st:RefCounted=world.body_state_for(b)
+	if st.passive_portal_in_transit:return
 	var model:Node3D=st.model_for(b)
 	var dt:=real_dt*pace
 	var command:Dictionary=frame_for(b)
@@ -228,9 +233,11 @@ func advance_passive_original(real_dt:float,pace:float):
 	else:b.velocity.y-=19.*st.gravity_scale*world.gameplay.gravity_for("AFFECTS_CREATURES")*dt
 	st.window_slide.add_to_body(b);st.magnetic_slide.add_to_body(b)
 	if rooted:b.velocity=Vector3.ZERO
-	var previous:=b.global_position
+	var previous:=b.global_position;var incoming:=b.velocity
 	b.velocity*=pace;b.move_and_slide();b.velocity/=pace
 	st.window_slide.after_sweep(b);st.magnetic_slide.after_sweep(b)
+	if world.gameplay.portals.step_clone(b,previous,incoming):
+		st.window_slide.clear(b,true);st.magnetic_slide.clear(b,true);return
 	var velocity:Vector3=(b.global_position-previous)/maxf(dt,.001)
 	var travel:=Vector2(velocity.x,velocity.z)
 	if st.window_slide.knockdown.active():model.rotation.y=st.window_slide.knockdown.yaw
@@ -243,3 +250,30 @@ func advance_passive_original(real_dt:float,pace:float):
 	if st.window_slide.knockdown.active():model.present_knockdown(st.window_slide.knockdown)
 	else:model.present_window_brace(st.window_slide.velocity)
 	if fallen and not st.window_slide.knockdown.active():model.reset_motion()
+
+# The canonical original is not a clone registry row. When passive it
+# nevertheless travels through the same actual capsule/route pipeline.
+func begin_original_route()->bool:
+	if not selection_enabled or active_id==ORIGINAL or not is_instance_valid(original):return false
+	var state:RefCounted=world.body_state_for(original)
+	if state.passive_portal_in_transit:return false
+	state.window_slide.clear(original,true);state.magnetic_slide.clear(original,true)
+	state.body_history_epoch+=1;state.passive_portal_in_transit=true
+	state.passive_portal_layer=original.collision_layer;state.passive_portal_mask=original.collision_mask
+	original.collision_layer=0;original.collision_mask=0;original.velocity=Vector3.ZERO;original.hide()
+	return true
+func write_original_portal_size(value:float):
+	var state:RefCounted=world.body_state_for(original)
+	state.physical_size=value;state.size_goal=value;state.size_velocity=0.
+	var collider:CollisionShape3D=state.collider_for(original)
+	var shape:=collider.shape as CapsuleShape3D
+	shape.radius=.21*.70/1.05*value;shape.height=1.42*.70/1.05*value
+	collider.position.y=shape.height*.5;state.model_for(original).scale=Vector3.ONE*.70*value
+func finish_original_route(at:Vector3,v:Vector3):
+	var state:RefCounted=world.body_state_for(original)
+	if not state.passive_portal_in_transit:return
+	state.window_slide.clear(original,true);state.magnetic_slide.clear(original,true)
+	original.global_position=at;original.velocity=v;original.reset_physics_interpolation()
+	original.collision_layer=state.passive_portal_layer;original.collision_mask=state.passive_portal_mask
+	state.passive_portal_in_transit=false;state.portal_flight=.34 if not v.is_zero_approx() else 0.
+	state.model_for(original).reset_motion();original.show()

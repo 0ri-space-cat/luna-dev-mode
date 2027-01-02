@@ -345,7 +345,9 @@ func _near_any(body:Node3D)->bool:
 	return false
 
 func _shape(body:Node3D)->CollisionShape3D:
-	return world.collider if body==world.player else body.get("collider") as CollisionShape3D
+	if body==world.player:return world.collider
+	if body==world.canonical_luna:return world.canonical_luna_state.collider_for(body)
+	return body.get("collider") as CollisionShape3D
 
 func _body_fits(m:Dictionary,shape:CapsuleShape3D)->bool:
 	var r:Vector2=m.radii
@@ -420,7 +422,7 @@ func _transfer(body:Node3D,previous:Vector3,incoming:Vector3,deferred:=false)->D
 		var a:Dictionary=mouths[i]
 		if not _entry(body,previous,incoming,shape,i):continue
 		var b:Dictionary=mouths[1-i]
-		var current:float=world.physical_size if body==world.player else body.size_current if body is RigidBody3D else body.body_size
+		var current:float=world.physical_size if body==world.player else world.canonical_luna_state.physical_size if body==world.canonical_luna else body.size_current if body is RigidBody3D else body.body_size
 		var ratio:float=b.size/a.size
 		var target:=current*ratio
 		if not _valid_size(body,target):
@@ -470,6 +472,7 @@ func _valid_size(body:Node3D,value:float)->bool:
 func _apply_portal_size(body:Node3D,value:float):
 	if body==world.player:
 		world.size_goal=value;world.size_velocity=0.;world._write_body_size(value)
+	elif body==world.canonical_luna:world.lake.control_foundation.write_original_portal_size(value)
 	elif body is RigidBody3D:body.apply_portal_size(value)
 	else:
 		body.size_goal=value;body.size_velocity=0.;body._write_size(value)
@@ -507,6 +510,9 @@ func _travel_rigid_bodies():
 		if not result.is_empty():_begin_other_route(b,previous,result)
 
 func step_clone(body:CharacterBody3D,previous:Vector3,incoming:Vector3):
+	# The selected hero always uses the sole actual actor transit. It
+	# must never also acquire a passive route in the same native tick.
+	if body==world.player:return false
 	var result:=_transfer(body,previous,incoming,true)
 	if result.is_empty():return false
 	_begin_other_route(body,previous,result)
@@ -519,7 +525,10 @@ func _begin_other_route(body:Node3D,previous:Vector3,result:Dictionary):
 	var time:float=0. if a.stage==b.stage else player_transit.delay_for(a,b)
 	other_routes[id]={"body":body,"entry":previous,"a":a,"b":b,"result":result,"remaining":time,"duration":time,"cancelled":false}
 	reservations[id].expires=INF
-	body.begin_portal_route()
+	if body==world.canonical_luna:
+		var accepted:bool=world.lake.control_foundation.begin_original_route()
+		assert(accepted)
+	else:body.begin_portal_route()
 	if time<=0.:_tick_other_routes(0.)
 
 func _route_matches(trip:Dictionary)->bool:
@@ -560,7 +569,8 @@ func _tick_other_routes(dt:float):
 		if trip.cancelled:at=_find_return(trip)
 		if not at.is_finite():continue
 		if not trip.cancelled:_apply_portal_size(body,result.target_size)
-		body.finish_portal_route(at,result.outgoing if not trip.cancelled else Vector3.ZERO)
+		if body==world.canonical_luna:world.lake.control_foundation.finish_original_route(at,result.outgoing if not trip.cancelled else Vector3.ZERO)
+		else:body.finish_portal_route(at,result.outgoing if not trip.cancelled else Vector3.ZERO)
 		locks[id]=body
 		reservations.erase(id)
 		other_routes.erase(id)

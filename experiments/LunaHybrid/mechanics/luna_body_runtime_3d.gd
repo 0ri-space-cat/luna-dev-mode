@@ -20,6 +20,11 @@ var speed:float=1.25
 var gravity_scale:float=1.
 var health:float=100.
 var max_health:float=100.
+# Body-local passive portal routes and native history epoch.
+var passive_portal_in_transit:=false
+var passive_portal_layer:=0
+var passive_portal_mask:=0
+var body_history_epoch:=0
 var window_slide:=preload("res://mechanics/window_slide_3d.gd").new()
 var magnetic_slide:=preload("res://mechanics/magnetic_slide_3d.gd").new()
 var _body:WeakRef

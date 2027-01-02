@@ -97,6 +97,9 @@ func end_magic_stasis():
 	linear_velocity=stasis_velocity*time_pace;angular_velocity=stasis_angular_velocity*time_pace
 var _portal_pending:Dictionary={}
 var _local_pending:=Vector3.INF
+# Native attached group gate commit is not a portal/local relocation.
+# The ride/hand-carry lease must survive the very next solver tick.
+var _group_gate_pending:=Vector3.INF
 var _world_restore_pending:Dictionary={}
 var _portal_grace:=0.
 var portal_in_transit:=false
@@ -455,11 +458,23 @@ func relocate_local(at:Vector3):
 	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
 	reset_physics_interpolation();model.reset_motion();sleeping=false
 
+func relocate_attached_gate(at:Vector3)->bool:
+	if not at.is_finite() or not (mounted or hand_carried) or stored or portal_pending() or in_stasis() or earth_encased:return false
+	window_brace=Vector3.ZERO;window_knockdown.clear();local_history_epoch+=1
+	_group_gate_pending=at
+	global_position=at;previous=at;linear_velocity=Vector3.ZERO;angular_velocity=Vector3.ZERO
+	PhysicsServer3D.body_set_state(get_rid(),PhysicsServer3D.BODY_STATE_TRANSFORM,global_transform)
+	reset_physics_interpolation();model.reset_motion();sleeping=false
+	return true
+
 func _integrate_forces(state:PhysicsDirectBodyState3D):
 	if not _world_restore_pending.is_empty():
 		var tr:=state.transform;tr.origin=_world_restore_pending.position;state.transform=tr
 		state.linear_velocity=_world_restore_pending.velocity;state.angular_velocity=_world_restore_pending.angular
 		previous=tr.origin;_world_restore_pending.clear();return
+	if _group_gate_pending.is_finite():
+		var pose:=state.transform;pose.origin=_group_gate_pending;state.transform=pose
+		state.linear_velocity=Vector3.ZERO;state.angular_velocity=Vector3.ZERO;previous=_group_gate_pending;_group_gate_pending=Vector3.INF
 	if _stasis_release_pending:
 		state.linear_velocity=stasis_velocity*time_pace;state.angular_velocity=stasis_angular_velocity*time_pace
 		_stasis_release_pending=false;return

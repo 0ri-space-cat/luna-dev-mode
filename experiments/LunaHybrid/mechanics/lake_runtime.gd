@@ -20,6 +20,13 @@ var inside:=false
 var clones:Dictionary={}
 # Inactive control foundation, installed only in native QA.
 var control_foundation:RefCounted
+const GroupGate=preload("res://mechanics/luna_group_gate_3d.gd")
+var _group_gate:RefCounted
+func private_group_enabled()->bool:return control_foundation!=null and control_foundation.selection_enabled
+func private_group_gate()->RefCounted:
+	if _group_gate==null:
+		_group_gate=GroupGate.new();_group_gate.setup(self)
+	return _group_gate
 var serial:=0
 var portal_serial:=0
 var fauna_count:=0
@@ -34,8 +41,11 @@ func setup(owner:Node3D):
 	label=Label3D.new();label.name="ContextualGate";label.billboard=BaseMaterial3D.BILLBOARD_ENABLED;label.font_size=34;label.pixel_size=.005;label.outline_size=7;label.modulate=Color("#eaf9ff");add_child(label);label.hide()
 	rng.seed=23847
 func gate_point()->Vector3:return Lake.ground_point(Lake.GATE) if inside else Stage.ground_point(MEADOW_GATE)
-func near_gate()->bool:return not world.player_outside and world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
+func near_gate()->bool:
+	if private_group_enabled():return private_group_gate().near_entry()
+	return not world.player_outside and world.player.position.distance_to(gate_point())<1.15 and world.player.is_on_floor()
 func travel():
+	if private_group_enabled():return private_group_gate().travel()
 	if world.player.has_meta("alchemy_ice_active") or world.player.has_meta("alchemy_sink_active"):return false
 	if is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return false
 	if not near_gate():return false
@@ -60,6 +70,7 @@ func travel():
 func arrive_via_portal(destination:Node3D):
 	inside=destination==cave
 	world.stage=destination
+	if private_group_enabled() and world.player!=world.canonical_luna:world.player.region="DUPLICATION_LAKE" if inside else "MEADOWS"
 	world.start_pos=Lake.ground_point(Lake.ENTRY)+Vector3.UP*.1 if inside else Stage.ground_point(MEADOW_RETURN)+Vector3.UP*.1
 	world.camera_pan=Vector2.ZERO
 	world.camera.size=Stage.HEIGHT if inside else Stage.HEIGHT*world.camera_ratio
@@ -69,7 +80,7 @@ func arrive_via_portal(destination:Node3D):
 func _input(e:InputEvent):
 	if is_instance_valid(world) and is_instance_valid(world.temporal_realm) and world.temporal_realm.busy():return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.time_forward) and world.gameplay.time_forward.active():get_viewport().set_input_as_handled();return
-	if is_instance_valid(world) and is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy():return
+	if is_instance_valid(world) and is_instance_valid(world.gameplay) and is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy() and not private_group_enabled():return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay.phantom_wand) and world.gameplay.phantom_wand.route(e):get_viewport().set_input_as_handled();return
 	if is_instance_valid(world) and is_instance_valid(world.gameplay.camera_runtime) and world.gameplay.camera_runtime.released_luna:return
 	if not is_instance_valid(world) or world.gameplay.modal() or world.gameplay.portals.player_transit.active():return
@@ -81,11 +92,12 @@ func _input(e:InputEvent):
 		if e.physical_keycode!=KEY_E:return
 		if is_instance_valid(world.gameplay.stamp_runtime) and world.gameplay.stamp_runtime.route_key(e):get_viewport().set_input_as_handled();return
 		var portal_context:Dictionary=world.gameplay.portal_e_context(world.gameplay.mouse_pos)
-		if not portal_context.is_empty() and portal_context.get("kind")!="LAKE":return
-		if control_foundation!=null and control_foundation.selection_enabled:
-			# Group gate travel is intentionally not exposed in the local
-			# proof milestone. Do not silently run the old single-body reset.
-			if near_gate():get_viewport().set_input_as_handled();return
+		var attached_gate:bool=private_group_enabled() and private_group_gate().attached() and near_gate()
+		if not portal_context.is_empty() and portal_context.get("kind")!="LAKE" and not (attached_gate and portal_context.get("kind")=="DEFER"):return
+		if private_group_enabled():
+			if world.gameplay.pockets.selected() or world.gameplay.pockets.busy():return
+			if near_gate():
+				travel();get_viewport().set_input_as_handled();return
 			var selected:String=control_foundation.candidate(world.gameplay.mouse_pos)
 			if not selected.is_empty():
 				control_foundation.select_local(selected,e.shift_pressed)
@@ -156,8 +168,15 @@ func _candidate(source:Vector3,size_value:float,fauna_shape:CapsuleShape3D=null)
 func _density_cost(value:float)->float:return clampf(pow(maxf(.1,value),1.35),.30,DENSITY_BUDGET)
 func _density()->float:
 	var amount:float=_density_cost(world.physical_size) if inside else 0.
+	if private_group_enabled():
+		# The selected copy is a real registered body, not another original.
+		# Count the canonical actual original by its own physical location.
+		amount=_density_cost(world.canonical_luna_state.physical_size) if world.canonical_luna.position.x>20. and world.canonical_luna.visible and not world.canonical_luna_state.passive_portal_in_transit and not (world.player==world.canonical_luna and world.gameplay.portals.player_transit.active()) else 0.
 	for c in clones.values():
-		if is_instance_valid(c) and not c.portal_in_transit and c.region=="DUPLICATION_LAKE":amount+=_density_cost(c.body_size)
+		if private_group_enabled():
+			if c==world.player and world.gameplay.portals.player_transit.active():continue
+			if is_instance_valid(c) and c.visible and not c.portal_in_transit and c.position.x>20.:amount+=_density_cost(c.body_size)
+		elif is_instance_valid(c) and not c.portal_in_transit and c.region=="DUPLICATION_LAKE":amount+=_density_cost(c.body_size)
 	for b in world.gameplay.foxes.values():
 		if is_instance_valid(b) and b.position.x>20. and not b.stored and not b.portal_pending():amount+=_density_cost(b.size_current)
 	return amount+item_birth.density()
@@ -187,6 +206,7 @@ func spawn_portal_clone(at:Vector3,size_value:float,outgoing:Vector3,yaw:float,s
 	var id:="LUNA_PORTAL_COPY_%d"%portal_serial
 	var mat:ShaderMaterial=world.girl.rig.get_node("body").material_override
 	var props:Dictionary={"speed":world.gameplay.luna_speed,"gravity":world.gameplay.luna_gravity,"color":mat.get_shader_parameter("fabric_tint"),"strength":mat.get_shader_parameter("recolor_strength")}
+	if private_group_enabled():props.health=world.active_luna_state().health;props.max_health=world.active_luna_state().max_health
 	var b:=Clone.new();b.setup(id,at,at,size_value,props)
 	b.region="DUPLICATION_LAKE" if stage==cave else "MEADOWS"
 	b.action="PORTAL_SURPRISE";b.portal_origin=true;b.portal_flee_goal=flee
@@ -244,7 +264,7 @@ func tick(real_dt:float,pace:=1.):
 	label.visible=near_gate() and not world.gameplay.modal()
 	if label.visible:
 		var portal_context:Dictionary=world.gameplay.portal_e_context(world.gameplay.mouse_pos)
-		if not portal_context.is_empty() and portal_context.get("kind")!="LAKE":label.hide()
+		if not portal_context.is_empty() and portal_context.get("kind")!="LAKE" and not (private_group_enabled() and private_group_gate().attached() and portal_context.get("kind")=="DEFER"):label.hide()
 	label.position=gate_point()+Vector3.UP*2.15
 	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
 	var private_selected:bool=control_foundation!=null and control_foundation.selection_enabled
@@ -284,12 +304,13 @@ func tick(real_dt:float,pace:=1.):
 	if global_cooldown>0.:return
 	var original:CharacterBody3D=world.canonical_luna
 	var original_active:bool=world.player==original
-	var original_available:bool=(inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active()) if original_active else private_selected and original.position.x>20. and original.visible
+	var original_available:bool=(inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active()) if original_active else private_selected and original.position.x>20. and original.visible and not world.canonical_luna_state.passive_portal_in_transit
 	if original_available and cave.copy_water(original.position) and original.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
 		if _copy_luna(original,"LUNA",world.canonical_luna_state.physical_size):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:
 		var b:Node3D=clones[id]
+		if private_selected and b==world.player and (world.player_outside or world.gameplay.portals.player_transit.active() or world.gameplay.ride.busy()):continue
 		if not world.gameplay.direct_hack.dragging_subject(b) and not b.portal_in_transit and not b.in_stasis() and not births.has(id) and b.region=="DUPLICATION_LAKE" and cave.copy_water(b.position) and float(cooldowns.get(id,0.))<=0.:
 			if _copy_luna(b,id,b.body_size):
 				global_cooldown=GLOBAL_INTERVAL;cooldowns[id]=COPY_INTERVAL;return

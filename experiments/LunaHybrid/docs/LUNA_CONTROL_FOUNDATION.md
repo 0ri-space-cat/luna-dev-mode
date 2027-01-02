@@ -169,4 +169,31 @@ selection demonstration requires same-region targets and no open
 portal routes; the old single-body gate reset is not invoked during it.
 These are private safety fences pending the full native group/portal
 and immutable profile/rewind ownership contract, not final game rules.
-Default scene behavior remains unchanged. M2 proof pending.
+Default scene behavior remains unchanged. M2 verified exact source 5f4a31e9040a1666f30598275885e2e4ffa51ad3 on published portal 14d7, tree ec8f5c9b5f9fc037b13bdf503d40308f5711f4a2, all four graphical direct/actual WINDOWED shell 30/60 runs 53230419387 success; actual pointed farther clone chosen, retained wand same physical RID/model, solo and dual actual movement and jump, Home canonical. Rebased 60 shell normal profile and both published portal E/door suites run 53230096131 successful. The actual shell test maps virtual game coordinates through its live outer frame rather than sending a viewport-local coordinate to the outer desktop.
+
+## M3 private real group/portal routes (native selected/passive portal preflight PASS 53231188287; group preflight passed blocked+open gate and requires real F6 pickable authorization in carry fixture; final proof pending, no shipping activation)
+
+The private registry now routes actual selected clone transfers through its
+native actor portal solver while a passive canonical original has a
+separate actual body-local route, collision and size commit using the
+same portal pair. A local selected actor can recover canonical identity
+across authored regions through Home, without replacing/moving that body.
+Portal E priority and threshold hints from the published source remain
+unchanged for ordinary gameplay.
+
+The private authored Lake group gate plans real destination support and
+capsule clearance for the active physical root and attached cargo before
+committing anything. F6 follow_nearby enumerates hero rows, but Travel.physical_root
+explicitly requires accepts_player_input and a grounded physical root.
+Nearby authorized grounded companions may follow as whole groups;
+autonomous, distant or blocked companions stay on their source side.
+Actual attached source clearance to the gate and destination group
+clearance are both checked. The same actual hand-carried/mounted native RigidBody and hero
+remain attached across a checked gate; no inventory or fauna replica.
+This uses a dedicated attached solver relocation receipt, not a portal
+hide/respawn or a generic pending relocation that would detach it.
+
+The private selection still is not initialized by normal scenes.
+Active-body profile/rewind, screen/desktop identity and developer
+authorization remain separate required milestones; this is not yet a
+complete or player-enabled feature. No new areas or art.
