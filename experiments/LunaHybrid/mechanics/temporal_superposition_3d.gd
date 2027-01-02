@@ -164,6 +164,9 @@ func try_escape(movement:Vector2)->bool:
  for i in ECHOS_PER_SUBJECT:
   var echo:=PoseProjection.make(w.girl,self);PoseProjection.tint(echo,Color(COLORS[i],.26-.06*i));echo.hide();escape_trail.append(echo)
  w.girl.hide();w.shadow.hide();w.player.velocity=Vector3.ZERO;w.jump_queued=false
+ # Remove the hidden real subject from the geometry pass immediately;
+ # the foreground escape presentation itself never casts a world shadow.
+ if is_instance_valid(w.contact_shadow_renderer) and w.contact_shadow_renderer.physical_profile>0:w.contact_shadow_renderer.update()
  g.hud.hud.hide();veil.color=Color(1.,1.,1.,0.);veil.show()
  return true
 func tick_escape(dt:float):

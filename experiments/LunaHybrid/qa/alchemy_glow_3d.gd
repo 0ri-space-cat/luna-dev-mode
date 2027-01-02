@@ -38,6 +38,9 @@ func run():
  id=await brew(["Lumo"]);await drink(id);await frames(4)
  var hero:Dictionary=a.state[w.player.get_instance_id()];assert(hero.glow_remaining>33. and hero.glow_light is OmniLight3D and hero.glow_light.get_parent()==w.player and not hero.glow_light.shadow_enabled and a.glow_sources().size()==1)
  assert(w.lake.meadow._local_glow_active and not w.lake.cave._local_glow_count and w.daylight.local_shade(at).r>shade.r+.1 and w.daylight.local_shade(at+Vector3.RIGHT*3.).is_equal_approx(dark))
+ if is_instance_valid(w.lake.meadow.curtain):
+  var mat:ShaderMaterial=w.lake.meadow.curtain_grade
+  assert(w.lake.meadow.curtain.material_override==mat and mat.get_shader_parameter("local_glow_count")==1 and mat.get_shader_parameter("local_glow_sources")==w.lake.meadow._local_glow_values)
  await shot("02-real-lumo-physical-local-light")
  var px0:Vector4=w.lake.meadow._local_glow_values[0]
  Input.action_press("walk_forward");await frames(ceili(hz*.75));Input.action_release("walk_forward");await frames(5)

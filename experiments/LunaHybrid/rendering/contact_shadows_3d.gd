@@ -15,12 +15,30 @@ var world:Node3D
 var entries:Dictionary={}
 var metrics:Dictionary={}
 var seen:Dictionary={}
+# Approved dynamic geometry profile. 0 retains the original contact 04
+# comparison; fixed experiments 1–3 remain available for visual QA.
+const DEFAULT_PHYSICAL_PROFILE:=4
+var physical_profile:=DEFAULT_PHYSICAL_PROFILE
+var physical_renderer:Node3D
+
+func set_physical_profile(value:int):
+	physical_profile=clampi(value,0,4)
+	if physical_profile==0 and is_instance_valid(physical_renderer):physical_renderer.suspend()
 
 func setup(w:Node3D):
 	world=w
 
 func update():
 	if not is_instance_valid(world.gameplay):return
+	if physical_profile>0:
+		if not is_instance_valid(physical_renderer):
+			physical_renderer=preload("res://rendering/physical_mesh_shadows_3d.gd").new();add_child(physical_renderer);physical_renderer.setup(world,self)
+		world.shadow.hide()
+		for e:MeshInstance3D in entries.values():e.hide()
+		metrics.clear()
+		physical_renderer.present(physical_profile)
+		return
+	if is_instance_valid(physical_renderer) and physical_renderer.current_profile!=0:physical_renderer.suspend()
 	seen.clear()
 	if not world.contact_shadows_enabled or world.stage.underlayer_visible:
 		world.shadow.hide()
@@ -77,6 +95,7 @@ func _receiver(at:Vector3)->Dictionary:
 	if not body is StaticBody3D:return {}
 	var role:String=body.get_meta("structure_role","")
 	if role not in ["floor","terrace"] and not body.has_meta("temporary_alchemy_support") and not body.has_meta("temporary_ice"):return {}
+	if is_instance_valid(world.temporal_realm) and world.temporal_realm.realm.active and body==world.temporal_realm.realm.floor:return hit
 	var stage:Node=world.lake.cave if hit.position.x>20. else world.lake.meadow
 	if stage.liquid_contact(hit.position):return {}
 	return hit

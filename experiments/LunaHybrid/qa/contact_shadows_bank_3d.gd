@@ -68,9 +68,10 @@ func run():
   var id:="BANK_"+fam.to_upper();var effects:Array=Recipes.effects(SAMPLES[fam]);assert(Bank.family(effects)==fam,str([fam,effects,Bank.family(effects)]));assert(p.create_consumable(id,"drink",effects,p.first_free_slot()));ids.append(id)
  assert(ids.size()==13 and w.contact_shadows_enabled)
  var renderer:Node3D=w.contact_shadow_renderer
+ assert(renderer.physical_profile==4 and is_instance_valid(renderer.physical_renderer))
  for id in ids:
   var row:Dictionary=p.records[id];validate_model(row.model);assert(row.body is RigidBody3D and row.body.freeze and row.collider.shape.size.is_finite() and game.hud.hud.pocket_art(id)!=null)
-  assert(not renderer.entries.has("item:"+id) or not renderer.entries["item:"+id].visible)
+  assert(not renderer.physical_renderer.metrics.has("item:"+id))
   if row.kind=="food":assert(row.effects.is_empty() and row.portions==1 and p.valid_food_size(row.size))
  # Actual gameplay-size objects placed on verified terrain using existing
  # factory + floor placement; no art panel faking object sizes.
@@ -92,6 +93,12 @@ func run():
  # Each model is an actual physical custody record, not painted gallery art.
  await frames(Engine.physics_ticks_per_second)
  for id in ids:
+  var key:="item:"+id;assert(renderer.physical_renderer.metrics.has(key),str([id,renderer.physical_renderer.metrics.keys()]))
+  assert(renderer.physical_renderer.metrics[key].meshes>0 and renderer.physical_renderer.metrics[key].fade>.5)
+ await shot("11-all-actual-geometry-food-potions")
+ # Legacy 04 remains selectable for a faithful comparator.
+ renderer.set_physical_profile(0);await frames(4)
+ for id in ids:
   var key:="item:"+id;var row:Dictionary=p.records[id]
   if not renderer.entries.has(key) or not renderer.entries[key].visible or not renderer.metrics.has(key):
    push_error("Physical bank item lacks a ground shadow: "+str([id,row.body.global_position,row.collider.shape.size,renderer.metrics.get(key,{})]))
@@ -108,5 +115,5 @@ func run():
  # must not fabricate a ground mark, custody or an ingestion rule.
  assert(not p.records.has("POLLEN"))
  if shell:DirAccess.remove_absolute(ProjectSettings.globalize_path(host.preferences_path))
- print("PASS APPROVED SHADOW BANK: all 13 real ground food and potion bodies carry lighter smaller 04; parked pockets do not; pollen remains art-only")
+ print("PASS SHADOW BANK: all 13 real ground food and potion bodies cast actual geometry by default and retain lighter smaller legacy 04 comparator; parked pockets do not; pollen remains art-only")
  quit()
