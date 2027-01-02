@@ -1,0 +1,65 @@
+name: Real native rift volume alternatives
+on:
+  push:
+    branches: [experiment/luna-rift-volume-proof-elio]
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - fps: 60
+            shell: 0
+          - fps: 30
+            shell: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+      - name: Official Godot 4.8 and native renderer
+        shell: bash
+        run: |
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb mesa-utils libgl1-mesa-dri ffmpeg
+      - name: Native render and actual unchanged rift mechanics
+        shell: bash
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_MODULE_FPS: ${{ matrix.fps }}
+          LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+          LUNA_RIFT_VOLUME_PROOF: ${{ runner.temp }}/rift-volume-proof
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          mkdir -p "$LUNA_RIFT_VOLUME_PROOF"
+          godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          "$godot" --headless --editor --path . --import --quit > "$LUNA_RIFT_VOLUME_PROOF/import.log" 2>&1
+          if grep -E 'SCRIPT ERROR: Parse Error|Failed to load script' "$LUNA_RIFT_VOLUME_PROOF/import.log"; then exit 1; fi
+          timeout 320 xvfb-run -a -s '-screen 0 1280x720x24' "$godot" --path . --rendering-method gl_compatibility --audio-driver Dummy --resolution 1280x720 --script res://qa/rift_volume_3d.gd > "$LUNA_RIFT_VOLUME_PROOF/native.log" 2>&1 &
+          proof_pid=$!
+          while kill -0 "$proof_pid" 2>/dev/null; do
+            if grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error|Shader compilation failed' "$LUNA_RIFT_VOLUME_PROOF/native.log"; then
+              kill "$proof_pid" 2>/dev/null || true
+              wait "$proof_pid" || true
+              cat "$LUNA_RIFT_VOLUME_PROOF/native.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          wait "$proof_pid" || { cat "$LUNA_RIFT_VOLUME_PROOF/native.log"; exit 1; }
+          cat "$LUNA_RIFT_VOLUME_PROOF/native.log"
+          grep -q '^PASS five native rift geometry comparisons' "$LUNA_RIFT_VOLUME_PROOF/native.log"
+          test "$(grep -c '^DEPTH variant' "$LUNA_RIFT_VOLUME_PROOF/native.log")" -ge 5
+          test "$(find "$LUNA_RIFT_VOLUME_PROOF" -name '*.png' | wc -l)" -eq 28
+          ffmpeg -y -loglevel error -framerate 15 -i "$LUNA_RIFT_VOLUME_PROOF/03-motion-%03d.png" -c:v libx264 -crf 18 -pix_fmt yuv420p -an "$LUNA_RIFT_VOLUME_PROOF/03-native-rift-motion.mp4"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rift-volume-${{ matrix.fps }}-shell${{ matrix.shell }}
+          path: ${{ runner.temp }}/rift-volume-proof
