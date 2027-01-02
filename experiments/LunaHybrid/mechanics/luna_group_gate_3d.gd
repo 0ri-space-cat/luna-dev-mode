@@ -35,8 +35,11 @@ func _collider(body:Node3D)->CollisionShape3D:
 func _controlled(hero:CharacterBody3D)->bool:
 	if hero==world.canonical_luna:return not lake.control_foundation.original_ai and lake.control_foundation.original_source=="PLAYER"
 	return hero.accepts_player_input()
-func _available(hero:CharacterBody3D)->bool:
-	if not is_instance_valid(hero) or not hero.visible or world.gameplay.direct_hack.dragging_subject(hero) or not _controlled(hero):return false
+func _available(hero:CharacterBody3D,autonomous:=false)->bool:
+	if not is_instance_valid(hero) or not hero.visible or world.gameplay.direct_hack.dragging_subject(hero):return false
+	if autonomous:
+		if hero==world.player or hero==world.canonical_luna or not hero.ai_enabled or hero.accepts_player_input() or not hero.is_on_floor():return false
+	elif not _controlled(hero):return false
 	var state:RefCounted=world.body_state_for(hero)
 	if state==null or state.health<=0. or state.window_slide.knockdown.active() or hero.has_meta("alchemy_ghost_active") or hero.has_meta("alchemy_rooted") or hero.has_meta("alchemy_sink_active") or hero.has_meta("alchemy_ice_active") or hero.has_meta("temporal_discrete"):return false
 	if hero==world.canonical_luna:return not state.passive_portal_in_transit
@@ -62,9 +65,9 @@ func _source_attachment_path(hero:CharacterBody3D)->bool:
 		var span:=world.get_world_3d().direct_space_state.cast_motion(q)
 		if span.size()!=2 or span[0]<.98:return false
 	return true
-func _fit(hero:CharacterBody3D,stage:Node3D,at:Vector3,reserved:Array)->Dictionary:
+func _fit(hero:CharacterBody3D,stage:Node3D,at:Vector3,reserved:Array,autonomous:=false)->Dictionary:
 	_fit_rejection=""
-	if not _available(hero):_fit_rejection="hero_unavailable";return {}
+	if not _available(hero,autonomous):_fit_rejection="hero_unavailable";return {}
 	var source_root:=root_for(hero)
 	var target:=_dry_root(stage,at)
 	if not target.is_finite() or not is_instance_valid(source_root):_fit_rejection="dry_root";return {}
@@ -149,4 +152,23 @@ func travel()->bool:
 	lake.arrive_via_portal(result.stage)
 	world._forward_before=world.player.global_position;world._forward_region=world.stage
 	g.camera_runtime.region_reset()
+	return true
+
+# Exact F6 autonomous exit law: a real unobserved arrival retires only
+# that copy, after actual destination support and capsule clearance.
+# A blocked exit leaves the live source identity and all its leases intact.
+func autonomous_exit(hero:CharacterBody3D,at:Vector3)->bool:
+	if world.player_outside or world.profile_staging or not _available(hero,true) or hero.position.x<=20. or hero.position.distance_to(Lake.ground_point(Lake.GATE))>.38:return false
+	var placement:=_fit(hero,lake.meadow,at,[],true)
+	if placement.is_empty():
+		for radius:float in [.22,.42,.65]:
+			for i in 8:
+				var p:=at+Vector3(cos(TAU*float(i)/8.),0.,sin(TAU*float(i)/8.))*radius
+				placement=_fit(hero,lake.meadow,p,[],true)
+				if not placement.is_empty():break
+			if not placement.is_empty():break
+	if placement.is_empty():return false
+	_move_hero(hero,placement.rows[0].point,lake.meadow)
+	hero.age=0.;hero.roaming_goal=hero.global_position
+	if lake.inside:lake.queue_unobserved_departure(hero)
 	return true

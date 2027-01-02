@@ -934,9 +934,11 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 			elif ControlProfile._fingerprint(controls)!=ControlProfile._fingerprint(ControlProfile.capture(w)):return _fail("body_control_unwitnessed")
 			if controls.active!="LUNA":
 				var target:CharacterBody3D=w.lake.control_foundation.body(controls.active)
-				if not is_instance_valid(target):return _fail("selected_motion_identity")
 				var fields:=_clone_motion_fields(clone_rows.rows[controls.active],controls.rows[controls.active])
-				selected_motion=LunaMotion.plan(w,fields,raw.get("temporal_selected_motion"),historical,history._active_clone_motion_witness,target)
+				if not is_instance_valid(target):
+					if not historical or controls.active not in clone_plan.creating:return _fail("selected_motion_identity")
+					selected_motion=LunaMotion.plan_recreated(w,fields,raw.get("temporal_selected_motion"),history._active_clone_motion_witness,clone_plan.instances[controls.active])
+				else:selected_motion=LunaMotion.plan(w,fields,raw.get("temporal_selected_motion"),historical,history._active_clone_motion_witness,target)
 				if selected_motion.is_empty():return _fail("selected_motion")
 			elif raw.has("temporal_selected_motion"):return _fail("selected_motion_identity")
 	elif raw.has("temporal_selected_motion"):return _fail("selected_motion_identity")
@@ -1140,7 +1142,12 @@ func _apply(plan:Dictionary):
 	g.hud.set_status([g.health,g.mana,g.stamina],[g.max_health,100.,100.]);g.hud.set_time(g.world_clock.minute_of_day())
 	for id in Magic.MEADOWS_SPELLS.size():g.hud.set_spell_cooldown(id,float(g.cooldowns.get(id,0.)))
 	if not plan.luna_motion.is_empty() and not plan.luna_motion.pose.is_empty():LunaMotion.apply(w,plan.luna_motion.pose,w.canonical_luna)
-	if not plan.selected_motion.is_empty() and not plan.selected_motion.pose.is_empty():LunaMotion.apply(w,plan.selected_motion.pose,w.player)
+	if not plan.selected_motion.is_empty() and not plan.selected_motion.pose.is_empty():
+		if plan.selected_motion.get("recreated",false):
+			# Bind the already validated authored pose to the newly allocated
+			# real rig, not a recycled historical RID. Raw history is untouched.
+			plan.selected_motion.pose.identity=LunaMotion.identity(w,w.player)
+		LunaMotion.apply(w,plan.selected_motion.pose,w.player)
 # Stage new nodes off-tree only after BOTH complete physical plans
 # validate. Their fresh real RID is allocated by Godot, never copied
 # from the historical witness. Removed live nodes are parked, not
@@ -1332,9 +1339,11 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		CloneHistory.apply(w,plan.clones)
 		var binding:=ControlProfile.prepare(w,plan.controls)
 		plan.control_applied=ControlProfile.install_members(w,binding,false)
-	_apply(plan)
-	if not portable_profile and plan.controls.is_empty():CloneHistory.apply(w,plan.clones)
-	if not _matches(plan):
+	var applied:bool=portable_profile or plan.controls.is_empty() or bool(plan.get("control_applied",false))
+	if applied:
+		_apply(plan)
+		if not portable_profile and plan.controls.is_empty():CloneHistory.apply(w,plan.clones)
+	if not applied or not _matches(plan):
 		_rollback_structure(tx)
 		if not portable_profile:
 			CloneHistory.rollback(w,clone_tx)
@@ -1343,17 +1352,19 @@ func restore(immutable:Dictionary,portable_profile:=false,cross_address:=false)-
 		if not portable_profile and not rollback.controls.is_empty():
 			CloneHistory.apply(w,rollback.clones)
 			rollback.control_applied=ControlProfile.install_members(w,ControlProfile.prepare(w,rollback.controls),false)
-		_apply(rollback)
-		if not portable_profile and rollback.controls.is_empty():CloneHistory.apply(w,rollback.clones)
+		var rollback_bound:bool=portable_profile or rollback.controls.is_empty() or bool(rollback.get("control_applied",false))
+		if rollback_bound:
+			_apply(rollback)
+			if not portable_profile and rollback.controls.is_empty():CloneHistory.apply(w,rollback.clones)
 		if cross:
 			w.camera.global_transform=old_camera.transform;w.camera.size=old_camera.size;w.camera_pan=old_camera.pan;w.start_pos=old_camera.start
 			g.camera_runtime.previous_region=old_camera.previous_region;g.camera_runtime.mode_flash=old_camera.flash;w.reset_count=int(old_camera.reset)
-		if not portable_profile:
+		if not portable_profile and rollback_bound:
 			PortalHistory.restore_presentation(g.portals,portal_presentation)
 			MapleHistory.restore_presentation(w,maple_presentation)
 			LunaMotion.apply(w,luna_presentation,w.canonical_luna);w.canonical_luna_state.history_contact_pending=old_history_contact
 			if not selected_presentation.is_empty():LunaMotion.apply(w,selected_presentation,w.player);w.history_contact_pending=old_selected_contact
-		last_rejection="postcondition_rollback" if _matches(rollback) else "rollback_integrity"
+		last_rejection="postcondition_rollback" if rollback_bound and _matches(rollback) else "rollback_integrity"
 		return false
 	_finish_structure(tx)
 	if not plan.modules.is_empty() and plan.modules.consume_death:g.module_bank.finish_catalog_death()

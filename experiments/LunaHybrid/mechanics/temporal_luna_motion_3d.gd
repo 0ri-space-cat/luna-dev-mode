@@ -75,10 +75,10 @@ static func witness(w:Node,subject:CharacterBody3D=null)->Array:
  return [] if row.is_empty() else [row.identity,_canon(row).sha256_text()]
 static func verifies(row:Variant,mark:Variant)->bool:
  return row is Dictionary and row.get("identity") is Array and mark is Array and mark.size()==2 and _canon(mark)==_canon([row.identity,_canon(row).sha256_text()])
-static func _valid_pose(w:Node,r:Dictionary,subject:CharacterBody3D=null)->bool:
+static func _valid_pose(w:Node,r:Dictionary,subject:CharacterBody3D=null,expected_identity:Array=[])->bool:
  var actor:CharacterBody3D=w.player if subject==null else subject
  var local_state:RefCounted=w.body_state_for(actor)
- if r.size()!=9 or not r.has_all(["clock","grounded","identity","fields","bones","lids","wand","gait","secondary"]) or not r.grounded is bool or _canon(r.identity)!=_canon(identity(w,subject)) or not _n(r.clock,0.,1.e12):return false
+ if r.size()!=9 or not r.has_all(["clock","grounded","identity","fields","bones","lids","wand","gait","secondary"]) or not r.grounded is bool or _canon(r.identity)!=_canon(identity(w,subject) if expected_identity.is_empty() else expected_identity) or not _n(r.clock,0.,1.e12):return false
  if not r.bones is Array or r.bones.size()!=local_state.model_for(actor).rig.get_bone_count():return false
  for bone in r.bones:
   if not bone is Array or bone.size()!=3 or not _numbers(bone[0],3,-10.,10.) or not _numbers(bone[1],4,-1.001,1.001) or not _numbers(bone[2],3,.001,8.) or absf(_quat(bone[1]).length_squared()-1.)>.003:return false
@@ -132,6 +132,18 @@ static func plan(w:Node,player:Dictionary,row:Variant,historical:bool,mark:Array
   var support:=permanent_floor(w,_pt(player.position),subject)
   if not current_ground and (support.is_empty() or absf(_pt(player.position).y-float(support.position.y))>.08):return {}
  return {"grounded":row.grounded,"pose":row.duplicate(true)}
+# Historical recreation has a different native body/rig/capsule. The
+# immutable old visual receipt is validated against the shared authored
+# skeleton, never used as the new body's process identity. CloneHistory
+# separately proves provenance and actual destination geometry.
+static func plan_recreated(w:Node,fields:Dictionary,row:Variant,mark:Array,old_instance:String)->Dictionary:
+ if not row is Dictionary or not row.get("grounded",false) or not verifies(row,mark) or not row.get("identity") is Array or row.identity.size()!=6 or row.identity[0]!=old_instance:return {}
+ if not row.identity.all(func(id):return id is String and id.is_valid_int() and id.to_int()>0):return {}
+ if not _valid_pose(w,row,w.canonical_luna,mark[0]) or not _binding(row,fields):return {}
+ if not _numbers(fields.get("position"),3,-250.,250.):return {}
+ var at:=_pt(fields.position);var support:=permanent_floor(w,at,w.canonical_luna)
+ if support.is_empty() or absf(at.y-float(support.position.y))>.16:return {}
+ return {"grounded":true,"pose":row.duplicate(true),"recreated":true}
 static func apply(w:Node,row:Dictionary,subject:CharacterBody3D=null):
  var actor:CharacterBody3D=w.player if subject==null else subject
  var local_state:RefCounted=w.body_state_for(actor)

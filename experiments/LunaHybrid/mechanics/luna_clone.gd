@@ -206,7 +206,11 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 			var p:=Stage.source_point(position)
 			dest=Stage.ground_point(Vector2(p.x,680)) if p.y<655. else gate
 			if position.distance_to(gate)<.33:
-				window_slide.clear(self,true);local_history_epoch+=1;position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
+				var owner:Node=get_parent()
+				if is_instance_valid(owner) and owner.lake.private_group_enabled():
+					if owner.lake.private_autonomous_exit(self,meadow_exit):return
+				else:
+					window_slide.clear(self,true);local_history_epoch+=1;position=meadow_exit+Vector3.UP*.1;velocity=Vector3.ZERO;region="MEADOWS";action="ROAM";age=0.;roaming_goal=position;girl.reset_motion()
 	elif ai_enabled:
 		turn_time-=dt
 		if turn_time<=0. or position.distance_to(roaming_goal)<.2:

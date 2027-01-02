@@ -22,6 +22,20 @@ var clones:Dictionary={}
 var control_foundation:RefCounted
 const GroupGate=preload("res://mechanics/luna_group_gate_3d.gd")
 var _group_gate:RefCounted
+var pending_departures:Array[CharacterBody3D]=[]
+func private_autonomous_exit(subject:CharacterBody3D,at:Vector3)->bool:
+	return private_group_enabled() and private_group_gate().autonomous_exit(subject,at)
+func queue_unobserved_departure(subject:CharacterBody3D):
+	if private_group_enabled() and is_instance_valid(subject) and control_foundation.body(subject.entity_id)==subject and subject!=world.player and subject.region=="MEADOWS" and inside and subject not in pending_departures:pending_departures.append(subject)
+func _finish_unobserved_departures():
+	for subject:CharacterBody3D in pending_departures:
+		if not is_instance_valid(subject) or subject==world.player or clones.get(subject.entity_id)!=subject or not inside or subject.region!="MEADOWS":continue
+		var id:String=subject.entity_id
+		world.gameplay.alchemy._clear(subject);world.gameplay.alchemy.state.erase(subject.get_instance_id())
+		world.gameplay.portals.locks.erase(subject.get_instance_id())
+		births.erase(id);cooldowns.erase(id);clones.erase(id)
+		subject.collision_layer=0;subject.collision_mask=0;subject.hide();subject.queue_free()
+	pending_departures.clear()
 func private_group_enabled()->bool:return control_foundation!=null and control_foundation.selection_enabled
 func private_group_gate()->RefCounted:
 	if _group_gate==null:
@@ -286,6 +300,7 @@ func tick(real_dt:float,pace:=1.):
 		var shared:Dictionary=control_foundation.frame_for(b) if control_foundation!=null else {}
 		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace*world.gameplay.alchemy.local_scale(b) if private_selected else pace,not world.player_outside,shared)
 		if births.has(id) and not cave.in_water(b.position):births.erase(id)
+	_finish_unobserved_departures()
 	# Physical fauna move out of their birthing water before they may copy.
 	for id in births.keys():
 		var state=births[id]
