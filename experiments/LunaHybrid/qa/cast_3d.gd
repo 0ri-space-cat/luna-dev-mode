@@ -117,6 +117,7 @@ func outfit_views(scene:Node3D,out:String):
 			var im:=root.get_texture().get_image()
 			assert(im.save_png(out.path_join("outfit-%d-%s.png"%[index,view]))==OK)
 	var oni=scene.models[0]
+	for other in scene.models.slice(1):other.hide()
 	scene.camera.size=1.04
 	oni.position=Vector3(0,-.39,0)
 	for i in 3:

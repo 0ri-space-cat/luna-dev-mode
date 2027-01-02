@@ -67,7 +67,7 @@ func striped_knit():
 	var amber:="ffd177"
 	tailored_arms(amber,orange)
 	joint="Coat"
-	stack(0,0,[[68,0],[68,21.6,18.4],[69,22.4,19],[75,22.8,19.5],[78,24,20.4],[79,24.5,20.55]],amber)
+	stack(0,0,[[68,0],[68,23.5,19.5],[69,23.6,19.6],[75,23.7,19.8],[78,24,20.4],[79,24.5,20.55]],amber)
 	stack(0,0,[[79,24.5,20.55],[82,25,20.45],[89,25,19.7]],orange)
 	stack(0,0,[[89,25,19.7],[99,24.3,18.4]],amber)
 	stack(0,0,[[99,24.3,18.4],[111,23,17.2]],orange)
@@ -86,7 +86,7 @@ func miya_plait():
 	joint="Plait"
 	# Route the braid from behind the ears, above the shoulder cap, then
 	# in front of the lapel, clear of the arm's arc on forward strides.
-	var path:=[[23,162,-6],[24,157,-1],[23,153,5],[21,149,10],[19,144.5,13],[17.7,139,14.4],[16,133,15],[15.4,127,15.4],[15,121.5,15.6],[16,116,15.8],[17,111,16]]
+	var path:=[[23,162,-6],[24,157,-1],[23,153,5],[21,149,10],[19,144.5,13],[17.7,139,14.4],[16,133,15],[15.4,127,15.4],[16.6,122,15.6],[18,117.7,15.8],[18.4,113.5,16]]
 	var d:=1.
 	for i in range(1,path.size()-1):
 		var a:Array=path[i-1]
@@ -95,8 +95,8 @@ func miya_plait():
 		var w:=4.42-i*.093
 		tuft([[a[0]-d,a[1],a[2],w*.68],[b[0]+d,b[1],b[2],w],[c[0]-d,c[1],c[2],w*.64]],hair if d>0 else "6079ce",.48,.91)
 		d=-d
-	oval(17,111.5,16,4.15,1.65,4.15,"ef84bb",.56)
-	tuft([[17,111,16,2],[17.5,107,17,3.8],[17,104,17,3.1],[14.5,102,17,.06]],hair)
+	oval(18.4,114,16,3.8,1.65,3.8,"ef84bb",.56)
+	tuft([[18.4,114,16,2],[18.6,110,16,3.24],[18,107,16,2.38],[16,105,16,.06]],hair)
 	joint="Head"
 
 func potion_pocket(side:int):
@@ -104,7 +104,7 @@ func potion_pocket(side:int):
 	var flask:=side<0
 	var liquid:="26bce3" if flask else "f58860"
 	var ink:="433e79"
-	var x:=10.8
+	var x:=10.35
 	var y:=111. if flask else 114.
 	# Glass lip, neck, stopper and its tiny highlight.
 	stack(x,14,[[102,2.4],[y+2,2.4],[y+2.6,2.9],[y+4,2.9],[y+4,0]],"d5f8ff",.6)

@@ -15,13 +15,13 @@ func lab():
 	dark="393964" if miya else "983449"
 	tone="ffdac2" if miya else "ffdab9"
 	var jacket:="fcf9ff"
-	shoes("eff1ff" if miya else WHITE,"5958ad" if miya else "db476a",WHITE,9.5 if miya else 7.)
+	shoes("eff1ff" if miya else WHITE,"5958ad" if miya else "db476a",WHITE,8.35 if miya else 7.)
 	joint="Coat"
-	stack(0,0,[[68,0],[68,25,20],[70,25,20],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]],jacket)
+	stack(0,0,[[68,0],[68,26,21],[70,26,21],[84,25,20],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]],jacket)
 	tailored_arms(jacket,"ddd9f0" if miya else "fb9dbc")
 	joint="Coat"
-	stroke([[0,69,20.3],[0,96,15.4],[0,111,14.4],[0,140,14.2]],dark if miya else hair,.55 if miya else 1.4)
-	for i in 4:oval(-4,83+i*11,18.5 if i==0 else 15.9 if i<2 else 14.3,1.3,1.3,1.2,dark,0.)
+	stroke([[0,69,21.5],[0,84,20.5],[0,96,15.4],[0,111,14.4],[0,140,14.2]],dark if miya else hair,.55 if miya else 1.4)
+	for i in 4:oval(-4,83+i*11,20.3 if i==0 else 15.9 if i<2 else 14.3,1.3,1.3,1.2,dark,0.)
 	for s in [-1,1]:
 		mirror=s
 		stroke([[7,143,12],[15,137,10],[11,134,13],[15,131,11],[10,126,13],[3,119,14.6]],dark,.86)

@@ -55,8 +55,11 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 			# The shared skirt follows the foremost knee, not either leg alone.
 			var left:=rig.get_bone_pose_rotation(joints.ThighL).get_euler().x
 			var right:=rig.get_bone_pose_rotation(joints.ThighR).get_euler().x
-			rot("HemFront",clampf(minf(left,right)*.52,-.72,0.))
-			rot("HemBack",clampf(maxf(left,right)*.40,0.,.48))
+			# Rotate the edge and give the cloth extra depth as the knee rises.
+			var forward:=clampf(-minf(left,right),0.,1.32)
+			rot("HemFront",-.62*forward)
+			rig.set_bone_pose_position(joints.HemFront,Vector3(0,.036,.089)*forward*forward)
+			rot("HemBack",clampf(maxf(left,right)*.80,0.,.76))
 		return
 	var hover:=character=="administrator"
 	super(phase,0.,time)
