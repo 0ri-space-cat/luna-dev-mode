@@ -224,6 +224,9 @@ func _copy_fauna(b:RigidBody3D)->bool:
 func tick(real_dt:float,pace:=1.):
 	var dt:=real_dt*pace
 	label.visible=near_gate() and not world.gameplay.modal()
+	if label.visible:
+		var portal_context:Dictionary=world.gameplay.portal_e_context(world.gameplay.mouse_pos)
+		if not portal_context.is_empty() and portal_context.get("kind")!="LAKE":label.hide()
 	label.position=gate_point()+Vector3.UP*2.15
 	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
 	cave.water_bodies((clones.values()+world.gameplay.foxes.values()).filter(func(b):return is_instance_valid(b) and b.visible))

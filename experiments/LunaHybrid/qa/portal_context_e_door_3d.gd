@@ -36,9 +36,10 @@ func run():
  var away:=_away_portal();var serial:int=g.portals.shot_serial
  move(away);tap(KEY_E);await frames(hz*2)
  assert(g.portals.portal_ready(1) and g.portals.shot_serial==serial+1 and not door.busy() and not w.lake.inside)
+ assert(door.hint.visible and door.hint.text=="F · Войти",door.hint.text)
  await shot("01-E-away-from-adjacent-real-door")
  point=aim_door(door.root_row);assert(g.portal_e_context(point).get("kind","")=="DOOR")
- serial=g.portals.shot_serial;move(point);tap(KEY_E);await frames(3);assert(door.busy() and g.portals.shot_serial==serial)
+ serial=g.portals.shot_serial;move(point);await frames(2);assert(door.hint.visible and door.hint.text=="E · Войти",door.hint.text);tap(KEY_E);await frames(3);assert(door.busy() and g.portals.shot_serial==serial)
  await frames(ceili(hz*2.1));assert(not door.busy() and w.lake.inside and door.ends.size()==1)
  assert(w.player.get_rid()==player_rid and record.body.get_rid()==root_rid and record.model.get_instance_id()==model_id)
  await shot("02-E-explicit-actual-Lake-door")

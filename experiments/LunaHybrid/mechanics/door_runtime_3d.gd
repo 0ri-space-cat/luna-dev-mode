@@ -292,6 +292,18 @@ func tick():
 	if busy():hint.hide();return
 	known[region()]=true
 	var row:=nearest() if _valid() else {}
+	# Keep the existing hint truthful under contextual portal E. X belongs
+	# to the equipped portal pair, never to the nearby deployed door.
+	var context:Dictionary=gameplay.portal_e_context(gameplay.mouse_pos)
+	if not context.is_empty():
+		var kind:String=context.get("kind","")
+		if kind=="DOOR":row=context.row
+		var usable:bool=not row.is_empty() and (not row.target.is_empty() or not ends.is_empty())
+		hint.visible=usable and (kind=="DOOR" or (kind in ["ORANGE","CLEAR","LAKE"] and gameplay.inventory.pointed_tool(gameplay.mouse_pos).is_empty()))
+		if hint.visible:
+			hint.global_position=row.point+Vector3.UP*1.48
+			hint.text=("E" if kind=="DOOR" else "F")+" · Войти"
+		return
 	hint.visible=not row.is_empty()
 	if not row.is_empty():
 		hint.global_position=row.point+Vector3.UP*1.48
