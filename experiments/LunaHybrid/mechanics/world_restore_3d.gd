@@ -1,4 +1,5 @@
 extends RefCounted
+const RiftProfile=preload("res://mechanics/rift_camera_profile_3d.gd")
 const WandAuthority=preload("res://mechanics/wand_authority_profile_3d.gd")
 const ConsoleState=preload("res://mechanics/eternia_console_state_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
@@ -258,7 +259,8 @@ func _quiet(portable_profile:=false)->bool:
 	if not g.time_echo.request.is_empty() or not g.spatial_wand.request.is_empty() or g.slap.age>=0. or g.camera_runtime.released_luna:return false
 	# A disk profile can explicitly preserve a player-only static camera.
 	# The history/rewind contract remains strictly FOLLOW, unchanged.
-	if g.camera_runtime.mode!=g.camera_runtime.FOLLOW and (not portable_profile or g.camera_runtime.mode!=g.camera_runtime.LOCKED or not g.camera_runtime.target_id.is_empty()):return false
+	if not g.rift_camera.quiet():return false
+	if g.camera_runtime.mode!=g.camera_runtime.FOLLOW and not g.rift_camera.owns_lock() and (not portable_profile or g.camera_runtime.mode!=g.camera_runtime.LOCKED or not g.camera_runtime.target_id.is_empty()):return false
 	# Disk staging still requires grounded Luna. In-process history can
 	# reconcile one real sweep after restoring an ordinary airborne pose.
 	if portable_profile:
@@ -372,6 +374,8 @@ func capture(portable_profile:=false)->Dictionary:
 	if portable_profile and g.world_clock.superposition_active():saved.clock.superposition=true
 	# The disk-only outer scripts contract must not disappear unnoticed.
 	if portable_profile and g.notebook.has_profile_state():saved.profile_scripts=true
+	var rift:Dictionary=g.rift_camera.snapshot()
+	if not rift.is_empty():saved.rift_camera=rift
 	var console:Dictionary=g.notebook.terminal.snapshot()
 	if not ConsoleState.valid(console,bodies,g.serial):return {}
 	if not console.is_empty():saved.console_state=console
@@ -693,6 +697,9 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
 	if not g.alchemy.puddles.valid_snapshot(raw.get("potion_puddles",[]),bodies):return _fail("potion_puddle_schema")
+	var rift:Variant=raw.get("rift_camera",{})
+	if not RiftProfile.valid(rift,raw) or (not rift.is_empty() and not g.rift_camera._geometry_clear()):return _fail("rift_camera_schema")
+	if not RiftProfile.same(rift,g.rift_camera.snapshot()) and not (portable_profile and g.get_meta(&"profile_import_staging",false)) and (not historical or not RiftProfile.verifies(g,rift,history._active_rift_witness)):return _fail("rift_camera_witness")
 	var console:Variant=raw.get("console_state",{})
 	if not ConsoleState.valid(console,bodies,raw.serial):return _fail("console_schema")
 	if _canon(console)!=_canon(g.notebook.terminal.snapshot()) and not (portable_profile and g.get_meta(&"profile_import_staging",false)):return _fail("unsupported_console_change")
@@ -1025,6 +1032,7 @@ func _apply(plan:Dictionary):
 	for b:RigidBody3D in g.foxes.values():
 		b.gravity_multiplier=g.gravity_for("AFFECTS_CREATURES" if bool(b.get_parameter("alive")) else "AFFECTS_OBJECTS");b._sync_physics()
 	g.active_tool=raw.active_tool;g.wands.present_profile();g._ensure_held()
+	g.rift_camera.apply_snapshot(raw.get("rift_camera",{}),raw.region,bool(g.get_meta(&"profile_import_staging",false)))
 	if is_instance_valid(g.catalog):g.catalog.last_id=str(raw.get("catalog_last_id",""))
 	if not plan.catalog.is_empty():CatalogHistory.install(g,plan.catalog)
 	g.cooldowns.clear()
@@ -1139,6 +1147,7 @@ func _matches(plan:Dictionary)->bool:
 	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
 	if _canon(g.alchemy.mist.snapshot())!=_canon(raw.get("mist_clouds",[])):return false
 	if _canon(g.alchemy.puddles.snapshot())!=_canon(raw.get("potion_puddles",[])):return false
+	if not RiftProfile.same(g.rift_camera.snapshot(),raw.get("rift_camera",{})):return false
 	if _canon(g.alchemy.garden.snapshot())!=_canon(raw.get("garden",{})):return false
 	if _canon(g.alchemy.supports.snapshot())!=_canon(raw.get("alchemy_supports",[])):return false
 	if not g.alchemy.supports.quiet():return false

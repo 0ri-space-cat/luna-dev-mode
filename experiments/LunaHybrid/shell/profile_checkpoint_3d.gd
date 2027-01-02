@@ -1,4 +1,5 @@
 extends RefCounted
+const RiftProfile=preload("res://mechanics/rift_camera_profile_3d.gd")
 ## First portable quiet-core profile contract. Nothing is wired to the
 ## red close button until the whole 3D world has portable coverage.
 ## This does not reinterpret elapsed time or preserve process-local RIDs:
@@ -35,6 +36,8 @@ static func valid_payload(data:Dictionary)->bool:
  var raw:Dictionary=data.core
  if raw.get("version")!=1 or not raw.get("player") is Dictionary or not raw.get("fauna") is Dictionary or not raw.get("artifacts") is Dictionary or not raw.get("pockets") is Dictionary or not raw.get("extensions") is Dictionary:return false
  if not CameraProfile.valid(data.get("camera",CameraProfile.default_row()),raw.get("region")):return false
+ var rift:Variant=raw.get("rift_camera",{})
+ if not RiftProfile.valid(rift,raw) or (not rift.is_empty() and not RiftProfile.same_camera(rift.camera,data.get("camera",CameraProfile.default_row()))):return false
  if raw.player.has("instance") or not raw.pockets.get("items") is Array:return false
  if raw.has("profile_module_death") and not ModuleDeath.valid(raw,raw.profile_module_death):return false
  if not ConsoleState.valid(raw.get("console_state",{}),raw.fauna,raw.get("serial")) or not WandAuthority.valid(raw.get("wand_authority",{}),raw):return false

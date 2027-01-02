@@ -31,6 +31,7 @@ const PICK_MASK:=1|4
 var world:Node3D
 var tama_runtime:Node
 var camera_runtime:Node
+var rift_camera:Node3D
 var ice_ground:Node3D
 var ice_prisons:Dictionary={}
 var ice_paint_previous:=Vector3.INF
@@ -192,6 +193,7 @@ func setup(owner:Node3D):
 	door_runtime=preload("res://mechanics/door_runtime_3d.gd").new();add_child(door_runtime);door_runtime.setup(self)
 	eyes=preload("res://mechanics/closed_eyes_3d.gd").new();add_child(eyes);eyes.setup(world,self)
 	camera_runtime=preload("res://mechanics/camera_runtime_3d.gd").new();add_child(camera_runtime);camera_runtime.setup(self)
+	rift_camera=preload("res://mechanics/rift_camera_3d.gd").new();add_child(rift_camera);rift_camera.setup(self)
 	module_bank=preload("res://mechanics/module_bank_3d.gd").new();module_bank.setup(self)
 	scanner=preload("res://mechanics/scanner_runtime_3d.gd").new();add_child(scanner);scanner.setup(self,module_bank)
 	stamp_runtime=preload("res://mechanics/stamp_runtime_3d.gd").new();add_child(stamp_runtime);stamp_runtime.setup(self,module_bank)
@@ -1425,6 +1427,8 @@ func pose_tool(dt:float):
 		magic_stance.star.hide()
 		return
 	_ensure_held()
+	if is_instance_valid(rift_camera) and is_instance_valid(held_mesh) and rift_camera.dip_owns_model(held_mesh):
+		grip.restore(world.girl,true);tool_blend=0.;tool_show=0.;return
 	if world.window_slide.knockdown.active():
 		if is_instance_valid(held_mesh):held_mesh.hide()
 		grip.restore(world.girl,true);tool_blend=0.;tool_show=0.
@@ -1499,6 +1503,7 @@ func _sync_ice_prisons(dt:float):
 		ice_prisons[id].sync(dt*float(body.time_pace))
 
 func tick(dt:float):
+	if is_instance_valid(rift_camera):rift_camera.tick(dt)
 	if is_instance_valid(self_hack):self_hack.tick(dt)
 	if is_instance_valid(direct_hack):direct_hack.tick(dt)
 	if is_instance_valid(flute):flute.tick(world_clock.sim_delta(dt),dt)
