@@ -269,6 +269,7 @@ func _quiet(portable_profile:=false)->bool:
 		if g.pockets.busy() or g.pockets.snapshot().get("busy",false) or not g.pockets.active_id().is_empty():return false
 	if "stamp_runtime" in g and is_instance_valid(g.stamp_runtime):
 		if (not portable_profile and (not g.stamp_runtime.marks.is_empty() or not g.module_bank.stamp_slot().is_empty())) or g.stamp_runtime.hold_elapsed>=0. or g.stamp_runtime.owns_pause:return false
+	if is_instance_valid(g.remote_printer) and g.remote_printer.busy():return false
 	if "catalog" in g and is_instance_valid(g.catalog):
 		if not g.catalog.pending.is_empty() or g.catalog.owns_pause or not g.catalog.printing_fx.is_empty():return false
 	if "alchemy" in g and is_instance_valid(g.alchemy):
@@ -307,6 +308,9 @@ func _extension_fingerprint()->Dictionary:
 	if is_instance_valid(w.shell_host) and not w.shell_host.frame_runtime.solid:out.game_frame=false
 	if is_instance_valid(g.direct_hack) and g.direct_hack.flags.values().has(true):out.cursor=g.direct_hack.flags.duplicate(true)
 	if "catalog" in g and is_instance_valid(g.catalog):out.catalog=g.catalog.known.duplicate(true)
+	if is_instance_valid(g.remote_printer):
+		var printer:Dictionary=g.remote_printer.snapshot()
+		if not printer.is_empty():out.remote_printer=printer
 	if "alchemy" in g and is_instance_valid(g.alchemy):
 		out.alchemy={"learned":g.alchemy.learned.duplicate(true),"serial":g.alchemy.serial,"initial_bound":g.alchemy.initial_bound,"rng":str(g.alchemy.rng.state)}
 	if "tama_runtime" in g and is_instance_valid(g.tama_runtime):
@@ -553,6 +557,8 @@ func _compatible_extensions(raw:Dictionary,creating:Array[String],removing:Array
 		# With no intervening brew serial, recipe knowledge cannot have changed.
 		if expected.alchemy.serial==current.alchemy.serial and _canon(expected.alchemy.learned)!=_canon(current.alchemy.learned):return false
 		expected.erase("alchemy");current.erase("alchemy")
+		if _canon(expected.get("remote_printer",{}))!=_canon(pocket_lifetime.get("remote",{})):return false
+		expected.erase("remote_printer");current.erase("remote_printer")
 	if historical and not history._active_catalog_witness.is_empty():
 		if not CatalogHistory.verifies(raw,history._active_catalog_witness):return false
 		expected.erase("catalog");current.erase("catalog")
