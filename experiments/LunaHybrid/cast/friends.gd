@@ -1,4 +1,4 @@
-extends "res://cast/portraits.gd"
+extends "res://cast/wardrobe.gd"
 
 const FRIENDS=["ori","miya","yuki","oni","toffi","leya"]
 func friend_model():
@@ -18,7 +18,7 @@ func lab():
 	shoes("eff1ff" if miya else WHITE,"5958ad" if miya else "db476a",WHITE,9.5 if miya else 7.)
 	joint="Coat"
 	stack(0,0,[[68,0],[68,25,20],[70,25,20],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]],jacket)
-	arms(jacket,"ddd9f0" if miya else "fb9dbc",7.6)
+	tailored_arms(jacket,"ddd9f0" if miya else "fb9dbc")
 	joint="Coat"
 	stroke([[0,69,20.3],[0,96,15.4],[0,111,14.4],[0,140,14.2]],dark if miya else hair,.55 if miya else 1.4)
 	for i in 4:oval(-4,83+i*11,18.5 if i==0 else 15.9 if i<2 else 14.3,1.3,1.3,1.2,dark,0.)
@@ -48,16 +48,8 @@ func lab():
 			tuft([[1,201,10,5],[10,195,16,7],[16,186,15,6],[21,177,12,4],[25,175,8,.1]],hair)
 			tuft([[16,195,6,6],[21,182,6,6],[19,169,10,3],[22,160,6,.1]],"637ace")
 			tuft([[14,193,-7,7],[21,182,-8,7],[29,179,-6,.05]],hair)
-			tuft([[17,178,-7,6],[20,166,-9,7],[24,158,-7,4.2]],"5369b8")
-			# Interleaved plaits cross over a continuous core.
-			for i in 9:
-				var x:=float(23+i*.9)
-				var y:=float(161-i*5.9)
-				var z:=float(-7+i*2.35)
-				var d:=1. if i%2 else -1.
-				tuft([[x-d*1.6,y+5,z-2,3.8],[x+d*1.8,y,z,4.84],[x-d*1.6,y-5,z+2,3.3]],hair if i%2==0 else "6279ce",.58,.89)
-			oval(30.8,108,14,4.8,2,4.8,"ef84bb")
-			tuft([[31,109,14,3],[32,103,15,5],[31,98,17,3],[27,96,17,.1]],hair)
+			tuft([[17,178,-7,6],[20,166,-9,7],[23,159,-5,4.2]],"5369b8")
+			miya_plait()
 	else:
 		for i in 7:
 			var x:=float((i-3)*6.1)
@@ -90,7 +82,7 @@ func leya():
 	for i in 14:
 		var a:=TAU*i/14.
 		tuft([[34*cos(a),57,32*sin(a),.5],[28*cos(a),80,24.5*sin(a),.7],[19*cos(a),103,16*sin(a),.05]],"769d50",0.)
-	arms("a1cf7b","638546",10.7,true)
+	tailored_arms("a1cf7b","638546")
 	joint="Spine"
 	oval(0,141,5,11,7.5,9,tone)
 	stroke([[-10,144,8],[0,136,15],[10,144,8]],"9c503a",.51)
@@ -125,7 +117,7 @@ func oni():
 		joint="Thigh"+side_name()
 		stack(12,0,[[72,0],[72,11.3,12],[82,11.3,12],[87,9,10],[88,0]],"60cfff")
 	mirror=1
-	hoodie("42a8f3","1674cc")
+	pullover("42a8f3","1674cc")
 	joint="Coat"
 	oval(-1,114,17,8,4,1,"7ff4ff",.36)
 	stroke([[4,113,17],[8,114,16],[10,118,15]],"7ff4ff",1.3)
@@ -158,31 +150,7 @@ func toffi():
 	tone="fff9ea"
 	dark="553338"
 	shoes(tone,tone,tone,8.,true)
-	var orange:="ffa12e"
-	var amber:="ffd177"
-	# Striping is cut into the same sleeve surface, so it cannot flicker.
-	for s in [-1,1]:
-		mirror=s
-		joint="Shoulder"+side_name()
-		oval(23.5,90,2,5.6,8,5.5,tone,.62,.34)
-		oval(20,90,6,2.8,4,2.6,tone,.33,.32)
-		stack(23.5,1,[[92,0],[92,7.1],[97,7.4],[99,9.3],[101,9.9]],amber,.74)
-		stack(23.5,1,[[101,9.9],[106,10.4],[111,10.5]],orange,.74)
-		stack(23.5,1,[[111,10.5],[120,10.35]],amber,.74)
-		stack(23.5,1,[[120,10.35],[125,10],[130,9.5]],orange,.74)
-		stack(23.5,1,[[130,9.5],[134,8.8],[137,7.3],[139,5.3]],amber,.74)
-		stack(23.5,1,[[139,5.3],[140,3.8],[140.8,0]],orange,.74)
-	mirror=1
-	joint="Coat"
-	stack(0,0,[[82,0],[82,21,16],[89,21,16]],amber)
-	stack(0,0,[[89,21,16],[92,23,17],[99,23.5,17.5]],orange)
-	stack(0,0,[[99,23.5,17.5],[109,23,17.2]],amber)
-	stack(0,0,[[109,23,17.2],[119,22,16.7]],orange)
-	stack(0,0,[[119,22,16.7],[129,21,16]],amber)
-	stack(0,0,[[129,21,16],[136,21,15],[140,19,14],[143,12,11],[143,0]],orange)
-	stack(0,0,[[140,0],[140,13.8,13],[148,14.4,14],[149,0]],amber)
-	oval(8,128,15,5.4,5.4,1.8,WHITE,.38)
-	oval(8,128,16,4.15,4.15,1.8,amber,0.)
+	striped_knit()
 	sculpt_head()
 	for s in [-1,1]:
 		mirror=s
@@ -199,7 +167,7 @@ func ori():
 	tone="fffdfa"
 	dark="284063"
 	shoes("21497c",tone,tone,8.35,true)
-	hoodie(tone,"a1b7d3")
+	pullover(tone,"a1b7d3")
 	# The tail sweeps out to one side and curls back towards the feet.
 	joint="Pelvis"
 	tuft([[0,89,-10,5],[-8,82,-23,9],[-27,76,-32,14],[-46,67,-37,17],[-53,53,-39,14],[-46,39,-39,9],[-29,34,-38,.06]],tone,.8,.93)
@@ -213,9 +181,11 @@ func ori():
 	sculpt_head()
 	for s in [-1,1]:
 		mirror=s
-		# Two swept cheek feathers, with the blue tips continuing onto the face.
-		tuft([[14,167,4,7],[23,166,5,8],[32,172,3,5],[38,182,1,.05]],"76c4ff",.71,.89)
-		tuft([[12,161,4,5],[21,159,5,6],[31,161,2,4],[39,167,-1,.05]],"479cec",.7,.86)
+		# Keep the tufts white. Two tapered markings sweep out from the cheek.
+		tuft([[14,167,4,7],[23,166,5,8],[32,172,3,5],[38,182,1,.05]],tone,.71,.89)
+		tuft([[12,161,4,5],[21,159,5,6],[31,161,2,4],[39,167,-1,.05]],tone,.7,.86)
+		tuft([[17,165,14,.04],[21,166.7,12.25,1.37],[26,168.3,11.3,1.16],[31,172,8.35,.04]],"76c4ff",0.,.44)
+		tuft([[15,159.5,15,.04],[20,159,10.6,1.08],[25,159.6,9.3,.96],[30,161,6.45,.04]],"479cec",0.,.46)
 		tuft([[12,189,2,9],[17,202,0,8.6],[21,215,-2,5],[25,226,-3,.05]],tone,.86,.75)
 		tuft([[14,192,7,.2],[18,202,6,3.8],[24,223,-1,.05]],"bdeaff",.47,.36)
 		tuft([[19,205,-1,4],[24,201,-1,4.2],[30,202,-2,.05]],tone,.72)

@@ -25,6 +25,9 @@ func mark(first:int,line:float,light:float):
 			bind(joint,"Shin"+side,1.-smoothstep(.48,.65,y))
 		elif joint.begins_with("Shoulder"):
 			bind(joint,"Elbow"+side,1.-smoothstep(1.05,1.20,y))
+		elif joint=="Plait":
+			# Only the roots follow head turns. The drape stays over the coat.
+			bind("Spine","Head",smoothstep(1.47,1.66,y))
 		elif joint=="Coat" and y<.86 and bones.has("HemFront"):
 			var z:=verts[i].z
 			var weight:=(1.-smoothstep(.72,.86,y))*smoothstep(.02,.17,absf(z))

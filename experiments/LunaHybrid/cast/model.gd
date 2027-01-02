@@ -4,7 +4,7 @@ func sculpt(parent:Node3D,id:String):
 	role=id
 	build_rig(parent)
 	bone("Eyes","Head",Vector3(0,1.70,.26))
-	if role in ["leya","miya","yuki"]:
+	if role in ["leya","miya","yuki","toffi"]:
 		for edge in ["Front","Back"]:
 			bone("Hem"+edge,"Pelvis",Vector3.UP*PELVIS)
 	skin=skeleton.create_skin_from_rest_transforms()
