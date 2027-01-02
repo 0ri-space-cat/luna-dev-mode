@@ -1,14 +1,26 @@
 extends CharacterBody3D
 const Model=preload("res://luna/luna.gd")
 const Stage=preload("res://world/lake_stage.gd")
+const LunaBodyRuntime=preload("res://mechanics/luna_body_runtime_3d.gd")
+var body_state:=LunaBodyRuntime.new()
 var entity_id:=""
 var girl:Node3D
 var collider:CollisionShape3D
-var body_size:=1.
-var size_goal:=1.
-var size_velocity:=0.
-var speed:=1.25
-var gravity_scale_value:=1.
+var body_size:float:
+	get:return body_state.physical_size
+	set(value):body_state.physical_size=value
+var size_goal:float:
+	get:return body_state.size_goal
+	set(value):body_state.size_goal=value
+var size_velocity:float:
+	get:return body_state.size_velocity
+	set(value):body_state.size_velocity=value
+var speed:float:
+	get:return body_state.speed
+	set(value):body_state.speed=value
+var gravity_scale_value:float:
+	get:return body_state.gravity_scale
+	set(value):body_state.gravity_scale=value
 var local_history_epoch:=0
 var magic_stasis_remaining:=0.
 var stasis_velocity:=Vector3.ZERO
@@ -20,15 +32,44 @@ func begin_magic_stasis(seconds:float)->bool:
 func end_magic_stasis():
 	if not in_stasis():return
 	magic_stasis_remaining=0.;velocity=stasis_velocity;portal_flight=maxf(portal_flight,.12)
-var portal_flight:=0.
-var window_slide:=preload("res://mechanics/window_slide_3d.gd").new()
+var portal_flight:float:
+	get:return body_state.portal_flight
+	set(value):body_state.portal_flight=value
+const BodyWindowSlide=preload("res://mechanics/window_slide_3d.gd")
+var window_slide:BodyWindowSlide:
+	get:return body_state.window_slide
 var portal_in_transit:=false
 var _portal_layer:=4
 var _portal_mask:=1|2|4|8
 var ai_enabled:=true
+# F6 source membership is separate from temporary ability to act.
+# This foundation is dormant unless a registered shared frame is supplied.
+var control_source:="NONE"
+var control_sprint:float:
+	get:return body_state.sprint
+	set(value):body_state.sprint=value
+var control_air:float:
+	get:return body_state.air
+	set(value):body_state.air=value
+func accepts_player_input()->bool:
+	return not ai_enabled and control_source=="PLAYER" and visible and not portal_in_transit and not in_stasis() and action!="BIRTH"
+func configure_control(next_ai:bool,source:String)->bool:
+	if source not in ["NONE","PLAYER"] or portal_in_transit or action=="BIRTH":return false
+	ai_enabled=next_ai;control_source=source
+	if not ai_enabled and source=="PLAYER":
+		# Cancel authored autonomous choreography, never the body's identity,
+		# collider, position, momentum, scale, effects or custody.
+		action="ROAM";roaming_goal=Vector3.INF;turn_time=0.
+	control_sprint=0.;control_air=0.
+	return true
+
 var age:=0.
-var phase:=0.
-var amount:=0.
+var phase:float:
+	get:return body_state.phase
+	set(value):body_state.phase=value
+var amount:float:
+	get:return body_state.amount
+	set(value):body_state.amount=value
 var birth_exit:=Vector3.INF
 var roaming_goal:=Vector3.INF
 var first:=false
@@ -45,6 +86,8 @@ var color_strength:=0.
 func setup(id:String,at:Vector3,exit:Vector3,scale_value:float,palette:Dictionary):
 	entity_id=id;name=id;position=at;birth_exit=exit;body_size=scale_value
 	speed=float(palette.get("speed",1.25));gravity_scale_value=float(palette.get("gravity",1.))
+	body_state.max_health=float(palette.get("max_health",100.));body_state.health=float(palette.get("health",100.))
+	ai_enabled=bool(palette.get("ai",true));control_source=str(palette.get("control_source","NONE")) if not ai_enabled else "NONE"
 	var color:Variant=palette.get("color");visual_color=color if color is Color else Color.WHITE
 	var strength:Variant=palette.get("strength");color_strength=float(strength) if strength!=null else 0.
 	rng.seed=absi(id.hash())
@@ -56,6 +99,8 @@ func _ready():
 	collision_layer=4;collision_mask=1|2|4|8;floor_snap_length=.15;safe_margin=.025
 	collider=CollisionShape3D.new();add_child(collider)
 	girl=Model.new();add_child(girl)
+	var bound:=body_state.bind_native(self,girl,collider)
+	assert(bound)
 	size_goal=body_size
 	_write_size(body_size)
 	var mat:ShaderMaterial=girl.rig.get_node("body").material_override
@@ -93,17 +138,24 @@ func finish_portal_route(at:Vector3,v:Vector3):
 	portal_flight=.34 if not v.is_zero_approx() else 0.
 	region="DUPLICATION_LAKE" if position.x>20. else "MEADOWS"
 	action="ROAM";roaming_goal=Vector3.INF;girl.reset_motion();show()
-func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.,player_present:=true):
+func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vector3,pace:=1.,player_present:=true,shared_input:Dictionary={}):
 	if pace<=0. or portal_in_transit or in_stasis():return
 	var dt:=real_dt*pace
 	age+=dt
 	_step_size(dt)
 	if has_meta(&"temporal_discrete"):
 		velocity=Vector3.ZERO;girl.motion_pose(phase,0.,age,0.,0.,0.,dt,Vector3.ZERO,true);return
+	var controlled:=bool(shared_input.get("authorized",false)) and accepts_player_input()
+	var input:=Vector2.ZERO
+	if controlled and shared_input.get("axis") is Vector2:
+		var candidate:Vector2=shared_input.axis
+		if candidate.is_finite():input=candidate.limit_length()
 	var dest:=Vector3.INF
 	var running:=false
 	var rooted:=has_meta("alchemy_rooted")
 	if window_slide.knockdown.active() or rooted:pass
+	elif controlled:
+		running=bool(shared_input.get("sprint",false))
 	elif action=="BIRTH":
 		if age>=.85:dest=birth_exit
 		if position.distance_to(birth_exit)<.20:
@@ -155,16 +207,32 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 		dest=roaming_goal
 	var direction:=Vector3.ZERO
 	if dest.is_finite():direction=position.direction_to(Vector3(dest.x,position.y,dest.z))
-	if not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
+	if controlled:direction=Vector3(input.x,0.,input.y)
+	elif not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
 	var fallen_before:=window_slide.knockdown.active()
 	var target:=Vector3.ZERO if fallen_before else direction*speed*(1.9 if running else .75)
+	var w:Node=get_parent()
+	if controlled:
+		control_sprint=move_toward(control_sprint,1. if running and not direction.is_zero_approx() else 0.,dt*5.5)
+		var stage:Node=w.lake.cave if region=="DUPLICATION_LAKE" else w.lake.meadow
+		var wet:bool=stage.liquid_contact(position) if stage.has_method("liquid_contact") else stage.in_water(position)
+		target=direction*speed*lerpf(1.,2.45/1.25,control_sprint)*(.58 if wet else 1.)
+		if fallen_before or rooted:target=Vector3.ZERO
 	portal_flight=maxf(0.,portal_flight-dt)
 	window_slide.before_drive(self,dt)
 	if portal_flight<=0.:
-		velocity.x=move_toward(velocity.x,target.x,dt*22.)
-		velocity.z=move_toward(velocity.z,target.z,dt*22.)
-	var w:Node=get_parent()
-	if is_on_floor() and (portal_flight<=0. or velocity.y<=0.):velocity.y=0.
+		var accel:=29. if controlled and target.is_zero_approx() else 22.
+		if controlled:
+			var planar:=Vector2(velocity.x,velocity.z).move_toward(Vector2(target.x,target.z),dt*accel)
+			velocity.x=planar.x;velocity.z=planar.y
+		else:
+			velocity.x=move_toward(velocity.x,target.x,dt*accel)
+			velocity.z=move_toward(velocity.z,target.z,dt*accel)
+	elif controlled and not direction.is_zero_approx() and not fallen_before and not rooted:
+		var planar:=Vector2(velocity.x,velocity.z).move_toward(Vector2(target.x,target.z),dt*4.5)
+		velocity.x=planar.x;velocity.z=planar.y
+	if is_on_floor() and (portal_flight<=0. or velocity.y<=0.):
+		velocity.y=4.10 if controlled and bool(shared_input.get("jump",false)) and not rooted and not fallen_before else 0.
 	else:
 		var field:float=w.gameplay.gravity_for("AFFECTS_CREATURES") if is_instance_valid(w.gameplay) else 1.
 		velocity.y-=19.*gravity_scale_value*field*dt
@@ -182,8 +250,12 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	if window_slide.knockdown.active():girl.rotation.y=window_slide.knockdown.yaw
 	elif distance>.001:_face(actual,dt)
 	amount=move_toward(amount,clampf(distance/maxf(dt*speed,.001),0.,1.),dt*9.)
-	if is_on_floor():phase=fposmod(phase+distance/(Model.Gait.cycle(1. if running else 0.)*girl.scale.x),1.)
-	girl.motion_pose(phase,amount,age,1. if running else 0.,0. if is_on_floor() else 1.,0.,dt,actual,is_on_floor())
+	var gait:=control_sprint if controlled else 1. if running else 0.
+	if is_on_floor():phase=fposmod(phase+distance/(Model.Gait.cycle(gait)*girl.scale.x),1.)
+	if controlled:
+		control_air=move_toward(control_air,0. if is_on_floor() else 1.,dt*10.)
+		girl.motion_pose(phase,amount,age,gait,control_air,clampf(actual.y/4.,-1.,1.),dt,actual,is_on_floor())
+	else:girl.motion_pose(phase,amount,age,gait,0. if is_on_floor() else 1.,0.,dt,actual,is_on_floor())
 	if window_slide.knockdown.active():girl.present_knockdown(window_slide.knockdown)
 	else:girl.present_window_brace(window_slide.velocity)
 	if fallen_before and not window_slide.knockdown.active():girl.reset_motion()

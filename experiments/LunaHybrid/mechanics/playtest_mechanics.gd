@@ -50,13 +50,24 @@ var fox_body_variant:=3
 var active_tool:="wand"
 var spell:=Magic.EARTH
 var mana:=100.
-var health:=100.
-var max_health:=100.
+var _unbound_luna_state:=preload("res://mechanics/luna_body_runtime_3d.gd").new()
+func _luna_body_state()->RefCounted:
+	return world.active_luna_state() if is_instance_valid(world) else _unbound_luna_state
+var health:float:
+	get:return _luna_body_state().health
+	set(value):_luna_body_state().health=value
+var max_health:float:
+	get:return _luna_body_state().max_health
+	set(value):_luna_body_state().max_health=value
 var stamina:=100.
 var gravity_index:=0
 var gravity_groups:Dictionary={"AFFECTS_LUNA":true,"AFFECTS_CREATURES":true,"AFFECTS_OBJECTS":true}
-var luna_gravity:=1.
-var luna_speed:=1.25
+var luna_gravity:float:
+	get:return _luna_body_state().gravity_scale
+	set(value):_luna_body_state().gravity_scale=value
+var luna_speed:float:
+	get:return _luna_body_state().speed
+	set(value):_luna_body_state().speed=value
 var mouse_pos:=Vector2.ZERO
 var click_goal:=Vector3.INF
 var click_run:=false
