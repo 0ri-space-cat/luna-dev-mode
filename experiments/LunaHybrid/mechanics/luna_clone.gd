@@ -219,13 +219,14 @@ func advance(real_dt:float,player:CharacterBody3D,gate:Vector3,meadow_exit:Vecto
 	if controlled:direction=Vector3(input.x,0.,input.y)
 	elif not ai_enabled and action!="BIRTH":direction=Vector3.ZERO
 	var fallen_before:=window_slide.knockdown.active()
-	var target:=Vector3.ZERO if fallen_before else direction*speed*(1.9 if running else .75)
+	var effect_speed:float=(2. if has_meta("alchemy_energy_active") else 1.)*(.5 if has_meta("alchemy_chill_active") else 1.)*(.52 if has_meta("alchemy_titan_active") else 1.)
+	var target:=Vector3.ZERO if fallen_before else direction*speed*effect_speed*(1.9 if running else .75)
 	var w:Node=get_parent()
 	if controlled:
 		control_sprint=move_toward(control_sprint,1. if running and not direction.is_zero_approx() else 0.,dt*5.5)
 		var stage:Node=w.lake.cave if region=="DUPLICATION_LAKE" else w.lake.meadow
 		var wet:bool=stage.liquid_contact(position) if stage.has_method("liquid_contact") else stage.in_water(position)
-		target=direction*speed*lerpf(1.,2.45/1.25,control_sprint)*(.58 if wet else 1.)
+		target=direction*speed*effect_speed*lerpf(1.,2.45/1.25,control_sprint)*(.58 if wet else 1.)
 		if fallen_before or rooted:target=Vector3.ZERO
 	portal_flight=maxf(0.,portal_flight-dt)
 	window_slide.before_drive(self,dt)

@@ -26,8 +26,8 @@ func _mesh(index:int)->MeshInstance3D:
 	var m:=ShaderMaterial.new();m.shader=MATERIAL;n.material_override=m
 	add_child(n);n.top_level=true;pool.append(n);return n
 func _player()->bool:return is_instance_valid(player_source)
-func _size()->float:return float(player_source.world.physical_size) if _player() else float(body.size_current)
-func _pace()->float:return float(player_source.world_clock.luna_scale()) if _player() else float(body.time_pace)
+func _size()->float:return float(player_source.world.hero_state_for(body).physical_size) if _player() else float(body.size_current)
+func _pace()->float:return float(player_source.world.hero_pace(body)) if _player() else float(body.time_pace)
 func _paint_glow(value:float):
 	if _player():return
 	var paint:ShaderMaterial=body.model.sculpt.paint if is_instance_valid(body.model) and "sculpt" in body.model else null
@@ -57,7 +57,7 @@ func clear_smoke():
 	for n in pool:n.hide()
 func _process(real_dt:float):
 	if not is_instance_valid(body):return
-	var hidden:bool=(not player_source.world.girl.visible or player_source.portals.player_transit.active()) if _player() else (body.stored or body.portal_in_transit or not body.visible)
+	var hidden:bool=(player_source.world.hero_state_for(body)==null or not body.visible or not player_source.world.hero_state_for(body).model_for(body).visible or player_source.world.hero_in_transit(body)) if _player() else (body.stored or body.portal_in_transit or not body.visible)
 	if hidden:clear_smoke();return
 	var dt:=clampf(real_dt*_pace(),0.,.10)
 	var active:bool=body.has_meta("alchemy_burn_active") or (not _player() and body.burned>0.)

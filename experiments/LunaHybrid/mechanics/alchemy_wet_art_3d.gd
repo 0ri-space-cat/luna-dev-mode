@@ -20,12 +20,13 @@ func setup(game:Node,body:Node3D):
  for i in 3:
   var n:=MeshInstance3D.new();n.mesh=g.water_spell.sphere;n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   var dm:=ShaderMaterial.new();dm.shader=Drop;dm.set_shader_parameter("density",.77);n.material_override=dm;add_child(n);drops.append(n)
- if b!=g.world.player:
+ if g.world.hero_state_for(b)==null:
   geometry=g.water_spell._geometry(b)
   var fit:Dictionary=g.water_spell._fit(b,geometry);fox_center=fit.center;fox_radius=fit.radius
  set_process(true)
 func _luna_bounds()->Dictionary:
- var model:Node3D=g.world.girl;var rig:Skeleton3D=model.rig
+ var state:RefCounted=g.world.hero_state_for(b)
+ var model:Node3D=state.model_for(b);var rig:Skeleton3D=model.rig
  # Sample the same real weighted mesh vertices used by the existing
  # contact solver; these follow the hat, legs and hair as Luna moves.
  rig.force_update_all_bone_transforms()
@@ -38,17 +39,17 @@ func _luna_bounds()->Dictionary:
   var point:=Vector3.ZERO
   for weight:Dictionary in sample.points:point+=(poses[weight.bone]*Vector3(weight.point))*float(weight.weight)
   point=rig.to_global(point);world_points.append(point);lo=lo.min(point);hi=hi.max(point)
- if world_points.is_empty():return {"center":b.global_position+Vector3.UP*.58*g.world.physical_size,"radius":.68*g.world.physical_size}
+ if world_points.is_empty():return {"center":b.global_position+Vector3.UP*.58*state.physical_size,"radius":.68*state.physical_size}
  var center:Vector3=(lo+hi)*.5
  var radius:=0.
  for point:Vector3 in world_points:radius=maxf(radius,point.distance_to(center))
- return {"center":center,"radius":radius+.035*g.world.physical_size}
+ return {"center":center,"radius":radius+.035*state.physical_size}
 func _bounds()->Dictionary:
- if b==g.world.player:return _luna_bounds()
+ if g.world.hero_state_for(b)!=null:return _luna_bounds()
  var radius:float=g.water_spell._required_radius(b,geometry,fox_center,fox_radius)*g.water_spell._bubble_scale(b)+.025*b.size_current
  return {"center":b.model.to_global(fox_center),"radius":radius}
 func _hidden()->bool:
- if b==g.world.player:return g.world.player_outside or not g.world.girl.visible or g.portals.player_transit.active()
+ if g.world.hero_state_for(b)!=null:return g.world.hero_in_transit(b) or not g.world.hero_state_for(b).model_for(b).visible or not b.visible
  return b.stored or b.portal_in_transit or not b.visible
 func present(remaining:float,dt:float):
  left=remaining;age+=maxf(0.,dt)

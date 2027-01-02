@@ -275,7 +275,7 @@ func tick(real_dt:float,pace:=1.):
 	if pace<=0. or world.gameplay.modal():return
 	global_cooldown=maxf(0.,global_cooldown-dt)
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
-	if private_selected:control_foundation.advance_passive_original(real_dt,pace)
+	if private_selected:control_foundation.advance_passive_original(real_dt,pace*world.gameplay.alchemy.local_scale(world.canonical_luna))
 	for id in clones:
 		var b:Node3D=clones[id]
 		if private_selected and b==world.player:continue
@@ -284,7 +284,7 @@ func tick(real_dt:float,pace:=1.):
 		# cannot move it out from under the preview.
 		if world.gameplay.direct_hack.dragging_subject(b):continue
 		var shared:Dictionary=control_foundation.frame_for(b) if control_foundation!=null else {}
-		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace,not world.player_outside,shared)
+		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace*world.gameplay.alchemy.local_scale(b) if private_selected else pace,not world.player_outside,shared)
 		if births.has(id) and not cave.in_water(b.position):births.erase(id)
 	# Physical fauna move out of their birthing water before they may copy.
 	for id in births.keys():

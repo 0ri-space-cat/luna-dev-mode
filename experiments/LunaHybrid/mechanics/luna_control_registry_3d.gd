@@ -107,7 +107,7 @@ func frame_for(subject:CharacterBody3D)->Dictionary:
 # until the later group and history contracts are implemented.
 func _quiet_local()->bool:
 	var g:Node=world.gameplay
-	return selection_enabled and not world.profile_staging and not world.player_outside and not g.modal() and g.eyes_open() and not g.luna_nap.active() and not g.camera_runtime.released_luna and not g.portals.player_transit.active() and g.portals.other_routes.is_empty() and not g.door_runtime.busy() and not g.ride.busy() and not g.hand_carry.busy() and not g.direct_hack.busy() and not g.pockets.busy() and not g.pockets.selected() and not g.remote_printer.busy() and not g.cast_button and g.pending_spell<0 and not g.pull_held and not g.phantom_wand.active() and not g.time_forward.active() and not g.flute.playing and g.wands.authority_quiet()
+	return selection_enabled and not world.profile_staging and not world.player_outside and not g.modal() and g.eyes_open() and not g.luna_nap.active() and not g.camera_runtime.released_luna and not g.portals.player_transit.active() and g.portals.other_routes.is_empty() and not g.door_runtime.busy() and not g.ride.busy() and not g.hand_carry.busy() and not g.direct_hack.busy() and not g.pockets.busy() and not g.pockets.selected() and not g.remote_printer.busy() and not g.cast_button and g.pending_spell<0 and not g.pull_held and not g.phantom_wand.active() and not g.time_forward.active() and not g.flute.playing and g.wands.authority_quiet() and g.alchemy.hero_switch_safe() and g.alchemy.flights.is_empty()
 
 func candidate(point:Vector2)->String:
 	if not _quiet_local():return ""
@@ -180,6 +180,7 @@ func select_local(target_id:String,together:bool,home:=false)->bool:
 			world._forward_region=world.stage
 		g.self_hack.rebind_native()
 		g.eyes.release(true)
+		g.alchemy.configure_clock()
 		world.jump_queued=false;world.magic_jump_kind=-1
 		g.camera_runtime.return_to_luna()
 		if cross_region:g.camera_runtime.region_reset()

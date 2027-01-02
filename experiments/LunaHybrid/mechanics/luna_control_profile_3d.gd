@@ -146,5 +146,6 @@ static func install_members(world:Node3D,plan:Dictionary,verify_capture:=true)->
 		game.eyes.release(true)
 		game.camera_runtime.return_to_luna()
 		game._ensure_held()
+	game.alchemy.configure_clock()
 	game.hud.set_status([game.health,game.mana,game.stamina],[game.max_health,100.,100.])
 	return registry.active_id==state.active and world.player==target and (not verify_capture or _fingerprint(capture(world))==_fingerprint(state))

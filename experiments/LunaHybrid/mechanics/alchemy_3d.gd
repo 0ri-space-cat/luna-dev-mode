@@ -73,7 +73,7 @@ func setup(g:Node):
 	ghost=preload("res://mechanics/alchemy_ghost_3d.gd").new();add_child(ghost);ghost.setup(g)
 	sink=preload("res://mechanics/alchemy_sink_3d.gd").new();add_child(sink);sink.setup(g)
 	rng.seed=18021
-	luna_burn_visual=preload("res://mechanics/fauna_burn_smoke.gd").new();luna_burn_visual.name="LunaAlchemyBurn";luna_burn_visual.player_source=gameplay;world.player.add_child(luna_burn_visual)
+	luna_burn_visual=burn_visual_for(world.canonical_luna)
 	call_deferred("bind_pockets")
 func pockets()->Node:return gameplay.get("pockets") if "pockets" in gameplay else null
 func bind_pockets():
@@ -175,32 +175,72 @@ func supports_dose(effects:Array)->bool:
 	if effects.any(func(e):return e.id in ["CLEAR","SHIFT","PHASE_SHIFT","ROOTS","HYDRO","CHILL","ICE","ELECTRO","MORI","DORMANT","MIST","GARDEN","MAGMA","TREE_SUPPORT","GHOST","SINK"]) and effects.size()!=1:return false
 	if effects.any(func(e):return e.id=="CHARM") and effects.any(func(e):return e.id=="RAGE"):return false
 	return true
+# Body-local quiet leases are independent of the current camera/observer.
+# Additional active-only flight, stasis, ghost and sink ownership retains
+# its existing input law until their own native multi-body adapter exists.
+const PRIVATE_HERO_EFFECTS:=["HEAL","REGEN","CLEAR","ENERGY","GLOW","PYRO","TEMPO","SHRINK","GROW","COSMO","TITAN","HYDRO","CHILL","STONE","ANGEL_AURA"]
+const PRIVATE_HERO_KEYS:=["body","regen","burn_remaining","baseline","remaining","mode","expected","energy_remaining","tempo","tempo_factor","tempo_art","glow_remaining","glow_light","wet_remaining","wet_art","chill_remaining","stone_remaining","stone_art","angel_remaining","angel_art"]
+func _hero(body:Node)->bool:return world.hero_state_for(body)!=null
+func _hero_state(body:Node)->RefCounted:return world.hero_state_for(body)
+func hero_switch_safe()->bool:
+	for b:Node in world.hero_bodies():
+		if not is_instance_valid(b):return false
+		for meta in ["alchemy_ice_active","alchemy_sink_active","alchemy_ghost_active","alchemy_rooted","alchemy_jet_active","alchemy_glide_active","alchemy_magnet_active","alchemy_charge_active"]:
+			if b.has_meta(meta):return false
+		var lease:Dictionary=state.get(b.get_instance_id(),{})
+		if not lease.keys().all(func(k):return k in PRIVATE_HERO_KEYS):return false
+	return true
 func _alive(body:Node3D)->bool:
-	return is_instance_valid(body) and (gameplay.health>0. and not world.player_outside if body==world.player else body is RigidBody3D and "record" in body and bool(body.get_parameter("alive")) and not body.stored and not body.portal_pending() and not body.in_stasis())
-func _size(body:Node3D)->float:return world.physical_size if body==world.player else body.size_current
-func _goal(body:Node3D)->float:return world.size_goal if body==world.player else body.size_goal
+	if not is_instance_valid(body):return false
+	var hero:RefCounted=_hero_state(body)
+	if hero!=null:return hero.health>0. and (not world.player_outside if body==world.player else not world.hero_in_transit(body) and body.visible)
+	return body is RigidBody3D and "record" in body and bool(body.get_parameter("alive")) and not body.stored and not body.portal_pending() and not body.in_stasis()
+func _body_dead(body:Node3D)->bool:
+	var hero:RefCounted=_hero_state(body)
+	return hero.health<=0. if hero!=null else not bool(body.get_parameter("alive"))
+func _size(body:Node3D)->float:
+	var hero:RefCounted=_hero_state(body)
+	return hero.physical_size if hero!=null else body.size_current
+func _goal(body:Node3D)->float:
+	var hero:RefCounted=_hero_state(body)
+	return hero.size_goal if hero!=null else body.size_goal
+func _shape(body:Node3D)->CapsuleShape3D:
+	var hero:RefCounted=_hero_state(body)
+	return hero.collider_for(body).shape if hero!=null else body.collider.shape
+func _grounded(body:Node3D)->bool:return body.is_on_floor() if _hero(body) else body.grounded
 func _base(body:Node3D)->float:return float(state[body.get_instance_id()].baseline) if state.has(body.get_instance_id()) and state[body.get_instance_id()].has("baseline") else _goal(body)
 func _desired(body:Node3D,mode:String)->float:
 	var baseline:=_base(body)
-	var limit:Dictionary={"min":.55,"max":1.55} if body==world.player else body.parameters.get_spec(body.species,"size")
+	var limit:Dictionary={"min":.55,"max":1.55} if _hero(body) else body.parameters.get_spec(body.species,"size")
 	return clampf(minf(baseline*.5,.5) if mode=="SHRINK" else maxf(baseline,baseline*(1.8 if mode=="TITAN" else 1.6)),float(limit.min),minf(float(limit.max),3.))
 func _can_resize(body:Node3D,value:float)->bool:
 	if body==world.player and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active():return false
-	return value<=_size(body)+.001 or (world._can_fit_size(value) if body==world.player else body.can_place(body.global_position,value))
+	return value<=_size(body)+.001 or (world._can_fit_hero_size(body,value) if _hero(body) else body.can_place(body.global_position,value))
 func _set_goal(body:Node3D,value:float):
 	if body==world.player:world.set_body_size(value)
+	elif _hero(body):_hero_state(body).size_goal=value
 	else:body.size_goal=value
+func burn_visual_for(body:Node3D,create:=true)->Node3D:
+	if not _hero(body):return null
+	var visual:Node3D=body.get_node_or_null("LunaAlchemyBurn")
+	if not is_instance_valid(visual) and create:
+		visual=preload("res://mechanics/fauna_burn_smoke.gd").new();visual.name="LunaAlchemyBurn";visual.player_source=gameplay;body.add_child(visual)
+	return visual
+func _clear_hero_smoke(body:Node3D):
+	var visual:=burn_visual_for(body,false)
+	if is_instance_valid(visual):visual.clear_smoke()
 func _binding(body:Node3D)->Dictionary:
 	var key:=body.get_instance_id()
 	if not state.has(key):state[key]={"body":body,"regen":0.}
 	return state[key]
 func _heal(body:Node3D,amount:int):
-	var prior:float=gameplay.health if body==world.player else float(body.hp)
-	if body==world.player:gameplay.health=minf(gameplay.max_health,gameplay.health+float(amount))
+	var hero:RefCounted=_hero_state(body)
+	var prior:float=hero.health if hero!=null else float(body.hp)
+	if hero!=null:hero.health=minf(hero.max_health,hero.health+float(amount))
 	elif body.has_method("heal_body"):body.heal_body(amount)
 	else:
 		body.hp=mini(int(body.get_parameter("max_health")),body.hp+amount);body.record.set_parameter("health",body.hp)
-	var after:float=gameplay.health if body==world.player else float(body.hp)
+	var after:float=hero.health if hero!=null else float(body.hp)
 	if amount>1 and after>prior:_heal_glimmer(body)
 func _heal_glimmer(body:Node3D):
 	var group:=Node3D.new();group.process_mode=Node.PROCESS_MODE_PAUSABLE;body.add_child(group)
@@ -229,7 +269,7 @@ func _start_magnet(body:Node3D,seconds:float):
 	_present_magnet(body,s)
 func _present_magnet(body:Node3D,s:Dictionary):
 	if not is_instance_valid(s.get("magnet_art")):return
-	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var shape:CapsuleShape3D=_shape(body)
 	s.magnet_art.present(shape.radius,shape.height,gameplay.world_clock.world_seconds)
 func _finish_magnet(body:Node3D,s:Dictionary):
 	if is_instance_valid(s.get("magnet_art")):s.magnet_art.hide();s.magnet_art.queue_free()
@@ -242,11 +282,11 @@ func _start_angel(body:Node3D,seconds:float):
 	_present_angel(body,s)
 func _present_angel(body:Node3D,s:Dictionary):
 	if not is_instance_valid(s.get("angel_art")):return
-	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var shape:CapsuleShape3D=_shape(body)
 	var top:float=body.global_position.y+shape.height+.10
-	if body==world.player:
+	if _hero(body):
 		# The animated hat extends beyond the physical walking capsule.
-		var rig:Skeleton3D=world.girl.rig
+		var rig:Skeleton3D=_hero_state(body).model_for(body).rig
 		for bone_name in ["HatRoot","HatCurl","HatTip"]:
 			var joint:=rig.find_bone(bone_name)
 			if joint>=0:top=maxf(top,rig.to_global(rig.get_bone_global_pose(joint).origin).y)
@@ -268,13 +308,13 @@ func _finish_angel(body:Node3D,s:Dictionary):
 	s.erase("angel_art");s.erase("angel_remaining")
 	if is_instance_valid(body) and body.has_meta("alchemy_angel_active"):body.remove_meta("alchemy_angel_active")
 func angel_target(observer:Node3D)->Node3D:
-	if not _alive(observer) or observer==world.player or not bool(observer.get_parameter("ai_enabled")) or observer.get_parameter("control_source")!="NONE" or observer.held or observer.hand_carried or observer.mounted:return null
+	if not _alive(observer) or _hero(observer) or not bool(observer.get_parameter("ai_enabled")) or observer.get_parameter("control_source")!="NONE" or observer.held or observer.hand_carried or observer.mounted:return null
 	var best:Node3D;var best_d:=pow(200.*Stage.UNIT,2.)
 	for binding:Dictionary in state.values():
 		if not binding.has("angel_remaining"):continue
 		var source:Node3D=binding.body
 		if source==observer or not _alive(source) or not source.is_visible_in_tree() or (source.global_position.x>20.)!=(observer.global_position.x>20.):continue
-		if (gameplay.ride.busy() if source==world.player else source.stored or source.held or source.hand_carried or source.mounted):continue
+		if (gameplay.ride.busy() if source==world.player else false if _hero(source) else source.stored or source.held or source.hand_carried or source.mounted):continue
 		var offset:Vector3=source.global_position-observer.global_position
 		if absf(offset.y)>16.*Stage.UNIT:continue
 		var d:=Vector2(offset.x,offset.z).length_squared()
@@ -314,7 +354,7 @@ func _glide_attached(body:Node3D)->bool:
 func _start_glide(body:Node3D,seconds:float,restore:=false):
 	var s:=_binding(body);var fresh:=not s.has("glide_remaining")
 	s.glide_remaining=maxf(float(s.get("glide_remaining",0.)),seconds);body.set_meta("alchemy_glide_active",true)
-	if body!=world.player:body._sync_physics()
+	if not _hero(body):body._sync_physics()
 	if not is_instance_valid(s.get("glide_art")):
 		var art:=preload("res://mechanics/alchemy_glide_art_3d.gd").new();body.add_child(art);s.glide_art=art
 	if fresh and not restore and not _glide_attached(body) and _glide_dry(body):
@@ -334,30 +374,30 @@ func _finish_glide(body:Node3D,s:Dictionary):
 		var had_glide:=body.has_meta("alchemy_glide_active")
 		for meta in ["alchemy_glide_active","alchemy_glide_lift"]:
 			if body.has_meta(meta):body.remove_meta(meta)
-		if had_glide and body!=world.player:body._sync_physics()
+		if had_glide and not _hero(body):body._sync_physics()
 func _set_titan(body:Node3D,active:bool):
 	if not is_instance_valid(body):return
 	if active:body.set_meta("alchemy_titan_active",true)
 	elif body.has_meta("alchemy_titan_active"):body.remove_meta("alchemy_titan_active")
 	else:return
-	if body!=world.player:body.sync_effective_mass()
+	if not _hero(body):body.sync_effective_mass()
 func _start_stone(body:Node3D,seconds:float):
 	var s:=_binding(body);s.stone_remaining=maxf(float(s.get("stone_remaining",0.)),seconds)
 	body.set_meta("alchemy_stone_active",true)
-	if body!=world.player:body.sync_effective_mass()
+	if not _hero(body):body.sync_effective_mass()
 	if not is_instance_valid(s.get("stone_art")):
 		var art:=preload("res://mechanics/alchemy_stone_art_3d.gd").new();body.add_child(art);s.stone_art=art
 	_present_stone(body,s)
 func _present_stone(body:Node3D,s:Dictionary):
 	if not is_instance_valid(s.get("stone_art")):return
-	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var shape:CapsuleShape3D=_shape(body)
 	s.stone_art.present(shape.radius,shape.height)
 func _finish_stone(body:Node3D,s:Dictionary):
 	if is_instance_valid(s.get("stone_art")):s.stone_art.hide();s.stone_art.queue_free()
 	s.erase("stone_art");s.erase("stone_remaining")
 	if is_instance_valid(body) and body.has_meta("alchemy_stone_active"):
 		body.remove_meta("alchemy_stone_active")
-		if body!=world.player:body.sync_effective_mass()
+		if not _hero(body):body.sync_effective_mass()
 static func stone_mass_factor(body:Node3D)->float:return 4. if is_instance_valid(body) and body.has_meta("alchemy_stone_active") else 1.
 static func impact_damage(body:Node3D,amount:int)->int:
 	return maxi(1,roundi(float(amount)*.45)) if amount>0 and stone_mass_factor(body)>1. else amount
@@ -381,6 +421,7 @@ func _mori(body:Node3D)->bool:
 	return true
 func _plan(body:Node3D,effects:Array)->Dictionary:
 	if not _alive(body) or not supports_dose(effects):return {}
+	if _hero(body) and body!=world.player and effects.any(func(e):return e.id not in PRIVATE_HERO_EFFECTS):return {}
 	if body.has_meta("alchemy_sink_active") and effects.any(func(e):return e.id not in ["CLEAR","SINK","HEAL","REGEN"]):return {}
 	var result:Dictionary={"ok":true}
 	for effect in effects:
@@ -391,12 +432,12 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 		if effect.id=="DORMANT" and (body.freeze or body.frozen>0. or body.has_meta("water_bubble") or body.has_meta("flora_rooted") or body.has_meta("alchemy_rooted")):return {}
 		if effect.id=="MIST" and not mist.valid_at(body.global_position):return {}
 		if effect.id in ["MAGMA","TREE_SUPPORT"]:
-			if not (body.is_on_floor() if body==world.player else body.grounded):return {}
+			if not _grounded(body):return {}
 			var support_plan:Dictionary=supports.plan(effect.id,body.global_position,float(effect.value))
 			if support_plan.is_empty():return {}
 			result.support_plan=support_plan
-		if effect.id=="GARDEN" and (not (body.is_on_floor() if body==world.player else body.grounded) or not garden.valid_at(body.global_position)):return {}
-		if effect.id=="STONE" and (gameplay.ride.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
+		if effect.id=="GARDEN" and (not _grounded(body) or not garden.valid_at(body.global_position)):return {}
+		if effect.id=="STONE" and (gameplay.ride.busy() if body==world.player else false if _hero(body) else body.held or body.hand_carried or body.mounted):return {}
 		if effect.id in ["SHIFT","PHASE_SHIFT"]:
 			var dest:=_phase_destination(body) if effect.id=="PHASE_SHIFT" else _shift_destination(body)
 			if not dest.is_finite():return {}
@@ -405,7 +446,7 @@ func _plan(body:Node3D,effects:Array)->Dictionary:
 		# Reject a self-dose without spending it rather than fake player sleep.
 		if effect.id in ["SLEEP","CHARM","RAGE"] and (body==world.player or body.held or body.hand_carried or body.mounted):return {}
 		if effect.id not in ["SHRINK","GROW","COSMO","TITAN"]:continue
-		if effect.id=="TITAN" and (gameplay.ride.busy() or gameplay.hand_carry.busy() if body==world.player else body.held or body.hand_carried or body.mounted):return {}
+		if effect.id=="TITAN" and (gameplay.ride.busy() or gameplay.hand_carry.busy() if body==world.player else false if _hero(body) else body.held or body.hand_carried or body.mounted):return {}
 		var modes:Array=["SHRINK","GROW"] if effect.id=="COSMO" else [str(effect.id)]
 		if effect.id=="COSMO" and rng.randf()<.5:modes.reverse()
 		var mode:String=modes[0];var value:=_desired(body,mode)
@@ -485,7 +526,7 @@ func _shift_eligible(body:Node3D)->bool:
 	return (at.x>20.)==world.lake.inside and world.stage.is_walkable(at) and get_viewport().get_visible_rect().has_point(world.camera.unproject_position(at))
 func _shift_destination(body:Node3D)->Vector3:
 	if not _shift_eligible(body):return Vector3.INF
-	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var shape:CapsuleShape3D=_shape(body)
 	var excluded:Array[RID]=[body.get_rid()]
 	var rect:=get_viewport().get_visible_rect().grow(-8.)
 	var camera:Camera3D=world.camera
@@ -511,13 +552,13 @@ func _phase_destination(body:Node3D)->Vector3:
 	if not _shift_eligible(body) or (body==world.player and (world.window_slide.active() or world.magnetic_slide.active())):return Vector3.INF
 	var past:Vector3=gameplay.world_history.echo_position(body,60.)
 	if not past.is_finite() or (past.x>20.)!=(body.global_position.x>20.):return Vector3.INF
-	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var shape:CapsuleShape3D=_shape(body)
 	var excluded:Array[RID]=[body.get_rid()]
 	var dest:Vector3=past+Vector3.UP*gameplay.spatial_wand.CLEARANCE
 	if not gameplay.spatial_wand._dry_support(shape,dest,excluded) or not gameplay.spatial_wand._space(shape,dest,excluded):return Vector3.INF
 	return dest
 func _shift(body:Node3D,dest:Vector3):
-	var shape:CapsuleShape3D=world.collider.shape if body==world.player else body.collider.shape
+	var shape:CapsuleShape3D=_shape(body)
 	var origin:Vector3=body.global_position
 	if body==world.player:gameplay.spatial_wand._move_player(dest)
 	else:
@@ -603,13 +644,13 @@ func _step_flights(dt:float):
 		var f:Dictionary=flights[i];f.age+=dt
 		if not is_instance_valid(f.node) or f.age>=FLIGHT_LIFETIME:_end_flight(i);continue
 		var start:Vector3=f.pos;f.velocity+=Vector3.DOWN*FLIGHT_GRAVITY*dt;var finish:=start+Vector3(f.velocity)*dt
-		var q:=PhysicsRayQueryParameters3D.create(start,finish,1|4|8|32);q.exclude=[world.player.get_rid()]
+		var q:=PhysicsRayQueryParameters3D.create(start,finish,world.hero_pick_mask(1|4|8|32));q.exclude=[world.player.get_rid()]
 		var space:=world.get_world_3d().direct_space_state
 		var hit:=space.intersect_ray(q)
 		# Real sphere sweep prevents the narrow center ray from letting the
 		# rendered flask pass grazing edges or a thin collider between ticks.
 		var sphere:=SphereShape3D.new();sphere.radius=FLIGHT_RADIUS
-		var shape:=PhysicsShapeQueryParameters3D.new();shape.shape=sphere;shape.transform=Transform3D(Basis.IDENTITY,start);shape.motion=finish-start;shape.collision_mask=1|4|8|32;shape.exclude=[world.player.get_rid()]
+		var shape:=PhysicsShapeQueryParameters3D.new();shape.shape=sphere;shape.transform=Transform3D(Basis.IDENTITY,start);shape.motion=finish-start;shape.collision_mask=world.hero_pick_mask(1|4|8|32);shape.exclude=[world.player.get_rid()]
 		var fractions:=space.cast_motion(shape)
 		if fractions.size()==2 and fractions[0]<1.:
 			shape.motion=Vector3.ZERO;shape.transform.origin=start.lerp(finish,minf(1.,fractions[1]+.015))
@@ -622,7 +663,8 @@ func _step_flights(dt:float):
 		var at:Vector3=hit.position;var body:Node3D=hit.collider
 		if not f.bounced and body.get_meta("reflects_projectiles",false)==true and absf(hit.normal.y)<.6:
 			f.bounced=true;f.velocity=Vector3(f.velocity).bounce(hit.normal)*.66;f.pos=at+Vector3(hit.normal)*.025;f.node.global_position=f.pos;continue
-		last_launch_hit={"point":at,"target":body.get("entity_id") if "entity_id" in body else str(body.get_meta("artifact_id",body.get_meta("pocket_id","terrain")))}
+		var hero_id:String=world.hero_identity(body)
+		last_launch_hit={"point":at,"target":hero_id if not hero_id.is_empty() else body.get("entity_id") if "entity_id" in body else str(body.get_meta("artifact_id",body.get_meta("pocket_id","terrain")))}
 		if f.effects.size()==1 and f.effects[0].id=="ROOTS":
 			if _alive(body) or gameplay.registered_hack_clone(body) or not roots._record(body).is_empty():
 				roots.apply_at(roots.point_for(body,at),float(f.effects[0].value))
@@ -702,12 +744,12 @@ func _in_water(body:Node3D)->bool:
 	return is_instance_valid(scene) and (scene.liquid_contact(at) if scene.has_method("liquid_contact") else scene.in_water(at))
 func _pyro(body:Node3D,seconds:float):
 	gameplay.ice_ground.melt_at(body.global_position,.45)
-	if world.player.is_on_floor() if body==world.player else body.grounded:cold_surfaces.melt_at(body.global_position)
+	if _grounded(body):cold_surfaces.melt_at(body.global_position)
 	# The canonical first heat dose thaws a frozen receiver, not an
 	# invented free damage burst and fire at the same instant.
 	if body.has_meta("alchemy_ice_active"):
 		_finish_ice(body,_binding(body));return
-	if body!=world.player and body.frozen>0.:
+	if not _hero(body) and body.frozen>0.:
 		body.frozen=0.;return
 	if body.has_meta("alchemy_wet_active"):return
 	if _in_water(body):
@@ -716,21 +758,22 @@ func _pyro(body:Node3D,seconds:float):
 		return
 	var s:=_binding(body)
 	_finish_chill(body,s)
-	var prior:float=body.burned if body!=world.player else 0.
-	if body!=world.player:body.burned=0.
+	var prior:float=body.burned if not _hero(body) else 0.
+	if not _hero(body):body.burned=0.
 	s.burn_remaining=maxf(maxf(float(s.get("burn_remaining",0.)),seconds),prior)
 	body.set_meta("alchemy_burn_active",true)
+	if _hero(body):burn_visual_for(body)
 # F6 Thermal: a first Hydro dose extinguishes; a later clean dose
 # applies wetness. Frozen receivers are unaffected, never thawed with water.
 func _chill(body:Node3D,seconds:float):
 	# F6 first accepts the real support independently of body temperature.
 	# The prototype only has authored meadow shallow-pool areas.
-	if (body.is_on_floor() if body==world.player else body.grounded) or _in_water(body):cold_surfaces.freeze_at(body.global_position,seconds)
-	if body.has_meta("alchemy_ice_active") or (body!=world.player and body.frozen>0.):return
+	if _grounded(body) or _in_water(body):cold_surfaces.freeze_at(body.global_position,seconds)
+	if body.has_meta("alchemy_ice_active") or (not _hero(body) and body.frozen>0.):return
 	var s:=_binding(body);_finish_wet(body,s);_finish_burn(body,s)
-	if body!=world.player:
+	if not _hero(body):
 		body.burned=0.;body.burn_smoke.clear_smoke()
-	elif is_instance_valid(luna_burn_visual):luna_burn_visual.clear_smoke()
+	else:_clear_hero_smoke(body)
 	_start_chill(body,seconds)
 func _start_chill(body:Node3D,seconds:float):
 	var s:=_binding(body);s.chill_remaining=maxf(float(s.get("chill_remaining",0.)),seconds);body.set_meta("alchemy_chill_active",true)
@@ -774,12 +817,12 @@ func _finish_ice(body:Node3D,s:Dictionary):
 		world.girl.reset_motion()
 	else:body.frozen=0.;body.previous=body.global_position;body.model.reset_motion()
 func _hydro(body:Node3D,seconds:float):
-	if body.has_meta("alchemy_ice_active") or (body!=world.player and body.frozen>0.):return
+	if body.has_meta("alchemy_ice_active") or (not _hero(body) and body.frozen>0.):return
 	var s:Dictionary=state.get(body.get_instance_id(),{})
-	if s.has("burn_remaining") or (body!=world.player and body.burned>0.):
+	if s.has("burn_remaining") or (not _hero(body) and body.burned>0.):
 		if not s.is_empty():_finish_burn(body,s);_finish_chill(body,s)
-		if body!=world.player:body.burned=0.;body.burn_smoke.clear_smoke()
-		elif is_instance_valid(luna_burn_visual):luna_burn_visual.clear_smoke()
+		if not _hero(body):body.burned=0.;body.burn_smoke.clear_smoke()
+		else:_clear_hero_smoke(body)
 		gameplay.water_spell._new_splash(body.global_position+Vector3.UP*.27*_size(body),Vector3.UP)
 		return
 	_start_wet(body,seconds)
@@ -790,7 +833,7 @@ func _start_wet(body:Node3D,seconds:float):
 		var art:=preload("res://mechanics/alchemy_wet_art_3d.gd").new();body.add_child(art);art.setup(gameplay,body);s.wet_art=art
 	body.set_meta("alchemy_wet_active",true)
 	s.wet_art.present(float(s.wet_remaining),0.)
-	if body!=world.player:body.pursuit.clear()
+	if not _hero(body):body.pursuit.clear()
 func _finish_wet(body:Node3D,s:Dictionary):
 	if is_instance_valid(s.get("wet_art")):s.wet_art.hide();s.wet_art.queue_free()
 	s.erase("wet_art");s.erase("wet_remaining")
@@ -808,12 +851,12 @@ func tick(dt:float):
 		var s:Dictionary=state[key];var body:Node3D=s.body
 		if not is_instance_valid(body):state.erase(key);continue
 		if not _alive(body):
-			if body==world.player and gameplay.health<=0. or body!=world.player and not bool(body.get_parameter("alive")):
+			if _body_dead(body):
 				if body==world.player:world_haste_remaining=0.
 				_finish_burn(body,s);_finish_tempo(s);_finish_sleep(body,s);_finish_social(body,s);_finish_energy(body,s);_finish_glow(body,s);_finish_wet(body,s);_finish_chill(body,s);_finish_ice(body,s);electro._clear(body,s);_finish_stone(body,s);_finish_glide(body,s);_finish_jet(body,s);_finish_angel(body,s);_finish_magnet(body,s);_set_titan(body,false)
 				if s.regen<=0. and not s.has("baseline"):state.erase(key)
 			continue
-		var pace:float=gameplay.world_clock.luna_delta(dt) if body==world.player else dt*body.time_pace
+		var pace:float=dt*world.hero_pace(body) if _hero(body) else dt*body.time_pace
 		electro.advance_body(body,s,pace)
 		if s.has("magnet_remaining"):
 			s.magnet_remaining=maxf(0.,float(s.magnet_remaining)-pace)
@@ -847,10 +890,10 @@ func tick(dt:float):
 			else:body.frozen=s.ice_remaining
 		if s.has("chill_remaining"):
 			s.chill_remaining=maxf(0.,float(s.chill_remaining)-pace)
-			if s.chill_remaining<=.00001 or (body!=world.player and (body.frozen>0. or body.burned>0.)):_finish_chill(body,s)
+			if s.chill_remaining<=.00001 or (not _hero(body) and (body.frozen>0. or body.burned>0.)):_finish_chill(body,s)
 		if s.has("wet_remaining"):
 			s.wet_remaining=maxf(0.,float(s.wet_remaining)-pace)
-			if s.wet_remaining<=.00001 or (body!=world.player and body.frozen>0.):_finish_wet(body,s)
+			if s.wet_remaining<=.00001 or (not _hero(body) and body.frozen>0.):_finish_wet(body,s)
 			elif is_instance_valid(s.wet_art):s.wet_art.present(float(s.wet_remaining),pace)
 		if s.has("glow_remaining"):
 			s.glow_remaining=maxf(0.,float(s.glow_remaining)-pace)
@@ -880,7 +923,8 @@ func tick(dt:float):
 				var previous:float=s.burn_remaining;s.burn_remaining=maxf(0.,previous-pace)
 				var ticks:=ceili(previous-.00001)-ceili(float(s.burn_remaining)-.00001)
 				if ticks>0:
-					if body==world.player:gameplay.health=maxf(0.,gameplay.health-float(ticks*2))
+					if _hero(body):
+						var hero:RefCounted=_hero_state(body);hero.health=maxf(0.,hero.health-float(ticks*2))
 					else:body.damage(ticks*2)
 				if s.burn_remaining<=.00001 or not _alive(body):_finish_burn(body,s)
 		if s.has("baseline"):
@@ -916,7 +960,7 @@ func glow_sources()->Array[Dictionary]:
 	for s:Dictionary in state.values():
 		var body:Node3D=s.get("body")
 		if not s.has("glow_remaining") or not is_instance_valid(body) or not body.is_visible_in_tree() or not is_instance_valid(s.get("glow_light")):continue
-		if (gameplay.health<=0. or world.player_outside) if body==world.player else (body.stored or not bool(body.get_parameter("alive"))):continue
+		if (_body_dead(body) or (world.player_outside if body==world.player else world.hero_in_transit(body))) if _hero(body) else (body.stored or not bool(body.get_parameter("alive"))):continue
 		var power:=smoothstep(0.,.30,float(s.glow_remaining))*.9
 		s.glow_light.light_energy=power;s.glow_light.position=Vector3.UP*.40*_size(body)
 		out.append({"point":body.global_position,"radius":_glow_radius(body),"power":power})

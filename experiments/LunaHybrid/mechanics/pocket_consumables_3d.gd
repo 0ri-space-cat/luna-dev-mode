@@ -556,7 +556,7 @@ func _launch_selected(screen:Vector2,expected:String)->bool:
  if r.is_empty() or r.kind!="drink" or not _valid_dose(r):return false
  var a:=_alchemy()
  if not is_instance_valid(a) or not a.has_method("launch_dose"):return false
- var sink_hit:Dictionary=gameplay.cursor_ray(screen,gameplay.PICK_MASK|32)
+ var sink_hit:Dictionary=gameplay.cursor_ray(screen,world.hero_pick_mask(gameplay.PICK_MASK|32))
  var aim:Vector3=sink_hit.position if not sink_hit.is_empty() else gameplay.aim_point(screen)
  if not a.launch_dose(r.effects,aim,r.id):return false
  _spend(r);return true

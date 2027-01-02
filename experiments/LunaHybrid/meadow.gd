@@ -211,6 +211,30 @@ func body_state_for(subject:CharacterBody3D)->RefCounted:
 	if not is_instance_valid(subject) or not is_instance_valid(lake) or not "entity_id" in subject or lake.clones.get(subject.entity_id)!=subject or subject.get_parent()!=self:return null
 	return subject.body_state if subject.body_state.owns(subject) else null
 
+# Stable body classification for body-local effects. Ordinary prototype
+# clones still use the established AI path until private control is enabled.
+func hero_state_for(subject:Node)->RefCounted:
+	if not subject is CharacterBody3D:return null
+	if subject==canonical_luna:return body_state_for(subject)
+	if not is_instance_valid(lake) or lake.control_foundation==null or not lake.control_foundation.selection_enabled:return null
+	return body_state_for(subject)
+func hero_identity(subject:Node)->String:
+	if hero_state_for(subject)==null:return ""
+	return "LUNA" if subject==canonical_luna else subject.entity_id
+func hero_bodies()->Array:
+	var rows:Array=[canonical_luna]
+	if is_instance_valid(lake) and lake.control_foundation!=null and lake.control_foundation.selection_enabled:rows.append_array(lake.clones.values())
+	return rows
+func hero_in_transit(subject:Node)->bool:
+	var local_state:RefCounted=hero_state_for(subject)
+	if local_state==null:return true
+	if subject==player:return player_outside or gameplay.portals.player_transit.active()
+	return local_state.passive_portal_in_transit if subject==canonical_luna else subject.portal_in_transit
+func hero_pick_mask(mask:int)->int:
+	return mask|2 if player!=canonical_luna and hero_state_for(player)!=null else mask
+func hero_pace(subject:Node)->float:
+	return gameplay.world_clock.luna_scale() if subject==player else gameplay.world_clock.simulation_scale()*gameplay.alchemy.local_scale(subject)
+
 func _element_magic_landed(kind:int,at:Vector3,size_value:float):
 	if kind in [13,14,15]:
 		_triad_jump_art(kind,at,size_value,true);return
@@ -241,16 +265,18 @@ func _setup_actions():
 			e.physical_keycode=code
 			if not InputMap.action_has_event(a,e):InputMap.action_add_event(a,e)
 
-func _can_fit_size(value:float)->bool:
+func _can_fit_size(value:float)->bool:return _can_fit_hero_size(player,value)
+func _can_fit_hero_size(subject:CharacterBody3D,value:float)->bool:
+	if hero_state_for(subject)==null:return false
 	var candidate:=CapsuleShape3D.new()
 	candidate.radius=.21*value*BASE_SCALE/1.05
 	candidate.height=1.42*value*BASE_SCALE/1.05
 	var q:=PhysicsShapeQueryParameters3D.new()
 	q.shape=candidate
-	q.transform=Transform3D(Basis.IDENTITY,player.global_position+Vector3.UP*(candidate.height*.5+.053))
-	q.collision_mask=player.collision_mask
-	q.exclude=[player.get_rid()]
-	return player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
+	q.transform=Transform3D(Basis.IDENTITY,subject.global_position+Vector3.UP*(candidate.height*.5+.053))
+	q.collision_mask=subject.collision_mask
+	q.exclude=[subject.get_rid()]
+	return subject.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
 
 func set_body_size(value:float)->bool:
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active():return false

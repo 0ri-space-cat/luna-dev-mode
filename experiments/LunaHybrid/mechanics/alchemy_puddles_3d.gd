@@ -14,6 +14,18 @@ var a:Node
 var w:Node
 var rows:Array[Dictionary]=[]
 var serial:=0
+var staging_hero_hits:Array=[]
+func set_stage_heroes(keys:Array):
+ if g.get_meta(&"profile_import_staging",false):staging_hero_hits=keys.duplicate()
+func _hero_keys()->Array:
+ var keys:Array=[]
+ for b:Node in w.hero_bodies():
+  var id:String=w.hero_identity(b)
+  if not id.is_empty():keys.append("@"+id)
+ if g.get_meta(&"profile_import_staging",false):
+  for id in staging_hero_hits:
+   if id not in keys:keys.append(id)
+ return keys
 func setup(game:Node,alchemy:Node):
  g=game;a=alchemy;w=g.world;name="PhysicalPotionPuddles"
 func supported_effects(effects:Array)->bool:
@@ -113,12 +125,13 @@ func _fit(id:String,p:Vector3,radius:float)->PackedVector2Array:
   if not _segment(start,end,tris):return PackedVector2Array()
  return poly
 func _key(body:Node3D)->String:
- if body==w.player:return "@LUNA"
+ var hero:String=w.hero_identity(body)
+ if not hero.is_empty():return "@"+hero
  var id:=str(body.get("entity_id"))
  return id if g.foxes.get(id)==body else ""
 func _grounded(body:Node3D)->bool:
  if not a._alive(body) or body.has_meta("alchemy_ghost_active"):return false
- if body==w.player:return body.is_on_floor() and not g.portals.player_transit.active()
+ if w.hero_state_for(body)!=null:return body.is_on_floor() and not w.hero_in_transit(body)
  return body.grounded and not body.held and not body.hand_carried and not body.mounted
 func spill_throw(source:String,effects:Array,point:Vector3,receiver:Node3D=null):
  if not supported_effects(effects) or rows.size()>=LIMIT or not point.is_finite():return
@@ -160,7 +173,7 @@ func _contact(r:Dictionary,body:Node3D):
  var foot:Vector3=body.global_position
  if absf(foot.y-r.at.y)>.065 or stage_at(foot)!=stage_at(r.at):return
  var rel:=_xz(foot-r.at)
- var radius:float=w.collider.shape.radius if body==w.player else body.collider.shape.radius
+ var radius:float=a._shape(body).radius
  if Vector2(rel.x,rel.y/ELONGATION).length()>float(r.radius)+radius:return
  var gain:=maxf(.10,smoothstep(0.,.25,LIFETIME-float(r.remaining)));var local:=rel/gain
  var touch:=Geometry2D.is_point_in_polygon(local,r.poly)
@@ -191,19 +204,20 @@ func tick(dt:float):
    r.remaining-=maxf(0.,dt-elapsed)
   else:r.remaining-=dt
   if r.remaining<=.00001 or not _support(r.at):_drop(i);continue
-  _contact(r,w.player)
+  for hero:Node3D in w.hero_bodies():_contact(r,hero)
   for body in g.foxes.values():_contact(r,body)
   r.art.show_pool(r.at,r.poly,r.remaining)
 func snapshot()->Array:
  var out:Array=[]
  for r in rows:
-  var hits:Array=r.hit.filter(func(id):return id=="@LUNA" or g.foxes.has(id))
+  var known_heroes:=_hero_keys()
+  var hits:Array=r.hit.filter(func(id):return id in known_heroes or g.foxes.has(id))
   var row:Dictionary={"id":r.id,"effects":r.effects.duplicate(true),"at":[r.at.x,r.at.y,r.at.z],"radius":r.radius,"hit":hits,"remaining":r.remaining}
   if r.has("fall_speed"):row.fall_speed=r.fall_speed
   out.append(row)
  return out
 func _number(value:Variant)->bool:return (value is float or value is int) and is_finite(float(value))
-func valid_snapshot(raw:Variant,fauna:Dictionary)->bool:
+func valid_snapshot(raw:Variant,fauna:Dictionary,hero_keys:Array=["@LUNA"])->bool:
  if not raw is Array or raw.size()>LIMIT:return false
  var ids:Dictionary={}
  for row in raw:
@@ -212,10 +226,10 @@ func valid_snapshot(raw:Variant,fauna:Dictionary)->bool:
   ids[row.id]=true
   if not row.effects is Array or not supported_effects(row.effects) or not row.at is Array or row.at.size()!=3 or not row.at.all(_number):return false
   if not _number(row.radius) or row.radius<RADIUS-.00001 or row.radius>RADIUS+8.*Stage.UNIT+.00001 or not _number(row.remaining) or row.remaining<=0.:return false
-  if not row.hit is Array or row.hit.size()>fauna.size()+1:return false
+  if not row.hit is Array or row.hit.size()>fauna.size()+hero_keys.size():return false
   var hits:Dictionary={}
   for id in row.hit:
-   if not id is String or hits.has(id) or (id!="@LUNA" and not fauna.has(id)):return false
+   if not id is String or hits.has(id) or (id not in hero_keys and not fauna.has(id)):return false
    hits[id]=true
   var p:=Vector3(float(row.at[0]),float(row.at[1]),float(row.at[2]))
   if row.has("fall_speed"):

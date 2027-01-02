@@ -56,13 +56,53 @@ func _params(b:RigidBody3D)->Dictionary:
 # rewound. Optional health/size leases are backward-compatible with version 1.
 const PLAYER_STATUS_KEY:="@LUNA"
 const DoseProfile=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
+func _hero_status_key(body:Node)->String:
+	var id:String=w.hero_identity(body)
+	return "@"+id if not id.is_empty() else ""
+func _active_status_key()->String:return _hero_status_key(w.player)
+func _status_sources()->Dictionary:
+	var sources:Dictionary=g.foxes.duplicate()
+	for body:Node in w.hero_bodies():
+		var id:=_hero_status_key(body)
+		if id.is_empty() or sources.has(id):return {}
+		sources[id]=body
+	return sources
+func _passive_status(row:Dictionary)->bool:
+	return row.keys().all(func(k):return k in ["music","sleep","social","social_remaining","shove_cooldown","regen","burn","scale_lease","energy","tempo","glow","wet","chill","stone","angel"])
+func _target_hero_keys(raw:Dictionary)->Array:
+	var keys:Array=[PLAYER_STATUS_KEY]
+	var control:Variant=raw.get("body_control",{})
+	if control is Dictionary and control.get("rows") is Dictionary:
+		for id in control.rows:
+			if id is String and id!="LUNA":keys.append("@"+id)
+	return keys
+func _target_hero_status(raw:Dictionary,key:String)->Dictionary:
+	if key==PLAYER_STATUS_KEY:return {"health":raw.player.get("health"),"goal":raw.player.get("size_goal")}
+	if not key.begins_with("@"):return {}
+	var id:=key.trim_prefix("@")
+	var controls:Variant=raw.get("body_control",{})
+	if not controls is Dictionary or not controls.get("rows") is Dictionary or not controls.rows.get(id) is Dictionary:return {}
+	var clone_rows:Variant=raw.get("profile_clones",{})
+	if not raw.has("profile_clones"):
+		var temporal:Variant=raw.get("temporal_clones",{})
+		if not temporal is Dictionary:return {}
+		clone_rows=temporal.get("state",{})
+	if not clone_rows is Dictionary or not clone_rows.get("rows") is Dictionary or not clone_rows.rows.get(id) is Dictionary:return {}
+	return {"health":controls.rows[id].get("health"),"goal":clone_rows.rows[id].get("goal")}
+# The fresh core validates all status rows, but cloned bodies are only
+# constructed by the separate native CloneProfile staging transaction.
+func _stage_status_rows(raw:Dictionary)->Dictionary:
+	var rows:Dictionary=raw.get("temporary_statuses",{}).duplicate(true)
+	if g.get_meta(&"profile_import_staging",false) and raw.has("body_control") and w.lake.control_foundation==null:
+		for id:String in rows.keys():
+			if id.begins_with("@") and id!=PLAYER_STATUS_KEY:rows.erase(id)
+	return rows
 func _status_capture()->Dictionary:
 	var rows:Dictionary={}
-	var sources:Dictionary=g.foxes.duplicate()
-	if sources.has(PLAYER_STATUS_KEY):return {}
-	sources[PLAYER_STATUS_KEY]=w.player
+	var sources:=_status_sources()
+	if sources.is_empty():return {}
 	for id:String in sources:
-		var b:Node3D=sources[id];var player:bool=b==w.player
+		var b:Node3D=sources[id];var hero:RefCounted=w.hero_state_for(b);var player:bool=hero!=null
 		if not is_instance_valid(b) or b.is_queued_for_deletion():return {}
 		if not player and (not bound(b.life_suspended_remaining,0.,DoseProfile.DORMANT_LIMIT) or b.life_suspended_remaining>0. and (bool(b.get_parameter("alive")) or b.hp<=0)):return {}
 		var a:Dictionary=g.alchemy.state.get(b.get_instance_id(),{})
@@ -126,15 +166,15 @@ func _status_capture()->Dictionary:
 			row.tempo={"remaining":a.tempo,"factor":a.tempo_factor}
 		if scale_active:
 			row.scale_lease={"baseline":a.baseline,"remaining":a.remaining,"mode":a.mode,"expected":a.expected}
-			if not _valid_scale_lease(row.scale_lease,w.size_goal if player else b.size_goal,_scale_limits(b,player)):return {}
-		if not _valid_status(row,player):return {}
+			if not _valid_scale_lease(row.scale_lease,hero.size_goal if player else b.size_goal,_scale_limits(b,player)):return {}
+		if not _valid_status(row,player) or player and b!=w.player and not _passive_status(row):return {}
 		if _has_lease(row):
-			if (g.health<=0. if player else not bool(b.record.get_parameter("alive"))):return {}
+			if (hero.health<=0. if player else not bool(b.record.get_parameter("alive"))):return {}
 			rows[id]=row
 	for key in g.alchemy.state:
 		var a:Dictionary=g.alchemy.state[key];var b:Node=a.get("body")
 		if not is_instance_valid(b) or b.get_instance_id()!=key:return {}
-		var id:String=PLAYER_STATUS_KEY if b==w.player else str(b.get("entity_id"))
+		var id:String=_hero_status_key(b) if w.hero_state_for(b)!=null else str(b.get("entity_id"))
 		if sources.get(id)!=b or not rows.has(id):return {}
 	return {"rows":rows}
 func _has_lease(row:Dictionary)->bool:
@@ -179,14 +219,14 @@ func _apply_statuses(rows:Dictionary):
 	for s:Dictionary in g.alchemy.state.values():
 		g.alchemy._finish_tempo(s);g.alchemy._finish_glow(s.get("body"),s);g.alchemy._finish_wet(s.get("body"),s);g.alchemy._finish_chill(s.get("body"),s);g.alchemy.electro._clear(s.get("body"),s);g.alchemy._finish_stone(s.get("body"),s);g.alchemy._set_titan(s.get("body"),false);g.alchemy._finish_glide(s.get("body"),s);g.alchemy._finish_jet(s.get("body"),s);g.alchemy._finish_angel(s.get("body"),s);g.alchemy._finish_magnet(s.get("body"),s)
 	g.alchemy.state.clear()
-	var sources:Dictionary=g.foxes.duplicate();sources[PLAYER_STATUS_KEY]=w.player
+	var sources:=_status_sources()
 	for id:String in sources:
-		var b:Node3D=sources[id];var player:bool=b==w.player
+		var b:Node3D=sources[id];var player:bool=w.hero_state_for(b)!=null
 		for meta in ["alchemy_sleep_active","alchemy_social","alchemy_burn_active","alchemy_size_active","alchemy_energy_active","alchemy_glow_active","alchemy_wet_active","alchemy_chill_active","alchemy_charge_active","alchemy_stone_active","alchemy_titan_active","alchemy_glide_active","alchemy_glide_lift","alchemy_jet_active","alchemy_jet_thrust","alchemy_angel_active","alchemy_magnet_active"]:
 			if b.has_meta(meta):b.remove_meta(meta)
 		# Discard only stale cosmetic puffs; existing visual follows the
 		# restored physical effect on the next frame, without applying damage.
-		var smoke:Node3D=g.alchemy.luna_burn_visual if player else b.burn_smoke
+		var smoke:Node3D=g.alchemy.burn_visual_for(b,false) if player else b.burn_smoke
 		if is_instance_valid(smoke):smoke.clear_smoke()
 		if not player:
 			b.music_sleep_remaining=0.;b.voluntary_nap_remaining=0.;b.pursuit.social_shove_cooldown=0.;b.pursuit.social_target_id=""
@@ -215,6 +255,7 @@ func _apply_statuses(rows:Dictionary):
 			if row.has("burn"):
 				g.alchemy._binding(b).burn_remaining=float(row.burn)
 				b.set_meta("alchemy_burn_active",true)
+				if player:g.alchemy.burn_visual_for(b)
 			if not player:
 				b.music_sleep_remaining=float(row.music)
 				b.voluntary_nap_remaining=float(row.get("nap",0.))
@@ -231,7 +272,7 @@ func _tempo_factor(rows:Dictionary,id:String)->float:
 func _max_fauna_tempo(rows:Dictionary)->float:
 	var max_factor:=1.
 	for id:String in rows:
-		if id!=PLAYER_STATUS_KEY:max_factor=maxf(max_factor,_tempo_factor(rows,id))
+		if id!=_active_status_key():max_factor=maxf(max_factor,_tempo_factor(rows,id))
 	return max_factor
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
@@ -279,7 +320,7 @@ func _quiet(portable_profile:=false)->bool:
 		if not g.alchemy.electro.flashes.is_empty() or w.player.has_meta("alchemy_ice_active") or g.alchemy.cold_surfaces.active() or not g.alchemy.supports.quiet() or (not g.alchemy.ghost.profile_quiet() if portable_profile else g.alchemy.ghost.active()) or g.alchemy.item_glow.snapshot().is_empty() or (not g.alchemy.sink.profile_quiet() if portable_profile else g.alchemy.sink.active()) or g.alchemy.roots.active() or not g.alchemy.flights.is_empty() or not g.alchemy.shift_visuals.is_empty() or g.alchemy.active() or g.alchemy.mix!=null or g.alchemy.world_haste_remaining>0. or _status_capture().is_empty():return false
 		if not is_equal_approx(g.world_clock._world_haste,1.):return false
 		var statuses:Dictionary=_status_capture().rows
-		if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(statuses,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(statuses)):return false
+		if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(statuses,_active_status_key())) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(statuses)):return false
 		# During a solver gear change the old step may still be clipped.
 		# Only sample a settled clock while a personal Tempo lease is active.
 		if _has_tempo(statuses) and (not is_equal_approx(g.world_clock.simulation_scale(),g.world_clock.scale()) or not is_equal_approx(g.world_clock.luna_base_scale(),g.world_clock.scale() if g.world_clock.affects_luna else 1.)):return false
@@ -298,7 +339,7 @@ func _quiet(portable_profile:=false)->bool:
 	for c:Node3D in w.lake.clones.values():
 		if not CloneProfile.calm(c):return false
 	for b:Node3D in g.foxes.values():
-		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0:return false
+		if not is_instance_valid(b) or b.is_queued_for_deletion() or b.held or b.portal_pending() or b.in_stasis() or b._local_pending.is_finite() or b._world_restore_pending.size()>0 or b._group_gate_pending.is_finite():return false
 		if not b.stored and (not b.window_brace.is_zero_approx() or b.window_knockdown.active() or b.window_knockdown.balance>.01):return false
 		if "music_goal" in b and b.music_goal.is_finite():return false
 		if is_instance_valid(b.joy_fx) or b.frozen>0. or b.burned>0. or b.wind_spin_elapsed<b.WIND_SPIN_SECONDS or b.color_progress<1. or b.illusion_goal.is_finite():return false
@@ -445,7 +486,6 @@ func capture(portable_profile:=false)->Dictionary:
 		if stamp.is_empty():return {}
 		saved.profile_stamp=stamp
 	if w.lake.control_foundation!=null and w.lake.control_foundation.selection_enabled:
-		if saved.temporary_statuses.has(PLAYER_STATUS_KEY):return {}
 		var controls:=ControlProfile.capture(w)
 		var clone_rows:Dictionary=saved.get("profile_clones",saved.get("temporal_clones",CloneHistory.empty_state()).state)
 		if not ControlProfile.valid(controls,player,clone_rows,saved.region):return {}
@@ -694,6 +734,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	var current_address:String=history.address(w.player.global_position)
 	var target_address:Variant=raw.get("region")
 	if raw.has("body_control"):
+		if not raw.body_control is Dictionary or not raw.body_control.get("active") is String:return _fail("body_control_schema")
 		if portable_profile and not g.get_meta(&"private_luna_control_import",false) and (w.lake.control_foundation==null or not w.lake.control_foundation.selection_enabled):return _fail("private_body_control_import_disabled")
 		if not portable_profile and (w.lake.control_foundation==null or not w.lake.control_foundation.selection_enabled):return _fail("private_body_control_restore_disabled")
 	elif not portable_profile and w.lake.control_foundation!=null and w.lake.control_foundation.selection_enabled:return _fail("body_control_missing")
@@ -716,7 +757,7 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if not g.alchemy.supports.valid_snapshot(raw.get("alchemy_supports",[]),portal_rows):return _fail("alchemy_support_schema")
 	if not _same_keys(raw.gravity_groups,g.gravity_groups) or not raw.gravity_groups.values().all(func(v):return v is bool):return _fail("gravity_groups")
 	var bodies:Dictionary=raw.fauna;var artifacts:Dictionary=raw.artifacts;var player:Dictionary=raw.player
-	if not g.alchemy.puddles.valid_snapshot(raw.get("potion_puddles",[]),bodies):return _fail("potion_puddle_schema")
+	if not g.alchemy.puddles.valid_snapshot(raw.get("potion_puddles",[]),bodies,_target_hero_keys(raw)):return _fail("potion_puddle_schema")
 	var rift:Variant=raw.get("rift_camera",{})
 	if not RiftProfile.valid(rift,raw) or (not rift.is_empty() and not g.rift_camera._geometry_clear()):return _fail("rift_camera_schema")
 	if not RiftProfile.same(rift,g.rift_camera.snapshot()) and not (portable_profile and g.get_meta(&"profile_import_staging",false)) and (not historical or not RiftProfile.verifies(g,rift,history._active_rift_witness)):return _fail("rift_camera_witness")
@@ -827,9 +868,11 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 		if live_statuses.has(id):return _fail("status_identity")
 	for id in statuses:
 		if not id is String:return _fail("status_schema")
-		if id==PLAYER_STATUS_KEY:
-			if not _valid_status(statuses[id],true) or not _has_lease(statuses[id]) or not number(player.get("health")) or player.health<=0.:return _fail("status_schema")
-			if statuses[id].has("scale_lease") and not _valid_scale_lease(statuses[id].scale_lease,player.get("size_goal"),_scale_limits(w.player,true)):return _fail("status_schema")
+		if id.begins_with("@"):
+			var target:=_target_hero_status(raw,id)
+			var active_key:String="@"+str(raw.get("body_control",{}).get("active","LUNA"))
+			if target.is_empty() or not _valid_status(statuses[id],true) or not _has_lease(statuses[id]) or not number(target.health) or target.health<=0. or (id!=active_key and not _passive_status(statuses[id])):return _fail("status_schema")
+			if statuses[id].has("scale_lease") and not _valid_scale_lease(statuses[id].scale_lease,target.goal,_scale_limits(w.canonical_luna,true)):return _fail("status_schema")
 			continue
 		if not bodies.has(id) or not g.foxes.has(id) or not bodies[id] is Dictionary or not bodies[id].get("parameters") is Dictionary or not _valid_status(statuses[id]):return _fail("status_schema")
 		var status:Dictionary=statuses[id]
@@ -884,7 +927,6 @@ func _validate(raw:Dictionary,portable_profile:=false,cross_address:=false,histo
 	if raw.has("body_control"):
 		var clone_rows:Variant=raw.get("profile_clones",{}) if portable_profile else clone_plan.state
 		if not clone_rows is Dictionary or not ControlProfile.valid(raw.body_control,player,clone_rows,raw.region):return _fail("body_control_schema")
-		if raw.get("temporary_statuses",{}).has(PLAYER_STATUS_KEY):return _fail("private_body_control_status_not_integrated")
 		controls=raw.body_control.duplicate(true);original_region=controls.rows.LUNA.region
 		if not portable_profile:
 			if historical:
@@ -1062,7 +1104,7 @@ func _apply(plan:Dictionary):
 		b.pursuit.restore(state.get("attack_cycle",{"phase":"","remaining":0.}))
 		b.paint_color=Color.html(state.color);b.color_from=b.paint_color;b.color_progress=1.;b.remote_hue=float(state.hue);b.model.set_fur_color(b.paint_color,1. if b.remote_hue>=0. else 0.)
 		if b.stored:g.capsule=b
-	_apply_statuses(raw.get("temporary_statuses",{}));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.supports.restore([]);g.alchemy.garden.restore(raw.get("garden",{}));g.alchemy.supports.restore(raw.get("alchemy_supports",[]));g.alchemy.puddles.restore(raw.get("potion_puddles",[]))
+	_apply_statuses(_stage_status_rows(raw));g.alchemy.mist.restore(raw.get("mist_clouds",[]));g.alchemy.supports.restore([]);g.alchemy.garden.restore(raw.get("garden",{}));g.alchemy.supports.restore(raw.get("alchemy_supports",[]));g.alchemy.puddles.set_stage_heroes(_target_hero_keys(raw));g.alchemy.puddles.restore(raw.get("potion_puddles",[]))
 	g.alchemy.configure_clock()
 	g.wands.magic=plan.magic;g.wands.retained_body=raw.wand_retained;g.wands.modes=raw.wand_modes.duplicate(true);g.wands.upgrade_witness=raw.get("wand_upgrade",{}).duplicate(true)
 	for id:String in raw.artifacts:
@@ -1200,7 +1242,7 @@ func _matches(plan:Dictionary)->bool:
 	if not _same_keys(raw.fauna,g.foxes) or g.foxes.keys()!=raw.fauna_order or _canon(raw.get("extensions",{}))!=_canon(_extension_fingerprint()) or _canon(raw.get("console_state",{}))!=_canon(g.notebook.terminal.snapshot()):return false
 	if is_instance_valid(g.catalog) and g.catalog.last_id!=str(raw.get("catalog_last_id","")):return false
 	var actual_statuses:=_status_capture()
-	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(raw.get("temporary_statuses",{})):return false
+	if actual_statuses.is_empty() or _canon(actual_statuses.rows)!=_canon(_stage_status_rows(raw)):return false
 	if _canon(g.alchemy.mist.snapshot())!=_canon(raw.get("mist_clouds",[])):return false
 	if _canon(g.alchemy.puddles.snapshot())!=_canon(raw.get("potion_puddles",[])):return false
 	if not RiftProfile.same(g.rift_camera.snapshot(),raw.get("rift_camera",{})):return false
@@ -1209,7 +1251,7 @@ func _matches(plan:Dictionary)->bool:
 	if not g.alchemy.supports.quiet():return false
 	if _canon(g.alchemy.item_glow.snapshot())!=_canon(raw.get("item_glows",ItemGlow.empty_state())):return false
 	if not is_equal_approx(g.world_clock.simulation_scale(),float(raw.clock.effective)) or not is_equal_approx(g.world_clock.luna_base_scale(),float(raw.clock.get("luna_base",raw.clock.effective if raw.clock.affects_luna else 1.))) or g.world_clock.affects_luna!=raw.clock.affects_luna or g.world_clock.superposition_active()!=bool(raw.clock.get("superposition",false)):return false
-	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,PLAYER_STATUS_KEY)) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false
+	if not is_equal_approx(g.world_clock._luna_local,_tempo_factor(actual_statuses.rows,_active_status_key())) or not is_equal_approx(g.world_clock._fauna_local_max,_max_fauna_tempo(actual_statuses.rows)):return false
 	var native:RefCounted=w.canonical_luna_state
 	if w.canonical_luna.global_position.distance_to(read_vec(raw.player.position))>.003 or absf(native.physical_size-float(raw.player.size))>.001 or g.active_tool!=raw.active_tool or absf(g.world_clock.world_seconds-float(raw.clock.seconds))>.0001:return false
 	var player_factor:float=float(raw.player.size)*w.BASE_SCALE/1.05
