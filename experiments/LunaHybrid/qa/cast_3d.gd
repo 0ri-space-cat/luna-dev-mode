@@ -38,6 +38,7 @@ func test():
 				var frame:=root.get_texture().get_image()
 				assert(frame.save_jpg(out.path_join("frame-%04d.jpg"%(j*96+i)),.96)==OK)
 	assert(seen.size()==15)
+	await closeups(scene,out)
 	scene.free()
 	if OS.get_environment("CAST_MEADOW")=="1":await in_meadow(out)
 	print("PASS cast ",seen.keys())
@@ -77,3 +78,24 @@ func in_meadow(out:String):
 		var im:=root.get_texture().get_image()
 		assert(im.save_png(out.path_join("meadow-"+Studio.LABELS[j]+".png"))==OK)
 	print("PASS cast on meadow")
+
+# A fixed camera for comparing jaw, ears and eyes across all six actors.
+func closeups(scene:Node3D,out:String):
+	for yaw in [0.,.61,PI/2]:
+		var sheet:=Image.create(1280,720,false,Image.FORMAT_RGBA8)
+		for index in [2,3]:
+			scene.present(index)
+			for i in scene.models.size():
+				var a=scene.models[i]
+				a.position=Vector3((i-1)*1.13,-1.70*a.rig.scale.y-.067,0)
+			scene.camera.size=1.99
+			scene.camera.look_at_from_position(Vector3(0,0,9),Vector3.ZERO)
+			scene.show_pose(yaw,.2,false)
+			await process_frame
+			if DisplayServer.get_name()=="headless":continue
+			await RenderingServer.frame_post_draw
+			var im:=root.get_texture().get_image()
+			im.convert(Image.FORMAT_RGBA8)
+			sheet.blit_rect(im,Rect2i(0,180,1280,360),Vector2i(0,(index-2)*360))
+		if DisplayServer.get_name()!="headless":
+			assert(sheet.save_png(out.path_join("portraits-%d.png"%roundi(rad_to_deg(yaw))))==OK)
