@@ -60,7 +60,7 @@ func _present(body:RigidBody3D):
  if not is_instance_valid(body):
   shell.present_linked_pet("",null,0.,0.,0.,linked())
  else:
-  var native:Dictionary=game.hud._hybrid_portrait(body.species)
+  var native:Dictionary=game.hud._hybrid_portrait(body.portrait_key())
   var care:=meters(body)
   var display_health:=health(body)
   if not bool(body.get_parameter("alive")):display_health=0.

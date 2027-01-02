@@ -2,6 +2,7 @@ extends RefCounted
 ## Size is the only life-stage signal. Use the existing saved local clock,
 ## so rewind, stasis, pause and acceleration need no wall-clock timer.
 const Cat=preload("res://cat/sdf_cat.gd")
+const Handheld=preload("res://mechanics/tamagotchi_runtime_3d.gd")
 const Clock=preload("res://mechanics/world_clock_3d.gd")
 const GROWTH_SECONDS:=3.*1440./Clock.MINUTES_PER_SIM_SECOND
 const STEP:=.02
@@ -32,6 +33,10 @@ static func _danger(body:RigidBody3D,game:Node,range_limit:float)->Vector3:
 			away=offset.normalized()
 	return away
 
+static func attached_to_luna(body:RigidBody3D)->bool:
+	var relation:String=body.get_parameter("luna_relation")
+	return relation in ["FRIEND","LOVE"] or (relation=="NEUTRAL" and body.get_meta(Handheld.CARED_META,false))
+
 static func steer(body:RigidBody3D,dt:float,speed:float)->Vector3:
 	var game:=body.get_parent()
 	var young:=Cat.youth(body.size_current)
@@ -46,7 +51,7 @@ static func steer(body:RigidBody3D,dt:float,speed:float)->Vector3:
 		return body.pursuit.steer(away,true)*speed*(1.1+young*1.22)
 	# A friendly kitten keeps up from farther away. The others dash in
 	# to investigate, pause at Luna's boots and then dart off again.
-	var attached:=relation in ["FRIEND","LOVE"]
+	var attached:=attached_to_luna(body)
 	var curious:=attached or relation=="NEUTRAL"
 	var offset:=float(absi(body.entity_id.hash())%97)/97.
 	var beat:=fposmod(body.phase_time+offset*2.7,2.7)
