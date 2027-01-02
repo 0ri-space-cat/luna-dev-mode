@@ -19,6 +19,11 @@ func _ready():
 	wand=rig.get_node("Wand")
 	wand.hide()
 	gait=Gait.new(self)
+	if character in Builder.FRIENDS:
+		var heights:={"miya":1.02,"yuki":1.01,"leya":.985,"oni":.945,"toffi":.965,"ori":.89}
+		rig.scale=Vector3.ONE*heights[character]
+		pose(0.,0.,0.)
+		return
 	rig.scale=Vector3(.86,.685,.86)
 	rig.set_bone_pose_scale(joints.Head,Vector3(1.32,1.56,1.32))
 	pose(0.,0.,0.)

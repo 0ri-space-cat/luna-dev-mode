@@ -1,10 +1,11 @@
-extends "res://cast/city.gd"
+extends "res://cast/friends.gd"
 
 func sculpt(parent:Node3D,id:String):
 	role=id
 	build_rig(parent)
 	skin=skeleton.create_skin_from_rest_transforms()
-	citizen()
+	if id in FRIENDS:friend_model()
+	else:citizen()
 	finish("Character",skin)
 	make_wand()
 	mark(0,.82,.65)

@@ -1,7 +1,7 @@
 extends Node3D
 const Actor=preload("res://cast/actor.gd")
-const GROUPS=[["luna","chibi"],["headphones","ponytail","courier","beanie","reader"]]
-const LABELS=["clones","city"]
+const GROUPS=[["luna","chibi"],["headphones","ponytail","courier","beanie","reader"],["ori","miya","yuki"],["oni","toffi","leya"]]
+const LABELS=["clones","city","friends","friends2"]
 var group:=0
 var angle:=0.
 var clock:=0.
