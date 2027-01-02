@@ -1,0 +1,97 @@
+name: Remote printer integrated native and portability proof
+on:
+  push:
+    branches: [proof/luna-remote-printer-integrated-elio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+        shell: [0, 1]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: ${{ matrix.fps }}
+      LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          fetch-depth: 5
+      - name: Install checked official Godot and X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+      - name: Actual print, native art, staging and history
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD^)" == 10d7bcbb700d547c10618aca5e9677196a9b5239 ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == ".github/workflows/remote-printer-integrated-proof.yml" ]]
+          G=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          project="$GITHUB_WORKSPACE/experiments/LunaHybrid"
+          export XDG_DATA_HOME="$RUNNER_TEMP/remote-native-data"
+          export LUNA_REMOTE_PRINT_PROOF="$RUNNER_TEMP/remote-native"
+          mkdir -p "$LUNA_REMOTE_PRINT_PROOF"
+          "$G" --headless --path "$project" --editor --import --quit 2>&1 | tee "$LUNA_REMOTE_PRINT_PROOF/import.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$LUNA_REMOTE_PRINT_PROOF/import.log"; then exit 1; fi
+          timeout 650 xvfb-run -a -s '-screen 0 1280x720x24' "$G" --path "$project" --rendering-method gl_compatibility --resolution 1280x720 --fixed-fps "${{ matrix.fps }}" --script res://qa/remote_printer_3d.gd 2>&1 | tee "$LUNA_REMOTE_PRINT_PROOF/remote.log"
+          grep -q 'PASS original Remote Enter' "$LUNA_REMOTE_PRINT_PROOF/remote.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|Assertion failed' "$LUNA_REMOTE_PRINT_PROOF/remote.log"; then exit 1; fi
+          test -s "$LUNA_REMOTE_PRINT_PROOF/02-donut-native-item.png"
+          test -s "$LUNA_REMOTE_PRINT_PROOF/04-healing-native-item.png"
+          test -s "$LUNA_REMOTE_PRINT_PROOF/05-both-physical-prints.png"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remote-printer-native-${{ matrix.fps }}-shell${{ matrix.shell }}
+          path: ${{ runner.temp }}/remote-native
+          retention-days: 5
+  regressions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [30, 60]
+    env:
+      LUNA_MODULE_FPS: ${{ matrix.fps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          fetch-depth: 5
+      - name: Install checked Godot
+        run: |
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo 'df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip' | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+      - name: Actual original pocket, notebook and WAND profile
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD^)" == 10d7bcbb700d547c10618aca5e9677196a9b5239 ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == ".github/workflows/remote-printer-integrated-proof.yml" ]]
+          G=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          project="$GITHUB_WORKSPACE/experiments/LunaHybrid"
+          out="$RUNNER_TEMP/remote-regressions";mkdir -p "$out"
+          "$G" --headless --path "$project" --editor --import --quit 2>&1 | tee "$out/import.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:' "$out/import.log"; then exit 1; fi
+          for script in portable_profile_pockets_3d notebook_portable_state_3d notebook_wand_authority_3d; do
+            export XDG_DATA_HOME="$RUNNER_TEMP/data-$script"
+            timeout 150 "$G" --headless --path "$project" --fixed-fps "${{ matrix.fps }}" --script "res://qa/$script.gd" 2>&1 | tee "$out/$script.log"
+            grep -q 'PASS' "$out/$script.log"
+            if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|Assertion failed' "$out/$script.log"; then exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: remote-printer-regressions-${{ matrix.fps }}
+          path: ${{ runner.temp }}/remote-regressions
+          retention-days: 5
