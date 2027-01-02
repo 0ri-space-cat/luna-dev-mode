@@ -3,8 +3,8 @@ extends "res://cast/sculpt.gd"
 const CITY={
 	"headphones":["ffd3b4","6791d9","b18af6","7148c0","524597","68bedf"],
 	"ponytail":["be7955","8b3c70","ff86bc","c23e7d","604488","ff649a"],
-	"courier":["f5bc94","384778","5dc0ff","ffb277","3f5b9f","f27369"],
-	"beanie":["894e38","392445","ff746a","bf3859","4f4885","53c4bc"],
+	"courier":["f5bc94","384778","7dcafa","5064ad","344481","548bdf"],
+	"beanie":["894e38","392445","ff796d","c33953","68435b","e66555"],
 	"reader":["f4c4a4","c26050","ffb18e","b45689","8466ba","82518e"]
 }
 
@@ -17,10 +17,10 @@ func citizen():
 	joint="Coat"
 	if role in ["reader","courier"]:
 		stroke([[0,86,16.9],[0,105,17.4],[0,125,16],[0,138,15]],p[3],1.)
-		oval(0,128,17,1.3,2.4,1,"f6bd63",.2)
+		oval(0,128,17,1.3,2.4,1,WHITE if role=="courier" else "f6bd63",.2)
 	if role in ["headphones","ponytail","courier"]:
-		var bag:String="9b5177" if role=="courier" else p[4]
-		var accent:String="ffd466" if role=="courier" else p[2]
+		var bag:String="39467a" if role=="courier" else p[4]
+		var accent:String="86cffa" if role=="courier" else p[2]
 		stack(0,-21,[[87,0],[89,13,7],[94,18,11],[120,18,11],[128,14,9],[130,0]],bag,.8)
 		oval(0,100,-31,13,8,3,accent,.65)
 		stroke([[-11,104,-33],[0,105,-34],[11,104,-33]],bag,.8)
@@ -37,8 +37,8 @@ func citizen():
 			tuft([[1,191,-31,8],[-1,190,-44,16],[-6,174,-49,17],[-1,161,-50,13],[6,154,-49,.2]],hair,.8,.93)
 		"beanie":
 			for i in 7:oval(7*(i-3),182,21-abs(i-3)*2,7.3,8.2,6,hair,.34)
-			stack(0,-2,[[183,35,34],[191,36,35],[202,34,33],[208,31,30],[214,25,24],[218,18,17],[220,11,10],[221,0]],"45b8be")
-			stack(0,-1,[[182,35,35],[183,37,36],[191,37,36],[193,35,34]],"78e0d1",.73)
+			stack(0,-2,[[183,35,34],[191,36,35],[202,34,33],[208,31,30],[214,25,24],[218,18,17],[220,11,10],[221,0]],"ffae83")
+			stack(0,-1,[[182,35,35],[183,37,36],[191,37,36],[193,35,34]],"ffd1aa",.73)
 			oval(17,188,31,5,4,2,"fff2da",.3)
 		"reader":
 			fringe(hair)
