@@ -1,4 +1,5 @@
 extends Node
+const RiftProfile=preload("res://mechanics/rift_camera_profile_3d.gd")
 const StopMotion=preload("res://mechanics/hourglass_stop_motion_3d.gd")
 ## One actual world checkpoint history for temporal mechanics. The immutable
 ## JSON payload stores world state, not a per-spell coordinate track. A process
@@ -30,6 +31,7 @@ var _active_pocket_witness:Array=[]
 var _active_lake_fauna_witness:Array=[]
 var _active_catalog_witness:Array=[]
 var _active_module_witness:Array=[]
+var _active_rift_witness:Dictionary={}
 func setup(g:Node):
 	gameplay=g;world=g.world;name="WorldHistory3D"
 	restore_core=preload("res://mechanics/world_restore_3d.gd").new();restore_core.setup(self)
@@ -113,7 +115,10 @@ func _capture()->Dictionary:
 	if "pockets" in gameplay and is_instance_valid(gameplay.pockets):state.world["pockets"]=gameplay.pockets.snapshot()
 	var core:Dictionary=restore_core.capture()
 	state.core_restore_ready=not core.is_empty()
-	if not core.is_empty():state.core=core
+	if not core.is_empty():
+		state.core=core
+		var rift_witness:=RiftProfile.witness(gameplay,gameplay.rift_camera.snapshot())
+		if not rift_witness.is_empty():witnesses["RIFT_CAMERA"]=rift_witness
 	return {"state":state,"witnesses":witnesses}
 func observe():
 	# Called at the end of real physics/world work, after lake actors move.
@@ -225,12 +230,16 @@ func restore_checkpoint(choice:Dictionary)->bool:
 	var module_witness:Array=selected.witnesses.get("MODULE_CUSTODY",[])
 	if decoded.core.has("temporal_modules") and not ModuleHistory.verifies(decoded.core,module_witness):
 		last_restore_rejection="module_witness";return false
+	var rift_witness:Dictionary=selected.witnesses.get("RIFT_CAMERA",{})
+	if (decoded.core.has("rift_camera") or not gameplay.rift_camera.state.is_empty()) and not RiftProfile.verifies(gameplay,decoded.core.get("rift_camera",{}),rift_witness):
+		last_restore_rejection="rift_camera_witness";return false
+	_active_rift_witness=rift_witness
 	_active_module_witness=module_witness
 	_active_catalog_witness=catalog_witness
 	_active_lake_fauna_witness=lake_fauna_witness
 	_active_maple_witness=maple_witness;_active_luna_witness=luna_witness;_active_pocket_witness=pocket_witness
 	var restored:bool=restore_core.restore(decoded.core,false,true)
-	_active_maple_witness={};_active_luna_witness=[];_active_pocket_witness=[];_active_lake_fauna_witness=[];_active_catalog_witness=[];_active_module_witness=[]
+	_active_maple_witness={};_active_luna_witness=[];_active_pocket_witness=[];_active_lake_fauna_witness=[];_active_catalog_witness=[];_active_module_witness=[];_active_rift_witness={}
 	if not restored:
 		last_restore_rejection=restore_core.last_rejection;return false
 	# Successful commit changes branch and time; future checkpoints are
