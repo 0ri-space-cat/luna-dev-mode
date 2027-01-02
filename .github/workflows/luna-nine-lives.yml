@@ -32,7 +32,7 @@ jobs:
         shell: bash
         working-directory: experiments/LunaHybrid
         env:
-          LUNA_MODULE_FPS: 60
+          LUNA_MODULE_FPS: 30
           LUNA_ABILITY_ICON_AUDIT_PROOF: ${{ runner.temp }}/ability-proof
           LUNA_SCANNER_PROOF: ${{ runner.temp }}/ability-proof
 
@@ -43,7 +43,7 @@ jobs:
           godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
           "$godot" --headless --editor --path . --import --quit > "$LUNA_ABILITY_ICON_AUDIT_PROOF/import.log" 2>&1
           if grep -E 'SCRIPT ERROR: Parse Error|Failed to load script' "$LUNA_ABILITY_ICON_AUDIT_PROOF/import.log"; then exit 1; fi
-          timeout 420 xvfb-run -a -s '-screen 0 1280x720x24' "$godot" --path . --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 60 --resolution 1280x720 --script res://qa/${{ matrix.script }} > "$LUNA_ABILITY_ICON_AUDIT_PROOF/native.log" 2>&1 &
+          timeout 720 xvfb-run -a -s '-screen 0 1280x720x24' "$godot" --path . --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 1280x720 --script res://qa/${{ matrix.script }} > "$LUNA_ABILITY_ICON_AUDIT_PROOF/native.log" 2>&1 &
           proof_pid=$!
           while kill -0 "$proof_pid" 2>/dev/null; do
             if grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error|Shader compilation failed' "$LUNA_ABILITY_ICON_AUDIT_PROOF/native.log"; then

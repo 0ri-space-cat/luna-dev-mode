@@ -24,16 +24,16 @@ func _draw_page(first:int,last:int,page:int):
   var slot:=i-first
   var x:=28.+float(slot%5)*246.
   var y:=91.+float(floori(float(slot)/5.))*148.
-  var c:=Color("#7fa8a0") if Bank.supports(id) else Color("#c5a77c") if id in F6_RUNTIME else Color("#747c91")
+  var c:=Color("#7ae2aa") if Bank.supports(id) else Color("#ffcc7c") if id in F6_RUNTIME else Color("#aab5cc")
   _rect(Vector2(x,y),Vector2(232,137),Color("#30394c"))
   _rect(Vector2(x,y),Vector2(4,137),c)
-  var icon:=TextureRect.new();icon.texture=Props.icon(id);icon.position=Vector2(x+10,y+9);icon.size=Vector2(75,75);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;pane.add_child(icon)
+  var icon:=TextureRect.new();icon.position=Vector2(x+10,y+9);icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE;icon.size=Vector2(68,68);icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED;icon.texture=Props.icon(id);pane.add_child(icon)
   var label:String=Props.ROWS[id][0]
-  var title:=_label(label,Vector2(x+87,y+12),16,Color("#fff6ef"));title.size=Vector2(141,53);title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+  var title:=_label("",Vector2(x+84,y+12),15,Color("#fff6ef"));title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;title.size=Vector2(136,53);title.text=label
   _label(id,Vector2(x+11,y+88),11,Color("#cdd2e1"))
   var note:="3D • работает" if Bank.supports(id) else "F6 • работало" if id in F6_RUNTIME else "Только карточка"
   _label(note,Vector2(x+11,y+107),13,c)
-  if id in PLACEHOLDER:_label("Заимствованный значок",Vector2(x+88,y+67),11,Color("#f8c7a2"))
+  if id in PLACEHOLDER:_label("Заимствованный значок",Vector2(x+84,y+62),10,Color("#f8c7a2"))
 func _test():
  root.size=Vector2i(1280,720);proof=OS.get_environment("LUNA_ABILITY_ICON_AUDIT_PROOF")
  pane=Control.new();pane.size=Vector2(1280,720);root.add_child(pane)
@@ -58,6 +58,10 @@ func _test():
   print("ICON ",id," ",im.get_width(),"x",im.get_height()," ",str(tex.region) if tex is AtlasTexture else tex.resource_path," placeholder=",id in PLACEHOLDER)
  for page in 2:
   await _draw_page(page*20,(page+1)*20,page+1)
+  await process_frame
+  for child in pane.get_children():
+   if child is TextureRect:assert(child.size==Vector2(68,68),str([child.position,child.size]))
+   if child is Label:assert(child.position.x+child.size.x<1280.,str([child.text,child.position,child.size]))
   if proof.is_empty() or DisplayServer.get_name()=="headless":continue
   await process_frame;await RenderingServer.frame_post_draw
   assert(root.get_texture().get_image().save_png(proof.path_join("ability-icons-%02d.png"%(page+1)))==OK)

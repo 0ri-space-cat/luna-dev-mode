@@ -68,13 +68,27 @@ func _test():
 	await shot("05-puff")
 	await frames(hz)
 	assert(cat.hp>1 and cat.hp<65)
-	await frames(hz*3+2)
-	assert(cat.hp==100 and not cat.nine_lives.busy() and bank.can_extract(cat,id))
+	assert(g.world_clock.set_pace_scale(0.))
+	await frames(3)
+	var frozen_hp:int=cat.hp
+	await frames(hz/2)
+	assert(cat.hp==frozen_hp)
+	var started:float=g.world_clock.world_seconds
+	assert(g.world_clock.set_pace_scale(4.))
+	# Accelerated simulation raises physics Hz. Sample simulation time
+	# instead of assuming the previous number of ticks per second.
+	for i in hz*6:
+		await physics_frame
+		if g.world_clock.world_seconds-started>=3.2:break
+	assert(g.world_clock.world_seconds-started>=3.2)
+	assert(g.world_clock.set_pace_scale(1.))
+	await frames(4)
+	assert(cat.hp==100 and not cat.nine_lives.busy() and bank.can_extract(cat,id),str([cat.hp,cat.nine_lives.remaining,cat.time_pace]))
 	for i in 10:
 		cat.damage(150)
 		await frames(ceili(hz*.35))
 		assert(cat.hp>0 and cat.get_parameter("alive") and _native(cat)==native)
 	fox.damage(999)
 	assert(fox.hp==0 and not fox.get_parameter("alive"))
-	print("PASS Nine Lives ",hz," Hz, Scanner and flee, native rewind, safe escape, recovery, ten more lethal hits, ordinary death")
+	print("PASS Nine Lives ",hz," Hz, Scanner and flee, native rewind, safe escape, STOP and 4x recovery, ten more lethal hits, ordinary death")
 	quit()

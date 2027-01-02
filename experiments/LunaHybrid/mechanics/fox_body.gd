@@ -266,7 +266,7 @@ func target_schema()->Dictionary:
 					choice["name"]={"WANDER":"Гуляет","IDLE":"Стоит","FOLLOW":"Следует","CHASE":"Догоняет","ATTACK":"Атакует","FLEE":"Убегает","AUTO":"По ситуации"}.get(choice["value"],choice["name"])
 			fields.append(field)
 		tabs[tab]=fields
-	var result:Dictionary={"title":species_label,"subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":true,"omit_empty_tabs":true}
+	var result:Dictionary={"title":species_label,"subtitle":"Луговая фауна","tabs":tabs,"can_copy":true,"can_delete":not record.has_enabled_ability_instance("NINE_LIVES"),"omit_empty_tabs":true}
 	var path:="res://fauna/"+species+"-portrait.png"
 	if not path.is_empty() and ResourceLoader.exists(path):result["portrait"]=load(path)
 	return result

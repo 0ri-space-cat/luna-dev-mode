@@ -16,7 +16,7 @@ func test():
   if b.species=="axolotl":axo=b
   b.capture()
  await frames(hz/5)
- assert(is_instance_valid(cat) and cat is Fox and cat.model is Cat and cat.record.category=="cat" and cat.record.get_components().is_empty())
+ assert(is_instance_valid(cat) and cat is Fox and cat.model is Cat and cat.record.category=="cat" and g.module_bank.protected_by_nine_lives(cat))
  assert(g.profile_authored_fauna.get(cat.entity_id)=="cat" and Catalog.FORMS.has("cat"))
  w.player.position=Stage.ground_point(Vector2(640.,455.))+Vector3.UP*.1;w.player.velocity=Vector3.ZERO;await frames(hz/2)
  await move_fox(cat,w.player.global_position+Vector3.RIGHT*.85)
@@ -26,7 +26,7 @@ func test():
  assert(cat.grounded and is_equal_approx(cat.collider.shape.radius,Fox.radius_for("cat")) and cat.model.material.next_pass==cat.model.outline)
  var rid:RID=cat.get_rid();var model:Node3D=cat.model
  var mesh:Mesh=model.model.mesh
- var schema:Dictionary=cat.target_schema();assert(schema.title=="Котик" and schema.can_copy and schema.can_delete and not schema.tabs["Общее"].any(func(row):return row.id=="rideable"))
+ var schema:Dictionary=cat.target_schema();assert(schema.title=="Котик" and schema.can_copy and not schema.can_delete and not schema.tabs["Общее"].any(func(row):return row.id=="rideable"))
  await screenshot("01-cat-with-approved-fox-and-axolotl")
  face(Vector3.RIGHT);motion(target(cat));await frames(3);tap(KEY_E)
  assert(g.direct_hack.pending.get("id","")==cat.entity_id)

@@ -53,6 +53,9 @@ func cat_in(game:Node)->RigidBody3D:
 func witness():
  var sg:Node=builder.staging_game;var c:=cat_in(sg)
  witnessed={"enabled":sg.world.meadow_cat_enabled,"roster":sg.foxes.size(),"cat":null}
+ witnessed.stock=sg.module_bank.stock()
+ witnessed.protected_cat=is_instance_valid(c) and sg.module_bank.protected_by_nine_lives(c)
+ witnessed.protected_fox=sg.module_bank.protected_by_nine_lives(sg.foxes.get("MEADOWS_FOX"))
  if is_instance_valid(c):witnessed.cat={"id":c.entity_id,"rid":c.get_rid(),"record":c.record.id,"mass":c.mass,"size":c.size_current,"coat":c.paint_color.to_html(),"hue":c.remote_hue}
 func cleanup(path:String):
  for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
@@ -89,7 +92,25 @@ func test():
  # New cat profile loaded from a non-opt-in source binds matching authored
  # roster only in independent staging; no duplicates or source mutation.
  var new_read:Dictionary=await builder.validate_disk(g,store,new_path)
+ assert(witnessed.protected_cat and not witnessed.protected_fox and witnessed.stock.is_empty())
  assert(Store._canonical(new_read)==Store._canonical(new_payload) and witnessed.enabled and witnessed.roster==old_count+1 and witnessed.cat.id==new_payload.core.fauna.keys().filter(func(id):return new_payload.core.fauna[id].species=="cat")[0] and cat_in(g)==null)
+ var donor:String=witnessed.cat.id
+ var original:Dictionary=new_payload.core.fauna[donor].components.ABILITY_SET.instances
+ assert(original.size()==1 and original.keys()==new_payload.core.profile_nine_lives)
+ var legacy:Dictionary=new_payload.duplicate(true)
+ legacy.core.erase("profile_nine_lives")
+ legacy.core.fauna[donor].components.erase("ABILITY_SET")
+ assert(await builder._try_validate(g,legacy) and witnessed.protected_cat,builder.last_rejection)
+ assert(legacy.core.fauna[donor].components.is_empty())
+ var moved:Dictionary=new_payload.duplicate(true)
+ moved.core.fauna[donor].components.ABILITY_SET.instances={}
+ assert(not await builder._try_validate(g,moved),"Missing Nine Lives")
+ moved.core.module_stock=original.duplicate(true)
+ assert(await builder._try_validate(g,moved) and not witnessed.protected_cat and witnessed.stock==original,builder.last_rejection)
+ moved.core.fauna.MEADOWS_FOX.components["ABILITY_SET"]={"ids":[],"instances":original.duplicate(true)}
+ assert(not await builder._try_validate(g,moved),"Duplicate Nine Lives")
+ moved.core.module_stock={}
+ assert(await builder._try_validate(g,moved) and witnessed.protected_fox and not witnessed.protected_cat,builder.last_rejection)
  var forged:Dictionary=new_payload.duplicate(true);forged.erase("authored_cat")
  assert(Profile.valid_payload(forged) and not await builder._try_validate(g,forged))
  assert(cat_in(g)==null and g.foxes.size()==old_count)
