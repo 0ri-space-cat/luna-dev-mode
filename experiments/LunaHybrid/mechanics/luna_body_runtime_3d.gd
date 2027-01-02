@@ -30,12 +30,24 @@ var magnetic_slide:=preload("res://mechanics/magnetic_slide_3d.gd").new()
 var _body:WeakRef
 var _model:WeakRef
 var _collider:WeakRef
+var _visual_registration:WeakRef
+func bind_visual_registration(body:CharacterBody3D,model:Node3D,wrapper:Node3D)->bool:
+	if not owns(body) or _model.get_ref()!=model or model.get_parent()!=body or wrapper.get_parent()!=body:return false
+	_visual_registration=weakref(wrapper)
+	return true
+func clear_visual_registration(wrapper:Node3D):
+	if _visual_registration!=null and _visual_registration.get_ref()==wrapper:_visual_registration=null
+func _owns_visual_parent(body:CharacterBody3D)->bool:
+	if _model==null or not is_instance_valid(_model.get_ref()):return false
+	var parent:Node=_model.get_ref().get_parent()
+	if parent==body:return true
+	return _visual_registration!=null and is_instance_valid(parent) and _visual_registration.get_ref()==parent and parent.get_parent()==body
 func bind_native(body:CharacterBody3D,model:Node3D,collider:CollisionShape3D)->bool:
 	if _body!=null or not is_instance_valid(body) or not is_instance_valid(model) or not is_instance_valid(collider):return false
 	if model.get_parent()!=body or collider.get_parent()!=body:return false
 	_body=weakref(body);_model=weakref(model);_collider=weakref(collider)
 	return true
 func owns(body:CharacterBody3D)->bool:
-	return _body!=null and is_instance_valid(body) and _body.get_ref()==body and _model!=null and is_instance_valid(_model.get_ref()) and _model.get_ref().get_parent()==body and _collider!=null and is_instance_valid(_collider.get_ref()) and _collider.get_ref().get_parent()==body
+	return _body!=null and is_instance_valid(body) and _body.get_ref()==body and _owns_visual_parent(body) and _collider!=null and is_instance_valid(_collider.get_ref()) and _collider.get_ref().get_parent()==body
 func model_for(body:CharacterBody3D)->Node3D:return _model.get_ref() as Node3D if owns(body) else null
 func collider_for(body:CharacterBody3D)->CollisionShape3D:return _collider.get_ref() as CollisionShape3D if owns(body) else null

@@ -65,12 +65,23 @@ func _forward()->Vector3:
 func _facing(at:Vector3)->bool:
 	var d:Vector3=at-game.world.player.global_position;d.y=0.
 	return d.length()>.025 and d.normalized().dot(_forward())>=.50
+func _hero_id(b:Node3D)->String:
+	var id:String=game.world.hero_identity(b)
+	return id if not id.is_empty() else str(b.entity_id) if is_instance_valid(b) and "entity_id" in b else ""
+func self_id()->String:return _hero_id(game.world.player)
+func self_lease_valid()->bool:
+	var body:CharacterBody3D=game.world.player
+	return bool(lease.get("self",false)) and lease.get("body")==body and lease.get("instance")==body.get_instance_id() and lease.get("id")==self_id() and system_lease_valid(self_id())
 func _valid_body(b:Node3D)->bool:
+	if b==game.world.player:return false
 	if not is_instance_valid(b) or b.is_queued_for_deletion() or not b.is_visible_in_tree() or (b.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
+	if b==game.world.canonical_luna:return advanced() and game.world.hero_state_for(b)!=null and game.world.canonical_luna_state.health>0. and not game.world.hero_in_transit(b)
 	if b is Fox:return game.foxes.get(b.entity_id)==b and not b.stored and not b.portal_pending() and not b.earth_encased and not b.hand_carried and not b.mounted
 	return game.registered_hack_tree(b) or (advanced() and game.registered_hack_clone(b) and not b.portal_in_transit)
 func _screen_of(b:Node3D)->Vector2:
-	return game.world.camera.unproject_position(b.global_position+Vector3.UP*b.collider.shape.height*.55)
+	var state:RefCounted=game.world.hero_state_for(b)
+	var shape:CollisionShape3D=state.collider_for(b) if state!=null else b.collider
+	return game.world.camera.unproject_position(b.global_position+Vector3.UP*shape.shape.height*.55)
 func _screen_reach()->float:
 	var cam:Camera3D=game.world.camera
 	var center:=game.get_viewport().get_visible_rect().get_center()
@@ -199,9 +210,9 @@ func _artifact_candidates(require_facing:=true)->Array[Dictionary]:
 	return out
 func _choose()->Dictionary:
 	var candidates:Array[Dictionary]=_artifact_candidates()
-	for b:Node3D in game.foxes.values()+game.world.lake.clones.values()+game.world.maples.values():
+	for b:Node3D in game.foxes.values()+game.world.lake.clones.values()+game.world.maples.values()+([game.world.canonical_luna] if game.world.player!=game.world.canonical_luna else []):
 		if _valid_body(b) and _facing(b.global_position) and game.ordinary_hack_reachable(b):
-			candidates.append({"kind":"body","id":b.entity_id,"body":b,"duration":INSTANT})
+			candidates.append({"kind":"body","id":_hero_id(b),"body":b,"duration":INSTANT})
 	var origin:Vector3=game.world.player.global_position
 	candidates.sort_custom(func(a,b):return a.body.global_position.distance_squared_to(origin)<b.body.global_position.distance_squared_to(origin))
 	if not candidates.is_empty():return candidates.front()
@@ -245,7 +256,7 @@ func begin_e()->bool:
 	return true
 func begin_self()->bool:
 	if not advanced() or not controls() or not e_down or not _choose().is_empty():return false
-	_stamp({"kind":"self_e","id":"LUNA","duration":SECRET_DISCOVERY});return true
+	_stamp({"kind":"self_e","id":self_id(),"duration":SECRET_DISCOVERY});return true
 func self_progress()->float:
 	if pending.get("kind","") in ["self_e","self_mouse"]:
 		var lead:float=SECRET_SILENCE if pending.get("first_secret",false) else .5
@@ -319,15 +330,15 @@ func _valid_pending()->bool:
 	return false
 func _open_body(b:Node3D,remote:bool):
 	if not _valid_body(b) or not controls():return
-	var spec:Dictionary=game.world.lake.clone_spec(b) if game.registered_hack_clone(b) else b.target_schema()
+	var spec:Dictionary=game._hero_spec(b) if b==game.world.canonical_luna else game.world.lake.clone_spec(b) if game.registered_hack_clone(b) else b.target_schema()
 	if remote and not game.ordinary_hack_reachable(b):spec["can_copy"]=false;spec["can_delete"]=false;spec["hide_identity_actions"]=true
-	lease={"id":b.entity_id,"instance":b.get_instance_id(),"body":b,"ordinary_body":b is Fox or game.registered_hack_tree(b),"remote":remote,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+	lease={"id":_hero_id(b),"instance":b.get_instance_id(),"body":b,"ordinary_body":b is Fox or game.registered_hack_tree(b),"remote":remote,"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
 	game.click_goal=Vector3.INF;game.click_run=false
-	game.hud.show_hack(b.entity_id,spec,_screen_of(b))
-	last_target=b.entity_id
+	game.hud.show_hack(_hero_id(b),spec,_screen_of(b))
+	last_target=_hero_id(b)
 func owns_editor(id:String)->bool:return not lease.is_empty() and lease.id==id
 func body_lease_valid(b:Node3D)->bool:
-	return not lease.is_empty() and _same(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==lease.id and _valid_body(b) and b.get_instance_id()==lease.instance and (cursor_enabled() if lease.remote else game.ordinary_hack_reachable(b))
+	return not lease.is_empty() and _same(lease) and game.eyes_open() and game.hud.editor.visible and game.hud.editor.id==lease.id and lease.get("body")==b and lease.id==_hero_id(b) and _valid_body(b) and b.get_instance_id()==lease.instance and (cursor_enabled() if lease.remote else game.ordinary_hack_reachable(b))
 func _open_cursor():
 	var fields:Array[Dictionary]=[]
 	for k:String in flags:fields.append({"id":k,"label":k,"kind":"bool","value":flags[k]})
@@ -404,7 +415,9 @@ func _finish():
 		"cursor":_open_cursor()
 		"hud","hud_mouse":_open_hud(row.id,row.point,row.kind=="hud_mouse",row)
 		"self_e","self_mouse":
-			if game.self_hack.open_now():lease={"id":"LUNA","token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+			var actual:CharacterBody3D=game.world.player
+			lease={"id":self_id(),"self":true,"body":actual,"instance":actual.get_instance_id(),"token":game.wands.hack_wand_token(),"stage":game.world.stage.get_instance_id(),"reset":game.world.reset_count}
+			if row.id!=self_id() or not game.self_hack.open_now():lease.clear()
 		"food":game.pockets.open_editor(row.point)
 		"door":game.door_runtime.open_editor(row.point)
 		"tool":
@@ -638,7 +651,7 @@ func route_world(e:InputEvent)->bool:
 	if is_instance_valid(b) and (cursor_enabled() or _drag_allowed(b)):
 		mouse_down=true;mouse_candidate={"body":b,"point":e.position};return true
 	if game.self_hack.zone(e.position) and not game.self_hack.other_target(e.position) and (cursor_enabled() or _drag_allowed(game.world.player)):
-		if cursor_enabled():_stamp({"kind":"self_mouse","id":"LUNA","duration":SECRET_HOLD})
+		if cursor_enabled():_stamp({"kind":"self_mouse","id":self_id(),"duration":SECRET_HOLD})
 		mouse_down=true;mouse_candidate={"body":game.world.player,"point":e.position}
 		return true
 	return false
@@ -854,6 +867,9 @@ func _process(dt:float):
 	if game.hud.editor.visible and game.pockets.owns(game.hud.editor.id) and not game.pockets.food_editor_valid(game.hud.editor.id):game.hud.close_hack()
 	if not lease.is_empty() and (not game.hud.editor.visible or game.hud.editor.id!=lease.id):lease.clear()
 	if (not pending.is_empty() or not drag.is_empty()) and (game.get_tree().paused or game.modal() or (not pending.is_empty() and not _same(pending)) or (not drag.is_empty() and not _same(drag))):cancel()
+	if not lease.is_empty() and bool(lease.get("self",false)) and not self_lease_valid():
+		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
+		lease.clear()
 	if not lease.is_empty() and lease.has("ordinary_body") and not body_lease_valid(lease.body):
 		if game.hud.editor.visible and game.hud.editor.id==lease.id:game.hud.close_hack()
 		lease.clear()

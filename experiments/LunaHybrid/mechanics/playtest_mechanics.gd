@@ -395,17 +395,20 @@ func registered_hack_tree(body:Node)->bool:
 func registered_hack_clone(body:Node)->bool:
 	return is_instance_valid(body) and "entity_id" in body and is_instance_valid(world.lake) and world.lake.clones.get(body.entity_id)==body
 func ordinary_hack_reachable(body:Node3D)->bool:
+	if body==world.player:return false
 	if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree():return false
 	if body is FoxBody:
 		if body.stored or body.portal_pending() or foxes.get(body.entity_id)!=body:return false
 		if "earth_encased" in body and bool(body.earth_encased):return false
 	elif registered_hack_clone(body):
 		if body.portal_in_transit:return false
+	elif body==world.canonical_luna and world.hero_state_for(body)!=null:
+		if world.hero_in_transit(body) or world.canonical_luna_state.health<=0.:return false
 	elif not registered_hack_tree(body):return false
 	var p:Vector3=world.player.global_position
 	var b:Vector3=body.global_position
 	if (p.x>20.)!=(b.x>20.):return false
-	var capsule:CapsuleShape3D=body.collider.shape
+	var capsule:CapsuleShape3D=world.canonical_luna_state.collider_for(body).shape if body==world.canonical_luna else body.collider.shape
 	var planar:=Vector3(b.x-p.x,0.,b.z-p.z)
 	var hand:Vector3=p+Vector3.UP*.56*world.physical_size
 	var source:Vector3=hand+planar.normalized()*minf(world.collider.shape.radius,planar.length())
@@ -429,18 +432,24 @@ func open_hack(body:RigidBody3D):
 	click_goal=Vector3.INF
 	show_tool(body.global_position+Vector3.UP*.45)
 	hud.show_hack(body.entity_id,body.target_schema(),world.camera.unproject_position(body.global_position+Vector3.UP*.65*body.size_current))
-func _luna_spec()->Dictionary:
+func _luna_spec()->Dictionary:return _hero_spec(world.player)
+func _hero_spec(body:CharacterBody3D)->Dictionary:
+	var state:RefCounted=world.hero_state_for(body)
+	if state==null:return {}
 	var params:=Params.new()
 	var fields:Array[Dictionary]=[]
 	for k:String in ["size","speed","gravity_scale"]:
 		var f:Dictionary=params.get_spec("player",k)
-		f["value"]={"size":world.physical_size,"speed":luna_speed,"gravity_scale":luna_gravity}[k]
+		f["value"]={"size":state.physical_size,"speed":state.speed,"gravity_scale":state.gravity_scale}[k]
 		if k=="size":f["min"]=.55;f["max"]=1.55
 		# The actual 3D defaults include 1.25 speed and .55/1.55 size
 		# bounds. A .02 rail would visually misreport them as 1.26/1.01.
 		f["step"]=.01;f["decimal"]="%.2f"%float(f["value"])
 		fields.append(f)
-	return {"title":"Луна","tabs":{"Физика":fields},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
+	var tabs:Dictionary={"Физика":fields}
+	if body==world.canonical_luna and body!=world.player:
+		var f:Dictionary=params.get_spec("player","control_source");f.value=world.lake.control_foundation.original_source;tabs["Разум"]=[f]
+	return {"title":"Луна","tabs":tabs,"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func _compass_spec()->Dictionary:
 	var fields:Array[Dictionary]=[]
 	for k:String in gravity_groups:
@@ -541,7 +550,35 @@ func _commit_luna_physics(values:Dictionary)->bool:
 	if validated.has("speed"):luna_speed=float(validated.speed)
 	if validated.has("gravity_scale"):luna_gravity=float(validated.gravity_scale)
 	hud.close_hack();return true
+func _commit_passive_original(values:Dictionary)->bool:
+	var b:CharacterBody3D=world.canonical_luna
+	var st:RefCounted=world.hero_state_for(b)
+	if b==world.player or st==null or world.hero_in_transit(b):return false
+	var p:=Params.new();var v:Dictionary={}
+	for key:String in values:
+		var k:=Params.storage_id(key)
+		if k not in ["size","speed","gravity_scale","control_source"] or v.has(k):return false
+		var c:Dictionary=p.normalize("player",k,values[key])
+		if not c.get("ok",false):return false
+		if k=="size" and (float(c.value)<.55 or float(c.value)>1.55):return false
+		v[k]=c.value
+	if v.has("size") and float(v.size)>st.physical_size and not world._can_fit_hero_size(b,float(v.size)):return false
+	if v.has("size"):st.size_goal=v.size
+	if v.has("speed"):st.speed=v.speed
+	if v.has("gravity_scale"):st.gravity_scale=v.gravity_scale
+	if v.has("control_source"):world.lake.control_foundation.original_source=v.control_source
+	hud.close_hack();return true
 func apply_hack(id:String,values:Dictionary):
+	if hidden_hack.owns_editor(id) and bool(hidden_hack.lease.get("self",false)):
+		if hidden_hack.self_lease_valid():_commit_luna_physics(values)
+		return
+	if direct_hack.owns_editor(id) and bool(direct_hack.lease.get("self",false)):
+		if direct_hack.self_lease_valid():_commit_luna_physics(values)
+		return
+	if id=="LUNA" and world.player!=world.canonical_luna:
+		if direct_hack.owns_editor(id) and direct_hack.body_lease_valid(world.canonical_luna):_commit_passive_original(values)
+		elif hidden_hack.owns_editor(id) and hidden_hack.lease_valid(world.canonical_luna) and not values.keys().any(func(k):return Params.storage_id(k)=="control_source"):_commit_passive_original(values)
+		return
 	if world.maples.has(id):
 		var tree:Node3D=world.maples[id]
 		var authorized:bool=hidden_hack.lease_valid(tree) if hidden_hack.owns_editor(id) else direct_hack.body_lease_valid(tree)

@@ -313,6 +313,8 @@ func set_fabric_color(value:Color,strength:float):
 	var material:ShaderMaterial=girl.rig.get_node("body").material_override
 	material.set_shader_parameter("fabric_tint",value)
 	material.set_shader_parameter("recolor_strength",clampf(strength,0.,1.))
+	if player!=canonical_luna and hero_state_for(player)!=null:
+		player.visual_color=value;player.color_strength=clampf(strength,0.,1.)
 
 func reset_player():
 	history_contact_pending=-1
@@ -663,3 +665,4 @@ func _update_camera(dt:float):
 
 func external_camera_observes(bounds:AABB)->bool:
 	return is_instance_valid(gameplay) and is_instance_valid(gameplay.camera_runtime) and gameplay.camera_runtime.observes_bounds(bounds)
+

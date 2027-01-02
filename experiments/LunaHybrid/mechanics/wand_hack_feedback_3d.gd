@@ -74,7 +74,7 @@ func setup(g:Node):
  rng.seed=9143
 
 func _resolve(id:String)->Node3D:
- if id=="LUNA":return game.world.player
+ if id=="LUNA":return game.world.canonical_luna
  if game.foxes.has(id):return game.foxes[id]
  if game.world.maples.has(id):return game.world.maples[id]
  if is_instance_valid(game.world.lake) and game.world.lake.clones.has(id):return game.world.lake.clones[id]
@@ -92,6 +92,8 @@ func _resolve(id:String)->Node3D:
  return null
 
 func model_for(body:Node3D)->Node3D:
+ var state:RefCounted=game.world.hero_state_for(body)
+ if state!=null:return state.model_for(body)
  if body==game.world.player:return game.world.girl
  if game.registered_hack_tree(body):return body.rig
  return body.model if "model" in body else body.girl if "girl" in body else body
@@ -102,7 +104,7 @@ func model_for(body:Node3D)->Node3D:
 func projected_body_bounds(body:Node3D)->Rect2:
  if not is_instance_valid(body):return Rect2()
  if body==game.world.player:return game.self_hack.bounds()
- if not ("entity_id" in body and game.foxes.get(body.entity_id)==body) and not game.registered_hack_clone(body):return Rect2()
+ if not ("entity_id" in body and game.foxes.get(body.entity_id)==body) and not game.registered_hack_clone(body) and game.world.hero_state_for(body)==null:return Rect2()
  var model:Node3D=model_for(body);var cam:Camera3D=game.world.camera
  var result:=Rect2();var first:=true
  for mesh:MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
@@ -118,6 +120,7 @@ func projected_body_bounds(body:Node3D)->Rect2:
 func _subject_present(body:Node3D)->bool:
  if not is_instance_valid(body) or body.is_queued_for_deletion() or not body.is_visible_in_tree():return false
  if body==game.world.player:return not game.portals.player_transit.active()
+ if game.world.hero_state_for(body)!=null and game.world.hero_in_transit(body):return false
  if (body.global_position.x>20.)!=(game.world.player.global_position.x>20.):return false
  if "stored" in body and bool(body.stored):return false
  if body.has_method("portal_pending") and body.portal_pending():return false
@@ -134,10 +137,11 @@ func allowed_mesh(body:Node3D,mesh:MeshInstance3D)->bool:
 
 func _authorized(id:String)->bool:
  if game.direct_hack.slot_lease_valid(id):return true
+ if game.direct_hack.owns_editor(id) and bool(game.direct_hack.lease.get("self",false)):return game.direct_hack.self_lease_valid()
  var body:Node3D=_resolve(id)
- if game.direct_hack.owns_editor(id) and is_instance_valid(body) and (game.foxes.has(id) or game.world.maples.has(id)):
+ if game.direct_hack.owns_editor(id) and is_instance_valid(body) and (game.foxes.has(id) or game.world.maples.has(id) or game.world.hero_state_for(body)!=null):
   return game.direct_hack.body_lease_valid(body)
- if game.hidden_hack.owns_editor(id) and is_instance_valid(body):return game.hidden_hack.lease_valid(body) if id!="LUNA" else game.hidden_hack.self_lease_valid()
+ if game.hidden_hack.owns_editor(id) and is_instance_valid(body):return game.hidden_hack.self_lease_valid() if bool(game.hidden_hack.lease.get("self",false)) else game.hidden_hack.lease_valid(body)
  if game.pockets.owns(id):return game.pockets.food_editor_valid(id)
  return game.self_hack.authority()
 func _valid()->bool:
@@ -200,12 +204,15 @@ func _begin_burst():
  if paint_mats.is_empty():repeat_wait=REPEAT_MAX;return
  # Identity wrapper is presentation only. Animators keep writing the
  # model's original local transforms while the entire silhouette moves.
- var creature:bool=target==game.world.player or ("entity_id" in target and game.foxes.get(target.entity_id)==target) or game.registered_hack_clone(target)
+ var creature:bool=target==game.world.player or ("entity_id" in target and game.foxes.get(target.entity_id)==target) or game.registered_hack_clone(target) or game.world.hero_state_for(target)!=null
  if creature and model!=target and model.get_parent()==target and model.find_children("*","CollisionObject3D",true,false).is_empty() and model.find_children("*","CollisionShape3D",true,false).is_empty():
   shifted_model=model;shifted_parent=model.get_parent()
   visual_registration=Node3D.new();visual_registration.name="VisualRGBRegistration"
   shifted_parent.add_child(visual_registration)
-  shifted_model.reparent(visual_registration,false)
+  var state:RefCounted=game.world.hero_state_for(target)
+  if state!=null and not state.bind_visual_registration(target,shifted_model,visual_registration):
+   visual_registration.queue_free();visual_registration=null;shifted_model=null;shifted_parent=null
+  else:shifted_model.reparent(visual_registration,false)
  burst_age=0.;active_cel=0;bursts+=1
  _present_burst()
 
@@ -246,6 +253,8 @@ func _end_burst():
  if is_instance_valid(visual_registration):
   if is_instance_valid(shifted_model) and shifted_model.get_parent()==visual_registration and is_instance_valid(shifted_parent):
    shifted_model.reparent(shifted_parent,false)
+   var state:RefCounted=game.world.hero_state_for(shifted_parent)
+   if state!=null:state.clear_visual_registration(visual_registration)
   visual_registration.queue_free()
  visual_registration=null;shifted_model=null;shifted_parent=null
  for m in paint_mats:

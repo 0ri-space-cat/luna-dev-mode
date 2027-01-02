@@ -63,7 +63,8 @@ func _present():
  camera.global_transform=main.global_transform;camera.projection=main.projection
  camera.size=main.size;camera.fov=main.fov;camera.near=main.near;camera.far=main.far
  camera.keep_aspect=main.keep_aspect;camera.h_offset=main.h_offset;camera.v_offset=main.v_offset
- var scale:float=game.world.physical_size if target==game.world.player else float(target.size_current) if "size_current" in target else float(target.body_size) if "body_size" in target else 1.
+ var state:RefCounted=game.world.hero_state_for(target)
+ var scale:float=state.physical_size if state!=null else game.world.physical_size if target==game.world.player else float(target.size_current) if "size_current" in target else float(target.body_size) if "body_size" in target else 1.
  radius=Profile.stroke_width(scale)
  material.set_shader_parameter("ink",color)
  material.set_shader_parameter("stroke_width_px",radius)

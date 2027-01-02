@@ -130,5 +130,5 @@ func tick(dt:float):
 func open_now()->bool:
 	if not controls():return false
 	game.click_goal=Vector3.INF;game.click_run=false
-	game.hud.show_hack("LUNA",game._luna_spec(),bounds().get_center())
+	game.hud.show_hack(game.direct_hack.self_id(),game._luna_spec(),bounds().get_center())
 	return true

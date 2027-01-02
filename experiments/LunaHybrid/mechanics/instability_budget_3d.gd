@@ -56,7 +56,7 @@ func permit_population_spawn()->bool:
 	if cost>POPULATION_LIMIT:_incident(cost,0,"POPULATION");return false
 	return true
 func show_editor_access(id:String):
-	if not busy() and is_instance_valid(gameplay.hud.editor) and gameplay.hud.editor.visible and gameplay.hud.editor.id==id and gameplay.wands.hack_wand_developer():report.show_access(id)
+	if not busy() and is_instance_valid(gameplay.hud.editor) and gameplay.hud.editor.visible and gameplay.hud.editor.id==id and gameplay.wands.hack_wand_developer():report.show_access(id,gameplay.direct_hack.self_lease_valid() or gameplay.hidden_hack.self_lease_valid())
 func close_editor_access():
 	if is_instance_valid(report):report.access_closed()
 func _incident(cost:int,owners:int,source:String):

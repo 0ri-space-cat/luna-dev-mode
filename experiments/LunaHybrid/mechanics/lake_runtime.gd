@@ -119,16 +119,18 @@ func _input(e:InputEvent):
 		if travel():get_viewport().set_input_as_handled();return
 func clone_spec(b:Node3D)->Dictionary:
 	var params:=Params.new();var fields:Array[Dictionary]=[]
-	for k in ["size","speed","gravity_scale","ai_enabled"]:
+	var keys:Array[String]=["size","speed","gravity_scale","ai_enabled"]
+	if private_group_enabled() and b!=world.player:keys.append("control_source")
+	for k in keys:
 		var f:Dictionary=params.get_spec("player",k)
 		if f.is_empty():continue
-		f["value"]={"size":b.body_size,"speed":b.speed,"gravity_scale":b.gravity_scale_value,"ai_enabled":b.ai_enabled}[k]
+		f["value"]={"size":b.body_size,"speed":b.speed,"gravity_scale":b.gravity_scale_value,"ai_enabled":b.ai_enabled,"control_source":b.control_source}[k]
 		if k=="size":f["min"]=.55;f["max"]=1.55
 		fields.append(f)
 	var physical:Array[Dictionary]=[]
 	var mind:Array[Dictionary]=[]
 	for f in fields:
-		if f.id=="ai_enabled":mind.append(f)
+		if f.id in ["ai_enabled","control_source"]:mind.append(f)
 		else:physical.append(f)
 	return {"title":"Луна","portrait":preload("res://assets/meadows_slice/ui/vitals/portrait-luna-clean-v1.webp"),"tabs":{"Физика":physical,"Разум":mind},"omit_empty_tabs":true,"can_copy":false,"can_delete":false}
 func owns_clone(id:String)->bool:return clones.has(id)
@@ -142,11 +144,12 @@ func apply_hack(id:String,values:Dictionary):
 	if not world.gameplay.self_hack.authority() or not is_instance_valid(b) or b.portal_in_transit or not valid_reach:return
 	var p:=Params.new();var valid:Dictionary={}
 	for k:String in values:
-		if k not in ["size","speed","gravity_scale"] and (leased or k!="ai_enabled"):return
+		if k not in ["size","speed","gravity_scale"] and (leased or k!="ai_enabled" and not (k=="control_source" and private_group_enabled() and direct_leased and b!=world.player)):return
 		var c:Dictionary=p.normalize("player",k,values[k])
 		if not c.get("ok",false):return
 		if k=="size" and (float(c.value)<.55 or float(c.value)>1.55):return
 		valid[k]=c.value
+	if private_group_enabled() and (valid.has("ai_enabled") or valid.has("control_source")) and (not direct_leased or b==world.player or b.action=="BIRTH"):return
 	if valid.has("size"):
 		var v:float=valid.size
 		var sh:=CapsuleShape3D.new();sh.radius=.21*.70/1.05*v;sh.height=1.42*.70/1.05*v
@@ -155,7 +158,9 @@ func apply_hack(id:String,values:Dictionary):
 		b.resize(v)
 	if valid.has("speed"):b.speed=valid.speed
 	if valid.has("gravity_scale"):b.gravity_scale_value=valid.gravity_scale
-	if valid.has("ai_enabled"):b.ai_enabled=valid.ai_enabled
+	if private_group_enabled() and (valid.has("ai_enabled") or valid.has("control_source")):
+		if not control_foundation.assign_clone(id,bool(valid.get("ai_enabled",b.ai_enabled)),str(valid.get("control_source",b.control_source))):return
+	elif valid.has("ai_enabled"):b.ai_enabled=valid.ai_enabled
 	world.gameplay.hud.close_hack()
 func _candidate(source:Vector3,size_value:float,fauna_shape:CapsuleShape3D=null)->Dictionary:
 	var px:=Lake.source_point(source)

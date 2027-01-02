@@ -81,11 +81,11 @@ func show_overload(row:Dictionary,limit:int,date:String):
 
 # Actual, successfully opened authorized editors, never hover or an
 # imaginary failed event. Non-overload access does not pause the world.
-func show_access(id:String):
-	if id not in ["LUNA","CLOCK","PLAYER_CURSOR","WAND_SLOT","VITALS","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] and not id.begins_with("ITEM_"):return
+func show_access(id:String,hero_self:=false):
+	if id not in ["LUNA","CLOCK","PLAYER_CURSOR","WAND_SLOT","VITALS","HEALTH","MANA","STAMINA","MINIMAP","BACKPACK","PORTRAIT","GAME_FRAME"] and not id.begins_with("ITEM_") and not hero_self:return
 	access_id=id;access_remaining=-1.
 	var subject:Dictionary={"LUNA":"LUNA: SELF EDITOR ACCESSED","CLOCK":"CLOCK: EDITOR ACCESSED","PLAYER_CURSOR":"CURSOR: EDITOR ACCESSED","WAND_SLOT":"ARTIFACT: EDITOR ACCESSED","VITALS":"VITALS: EDITOR ACCESSED","HEALTH":"HEALTH: EDITOR ACCESSED","MANA":"MANA: EDITOR ACCESSED","STAMINA":"STAMINA: EDITOR ACCESSED","MINIMAP":"MAP: EDITOR ACCESSED","BACKPACK":"INVENTORY: EDITOR ACCESSED","PORTRAIT":"PORTRAIT: EDITOR ACCESSED","GAME_FRAME":"FRAME: EDITOR ACCESSED"}
-	_begin(PackedStringArray(["ETERNIA OS REPORT "+local_date(),"PLAYER INTEGRITY COMPROMISED" if id=="LUNA" else "INTERFACE INTEGRITY COMPROMISED",subject.get(id,"INVENTORY ITEM: EDITOR ACCESSED"),"DEVELOPER ACCESS GRANTED","LOCAL EDITOR OPEN"]))
+	_begin(PackedStringArray(["ETERNIA OS REPORT "+local_date(),"PLAYER INTEGRITY COMPROMISED" if id=="LUNA" or hero_self else "INTERFACE INTEGRITY COMPROMISED",subject.get("LUNA" if hero_self else id,"INVENTORY ITEM: EDITOR ACCESSED"),"DEVELOPER ACCESS GRANTED","LOCAL EDITOR OPEN"]))
 func access_closed():
 	if not access_id.is_empty() and visible:access_remaining=2.2
 func _begin(value:PackedStringArray):

@@ -55,7 +55,7 @@ func assign_clone(id:String,ai:bool,source:String)->bool:
 	# Called only by isolated development tests until the normal editor
 	# authorization and snapshot transaction can be migrated atomically.
 	var b:=body(id)
-	if id==ORIGINAL or not is_instance_valid(b) or source not in ["NONE","PLAYER"] or (ai and source=="PLAYER"):return false
+	if id==ORIGINAL or not is_instance_valid(b) or source not in ["NONE","PLAYER"]:return false
 	return b.configure_control(ai,source)
 
 func _receives(row:Dictionary)->bool:return not bool(row.ai) and row.source=="PLAYER"
@@ -112,7 +112,7 @@ func _quiet_local()->bool:
 func candidate(point:Vector2)->String:
 	if not _quiet_local():return ""
 	var g:Node=world.gameplay
-	var hit:Dictionary=g.cursor_ray(point)
+	var hit:Dictionary=g.cursor_ray(point,world.hero_pick_mask(g.PICK_MASK))
 	var pointed:CharacterBody3D=hit.get("collider") as CharacterBody3D
 	var id:=identity(pointed)
 	if not id.is_empty() and id!=active_id and not selection_plan(id,false).is_empty():return id
