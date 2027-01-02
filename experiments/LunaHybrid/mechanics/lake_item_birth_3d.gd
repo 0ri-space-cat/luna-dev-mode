@@ -35,7 +35,7 @@ func density()->float:
  for r:Dictionary in pockets().records.values():
   if r.slot<0 and is_instance_valid(r.body) and r.body.global_position.x>20.:result+=cost(r)
  return result
-func cost(r:Dictionary)->float:return owner._density_cost(float(r.size))
+func cost(r:Dictionary)->float:return owner._density_cost(float(r.size_current))
 func live_copies()->int:
  var count:=0
  if not is_instance_valid(pockets()):return count
