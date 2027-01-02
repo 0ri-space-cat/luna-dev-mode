@@ -302,6 +302,7 @@ func _unhandled_input(e:InputEvent):
 var _forward_before:=Vector3.ZERO
 var _forward_region:Node3D
 func _physics_process(real_dt:float):
+	if is_instance_valid(lake) and lake.control_foundation!=null:lake.control_foundation.begin_tick()
 	if not is_instance_valid(player):return
 	if is_instance_valid(temporal_realm):
 		if temporal_realm.escaping():temporal_realm.tick_escape(real_dt);return
@@ -363,6 +364,12 @@ func _physics_process(real_dt:float):
 	var input:=Vector2.ZERO if profile_staging else Input.get_vector("walk_left","walk_right","walk_forward","walk_back")
 	if is_instance_valid(gameplay):input=gameplay.input_direction(input,dt)
 	if is_instance_valid(gameplay) and is_instance_valid(gameplay.hand_carry):input=gameplay.hand_carry.filter_direction(input,dt)
+	# Feed the same real, filtered movement and jump edge to eligible bodies
+	# before actor-local root/knockdown suppresses its own motion. In the
+	# shipping runtime this opt-in foundation is not installed.
+	if is_instance_valid(lake) and lake.control_foundation!=null:
+		var shared_run:bool=Input.is_action_pressed("sprint") or (is_instance_valid(gameplay) and gameplay.click_run)
+		lake.control_foundation.capture(input,jump_queued,shared_run)
 	var rooted:=player.has_meta("alchemy_rooted")
 	var ice_statue:=player.has_meta("alchemy_ice_active")
 	var napping:bool=is_instance_valid(gameplay) and is_instance_valid(gameplay.luna_nap) and gameplay.luna_nap.active()
