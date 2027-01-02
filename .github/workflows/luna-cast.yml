@@ -1,0 +1,54 @@
+name: LUNA 3D cast turnaround
+on:
+  push:
+    branches: [experiment/luna-3d-cast-astra]
+  workflow_dispatch:
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            experiments/LunaHybrid/cast
+            experiments/LunaHybrid/luna
+            experiments/LunaHybrid/rendering
+            experiments/LunaHybrid/qa
+      - name: Official Godot 4.8 and native renderer
+        shell: bash
+        run: |
+          curl -L --retry 4 -o /tmp/godot.zip https://github.com/godotengine/godot-builds/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          echo "df6cc1aa1dab73ae61bfe9607a4cbcd8e9d8312f1c2792bc7234c2c3bb3b8893  /tmp/godot.zip" | sha256sum -c
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          chmod +x /tmp/godot/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb mesa-utils libgl1-mesa-dri
+      - name: Native turnarounds in the character studio
+        shell: bash
+        working-directory: experiments/LunaHybrid
+        env:
+          CAST_PROOF: ${{ runner.temp }}/cast-proof
+          LIBGL_ALWAYS_SOFTWARE: 1
+        run: |
+          mkdir -p "$CAST_PROOF"
+          godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          timeout 720 xvfb-run -a -s '-screen 0 1280x720x24' "$godot" --path . --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 1280x720 --script res://qa/cast_3d.gd > "$CAST_PROOF/native.log" 2>&1 &
+          proof_pid=$!
+          while kill -0 "$proof_pid" 2>/dev/null; do
+            if grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error|Shader compilation failed' "$CAST_PROOF/native.log"; then
+              kill "$proof_pid" 2>/dev/null || true
+              wait "$proof_pid" || true
+              cat "$CAST_PROOF/native.log"
+              exit 1
+            fi
+            sleep 2
+          done
+          wait "$proof_pid" || { cat "$CAST_PROOF/native.log"; exit 1; }
+          cat "$CAST_PROOF/native.log"
+          grep -q '^PASS ' "$CAST_PROOF/native.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cast
+          path: ${{ runner.temp }}/cast-proof

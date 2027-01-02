@@ -31,7 +31,7 @@ func bone(label:String, parent:String, origin:Vector3):
 	skeleton.set_bone_rest(i,Transform3D(Basis.IDENTITY,origin))
 	skeleton.set_bone_pose_position(i,origin)
 
-func build(parent):
+func build_rig(parent):
 	paint.shader = preload("res://luna/cel.gdshader")
 	paint.next_pass = ShaderMaterial.new()
 	paint.next_pass.shader = preload("res://luna/line.gdshader")
@@ -54,6 +54,9 @@ func build(parent):
 		bone("Thigh"+suffix,"Pelvis",Vector3(s*HALF_WIDTH,PELVIS,0))
 		bone("Shin"+suffix,"Thigh"+suffix,Vector3(s*HALF_WIDTH,KNEE,0))
 		bone("Foot"+suffix,"Shin"+suffix,Vector3(s*HALF_WIDTH,ANKLE,0))
+
+func build(parent):
+	build_rig(parent)
 	var lines=FileAccess.get_file_as_string("res://luna/luna.meshdata").split("\n",false)
 	# Use the actual sculpted locks to author the bone locations. Every long
 	# clump has a root anchored to the head and its own mid/tip chain.
