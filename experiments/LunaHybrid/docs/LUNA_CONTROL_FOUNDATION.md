@@ -84,3 +84,47 @@ camera FOLLOW selection for actual Meadows control.
    all native E/Shift+E/Home, shared 3-body input/jump, real wand drop/
    pickup, group gate, portal, profile save/restore and rewind proofs
    direct/shell 30/60 before any product activation.
+
+### Additional exact body-state distinction
+Original F6 Meadows `stroll_interface.gd:3889` exposes
+`[actor.get_parameter("health"), mana, stamina]`: body-specific health
+with shared Mana/Stamina. Current native clone has no independent life
+or health record. The selected-body binding must preserve original life,
+clone life, recovery and health mutation, not give one global health
+pool to distinct bodies. Clone-specific held-eyes state and self-hack
+skin bound cache must follow the actual physical model.
+
+## Verified private foundation results
+Code candidate d79b8f6b9bc875ebe9124b44575806c233617e31, tree
+c480d4c2d2a7abdfd95c8dd06a4d603a35de87a0. Exact native 30/60 both
+direct and actual shell proof ab2cc57c6a83cf9bffb3a78dcd3c236f09a73e58,
+run 53221625480, four successful jobs:
+- 60 Hz: actual held D movement in metres original/clone1/clone2
+  [0.804189682, 0.804189682, 0.804147720]; actual Space vertical rise
+  all three 0.491998702 m.
+- 30 Hz: actual held D movement [0.825544357, 0.825544357, 0.825567245];
+  actual Space vertical rise all three 0.533665270 m.
+- All three bodies came from ordinary native Lake water birth route,
+  remained distinct actual CharacterBody3D collision/model identities,
+  jumped and landed; revoking one clone leaves its actual body stationary,
+  STOP prevents passive controlled actor movement. Default shipping
+  scene had no installed foundation. Invalid control assignment,
+  forged control snapshot and read-only solo/dual preflight validated.
+- Direct and shell measurements identical at each rate; no script or
+  shader errors. These are native headless physical gameplay tests,
+  not proof of actual selected actor switch, tool drop, profile or
+  group gate. Those are explicitly not implemented.
+
+- Native graphical actual 30 shell proof
+  7a5e8292ed71e72302ac970ead2e6a6685fbd028 run 53221673972 success,
+  artifact 18434082254. Three actual full-size shell screenshots reviewed:
+  distinct Lunas at Lake shore, synchronized native walking and jump,
+  unchanged approved art and separate silhouettes.
+- Dormant default regression proof 9285edc3073e5199f4b7ddf1d30e5604bf4462e0,
+  run 53221915881, all four 30/60 direct/shell jobs successful. Each
+  executed actual portable Lake clone profile, interrupted portal clone
+  profile (provenance/serial/forged-checksum fallback), actual actor
+  portal local/ratio/cross-screen/clearance, immutable portal history
+  topology/cross-region/rollback/transit guard. No script errors.
+  This confirms default behavior remains intact while foundation is
+  disabled, not that control states can yet be persisted.
