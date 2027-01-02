@@ -35,7 +35,11 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
  var lake:Variant=raw.get("extensions",{}).get("lake_items",{})
  if not LakeBirth.valid(lake,remote,alchemy):return {}
  if learned.size()>serial or not learned.keys().all(func(k):return k is String and k in Recipe.LIVE and learned[k] is bool and learned[k]):return {}
- var p:Node=game.pockets;var rows:Dictionary={};var order:Array[String]=[]
+ var p:Node=game.pockets;var rows:Dictionary={};var order:Array[String]=[];var copies:=0
+ var fauna_copies:=0
+ if raw.get("fauna") is Dictionary:
+  for body:Variant in raw.fauna.values():
+   if body is Dictionary and body.get("spawn_origin","")=="lake_copy":fauna_copies+=1
  for row in snapshot.items:
   if not row is Dictionary or not row.get("id") is String or rows.has(row.id) or not _valid_id(row.id,serial,remote,lake) or not row.get("kind") is String or not row.get("effects") is Array or not row.get("edible") is bool or not Dose.whole_in_range(row.get("portions"),0,16) or not Dose.whole_in_range(row.get("slot"),-1,snapshot.slots.size()-1):return {}
   var id:String=row.id;var kind:String=row.kind;var effects:Array=row.effects
@@ -45,7 +49,8 @@ static func plan(game:Node,raw:Dictionary)->Dictionary:
   var printed:=Remote.kind_for(id,remote)
   var copied:=LakeBirth.receipt(id,lake)
   if not copied.is_empty():
-   if not LakeBirth.row_valid(id,row,lake):return {}
+   copies+=1
+   if copies+fauna_copies>game.world.lake.MAX_FAUNA or not LakeBirth.row_valid(id,row,lake):return {}
   elif id in AUTHORED_FOOD_IDS or printed==Remote.DONUT:
    if kind!="food":return {}
   else:

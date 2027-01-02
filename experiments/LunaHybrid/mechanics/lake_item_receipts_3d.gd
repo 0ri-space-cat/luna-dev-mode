@@ -6,7 +6,6 @@ const FOODS:=["DONUT","PIZZA","SUSHI","CUPCAKE","CAKE","BURGER"]
 const Stable=preload("res://mechanics/temporal_luna_motion_3d.gd")
 const Remote=preload("res://mechanics/remote_printer_state_3d.gd")
 const Dose=preload("res://scripts/runtime2d/consumable_profile_2d.gd")
-const Bank=preload("res://items3d/item_bank_3d.gd")
 const Recipes=preload("res://mechanics/alchemy_recipes_3d.gd")
 static func id_for(form:String,n:int)->String:return "%s_LAKE_COPY_%d"%[form,n]
 static func receipt(id:String,ledger:Dictionary)->Dictionary:
@@ -35,7 +34,13 @@ static func valid(ledger:Variant,remote:Dictionary,alchemy:Dictionary)->bool:
   if not row is Dictionary or row.size()!=5 or not row.get("parent") is String or not row.get("form") is String or row.form!=root_form(row.parent,previous,remote,alchemy) or not row.form in FOODS+["VIAL"] or not row.get("edible") is bool or not Dose.whole_in_range(row.get("portions"),0,16) or not row.get("effects") is Array:return false
   if row.form=="VIAL":
    if not row.edible or not Dose.valid_effects(row.effects,false):return false
-   if not Stable._canon(row.effects)==Stable._canon(Recipes.effects("ALC-R12")) and not alchemy.get("learned",{}).keys().any(func(k):return Stable._canon(row.effects)==Stable._canon(Recipes.effects(k))):return false
+   var parent_receipt:=receipt(row.parent,previous)
+   var expected:Array=[]
+   if not parent_receipt.is_empty():expected=parent_receipt.effects
+   elif row.parent=="HEALTH_POTION" or Remote.kind_for(row.parent,remote)==Remote.VIAL:expected=Recipes.effects("ALC-R12")
+   if not expected.is_empty():
+    if Stable._canon(row.effects)!=Stable._canon(expected):return false
+   elif not alchemy.get("learned",{}).keys().any(func(k):return Stable._canon(row.effects)==Stable._canon(Recipes.effects(k))):return false
   elif not Dose.valid_effects(row.effects,true) or not row.effects.all(func(e):return e.id=="HEAL"):return false
   previous.copies.append(row)
  return true
