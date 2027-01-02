@@ -1,0 +1,89 @@
+name: Native joint approved solar shadows and shared Hourglass rift
+on:
+  push:
+    branches: [proof/luna-3d-solar-hourglass-joint-elio]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30, 60]
+        shell: [0, 1]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LP_NUM_THREADS: "4"
+      LUNA_STRUCTURE_SLICE: "1"
+      LUNA_MODULE_FPS: "${{ matrix.hz }}"
+      LUNA_SHADOW_SHELL: "${{ matrix.shell }}"
+      LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+      LUNA_REST_SHELL: "${{ matrix.shell }}"
+      LUNA_ITEM_INK_SHELL: "${{ matrix.shell }}"
+      LUNA_SOLAR_EXPLICIT_DRAW: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+      - name: Install verified official Godot 4.8 and native X11
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Native approved solar default and true day cycle proof
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/proof"
+          mkdir -p "$out"
+          godot --headless --audio-driver Dummy --import > "$out/import.log" 2>&1
+          export LUNA_SOLAR_SHADOW_PROOF="$out"
+          if [ "$LUNA_MODULE_FPS-$LUNA_SHADOW_SHELL" = '30-0' ]; then export LUNA_SOLAR_SHADOW_REEL="$RUNNER_TEMP/solar-reel"; fi
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 1800 godot --disable-render-loop --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/solar_shadow_experiment_3d.gd > "$out/solar.log" 2>&1
+          cat "$out/solar.log"
+          grep -q '^PASS solar mesh shadows: default .34' "$out/solar.log"
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|^ERROR:' "$out/solar.log"; then exit 1; fi
+          for i in 01-dawn-0600 02-noon-1200 03-sunset-1900 04-night-2300 04b-old-ungraded-curtain-night 05-superposition-authoritative-clock 06-white-void-neutral-frozen 07-lake-interior-neutral; do test -s "$out/$i.png"; done
+          if [ -n "${LUNA_SOLAR_SHADOW_REEL:-}" ]; then
+            test "$(find "$LUNA_SOLAR_SHADOW_REEL" -name 'frame-*.png' | wc -l)" = '150'
+            ffmpeg -hide_banner -loglevel error -y -framerate 30 -i "$LUNA_SOLAR_SHADOW_REEL/frame-%05d.png" -frames:v 150 -threads 2 -c:v libx264 -preset fast -crf 18 -pix_fmt yuv420p -movflags +faststart -an "$out/LUNA-approved-solar-cycle.mp4"
+            ffprobe -v error -show_entries stream=codec_name,width,height,avg_frame_rate,nb_frames -show_entries format=duration,size -of json "$out/LUNA-approved-solar-cycle.mp4" > "$out/video-verify.json"
+          fi
+      - name: Actual shared Hourglass six-phase calendar, reciprocal camera, rewind and portable with integrated native shadows
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/proof"
+          export LUNA_HOURGLASS_RIFT_PROOF="$out/joint"
+          mkdir -p "$out/joint"
+          xvfb-run -a -s '-screen 0 1280x720x24' timeout 2400 godot --disable-render-loop --audio-driver Dummy --resolution 1280x720 --rendering-method gl_compatibility --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/solar_hourglass_joint_proof_3d.gd > "$out/joint.log" 2>&1
+          cat "$out/joint.log"
+          grep -q '^PASS shared actual camera and hourglass' "$out/joint.log"
+          test "$(grep -c '^JOINT ACTUAL SHADOW CLOCK ' "$out/joint.log")" = '9'
+          if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|^ERROR:' "$out/joint.log"; then exit 1; fi
+          for i in 01-independent-two-real-infected-tools 02-original-real-slow-motion 03-actual-dawn-accelerated 04-real-calendar-phase-4 04-real-calendar-phase-5 05-owned-pace-restored-not-calendar 06-real-two-tool-history-restored 07-expired-native-hourglass 08-independent-loose-hourglass-after-camera-dip; do test -s "$out/joint/$i.png"; done
+      - name: Targeted exact shared clock, portable, rewind, rift and item regressions
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -euo pipefail
+          out="$GITHUB_WORKSPACE/proof"
+          for script in hourglass_stop_3d hourglass_superposition_integration_3d hourglass_superposition_profile_3d world_restore_3d portable_profile_core_3d portable_profile_pockets_3d portable_profile_lake_3d rift_camera_3d daylight_3d alchemy_glow_3d item_rest_pose_3d item_ink_review_3d; do
+            log="$out/$script.log"
+            timeout 900 godot --headless --audio-driver Dummy --script "res://qa/$script.gd" > "$log" 2>&1
+            grep '^PASS' "$log"
+            if grep -Eq 'SCRIPT ERROR|SHADER ERROR|Shader compilation failed|Parse Error:|^ERROR:' "$log"; then cat "$log"; exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: solar-hourglass-joint-${{ matrix.hz }}-${{ matrix.shell }}
+          path: proof/
+          retention-days: 7
