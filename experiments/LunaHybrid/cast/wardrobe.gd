@@ -99,12 +99,16 @@ func miya_plait():
 	tuft([[18.4,114,16,2],[18.6,110,16,3.24],[18,107,16,2.38],[16,105,16,.06]],hair)
 	joint="Head"
 
-# The centre seam follows the exact sections of the coat even at the hem.
-const LAB_ROWS=[[68,0],[68,26,21],[70,26,21],[84,25,20],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]]
+# Extra cross-sections at the pocket base keep the cloth and trim on
+# the same bend as the front of the coat lifts over the leading knee.
+const COAT_HEM=[[68,0],[68,26,21],[70,26,21],[84,25,20]]
+const COAT_BODY=[[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]]
+const LAB_ROWS=COAT_HEM+COAT_BODY
+const MIYA_ROWS=COAT_HEM+[[90,22.5,17.5],[93,21.25,16.25]]+COAT_BODY
 func coat_depth(x:float,y:float)->float:
-	for i in range(2,LAB_ROWS.size()-1):
-		var lo:Array=LAB_ROWS[i-1]
-		var hi:Array=LAB_ROWS[i]
+	for i in range(2,MIYA_ROWS.size()-1):
+		var lo:Array=MIYA_ROWS[i-1]
+		var hi:Array=MIYA_ROWS[i]
 		if y>hi[0]:continue
 		var t:=inverse_lerp(lo[0],hi[0],y)
 		var radius:=lerpf(lo[1],hi[1],t)
@@ -115,23 +119,35 @@ func lab_seams():
 	# Sample the same height breaks as the cloth so the placket never
 	# disappears into the moving fold above the knee.
 	var start:=verts.size()
-	for i in range(1,LAB_ROWS.size()-1):
-		var row:Array=LAB_ROWS[i]
+	for i in range(1,MIYA_ROWS.size()-1):
+		var row:Array=MIYA_ROWS[i]
 		for s in [-1,1]:
-			verts.append(point(Vector3(s*.38,row[0],row[2]+.18)))
+			verts.append(point(Vector3(s*.38,row[0],row[2]+.26)))
 			colors.append(Color(Color("7776a6"),0.))
 		if i>1:
 			var k:=verts.size()-2
 			tri(k-2,k-1,k)
 			tri(k-1,k+1,k)
 	mark(start,0.,.04)
-	for y in [83.,94.,105.,116.]:
-		var z:=coat_depth(-2.66,y)
-		oval(-2.66,y,z+.25,1.05,1.05,.48,"52518d",0.,.2)
-		oval(-2.91,y+.31,z+.72,.26,.26,.09,"dbebff",0.,0.)
+	for y in [84.,96.,106.,116.]:
+		coat_dot(-2.66,y,1.,.51,"52518d")
+		coat_dot(-2.87,y+.24,.25,.57,"dbebff")
+
+# Lay the embroidery flat against the coat, including across a fold.
+func coat_dot(cx:float,cy:float,r:float,lift:float,c:String):
+	const N=20
+	var start:=verts.size()
+	for i in N+1:
+		var t:=TAU*i/N
+		var x:=cx+r*cos(t) if i else cx
+		var y:=cy+r*sin(t) if i else cy
+		verts.append(point(Vector3(x,y,coat_depth(x,y)+lift)))
+		colors.append(Color(Color(c),0.))
+	for i in N:tri(start,start+1+i,start+1+(i+1)%N)
+	mark(start,0.,0.)
 
 # Each band is part of the curved patch. The raised lip actually masks
-# the glass. Its edges, side piping and bottom share vertices with the panel.
+# the glass. The piping and bottom follow the same surface as the cloth.
 func pocket_band(y0:float,y1:float,c:String):
 	const N=24
 	var start:=verts.size()
@@ -143,7 +159,7 @@ func pocket_band(y0:float,y1:float,c:String):
 			var bottom:=1.-smoothstep(90.,95.,y)
 			var h:float=y+bottom*(1.9*pow(edge,5.))+.55*u*u
 			var depth:=(1.-pow(edge,4.))*smoothstep(90.,103.,y)*6.15
-			var z:=coat_depth(x,h)+.25+depth
+			var z:=coat_depth(x,h)+.42+depth
 			var shade:="918fbd" if i==0 or i==N else c
 			verts.append(point(Vector3(x,h,z)))
 			colors.append(Color(Color(shade),0.))
@@ -173,8 +189,6 @@ func potion_pocket(side:int):
 	stack(x,z,[[top+1.4,neck*.76],[top+3.1,neck*.85],[top+3.27,neck*.68],[top+3.27,0]],"ba705a",.41,.4)
 	oval(x-1.25,106.97,z+w-.14,.39,1.92,.17,"f6ffff",0.,0.)
 	oval(x-.73,top+.73,z+neck+.42,.68,.22,.11,WHITE,0.,0.)
-	# Recess behind the folded lip, with the flask extending inside.
-	oval(x,103.67,13.43,5.36,.41,4.26,"8889b6",0.,.1)
 	pocket_band(90.,90.56,"9697c7")
 	for h in [90.56,93.,96.,99.]:
 		pocket_band(h,93. if h<93. else h+3.,"edeefe")

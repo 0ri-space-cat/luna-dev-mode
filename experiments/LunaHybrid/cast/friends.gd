@@ -17,7 +17,7 @@ func lab():
 	var jacket:="fcf9ff"
 	shoes("eff1ff" if miya else WHITE,"5958ad" if miya else "db476a",WHITE,8.35 if miya else 7.)
 	joint="Coat"
-	stack(0,0,LAB_ROWS,jacket,.8,.7,40 if miya else 24)
+	stack(0,0,MIYA_ROWS if miya else LAB_ROWS,jacket,.8,.7,40 if miya else 24)
 	tailored_arms(jacket,"ddd9f0" if miya else "fb9dbc")
 	joint="Coat"
 	if miya:
