@@ -12,7 +12,7 @@ func sculpt(parent:Node3D,id:String):
 	var neck:=[[133,8],[146,8.5],[158,8]]
 	if id in FRIENDS:
 		neck=[[134,9],[140,7.3],[145,6.2],[151,6.6],[160,8]]
-	stack(0,0,neck,{"oni":"ffcebf","miya":"ffdac2","yuki":"ffdab9","oracle":"aa5d3b","administrator":"ffe3dc","ori":"fff4ed","toffi":"fff9ea"}.get(id,CITY[id][0] if id in CITY else tone),.51,.49)
+	stack(0,0,neck,{"oni":"ffcebf","miya":"ffdac2","yuki":"ffdab9","oracle":"aa5d3b","administrator":"ffe3dc","ori":"fffdfa","toffi":"fff9ea"}.get(id,CITY[id][0] if id in CITY else tone),.51,.49)
 	if id in FRIENDS:friend_model()
 	elif id=="administrator":administrator()
 	elif id=="oracle":oracle()
