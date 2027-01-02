@@ -1,0 +1,103 @@
+name: Original F6 authored Meadow Hourglass rift reference
+on: [push]
+jobs:
+  original:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: game
+      - run: |
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a /tmp/Godot_v4.8-stable_linux.x86_64" | sha256sum -c
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb xauth libgl1-mesa-dri
+      - name: Original actual native scene
+        working-directory: game
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          XDG_DATA_HOME: /tmp/original-f6-rift
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/original-proof"
+          cat > tests/canonical_original_rift_hourglass_reference.gd <<'GD'
+          extends SceneTree
+          const Session=preload("res://scenes/meadows/meadow_session.tscn")
+          const Travel=preload("res://scripts/meadows/meadow_travel.gd")
+          const Rift=preload("res://scripts/meadows/meadow_rift.gd")
+          const Region="ET_MEADOWS_ART_TEST"
+          const ID="MEADOW_PLAYTEST_RIFT"
+          var w:Node
+          func _initialize():call_deferred("_test")
+          func frames(t:float):
+           for i in ceili(t*30.):await physics_frame
+           await process_frame
+          func mouse(p:Vector2,down:bool):
+           var e:=InputEventMouseButton.new()
+           e.position=p;e.button_index=MOUSE_BUTTON_LEFT;e.pressed=down
+           w._input(e)
+          func aim(p:Vector2):
+           var e:=InputEventMouseMotion.new()
+           e.position=p;e.button_mask=MOUSE_BUTTON_MASK_LEFT
+           w._input(e)
+          func shot(name:String):
+           await RenderingServer.frame_post_draw
+           var out:=OS.get_environment("GITHUB_WORKSPACE")+"/original-proof/"+name+".png"
+           assert(root.get_texture().get_image().save_png(out)==OK)
+          func _test():
+           Engine.physics_ticks_per_second=30
+           root.size=Vector2i(1280,720)
+           var host:=Session.instantiate()
+           host.profile_path="user://canonical_rift_hourglass_reference.json"
+           root.add_child(host);current_scene=host
+           await frames(.4)
+           w=host.world
+           assert(w.rift.geometry.has(ID))
+           assert(w.rift.geometry[ID].point==Vector2(530,440))
+           if w.actor.location_id!=Region:assert(Travel.move_to_address(w,w.actor,Region))
+           assert(Travel._place(w,w.actor,Vector2(480,440),0.,Region))
+           w.actor.velocity=Vector2.ZERO;w.actor._impulse_velocity=Vector2.ZERO
+           w.cam.position_smoothing_enabled=false
+           await frames(.3);w.cam.force_update_scroll()
+           assert(w.hud.activate_tool("hourglass"))
+           await frames(.1);await shot("01-F6-authored-rift")
+           var p:Vector2=w.get_viewport().get_canvas_transform()*Vector2(530,440)
+           mouse(w.hud.tool_center(),true);assert(not w._drag_id.is_empty())
+           aim(p)
+           await frames(.95)
+           assert(w.rift.contaminated("hourglass",true))
+           await shot("02-F6-real-hourglass-dip")
+           mouse(p,false);await frames(.12)
+           assert(w._drag_id.is_empty() and w.tool_is_carried("hourglass"))
+           var k:String=Rift.tool_key("hourglass")
+           var rates:=[.18,7.,7.,7.,7.,.18]
+           var minutes:=[-1,400,785,1120,60,-1]
+           var phase:=0
+           for i in 30*30:
+            await frames(1./30.)
+            var row:Dictionary=w.rift.states.get(k,{})
+            var seq:Dictionary=row.get("sequence",{})
+            if phase==6 and seq.is_empty():break
+            if seq.is_empty() or int(seq.step)<=phase:continue
+            phase=int(seq.step)
+            assert(is_equal_approx(w.world_clock.scale(),float(rates[phase-1])))
+            var minute:int=w.world_clock.minute_of_day()
+            if minutes[phase-1]>=0:assert(minute>=minutes[phase-1] and minute<minutes[phase-1]+26)
+            print("F6 PHASE ",phase," rate ",w.world_clock.scale()," minute ",minute)
+            await shot("03-F6-actual-phase-%d"%phase)
+           assert(phase==6 and is_equal_approx(w.world_clock.scale(),1.))
+           await shot("04-F6-owned-clock-restored")
+           print("PASS original F6 ordinary Meadow rift real Hourglass dip and six actual clock/calendar phases")
+           quit()
+          GD
+          /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$GITHUB_WORKSPACE/original-proof/import.log" 2>&1
+          set -o pipefail
+          timeout 400 xvfb-run -a -s '-screen 0 1600x1000x24' /tmp/Godot_v4.8-stable_linux.x86_64 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --script res://tests/canonical_original_rift_hourglass_reference.gd 2>&1 | tee "$GITHUB_WORKSPACE/original-proof/reference.log"
+          grep -q '^PASS original F6' "$GITHUB_WORKSPACE/original-proof/reference.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed' "$GITHUB_WORKSPACE/original-proof/reference.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: original-F6-rift-hourglass
+          path: original-proof
