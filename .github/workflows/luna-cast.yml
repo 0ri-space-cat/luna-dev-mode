@@ -15,6 +15,7 @@ jobs:
             experiments/LunaHybrid/luna
             experiments/LunaHybrid/rendering
             experiments/LunaHybrid/qa
+            experiments/LunaHybrid/assets/ui/cursor
       - name: Official Godot 4.8 and native renderer
         shell: bash
         run: |
@@ -33,10 +34,11 @@ jobs:
         run: |
           mkdir -p "$CAST_PROOF"
           godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          "$godot" --headless --editor --path . --import --quit > "$CAST_PROOF/import.log" 2>&1
           timeout 720 xvfb-run -a -s '-screen 0 1280x720x24' "$godot" --path . --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps 30 --resolution 1280x720 --script res://qa/cast_3d.gd > "$CAST_PROOF/native.log" 2>&1 &
           proof_pid=$!
           while kill -0 "$proof_pid" 2>/dev/null; do
-            if grep -Eq 'SCRIPT ERROR|Assertion failed|Parse Error|Shader compilation failed' "$CAST_PROOF/native.log"; then
+            if grep -Eq 'ERROR:|Assertion failed|Shader compilation failed' "$CAST_PROOF/native.log"; then
               kill "$proof_pid" 2>/dev/null || true
               wait "$proof_pid" || true
               cat "$CAST_PROOF/native.log"
@@ -46,6 +48,7 @@ jobs:
           done
           wait "$proof_pid" || { cat "$CAST_PROOF/native.log"; exit 1; }
           cat "$CAST_PROOF/native.log"
+          if grep -q "ERROR:" "$CAST_PROOF/native.log"; then exit 1; fi
           grep -q '^PASS ' "$CAST_PROOF/native.log"
       - uses: actions/upload-artifact@v4
         if: always()

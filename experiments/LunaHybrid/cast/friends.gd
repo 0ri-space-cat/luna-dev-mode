@@ -17,16 +17,17 @@ func lab():
 	var jacket:="fcf9ff"
 	shoes("e9e9fc" if miya else WHITE,"5958ad" if miya else "d72062",WHITE,9.5 if miya else 7.)
 	joint="Coat"
-	stack(0,0,[[68,0],[68,24,16],[70,24,16],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]],jacket)
+	stack(0,0,[[68,0],[68,25,20],[70,25,20],[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]],jacket)
 	arms(jacket,"ddd9f0" if miya else "fb9dbc",7.6)
-	stroke([[0,69,16.3],[0,96,15.4],[0,111,14.4],[0,140,14.2]],dark if miya else hair,.55 if miya else 1.4)
-	for i in 4:oval(-4,83+i*11,15.7 if i<2 else 14.3,1.3,1.3,1.2,dark,0.)
+	joint="Coat"
+	stroke([[0,69,20.3],[0,96,15.4],[0,111,14.4],[0,140,14.2]],dark if miya else hair,.55 if miya else 1.4)
+	for i in 4:oval(-4,83+i*11,18.5 if i==0 else 15.9 if i<2 else 14.3,1.3,1.3,1.2,dark,0.)
 	for s in [-1,1]:
 		mirror=s
-		stroke([[7,143,12],[15,137,10],[11,134,13],[15,131,11],[3,119,14.4]],dark,.86)
+		stroke([[7,143,12],[15,137,10],[11,134,13],[15,131,11],[10,126,13],[3,119,14.6]],dark,.86)
 		if miya:
 			oval(13,100,12,6,6,2,"e6e2fc",.53)
-			stroke([[8,105,14.2],[15,105,13],[19,105,11]],dark,.67)
+			stroke([[8,105,14.2],[15,105,13],[17,105,12]],dark,.67)
 			for i in 2:stroke([[10+i*4,106,14-i],[10+i*4,113-i*2,13-i]],["1ecbde","ffa151"][i],1.2)
 		else:
 			joint="Thigh"+side_name()
@@ -100,7 +101,7 @@ func oni():
 	for s in [-1,1]:
 		mirror=s
 		joint="Thigh"+side_name()
-		stack(12,0,[[75,0],[75,12,14],[90,12,14],[91,0]],"60cfff")
+		stack(12,0,[[72,0],[72,11.3,12],[82,11.3,12],[87,9,10],[88,0]],"60cfff")
 	mirror=1
 	hoodie("2382f9","0848b3")
 	joint="Coat"
@@ -128,7 +129,7 @@ func oni():
 func toffi():
 	tone="fff1df"
 	iris="29924a"
-	shoes(tone,tone,tone,9.,true)
+	shoes(tone,tone,tone,8.,true)
 	var orange:="ff7b13"
 	var amber:="ffb121"
 	arms(orange,amber,9.6)
@@ -142,11 +143,11 @@ func toffi():
 		for s in [-1,1]:
 			mirror=s
 			joint="Shoulder"+side_name()
-			stack(23,1,[[y+11,10.7],[y+19,10.9]],amber,.05)
+			stack(23,1,[[y+11,10.63],[y+19,10.65]],amber,.05)
 		mirror=1
 		joint="Coat"
-	oval(12,130,14,6,6,2,WHITE,.38)
-	oval(12,130,15,4.7,4.7,2,amber,0.)
+	oval(10,130,16,6,6,2,WHITE,.38)
+	oval(10,130,17,4.7,4.7,2,amber,0.)
 	head_base()
 	for s in [-1,1]:
 		mirror=s
