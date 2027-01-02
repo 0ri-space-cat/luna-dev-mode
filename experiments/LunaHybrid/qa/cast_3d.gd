@@ -61,10 +61,10 @@ func in_meadow(out:String):
 			a.character=ids[i]
 			world.add_child(a)
 			a.scale=world.girl.scale
-			var x:float=660.+(i-(ids.size()-1)*.5)*101.
+			var x:float=762.+(i-(ids.size()-1)*.5)*(82. if j==1 else 112.)
 			var p:=Vector2(x,342.+10.*cos(i*2.))
-			if j==0:p=Vector2(723,504)
-			if j==4:p=Vector2(561.+i*211,371.)
+			if j==0:p=Vector2(550,530)
+			if j==4:p=Vector2(672.+i*188,371.)
 			var floor_pos:Vector3=world.gameplay.floor_point(world.Stage.ground_point(p))
 			assert(floor_pos.is_finite(),str(p))
 			a.global_position=floor_pos

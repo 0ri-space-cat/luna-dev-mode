@@ -25,6 +25,10 @@ func mark(first:int,line:float,light:float):
 			bind(joint,"Shin"+side,1.-smoothstep(.48,.65,y))
 		elif joint.begins_with("Shoulder"):
 			bind(joint,"Elbow"+side,1.-smoothstep(1.05,1.20,y))
+		elif joint=="Coat" and y<.86 and bones.has("HemFront"):
+			var z:=verts[i].z
+			var weight:=(1.-smoothstep(.72,.86,y))*smoothstep(.02,.17,absf(z))
+			bind("Pelvis","HemFront" if z>0. else "HemBack",weight)
 		elif joint=="Coat":
 			bind("Pelvis","Spine",smoothstep(.86,1.22,y))
 		else:bind(joint)
@@ -123,6 +127,7 @@ func hoodie(c,trim):
 	stack(0,0,[[81,0],[82,21,15],[87,22,16],[91,24,17],[104,23,17],[128,21,15],[138,19,14],[142,12,10],[142,0]],c)
 	stack(0,0,[[81,0],[81,21,15],[86,22.4,16.3],[87,21,16]],trim,.48)
 	oval(0,134,-12,24,12,15,c,.8)
+	oval(0,141,1,16,6.6,13,c,.35)
 	for s in [-1,1]:
 		mirror=s
 		oval(10,139,3,15,6,13,c,.62,.7,.33)
