@@ -1,0 +1,81 @@
+name: Exact original retry and native camera rift proof
+on: [push]
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        hz: [30, 60]
+        shell: [0, 1]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+      - run: |
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a /tmp/Godot_v4.8-stable_linux.x86_64" | sha256sum -c
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+          sudo apt-get -qq update
+          sudo apt-get -qq install xvfb xauth libgl1-mesa-dri
+      - name: Native gameplay test
+        working-directory: experiments/LunaHybrid
+        env:
+          LUNA_STRUCTURE_SLICE: "1"
+          LUNA_MODULE_FPS: "${{ matrix.hz }}"
+          LUNA_PROFILE_SHELL: "${{ matrix.shell }}"
+          LUNA_CAMERA_RIFT_PROOF: "${{ github.workspace }}/rift-proof"
+          XDG_DATA_HOME: /tmp/luna-rift-proof
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          mkdir -p "$LUNA_CAMERA_RIFT_PROOF"
+          /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$LUNA_CAMERA_RIFT_PROOF/import.log" 2>&1
+          set -o pipefail
+          timeout 1200 xvfb-run -a -s '-screen 0 1600x1000x24' /tmp/Godot_v4.8-stable_linux.x86_64 --rendering-method gl_compatibility --audio-driver Dummy --fixed-fps ${{ matrix.hz }} --script res://qa/rift_camera_3d.gd 2>&1 | tee "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+          grep -q '^PASS exact authored native rift camera' "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+          ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed|^ERROR:' "$LUNA_CAMERA_RIFT_PROOF/rift.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rift-native-${{ matrix.hz }}-${{ matrix.shell }}
+          path: rift-proof
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+      - run: |
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/
+          echo "282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a /tmp/Godot_v4.8-stable_linux.x86_64" | sha256sum -c
+          chmod +x /tmp/Godot_v4.8-stable_linux.x86_64
+      - working-directory: experiments/LunaHybrid
+        env:
+          LUNA_STRUCTURE_SLICE: "1"
+          LUNA_MODULE_FPS: "60"
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/rift-regression"
+          /tmp/Godot_v4.8-stable_linux.x86_64 --headless --editor --import --quit > "$GITHUB_WORKSPACE/rift-regression/import.log" 2>&1
+          set -o pipefail
+          # Original fixture leaves DEVELOPER wand selected; E correctly hacks.
+          # Adapt only this proof-only copy to assert the current control law.
+          python - <<'PY'
+          from pathlib import Path
+          original=Path("qa/camera_runtime_3d.gd").read_text()
+          old="motion(p);tap(KEY_E);await frames(3)"
+          assert original.count(old)==1
+          new='assert(g.active_tool=="wand" and g.direct_hack._choose().get("id","")=="camera")\n\tmotion(p);tap(KEY_E);assert(g.direct_hack.pending.get("id","")==id)\n\tawait frames(ceili(hz*2.7));assert(ui.editor.visible and ui.editor.id=="CAMERA" and not inv.carried(id))\n\tawait choose_camera("FOLLOW","");await frames(hz)\n\ttap(KEY_4);await frames(3);assert(g.active_tool=="remote")\n\tp=pointed_camera();motion(p);tap(KEY_E);await frames(3)'
+          Path("qa/camera_runtime_modern_context_audit.gd").write_text(original.replace(old,new))
+          PY
+          for script in camera_runtime_modern_context_audit artifact_custody utility_artifact_hack_3d world_restore_lazy_artifacts_3d; do
+            XDG_DATA_HOME="/tmp/luna-rift-$script" timeout 350 /tmp/Godot_v4.8-stable_linux.x86_64 --headless --audio-driver Dummy --fixed-fps 60 --script "res://qa/$script.gd" 2>&1 | tee "$GITHUB_WORKSPACE/rift-regression/$script.log"
+            grep -q '^PASS' "$GITHUB_WORKSPACE/rift-regression/$script.log"
+            ! grep -E 'SCRIPT ERROR|Parse Error|Assertion failed|^ERROR:' "$GITHUB_WORKSPACE/rift-regression/$script.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rift-regression
+          path: rift-regression
