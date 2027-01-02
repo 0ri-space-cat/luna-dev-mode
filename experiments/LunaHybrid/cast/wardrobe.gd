@@ -16,12 +16,17 @@ func sleeve_band(rows:Array,c:String,line:=.76):
 func tailored_arms(c:String,trim:String):
 	var knit:=role=="toffi"
 	var puff:=role=="leya"
-	var narrow:=role=="ori"
-	var lab_coat:=role in ["miya","yuki"]
-	var wrist:=21.4 if narrow else 24.7 if knit else 23.2
-	var w:=7.4 if lab_coat else 8.25 if narrow else 10.4 if knit else 9.55
-	var elbow:=wrist+1.35
-	var shoulder:=wrist-2.8
+	# Wrist position, sleeve radius and shoulder inset in rest centimetres.
+	var cut:Array={
+		"ori":[21.4,8.25,0.],"miya":[23.2,7.05,1.25],
+		"yuki":[24.45,6.35,3.35],"oni":[24.8,7.8,3.9],
+		"toffi":[26.,8.55,4.55],"leya":[23.2,6.8,2.]
+	}[role]
+	var wrist:float=cut[0]
+	var w:float=cut[1]
+	var inset:float=cut[2]
+	var elbow:=wrist+1.35-inset*.42
+	var shoulder:=wrist-2.8-inset
 	var end:=120. if puff else 94.
 	for side in [-1,1]:
 		mirror=side
@@ -29,19 +34,19 @@ func tailored_arms(c:String,trim:String):
 		oval(wrist,89,4,5.25,7.65,5.45,tone,.62,.34,-.13)
 		oval(wrist-3.55,89,7.65,2.4,4,2.25,tone,.33,.32,-.24)
 		if puff:
-			sleeve_band([[90,wrist,4.4,3.8],[101,wrist+.8,5.35,1.7],[112,elbow,4.86,0],[125,22,5.85,0]],tone)
-			sleeve_band([[120,23,7,0],[123,23,9.3,0],[127,22.7,10.4,0],[131,22.3,10.55,0],[135,21.3,10,0],[138,20,8.75,0],[140.5,18.75,6.1,0],[142.2,17,3.5,0],[143,15,0,0]],c)
+			sleeve_band([[90,wrist,4.1,3.8],[101,wrist+.8,4.75,1.7],[112,elbow,4.26,0],[125,21.6,4.95,0]],tone)
+			sleeve_band([[120,22,6.35,0],[123,22,8.25,0],[127,21.45,9,0],[131,20.85,8.8,0],[135,19.8,7.9,0],[138,18.5,6.8,0],[140.5,17,5.3,0],[142.2,15,3.5,0],[143,13,0,0]],c)
 		else:
 			var first:=[[94,wrist,.01,3],[94,wrist,w*.7,3],[97,wrist+.4,w*.85,2.7],[101,wrist+.9,w*1.03,1.9]]
 			var middle:=[[101,wrist+.9,w*1.03,1.9],[106,elbow,w*1.065,.8],[111,elbow,w*.994,0]]
-			var upper:=[[111,elbow,w*.994,0],[115,elbow-.25,w*.96,-.3],[120,elbow-.9,w*.95,-.2]]
-			var cap:=[[120,elbow-.9,w*.95,-.2],[125,wrist-.4,w*.97,0],[130,shoulder+1.65,w*.97,.1]]
+			var upper:=[[111,elbow,w*.994,0],[115,elbow-.25-inset*.16,w*.96,-.3],[120,elbow-.9-inset*.31,w*.95,-.2]]
+			var cap:=[[120,elbow-.9-inset*.31,w*.95,-.2],[125,wrist-.4-inset*.91,w*.97,0],[130,shoulder+1.65,w*.97,.1]]
 			var slope:=[[130,shoulder+1.65,w*.97,.1],[133,shoulder+.94,w*.93,.1],[136,shoulder-.28,w*.86,0],[138.5,shoulder-1.6,w*.73,0],[140.5,shoulder-3.4,w*.61,0],[142.4,shoulder-5,w*.38,0],[143.5,shoulder-7,0,0]]
 			for section in [first,middle,upper,cap,slope]:
 				sleeve_band(section,trim if knit and section in [middle,cap] else c)
-		var cuff_x:=23. if puff else wrist
+		var cuff_x:=22. if puff else wrist
 		var z:=0. if puff else 3.
-		var r:=7.5 if puff else w*.76
+		var r:=6.45 if puff else w*.76
 		stack(cuff_x,z,[[end-2,0],[end-2,r*.89],[end-1,r],[end+2,r*1.045],[end+3,r*.93],[end+3,0]],c if knit else trim,.56)
 	mirror=1
 
@@ -67,13 +72,13 @@ func striped_knit():
 	var amber:="ffd177"
 	tailored_arms(amber,orange)
 	joint="Coat"
-	stack(0,0,[[68,0],[68,23.5,19.5],[69,23.6,19.6],[75,23.7,19.8],[78,24,20.4],[79,24.5,20.55]],amber)
-	stack(0,0,[[79,24.5,20.55],[82,25,20.45],[89,25,19.7]],orange)
-	stack(0,0,[[89,25,19.7],[99,24.3,18.4]],amber)
-	stack(0,0,[[99,24.3,18.4],[111,23,17.2]],orange)
+	stack(0,0,[[79,0],[79,23.5,18.2],[80,23.6,18.4],[85,23.9,18.9],[87,24.6,19.4]],amber)
+	stack(0,0,[[87,24.6,19.4],[90,25,19.6],[95,24.75,19.2]],orange)
+	stack(0,0,[[95,24.75,19.2],[103,24.,18.1]],amber)
+	stack(0,0,[[103,24.,18.1],[111,23,17.2]],orange)
 	stack(0,0,[[111,23,17.2],[120,22,16.7]],amber)
 	stack(0,0,[[120,22,16.7],[130,21,16]],orange)
-	stack(0,0,[[130,21,16],[136,21,15],[140,19,14],[143,12,11],[143,0]],amber)
+	stack(0,0,[[130,21,16],[134,19.95,15.3],[138,17.9,14.2],[141,15.6,13],[143,12,11],[143,0]],amber)
 	stack(0,0,[[140,0],[140,13.8,13],[148,14.4,14],[149,0]],amber)
 	for j in range(-3,4):
 		var x:=float(j)*3.2
@@ -82,7 +87,7 @@ func striped_knit():
 	# Ribbing follows the elliptical hem, including the rear of the knit.
 	for j in 36:
 		var a:=TAU*j/36.
-		stroke([[23.75*cos(a),69,19.74*sin(a)],[23.87*cos(a),75,19.97*sin(a)],[24.16*cos(a),78,20.56*sin(a)]],"e79e48",.27)
+		stroke([[23.75*cos(a),80,18.55*sin(a)],[24.04*cos(a),85,19.05*sin(a)],[24.4*cos(a),86,19.31*sin(a)]],"e79e48",.27)
 	oval(8,126,15.6,6.65,6.65,1.95,WHITE,.58)
 	oval(8,126,16.5,5.24,5.24,2.12,amber,0.)
 
@@ -107,7 +112,9 @@ func miya_plait():
 # the same bend as the front of the coat lifts over the leading knee.
 const COAT_HEM=[[68,0],[68,26,21],[70,26,21],[84,25,20]]
 const COAT_BODY=[[96,20,15],[110,18,14],[134,20,14],[141,16,11],[144,0]]
-const LAB_ROWS=COAT_HEM+COAT_BODY
+# Yuki's open silhouette tapers inward below the lapels.
+const LAB_ROWS=[[68,0],[68,27,21],[70,27,21],[82,24,19],[96,20,15],
+	[109,16.3,12.9],[117,16.4,12.8],[134,19.5,14],[141,14,10],[144,0]]
 const MIYA_ROWS=COAT_HEM+[[90,22.5,17.5],[93,21.25,16.25]]+COAT_BODY
 func coat_depth(x:float,y:float)->float:
 	for i in range(2,MIYA_ROWS.size()-1):

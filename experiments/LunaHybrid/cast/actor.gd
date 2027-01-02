@@ -4,6 +4,17 @@ const Builder=preload("res://cast/model.gd")
 @export var character:String="chibi"
 var mini:=false
 
+# Stature, body width/depth and independent portrait dimensions.
+# Keep the rest joints, clothing and prints in the same proportions.
+const FIT={
+	"miya":[1.02,1.,1.,Vector3(.98,.935,.98)],
+	"yuki":[1.01,.805,.89,Vector3(.955,1.,.97)],
+	"oni":[.945,.84,.91,Vector3(.975,.925,.96)],
+	"toffi":[.965,.855,.92,Vector3(.947,.985,.99)],
+	"leya":[.91,.775,.855,Vector3(.903,.97,.931)],
+	"ori":[.89,1.,1.,Vector3.ONE]
+}
+
 func _ready():
 	mini=character=="chibi"
 	if mini or character=="luna":
@@ -24,14 +35,10 @@ func _ready():
 		pose(0.,0.,0.)
 		return
 	if character in Builder.FRIENDS:
-		var heights:={"miya":1.02,"yuki":1.01,"leya":.985,"oni":.945,"toffi":.965,"ori":.89}
-		rig.scale=Vector3.ONE*heights[character]
-		# Scale from the neck so eyelids, rims and hair follow the portrait.
-		match character:
-			"miya":rig.set_bone_pose_scale(joints.Head,Vector3(1.035,.97,1.015))
-			"yuki":rig.set_bone_pose_scale(joints.Head,Vector3(.917,.952,.945))
-			"oni":rig.set_bone_pose_scale(joints.Head,Vector3(.975,.925,.96))
-			"toffi":rig.set_bone_pose_scale(joints.Head,Vector3(1.025,.975,1.025))
+		var fit:Array=FIT[character]
+		var proportions:=Vector3(fit[1],1.,fit[2])
+		rig.scale=proportions*float(fit[0])
+		rig.set_bone_pose_scale(joints.Head,fit[3]/proportions)
 		var neck:=rig.get_bone_rest(joints.Head).origin
 		neck.y-=.04 if character in ["miya","yuki","ori"] else .021
 		rig.set_bone_pose_position(joints.Head,neck)
