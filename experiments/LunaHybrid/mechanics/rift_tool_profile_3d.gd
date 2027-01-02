@@ -15,13 +15,22 @@ static func normalize(raw:Dictionary)->Dictionary:
 static func row_valid(id:String,row:Variant,raw:Dictionary)->bool:
  if not row is Dictionary or row.is_empty():return false
  if id==Spec.CAMERA:return Camera.valid(row,raw)
- if id!=Spec.HOURGLASS:return false
+ if id not in [Spec.HOURGLASS,Spec.PRISM]:return false
  if not row.keys().all(func(k):return k in ["rift","tool","remaining","delay","seed","pulse","sequence"]) or not row.has_all(["rift","tool","remaining","delay","seed","pulse"]):return false
  if row.rift!=Camera.ID or row.tool!=id or not Camera.number(row.remaining,.000001,Spec.DURATION) or not Camera.number(row.delay,0.,5.) or not Camera.number(row.seed,1.,2147483646.) or int(row.seed)!=float(row.seed) or not Camera.number(row.pulse,0.,1000.) or int(row.pulse)!=float(row.pulse):return false
  var artifacts:Variant=raw.get("artifacts",{})
  if not artifacts is Dictionary or not artifacts.get(id) is Dictionary or not artifacts[id].get("carried") is bool:return false
  if row.has("sequence"):
   var seq:Variant=row.sequence
+  if id==Spec.PRISM:
+   if not seq is Dictionary or seq.size()!=4 or not seq.has_all(["step","base","owned","uv"]) or not Camera.number(seq.step,1.,5.) or int(seq.step)!=float(seq.step) or not Camera.number(seq.base,1.,6.6) or not Camera.number(seq.owned,1.,6.6) or not is_equal_approx(float(seq.base),float(seq.owned)):return false
+   if float(row.delay)>(Spec.PRISM_PULSE if int(seq.step)%2==1 else .82)+.000001:return false
+   if not seq.uv is Array or seq.uv.size()!=2 or not Camera.number(seq.uv[0],.49,.51) or not Camera.number(seq.uv[1],.50,.54):return false
+   var delta:=Vector2(float(seq.uv[0]),float(seq.uv[1]))-Spec.PRISM_REST
+   if int(seq.step)%2==0:return delta.length()<.00001
+   var dir:Vector2=Spec.PRISM_DIRECTIONS[(int(seq.step)-1)/2]*Spec.PRISM_TWITCH
+   var amount:=delta.dot(dir)/dir.length_squared()
+   return amount>=.72-.0001 and amount<=1.+.0001 and (delta-dir*amount).length()<.00001
   if not seq is Dictionary or seq.size()!=4 or not seq.has_all(["step","base","owned","luna"]) or not Camera.number(seq.step,1.,6.) or int(seq.step)!=float(seq.step) or not Camera.number(seq.base,0.,8.) or (float(seq.base)>0. and float(seq.base)<.1) or not seq.luna is bool:return false
   if not Camera.number(seq.owned,.18,7.) or not is_equal_approx(float(seq.owned),float(Spec.HOURGLASS_PHASES[int(seq.step)-1].rate)):return false
  return true
