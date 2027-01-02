@@ -262,7 +262,7 @@ func _return_to_origin():
 	elif drag_menu=="catalog":ui.hud.catalog_open=true
 	ui.physical_drag.return_flat("tool","TOOL_PREVIEW/"+dragging_id,drag_origin)
 func _release_drag(screen:Vector2):
-	if is_instance_valid(gameplay.rift_camera) and dragging_id=="camera" and gameplay.rift_camera.release_dip(screen):
+	if is_instance_valid(gameplay.rift_camera) and gameplay.rift_camera.supports(dragging_id) and gameplay.rift_camera.release_dip(screen):
 		_return_to_origin();return
 	if not drop_at_screen(dragging_id,screen,true):_return_to_origin()
 
@@ -299,7 +299,7 @@ func _drag_begin(point:Vector2):
 	var ratio:float=ui.hud.WAND_ICON_TO_RADIUS if dragging_id=="wand" else ui.hud.PRISM_ICON_TO_RADIUS if dragging_id=="prism" else 1.73
 	var edge:float=(57. if menu=="catalog" else (51. if menu=="slot" else 43.)*ratio)*ui.hud.vitals_scale(get_viewport().get_visible_rect().size)
 	ui.physical_drag.begin_flat("tool",point,from,edge)
-	if is_instance_valid(gameplay.rift_camera) and dragging_id=="camera":gameplay.rift_camera.update_dip(point)
+	if is_instance_valid(gameplay.rift_camera) and gameplay.rift_camera.supports(dragging_id):gameplay.rift_camera.update_dip(point)
 
 func _drag_allowed()->bool:
 	return gameplay.eyes_open() and not ui.editor.visible and not ui.remote.visible and not ui.bestiary.visible and not ui.pause_menu.visible and not ui.hud.map_large and not ui.hud.surveying and not gameplay.portals.player_transit.active()
@@ -318,7 +318,7 @@ func route(event:InputEvent)->bool:
 			else:
 				ui.hud.drag_screen=event.position
 				ui.physical_drag.retarget("tool",event.position)
-				if is_instance_valid(gameplay.rift_camera) and dragging_id=="camera":gameplay.rift_camera.update_dip(event.position)
+				if is_instance_valid(gameplay.rift_camera) and gameplay.rift_camera.supports(dragging_id):gameplay.rift_camera.update_dip(event.position)
 			return true
 		if event is InputEventMouseButton:
 			if event.button_index!=MOUSE_BUTTON_LEFT:return true
