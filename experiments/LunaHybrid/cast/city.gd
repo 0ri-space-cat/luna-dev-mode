@@ -1,11 +1,11 @@
 extends "res://cast/sculpt.gd"
 # Skin, hair, coat, trim, trousers, shoes.
 const CITY={
-	"headphones":["ffd3b4","733d32","709b8e","345e5e","374761","bc5b3e"],
-	"ponytail":["be7955","522939","df805c","883f41","3e4955","823d36"],
-	"courier":["f5bc94","253748","384e69","edd69a","725343","464055"],
-	"beanie":["894e38","302432","cba267","744232","394e50","28544d"],
-	"reader":["f4c4a4","924d33","d6ccc2","597879","47645f","64463b"]
+	"headphones":["ffd3b4","6791d9","b18af6","7148c0","524597","68bedf"],
+	"ponytail":["be7955","8b3c70","ff86bc","c23e7d","604488","ff649a"],
+	"courier":["f5bc94","384778","5dc0ff","ffb277","3f5b9f","f27369"],
+	"beanie":["894e38","392445","ff746a","bf3859","4f4885","53c4bc"],
+	"reader":["f4c4a4","c26050","ffb18e","b45689","8466ba","82518e"]
 }
 
 func citizen():
@@ -19,8 +19,8 @@ func citizen():
 		stroke([[0,86,16.9],[0,105,17.4],[0,125,16],[0,138,15]],p[3],1.)
 		oval(0,128,17,1.3,2.4,1,"f6bd63",.2)
 	if role in ["headphones","ponytail","courier"]:
-		var bag:String="985434" if role=="courier" else p[4]
-		var accent:String="edb765" if role=="courier" else p[2]
+		var bag:String="9b5177" if role=="courier" else p[4]
+		var accent:String="ffd466" if role=="courier" else p[2]
 		stack(0,-21,[[87,0],[89,13,7],[94,18,11],[120,18,11],[128,14,9],[130,0]],bag,.8)
 		oval(0,100,-31,13,8,3,accent,.65)
 		stroke([[-11,104,-33],[0,105,-34],[11,104,-33]],bag,.8)
@@ -37,8 +37,8 @@ func citizen():
 			tuft([[1,191,-31,8],[-1,190,-44,16],[-6,174,-49,17],[-1,161,-50,13],[6,154,-49,.2]],hair,.8,.93)
 		"beanie":
 			for i in 7:oval(7*(i-3),182,21-abs(i-3)*2,7.3,8.2,6,hair,.34)
-			stack(0,-2,[[183,35,34],[191,36,35],[202,34,33],[208,31,30],[214,25,24],[218,18,17],[220,11,10],[221,0]],"427b77")
-			stack(0,-1,[[182,35,35],[183,37,36],[191,37,36],[193,35,34]],"58958b",.73)
+			stack(0,-2,[[183,35,34],[191,36,35],[202,34,33],[208,31,30],[214,25,24],[218,18,17],[220,11,10],[221,0]],"45b8be")
+			stack(0,-1,[[182,35,35],[183,37,36],[191,37,36],[193,35,34]],"78e0d1",.73)
 			oval(17,188,31,5,4,2,"fff2da",.3)
 		"reader":
 			fringe(hair)
@@ -47,8 +47,8 @@ func citizen():
 				tuft([[21,193,-4,9],[26,177,-8,12],[26,159,-9,10],[22,148,-6,3]],hair)
 			mirror=1
 			joint="Coat"
-			for i in 3:oval(0,141-i*3,0,26,6,20,"507f7e",.36)
-			oval(11,121,15,5,17,3,"507f7e",.61,.62,.18)
+			for i in 3:oval(0,141-i*3,0,26,6,20,"b06cdb",.36)
+			oval(11,121,15,5,17,3,"b06cdb",.61,.62,.18)
 		_:
 			for i in 4:
 				var x:=float(i*11-18)
@@ -59,7 +59,7 @@ func citizen():
 				oval(0,187,30,31,3,20,p[3],.65)
 				oval(0,200,34,5,5,1.5,p[2],.24)
 	if role in ["headphones","ponytail"]:
-		var shell:String="ffe0a2" if role=="headphones" else "fff4e3"
+		var shell:String="d6f8ff" if role=="headphones" else "fff4e3"
 		sweep([[-32,172,1],[-32,193,1],[-21,208,1],[0,214,1],[21,208,1],[32,193,1],[32,172,1]],p[3],3.7,.67)
 		for s in [-1,1]:
 			mirror=s
