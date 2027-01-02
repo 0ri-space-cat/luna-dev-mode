@@ -49,6 +49,7 @@ func _construct(source:Node,authored_cat:Variant=null)->bool:
  if not is_instance_valid(staging_game) or staging_game==source:return false
  if staging_world.get_world_3d()==source.world.get_world_3d():return false
  staging_game.set_meta(&"profile_import_staging",true)
+ if source.world.lake.control_foundation!=null and source.world.lake.control_foundation.selection_enabled:staging_game.set_meta(&"private_luna_control_import",true)
  return true
 
 # Only the two actual authored regions are permitted in a portable record.

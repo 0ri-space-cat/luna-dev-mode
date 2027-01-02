@@ -23,27 +23,36 @@ static func _numbers(v:Variant,n:int,lo:float,hi:float)->bool:
  return v is Array and v.size()==n and v.all(func(x):return _n(x,lo,hi))
 static func _pt(v:Array)->Vector3:return Vector3(v[0],v[1],v[2])
 static func _quat(v:Array)->Quaternion:return Quaternion(v[0],v[1],v[2],v[3])
-static func identity(w:Node)->Array:
- return [str(w.player.get_instance_id()),str(w.player.get_rid().get_id()),str(w.girl.get_instance_id()),str(w.girl.rig.get_instance_id()),str(w.collider.get_instance_id()),str(w.collider.shape.get_rid().get_id())]
-static func permanent_floor(w:Node,p:Vector3)->Dictionary:
+static func identity(w:Node,subject:CharacterBody3D=null)->Array:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ return [str(actor.get_instance_id()),str(actor.get_rid().get_id()),str(local_state.model_for(actor).get_instance_id()),str(local_state.model_for(actor).rig.get_instance_id()),str(local_state.collider_for(actor).get_instance_id()),str(local_state.collider_for(actor).shape.get_rid().get_id())]
+static func permanent_floor(w:Node,p:Vector3,subject:CharacterBody3D=null)->Dictionary:
+ var actor:CharacterBody3D=w.player if subject==null else subject
  var stage:Node3D=w.lake.cave if p.x>20. else w.lake.meadow
  if not stage.is_walkable(p):return {}
- var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.15,p-Vector3.UP*6.,1);q.exclude=[w.player.get_rid()]
+ var q:=PhysicsRayQueryParameters3D.create(p+Vector3.UP*.15,p-Vector3.UP*6.,1);q.exclude=[actor.get_rid()]
  var hit:Dictionary=w.get_world_3d().direct_space_state.intersect_ray(q)
- if hit.is_empty() or not hit.collider is StaticBody3D or hit.collider.has_meta("temporary_alchemy_support") or hit.normal.y<cos(w.player.floor_max_angle):return {}
+ if hit.is_empty() or not hit.collider is StaticBody3D or hit.collider.has_meta("temporary_alchemy_support") or hit.normal.y<cos(actor.floor_max_angle):return {}
  return hit
-static func permitted_air(w:Node,p:Vector3,v:Vector3)->bool:
- var hit:=permanent_floor(w,p);var stage:Node3D=w.lake.cave if p.x>20. else w.lake.meadow
+static func permitted_air(w:Node,p:Vector3,v:Vector3,subject:CharacterBody3D=null)->bool:
+ var hit:=permanent_floor(w,p,subject);var stage:Node3D=w.lake.cave if p.x>20. else w.lake.meadow
  return not hit.is_empty() and not stage.in_water(hit.position) and p.y>=float(hit.position.y)-.015 and p.y-float(hit.position.y)<=4. and absf(v.y)<=20. and Vector2(v.x,v.z).length()<=25.
-static func live_ordinary(w:Node)->bool:
- if w.history_contact_pending>=0 or w.jump_queued:return false
- if w.player.is_on_floor():return true
- if w.player.has_meta("alchemy_glide_active") or w.player.has_meta("alchemy_glide_lift") or w.player.has_meta("alchemy_ghost_flight") or w.player.has_meta("alchemy_jet_active") or w.player.has_meta("alchemy_jet_thrust"):return false
- return permitted_air(w,w.player.global_position,w.player.velocity)
-static func _motion_fields(w:Node)->Dictionary:
- return {"position":_v(w.player.global_position),"velocity":_v(w.player.velocity),"yaw":w.girl.rotation.y,"size":w.physical_size,"size_goal":w.size_goal,"size_velocity":w.size_velocity,"phase":w.phase,"amount":w.amount,"sprint":w.sprint,"air":w.air}
-static func presentation(w:Node)->Dictionary:
- var t:Node3D=w.girl;var gait:RefCounted=t.gait;var secondary:RefCounted=t.secondary
+static func live_ordinary(w:Node,subject:CharacterBody3D=null)->bool:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ if local_state.history_contact_pending>=0 or local_state.jump_queued:return false
+ if actor.is_on_floor():return true
+ if actor.has_meta("alchemy_glide_active") or actor.has_meta("alchemy_glide_lift") or actor.has_meta("alchemy_ghost_flight") or actor.has_meta("alchemy_jet_active") or actor.has_meta("alchemy_jet_thrust"):return false
+ return permitted_air(w,actor.global_position,actor.velocity,subject)
+static func _motion_fields(w:Node,subject:CharacterBody3D=null)->Dictionary:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ return {"position":_v(actor.global_position),"velocity":_v(actor.velocity),"yaw":local_state.model_for(actor).rotation.y,"size":local_state.physical_size,"size_goal":local_state.size_goal,"size_velocity":local_state.size_velocity,"phase":local_state.phase,"amount":local_state.amount,"sprint":local_state.sprint,"air":local_state.air}
+static func presentation(w:Node,subject:CharacterBody3D=null)->Dictionary:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ var t:Node3D=local_state.model_for(actor);var gait:RefCounted=t.gait;var secondary:RefCounted=t.secondary
  var feet:Dictionary={};var targets:Dictionary={};var springs:Dictionary={};var bones:Array=[]
  for id in gait.feet:
   var row:Dictionary=gait.feet[id].duplicate(true)
@@ -57,18 +66,20 @@ static func presentation(w:Node)->Dictionary:
   var row:Dictionary=secondary.states[id];springs[id]={"angle":_v(row.angle),"speed":_v(row.speed)}
  for i in t.rig.get_bone_count():
   bones.append([_v(t.rig.get_bone_pose_position(i)),_q(t.rig.get_bone_pose_rotation(i)),_v(t.rig.get_bone_pose_scale(i))])
- return {"clock":w.clock,"grounded":w.player.is_on_floor(),"identity":identity(w),"fields":_motion_fields(w),"bones":bones,"lids":[t.natural_lid_index,t.held_eye_amount,t.nap_eye_amount],"wand":[_v(t.wand.position),_v(t.wand.rotation),_v(t.wand.scale),t.wand.visible],"gait":{"feet":feet,"initialized":gait.initialized,"root":_v(gait.last_root) if gait.last_root.is_finite() else null,"grounded_last":gait.grounded_last,"forced_steps":gait.forced_steps,"targets":targets},"secondary":{"springs":springs,"velocity":_v(secondary.prev_velocity),"yaw":secondary.prev_yaw,"initialized":secondary.initialized,"accel":_v(secondary.last_accel),"turn":secondary.last_turn}}
-static func capture(w:Node)->Dictionary:
- if not live_ordinary(w):return {}
- return presentation(w)
-static func witness(w:Node)->Array:
- var row:=capture(w)
+ return {"clock":w.clock,"grounded":actor.is_on_floor(),"identity":identity(w,subject),"fields":_motion_fields(w,subject),"bones":bones,"lids":[t.natural_lid_index,t.held_eye_amount,t.nap_eye_amount],"wand":[_v(t.wand.position),_v(t.wand.rotation),_v(t.wand.scale),t.wand.visible],"gait":{"feet":feet,"initialized":gait.initialized,"root":_v(gait.last_root) if gait.last_root.is_finite() else null,"grounded_last":gait.grounded_last,"forced_steps":gait.forced_steps,"targets":targets},"secondary":{"springs":springs,"velocity":_v(secondary.prev_velocity),"yaw":secondary.prev_yaw,"initialized":secondary.initialized,"accel":_v(secondary.last_accel),"turn":secondary.last_turn}}
+static func capture(w:Node,subject:CharacterBody3D=null)->Dictionary:
+ if not live_ordinary(w,subject):return {}
+ return presentation(w,subject)
+static func witness(w:Node,subject:CharacterBody3D=null)->Array:
+ var row:=capture(w,subject)
  return [] if row.is_empty() else [row.identity,_canon(row).sha256_text()]
 static func verifies(row:Variant,mark:Variant)->bool:
  return row is Dictionary and row.get("identity") is Array and mark is Array and mark.size()==2 and _canon(mark)==_canon([row.identity,_canon(row).sha256_text()])
-static func _valid_pose(w:Node,r:Dictionary)->bool:
- if r.size()!=9 or not r.has_all(["clock","grounded","identity","fields","bones","lids","wand","gait","secondary"]) or not r.grounded is bool or _canon(r.identity)!=_canon(identity(w)) or not _n(r.clock,0.,1.e12):return false
- if not r.bones is Array or r.bones.size()!=w.girl.rig.get_bone_count():return false
+static func _valid_pose(w:Node,r:Dictionary,subject:CharacterBody3D=null)->bool:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ if r.size()!=9 or not r.has_all(["clock","grounded","identity","fields","bones","lids","wand","gait","secondary"]) or not r.grounded is bool or _canon(r.identity)!=_canon(identity(w,subject)) or not _n(r.clock,0.,1.e12):return false
+ if not r.bones is Array or r.bones.size()!=local_state.model_for(actor).rig.get_bone_count():return false
  for bone in r.bones:
   if not bone is Array or bone.size()!=3 or not _numbers(bone[0],3,-10.,10.) or not _numbers(bone[1],4,-1.001,1.001) or not _numbers(bone[2],3,.001,8.) or absf(_quat(bone[1]).length_squared()-1.)>.003:return false
  if not r.lids is Array or r.lids.size()!=3 or not _n(r.lids[0],0.,5.) or int(r.lids[0])!=float(r.lids[0]) or not _n(r.lids[1],0.,1.) or not _n(r.lids[2],0.,1.):return false
@@ -89,38 +100,42 @@ static func _valid_pose(w:Node,r:Dictionary)->bool:
  if not r.secondary is Dictionary or r.secondary.size()!=6 or not r.secondary.get("initialized") is bool or not r.secondary.get("springs") is Dictionary or not _numbers(r.secondary.get("velocity"),3,-80.,80.) or not _numbers(r.secondary.get("accel"),3,-35.,35.) or not _n(r.secondary.get("yaw"),-100.,100.) or not _n(r.secondary.get("turn"),-5.01,5.01):return false
  for key:String in r.secondary.springs:
   var spring:Variant=r.secondary.springs[key]
-  if not w.girl.joints.has(key) or not (key.begins_with("Hat") or key.begins_with("Hair")) or not spring is Dictionary or spring.size()!=2 or not _numbers(spring.get("angle"),3,-1.,1.) or not _numbers(spring.get("speed"),3,-150.,150.):return false
+  if not local_state.model_for(actor).joints.has(key) or not (key.begins_with("Hat") or key.begins_with("Hair")) or not spring is Dictionary or spring.size()!=2 or not _numbers(spring.get("angle"),3,-1.,1.) or not _numbers(spring.get("speed"),3,-150.,150.):return false
  return true
 static func _binding(row:Dictionary,player:Dictionary)->bool:
  if not row.get("fields") is Dictionary or row.fields.size()!=10:return false
  for key:String in row.fields:
   if not player.has(key) or _canon(player[key])!=_canon(row.fields[key]):return false
  return true
-static func _raw_ground(w:Node,player:Dictionary)->Dictionary:
- if not w.player.is_on_floor() or not _numbers(player.get("position"),3,-250.,250.) or not _numbers(player.get("velocity"),3,-80.,80.):return {}
- var p:=_pt(player.position);var support:=permanent_floor(w,p)
+static func _raw_ground(w:Node,player:Dictionary,subject:CharacterBody3D=null)->Dictionary:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ if not actor.is_on_floor() or not _numbers(player.get("position"),3,-250.,250.) or not _numbers(player.get("velocity"),3,-80.,80.):return {}
+ var p:=_pt(player.position);var support:=permanent_floor(w,p,subject)
  if support.is_empty():
-  if p.distance_to(w.player.global_position)>.08:return {}
- elif absf(p.y-float(support.position.y))>.16 and p.distance_to(w.player.global_position)>.08:return {}
+  if p.distance_to(actor.global_position)>.08:return {}
+ elif absf(p.y-float(support.position.y))>.16 and p.distance_to(actor.global_position)>.08:return {}
  return {"grounded":true,"pose":{}}
-static func plan(w:Node,player:Dictionary,row:Variant,historical:bool,mark:Array)->Dictionary:
- var current_ground:bool=w.player.is_on_floor()
- if row==null:return _raw_ground(w,player)
+static func plan(w:Node,player:Dictionary,row:Variant,historical:bool,mark:Array,subject:CharacterBody3D=null)->Dictionary:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var current_ground:bool=actor.is_on_floor()
+ if row==null:return _raw_ground(w,player,subject)
  if not row is Dictionary or not row.get("grounded") is bool:return {}
  if not historical or mark.is_empty():
-  if current_ground and row.grounded:return _raw_ground(w,player)
+  if current_ground and row.grounded:return _raw_ground(w,player,subject)
   # Exact live airborne rollback preflight; not modified raw motion.
-  if not current_ground and not row.grounded and _binding(row,player) and _canon(row)==_canon(capture(w)) and _valid_pose(w,row):
+  if not current_ground and not row.grounded and _binding(row,player) and _canon(row)==_canon(capture(w,subject)) and _valid_pose(w,row,subject):
    return {"grounded":false,"pose":row.duplicate(true)}
   return {}
- if not verifies(row,mark) or not _valid_pose(w,row) or not _binding(row,player):return {}
- if not row.grounded and not permitted_air(w,_pt(player.position),_pt(player.velocity)):return {}
+ if not verifies(row,mark) or not _valid_pose(w,row,subject) or not _binding(row,player):return {}
+ if not row.grounded and not permitted_air(w,_pt(player.position),_pt(player.velocity),subject):return {}
  if row.grounded:
-  var support:=permanent_floor(w,_pt(player.position))
+  var support:=permanent_floor(w,_pt(player.position),subject)
   if not current_ground and (support.is_empty() or absf(_pt(player.position).y-float(support.position.y))>.08):return {}
  return {"grounded":row.grounded,"pose":row.duplicate(true)}
-static func apply(w:Node,row:Dictionary):
- var t:Node3D=w.girl;var gait:RefCounted=t.gait;var secondary:RefCounted=t.secondary
+static func apply(w:Node,row:Dictionary,subject:CharacterBody3D=null):
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ var t:Node3D=local_state.model_for(actor);var gait:RefCounted=t.gait;var secondary:RefCounted=t.secondary
  w.clock=float(row.clock)
  gait.feet.clear()
  for id:String in row.gait.feet:
@@ -140,12 +155,14 @@ static func apply(w:Node,row:Dictionary):
   var bone:Array=row.bones[i];t.rig.set_bone_pose_position(i,_pt(bone[0]));t.rig.set_bone_pose_rotation(i,_quat(bone[1]));t.rig.set_bone_pose_scale(i,_pt(bone[2]))
  t.natural_lid_index=int(row.lids[0]);t.held_eye_amount=float(row.lids[1]);t.nap_eye_amount=float(row.lids[2]);t._update_lids()
  t.wand.position=_pt(row.wand[0]);t.wand.rotation=_pt(row.wand[1]);t.wand.scale=_pt(row.wand[2]);t.wand.visible=row.wand[3];t.rig.force_update_all_bone_transforms()
-static func matches(w:Node,row:Dictionary)->bool:
- var actual:=presentation(w)
+static func matches(w:Node,row:Dictionary,subject:CharacterBody3D=null)->bool:
+ var actor:CharacterBody3D=w.player if subject==null else subject
+ var local_state:RefCounted=w.body_state_for(actor)
+ var actual:=presentation(w,subject)
  # The engine's cached contact may describe the previous transform until
  # the next actual move_and_slide. The pending reconciliation isn't a
  # manufactured contact; the validated target mode owns just that sweep.
- if w.history_contact_pending>=0:actual.grounded=bool(w.history_contact_pending)
+ if local_state.history_contact_pending>=0:actual.grounded=bool(local_state.history_contact_pending)
  var bones:Array=actual.bones;actual.erase("bones");var wanted:=row.duplicate(true);wanted.erase("bones")
  if _canon(actual)!=_canon(wanted):return false
  for i in bones.size():

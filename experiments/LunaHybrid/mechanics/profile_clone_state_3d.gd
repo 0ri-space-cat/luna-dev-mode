@@ -105,7 +105,7 @@ static func restore_staging(game:Node,data:Dictionary)->bool:
 # a subject. Portable staging and immutable timeline validate separately.
 static func apply_row(b:Node3D,r:Dictionary):
  b.global_position=vec(r.position);b.velocity=vec(r.velocity);b._write_size(float(r.size))
- b.size_goal=float(r.goal);b.size_velocity=float(r.spring);b.girl.rotation.y=float(r.yaw);b.phase=float(r.phase);b.amount=float(r.amount);b.age=float(r.age);b.ai_enabled=r.ai;b.region=r.region;b.rng.state=r.rng.to_int();b.turn_time=float(r.turn_time);b.action=r.action;b.portal_origin=r.portal_origin;b.portal_flee_goal=vec(r.portal_flee_goal);b.roaming_goal=vec(r.roaming_goal);b.local_history_epoch=int(r.epoch)
+ b.size_goal=float(r.goal);b.size_velocity=float(r.spring);b.girl.rotation.y=float(r.yaw);b.phase=float(r.phase);b.amount=float(r.amount);b.age=float(r.age);b.first=r.first;b.curious=r.curious;b.linger=float(r.linger);b.ai_enabled=r.ai;b.region=r.region;b.rng.state=r.rng.to_int();b.turn_time=float(r.turn_time);b.action=r.action;b.portal_origin=r.portal_origin;b.portal_flee_goal=vec(r.portal_flee_goal);b.roaming_goal=vec(r.roaming_goal);b.local_history_epoch=int(r.epoch)
  b.speed=float(r.speed);b.gravity_scale_value=float(r.gravity);b.birth_exit=vec(r.birth_exit);b.visual_color=Color.html(r.color);b.color_strength=float(r.strength)
  var mat:ShaderMaterial=b.girl.rig.get_node("body").material_override
  mat.set_shader_parameter("fabric_tint",b.visual_color);mat.set_shader_parameter("recolor_strength",b.color_strength)

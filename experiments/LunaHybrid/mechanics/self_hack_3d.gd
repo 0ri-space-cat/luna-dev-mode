@@ -15,6 +15,9 @@ var reset_id:=0
 var release_owned:=false
 func setup(owner:Node):
 	game=owner;process_mode=Node.PROCESS_MODE_ALWAYS
+	rebind_native()
+func rebind_native():
+	cancel();envelopes.clear()
 	# Mesh vertices are in skeleton rest space. Group weighted vertices by
 	# bind and use posed per-bind bounds, a conservative projection of the
 	# skinned silhouette. Only the original built meshes, not held tools.
