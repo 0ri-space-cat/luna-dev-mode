@@ -1,0 +1,149 @@
+# Private Luna body-control foundation (not enabled in shipping game)
+
+Source: original F6 `ecd0804dca77ab19a62f20956402f5c14111374c`.
+Meadows authority: `game/scripts/meadows/meadow_duplication_lake.gd`
+177–206, 654–698, 240–260 and `game/tests/test_meadows_duplication_lake.gd`
+49–55, 144–190, 239–270. Shared input comes from `entity_fixture.gd:
+apply_player_input()`, and Meadows `stroll_interface.gd` distributes the
+same movement and a single jump edge to eligible physical bodies.
+Adventure camera focus is a distinct implementation; do not substitute
+camera FOLLOW selection for actual Meadows control.
+
+## Original behavior
+- First physical Lake copy autonomous, control source NONE. Ordinary
+  developer living-body editor sets autonomy false + CONTROL_SOURCE PLAYER.
+  Later copies inherit deliberately controlled source status, not inventory
+  contents, unique tokens, scripted state or attachments.
+- E switches to the nearby pre-authorized body, targeted if pointed. Other
+  controlled bodies release control; clones return to autonomy. Shift+E
+  retains all previously controlled real bodies; same region and distance
+  guards. Home recovers original without moving it.
+- Active body is actual actor/caster/observer. Before changing body the old
+  hand must leave the genuine retained wand on valid dry support; no
+  teleportation or replication. Inventory is one shared set. Cancel
+  pointer/windup, reset actor-relative portal/history traces, update
+  observer and camera. Body's ID, model, position and physics stay real.
+- All controlled bodies receive same movement/jump; attachment state and
+  gravity/time grouping remain physical. Nearby controlled group crosses
+  valid gate with actual attached cargo: no partial travel or fake carrier.
+- Portable/profile uses selected identity + all independent control rows;
+  rewind preserves canonical original and selected binding, no duplicate
+  body, no RID in disk state.
+
+## This branch's actual private foundation
+- `luna_control_registry_3d.gd`: immutable original body reference,
+  clone ID lookup checks actual registry/parent, separate logical control
+  membership from active actor. Pure selection preflight produces the
+  planned control states and wand-drop requirement; it deliberately does
+  **not** mutate actor/camera or inventory. Validates identity-keyed
+  logical snapshot schema but does not integrate into disk/history.
+- Real `LunaClone` CharacterBody3D retains existing independent collider,
+  rig, size, palette, native portal/ground/wet/knockdown route. Adds
+  dormant CONTROL_SOURCE and actual shared-input movement, jump edge,
+  sprint easing, native friction/portal inertia and skeletal run/jump
+  pose. Its ordinary autonomous path is unchanged by default.
+- Shared input sample comes from real existing world input tick before
+  actor-local root/knockdown gate (global modal/absence/phantom guards);
+  existing Lake tick supplies it only when foundation deliberately
+  installed. No normal scene initializes foundation, no player-facing
+  editor/camera/selection route, no profile or main-branch change.
+
+## Required atomic vertical slice before activation
+1. Canonical original versus active body binding. Primary original is
+   currently a plain CharacterBody3D whose movement fields (collider,
+   model, size, spring, gait, magnetic/window slide, portal momentum,
+   eye/rig leases, pose, jump, region) live on Meadow. Clones have their
+   own advance path. Convert/encapsulate per-body state and route active
+   gameplay through selected binding while canonical LUNA remains
+   original. Avoid double stepping active clone or aliasing logical ID.
+2. Actual tool lease: `artifact_custody_3d.gd:floor_anchor/commit_ground`
+   validates and drops real retained wand at old body's dry support;
+   `playtest_mechanics:_retire_held/_ensure_held` parks and re-equips same
+   mesh, but must bind active rig. Rebuild self-hack skin envelopes on
+   active rig, release old gesture, revalidate all actor-bound tool,
+   alchemy/closed eyes, portal/door, camera, pocket, ride and hand-carry
+   handles. Reject invalid switch without any partial mutation. F6
+   allows only valid nearby eligible targets and no attached switch;
+   preserve UI gesture priority, E/Shift+E/Home and target selection.
+3. Portal `step_player/player_transit` is active singleton,
+   `step_clone/other_routes` passive bodies. Route by actual identity,
+   preserve passive original and active clone, actor-specific crossing
+   and group-gate clearance with attached cargo. Current `lake.travel`
+   resets only world.player; needs group placement plan before mutation.
+4. Save/rewind: current `world_history_3d.gd` serializes literal LUNA
+   from world.player and clone rows independently; strict
+   `profile_clone_state_3d.gd` rows contain 26 fields, layer4/mask15, no
+   control source. `world_restore_3d.gd`, `temporal_clones_3d.gd` and
+   shell profile checkpoint must serialize canonical original and active
+   ID separately, add control fields with legacy defaults (original
+   PLAYER, clones NONE), validate registry and selected body, preserve
+   rollback and witnesses. Never serialize active clone as original or
+   duplicate rows. Until atomic implementation, foundation must never
+   be installed in normal gameplay or used with profile/rewind.
+5. Controlled copy inheritance, active body-specific life/recovery and
+   all native E/Shift+E/Home, shared 3-body input/jump, real wand drop/
+   pickup, group gate, portal, profile save/restore and rewind proofs
+   direct/shell 30/60 before any product activation.
+
+### Additional exact body-state distinction
+Original F6 Meadows `stroll_interface.gd:3889` exposes
+`[actor.get_parameter("health"), mana, stamina]`: body-specific health
+with shared Mana/Stamina. Current native clone has no independent life
+or health record. The selected-body binding must preserve original life,
+clone life, recovery and health mutation, not give one global health
+pool to distinct bodies. Clone-specific held-eyes state and self-hack
+skin bound cache must follow the actual physical model.
+
+## Verified private foundation results
+Code candidate d79b8f6b9bc875ebe9124b44575806c233617e31, tree
+c480d4c2d2a7abdfd95c8dd06a4d603a35de87a0. Exact native 30/60 both
+direct and actual shell proof ab2cc57c6a83cf9bffb3a78dcd3c236f09a73e58,
+run 53221625480, four successful jobs:
+- 60 Hz: actual held D movement in metres original/clone1/clone2
+  [0.804189682, 0.804189682, 0.804147720]; actual Space vertical rise
+  all three 0.491998702 m.
+- 30 Hz: actual held D movement [0.825544357, 0.825544357, 0.825567245];
+  actual Space vertical rise all three 0.533665270 m.
+- All three bodies came from ordinary native Lake water birth route,
+  remained distinct actual CharacterBody3D collision/model identities,
+  jumped and landed; revoking one clone leaves its actual body stationary,
+  STOP prevents passive controlled actor movement. Default shipping
+  scene had no installed foundation. Invalid control assignment,
+  forged control snapshot and read-only solo/dual preflight validated.
+- Direct and shell measurements identical at each rate; no script or
+  shader errors. These are native headless physical gameplay tests,
+  not proof of actual selected actor switch, tool drop, profile or
+  group gate. Those are explicitly not implemented.
+
+- Native graphical actual 30 shell proof
+  7a5e8292ed71e72302ac970ead2e6a6685fbd028 run 53221673972 success,
+  artifact 18434082254. Three actual full-size shell screenshots reviewed:
+  distinct Lunas at Lake shore, synchronized native walking and jump,
+  unchanged approved art and separate silhouettes.
+- Dormant default regression proof 9285edc3073e5199f4b7ddf1d30e5604bf4462e0,
+  run 53221915881, all four 30/60 direct/shell jobs successful. Each
+  executed actual portable Lake clone profile, interrupted portal clone
+  profile (provenance/serial/forged-checksum fallback), actual actor
+  portal local/ratio/cross-screen/clearance, immutable portal history
+  topology/cross-region/rollback/transit guard. No script errors.
+  This confirms default behavior remains intact while foundation is
+  disabled, not that control states can yet be persisted.
+
+## Dormant body-local state extraction (candidate, verification pending)
+
+The original scene still owns its canonical CharacterBody3D, model and
+collider. It now registers a `LunaBodyRuntime3D` with weak native
+identity references, and each actual copy owns a separate instance.
+Body-local walking gait, sprint/air, size spring, floor-history markers,
+slide leases, speed/gravity, and life values use the same backing type.
+The established Meadow and Playtest field names remain compatibility
+accessors to the **canonical** state. Clone movement accessors point to
+their own state. The original and clones retain distinct physical nodes,
+real motion and approved art; there is no control activation, no profile
+schema change, and no selected-actor reassignment in this milestone.
+
+The shared control native check now also verifies distinct runtime
+instances and model/collider ownership, canonical life API and distinct
+life/speed fields, and separate physical window-slide leases. This is
+structural groundwork, not a claim that clone damage/respawn, self-hack,
+tool transfer, group crossing or active-selected save/rewind exists.

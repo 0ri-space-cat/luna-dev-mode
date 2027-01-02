@@ -18,6 +18,8 @@ var meadow:Node3D
 var cave:Node3D
 var inside:=false
 var clones:Dictionary={}
+# Inactive control foundation, installed only in native QA.
+var control_foundation:RefCounted
 var serial:=0
 var portal_serial:=0
 var fauna_count:=0
@@ -234,7 +236,8 @@ func tick(real_dt:float,pace:=1.):
 		# at its source until a checked drop. Its own AI and physics tick
 		# cannot move it out from under the preview.
 		if world.gameplay.direct_hack.dragging_subject(b):continue
-		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace,not world.player_outside)
+		var shared:Dictionary=control_foundation.frame_for(b) if control_foundation!=null else {}
+		b.advance(real_dt,world.player,Lake.ground_point(Lake.GATE),Stage.ground_point(MEADOW_RETURN),pace,not world.player_outside,shared)
 		if births.has(id) and not cave.in_water(b.position):births.erase(id)
 	# Physical fauna move out of their birthing water before they may copy.
 	for id in births.keys():
