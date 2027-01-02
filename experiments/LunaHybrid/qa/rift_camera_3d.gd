@@ -105,10 +105,27 @@ func _test():
  assert(r.carried and native(r)==identity and not r.body.visible and r.body.global_transform.is_equal_approx(body_pose) and r.model.get_parent()==w.girl.rig)
  var initial_remaining:float=rift.state.remaining
  await begin_dip();assert(rift.infections==1 and float(rift.state.remaining)<initial_remaining);await end_dip()
+ tap(KEY_SPACE);await frames(3);assert(not w.player.is_on_floor() and not rift._visible_source())
+ for i in hz*4:
+  if w.player.is_on_floor():break
+  await frames(1)
+ assert(w.player.is_on_floor())
+ key(KEY_V,true);await frames(3);assert(not g.eyes_open())
+ var initial_pulse:int=rift.state.pulse
+ for i in hz*7:
+  if int(rift.state.pulse)>initial_pulse:break
+  await frames(1)
+ assert(rift.actions==0 and not rift.state.has("sequence"))
+ key(KEY_V,false);await frames(3);assert(g.eyes_open())
  await wait_action(0)
  assert(g.camera_runtime.mode=="LOCKED" and rift.state.sequence.step==1)
  assert(float(rift.state.delay)>=.82-1./hz and float(rift.state.delay)<=1.08+1./hz)
  await shot("03-original-corrupted-camera-lock")
+ tap(KEY_SPACE);await frames(3);assert(not w.player.is_on_floor() and rift._visible_source())
+ for i in hz*4:
+  if w.player.is_on_floor():break
+  await frames(1)
+ assert(w.player.is_on_floor())
  # A real opened ring is a transient busy emitter, not a lost source. F6
  # consumes one pacing RNG draw and then retries .22s, preserving phase.
  await open_ring();assert(gameplay_debug()[0] and rift._scene_available() and not rift._visible_source())
@@ -120,23 +137,35 @@ func _test():
  assert(int(rift.state.seed)==(retry_seed*48271)%2147483647 and absf(float(rift.state.delay)-.22)<.055)
  await close_menus();await wait_action(retry_actions)
  assert(g.camera_runtime.mode=="FOLLOW" and int(rift.state.sequence.step)==retry_step+1)
+ key(KEY_V,true);await frames(3);assert(not g.eyes_open() and rift._visible_source())
+ await wait_action(rift.actions);assert(g.camera_runtime.mode=="LOCKED")
+ key(KEY_V,false);await frames(3)
+ tap(KEY_I);await frames(3);assert(ui.hud.bag_open)
+ click(ui.hud.slot_visual_rect(1).get_center());await frames(3);assert(g.pockets.selected() and g.active_tool=="camera")
+ assert(not rift._visible_source()) # actual open bag blocks held emitter
+ tap(KEY_I);await frames(3);assert(not ui.hud.bag_open and not g.pockets.selected())
+ # Native bag closes the selected slot by design; check the original closed-bag
+ # selected pocket contract via its existing validated selection API.
+ assert(g.pockets.select_slot(1) and g.pockets.selected() and rift._visible_source())
+ await wait_action(rift.actions);assert(g.camera_runtime.mode=="FOLLOW")
+ click(ui.hud.tool_center());await frames(3);assert(not g.pockets.selected())
  await wait_action(rift.actions);assert(g.camera_runtime.mode=="LOCKED")
  var locked:=await checkpoint()
  # A raw caller cannot fabricate a prior source or extend its lease.
- var forged:Dictionary=locked.state.core.duplicate(true);forged.rift_camera.remaining=60.
+ var forged:Dictionary=locked.state.core.duplicate(true);forged.rift_tools.states.camera.remaining=60.
  assert(not g.world_history.restore_core.restore(forged,false,true) and g.world_history.restore_core.last_rejection=="rift_camera_witness")
  var profile:=Profile.new();var payload:=profile.capture(g)
  assert(not payload.is_empty(),profile.last_rejection)
- assert(payload.core.rift_camera.rift=="MEADOW_PLAYTEST_RIFT")
+ assert(payload.core.rift_tools.states.camera.rift=="MEADOW_PLAYTEST_RIFT")
  path="user://luna_hybrid_profile_qa_camera_rift_%d_%s.json"%[hz,"shell" if is_instance_valid(host) else "direct"]
  for suffix in ["",".tmp",".bak"]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path+suffix))
  builder=StageBuilder.new();root.add_child(builder);builder.staging_restored.connect(observe_stage)
  var store:=Store.new();assert(await builder.validate_and_save(g,store,path),builder.last_rejection)
  var disk:Dictionary=store.read(Profile.valid_payload,path);assert(not disk.is_empty() and Profile.valid_payload(disk))
- assert(staged.isolated and staged.carried and staged.body!=identity[0] and staged.model!=identity[1] and RiftProfile.same(staged.state,disk.core.rift_camera))
- var reread:Dictionary=await builder.validate_disk(g,store,path);assert(not reread.is_empty() and RiftProfile.same(staged.state,disk.core.rift_camera),builder.last_rejection)
- var bad:=disk.duplicate(true);bad.core.rift_camera.rift="FAKE";assert(not Profile.valid_payload(bad))
- bad=disk.duplicate(true);bad.core.rift_camera.remaining=61.;assert(not Profile.valid_payload(bad))
+ assert(staged.isolated and staged.carried and staged.body!=identity[0] and staged.model!=identity[1] and RiftProfile.same(staged.state,disk.core.rift_tools.states.camera))
+ var reread:Dictionary=await builder.validate_disk(g,store,path);assert(not reread.is_empty() and RiftProfile.same(staged.state,disk.core.rift_tools.states.camera),builder.last_rejection)
+ var bad:=disk.duplicate(true);bad.core.rift_tools.states.camera.rift="FAKE";assert(not Profile.valid_payload(bad))
+ bad=disk.duplicate(true);bad.core.rift_tools.states.camera.remaining=61.;assert(not Profile.valid_payload(bad))
  bad=disk.duplicate(true);bad.core.artifacts.erase("camera");assert(not Profile.valid_payload(bad))
  var history:Node=g.world_history;var old:RefCounted=history.restore_core
  var fault:=FaultCore.new();fault.setup(history);history.restore_core=fault
@@ -157,8 +186,8 @@ func _test():
   await frames(1)
  assert(w.player.is_on_floor())
  var sequence_start:int=rift.actions;await wait_action(sequence_start)
- var active_history:=await checkpoint();assert(active_history.state.core.has("rift_camera"))
- var active_native:Dictionary=active_history.state.core.rift_camera
+ var active_history:=await checkpoint();assert(active_history.state.core.has("rift_tools"))
+ var active_native:Dictionary=active_history.state.core.rift_tools.states.camera
  while rift.actions<sequence_start+4:
   var old_action:int=rift.actions;var predicted:float=rift.state.delay;var t:float=g.world_clock.world_seconds
   await wait_action(old_action)

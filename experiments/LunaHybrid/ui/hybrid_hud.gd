@@ -327,11 +327,11 @@ func show_remote_spawner(entries: Array[Dictionary]) -> void:
 
 func close_remote() -> void:
 	if is_instance_valid(remote): remote.hide()
-func is_modal_open() -> bool:
+func is_modal_open(ignore_wheel:=false) -> bool:
 	var mechanics:Node=get_parent().gameplay
 	if is_instance_valid(mechanics) and is_instance_valid(mechanics.alchemy) and mechanics.alchemy.active():return true
 	if is_instance_valid(tamagotchi_panel) and tamagotchi_panel.visible:return true
-	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or (is_instance_valid(scanner_panel) and scanner_panel.visible) or (is_instance_valid(stamp_panel) and stamp_panel.visible) or (is_instance_valid(ori_catalog) and ori_catalog.visible) or (is_instance_valid(notebook_panel) and notebook_panel.visible) or hud.map_large or hud.wheel_open or hud.catalog_open)
+	return is_instance_valid(hud) and (editor.visible or remote.visible or pause_menu.visible or bestiary.visible or (is_instance_valid(scanner_panel) and scanner_panel.visible) or (is_instance_valid(stamp_panel) and stamp_panel.visible) or (is_instance_valid(ori_catalog) and ori_catalog.visible) or (is_instance_valid(notebook_panel) and notebook_panel.visible) or hud.map_large or (hud.wheel_open and not ignore_wheel) or hud.catalog_open)
 func is_pointer_over_ui(point: Vector2) -> bool:
 	if not is_instance_valid(hud): return false
 	var mechanics:Node=get_parent().gameplay
