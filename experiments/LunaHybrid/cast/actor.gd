@@ -52,3 +52,10 @@ func pose(phase:float,amount:float,time:float,run:=0.,air:=0.,rising:=0.,feet:Di
 			var suffix:="L" if s<0 else "R"
 			rot("Shoulder"+suffix,0.,s*.052*sin(time*1.9+.3))
 			rot("Elbow"+suffix,0.)
+
+func _update_lids():
+	if not joints.has("Eyes"):
+		super()
+		return
+	var close:=maxf(maxf(nap_eye_amount,held_eye_amount),natural_lid_index/5.)
+	rig.set_bone_pose_scale(joints.Eyes,Vector3(1.,lerpf(1.,.11,close),1.))

@@ -8,6 +8,7 @@ func test():
 	root.add_child(scene)
 	scene.set_process(false)
 	var seen:={}
+	var video:=OS.get_environment("CAST_MOVIE")=="1" and DisplayServer.get_name()!="headless"
 	for j in Studio.GROUPS.size():
 		scene.present(j)
 		for a in scene.models:
@@ -28,5 +29,51 @@ func test():
 			var im:=root.get_texture().get_image()
 			assert(im.get_size()==Vector2i(1280,720))
 			assert(im.save_png(out.path_join(Studio.LABELS[j]+"-"+view+".png"))==OK)
+		if video:
+			for i in 96:
+				var yaw:=TAU*smoothstep(.03,1.,i/95.)
+				scene.show_pose(yaw,i/24.,j!=4)
+				await process_frame
+				await RenderingServer.frame_post_draw
+				var frame:=root.get_texture().get_image()
+				assert(frame.save_jpg(out.path_join("frame-%04d.jpg"%(j*96+i)),.96)==OK)
+	assert(seen.size()==15)
+	scene.free()
+	if OS.get_environment("CAST_MEADOW")=="1":await in_meadow(out)
 	print("PASS cast ",seen.keys())
 	quit()
+
+# Place visual actors on the real stage in QA only. No NPC bodies or save writes.
+func in_meadow(out:String):
+	var host=load("res://shell/session_3d.tscn").instantiate()
+	host.preferences_path="user://cast_qa.cfg"
+	root.add_child(host)
+	current_scene=host
+	for i in 12:await physics_frame
+	var world=host.world
+	var visitors:=[]
+	for j in [2,3,1,4,0]:
+		for v in visitors:v.free()
+		visitors.clear()
+		var ids:Array=Studio.GROUPS[j] if j!=0 else ["chibi"]
+		for i in ids.size():
+			var a=Studio.Actor.new()
+			a.character=ids[i]
+			world.add_child(a)
+			a.scale=world.girl.scale
+			var x:float=660.+(i-(ids.size()-1)*.5)*101.
+			var p:=Vector2(x,342.+10.*cos(i*2.))
+			if j==0:p=Vector2(723,504)
+			if j==4:p=Vector2(561.+i*211,371.)
+			var floor_pos:Vector3=world.gameplay.floor_point(world.Stage.ground_point(p))
+			assert(floor_pos.is_finite(),str(p))
+			a.global_position=floor_pos
+			a.rotation.y=.18-.16*i
+			a.pose(.24,0.,.26*i)
+			visitors.append(a)
+		for i in 3:await process_frame
+		if DisplayServer.get_name()=="headless":continue
+		await RenderingServer.frame_post_draw
+		var im:=root.get_texture().get_image()
+		assert(im.save_png(out.path_join("meadow-"+Studio.LABELS[j]+".png"))==OK)
+	print("PASS cast on meadow")

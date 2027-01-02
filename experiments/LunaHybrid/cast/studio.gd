@@ -36,7 +36,8 @@ func present(index:int):
 func show_pose(yaw:float,t:float,moving:bool):
 	for actor in models:
 		actor.rotation.y=yaw
-		actor.pose(fposmod(t,1.),float(moving),t)
+		var local_t:float=t+.21*models.find(actor)
+		actor.pose(fposmod(t,1.),float(moving),local_t)
 
 func _process(dt):
 	clock+=dt
@@ -49,3 +50,6 @@ func _unhandled_key_input(event):
 			KEY_DOWN:present(group+1)
 			KEY_UP:present(group-1)
 			KEY_SPACE:walking=not walking
+
+func _exit_tree():
+	RenderingServer.set_default_clear_color(ProjectSettings.get_setting("rendering/environment/defaults/default_clear_color"))

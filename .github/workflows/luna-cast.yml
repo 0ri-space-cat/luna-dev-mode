@@ -10,12 +10,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: |
-            experiments/LunaHybrid/cast
-            experiments/LunaHybrid/luna
-            experiments/LunaHybrid/rendering
-            experiments/LunaHybrid/qa
-            experiments/LunaHybrid/assets/ui/cursor
+          sparse-checkout: experiments/LunaHybrid
       - name: Official Godot 4.8 and native renderer
         shell: bash
         run: |
@@ -30,6 +25,8 @@ jobs:
         working-directory: experiments/LunaHybrid
         env:
           CAST_PROOF: ${{ runner.temp }}/cast-proof
+          CAST_MOVIE: "1"
+          CAST_MEADOW: "1"
           LIBGL_ALWAYS_SOFTWARE: 1
         run: |
           mkdir -p "$CAST_PROOF"

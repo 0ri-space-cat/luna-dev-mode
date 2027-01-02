@@ -149,6 +149,7 @@ func face(simple=false,glasses=false,sleeping=false):
 		mirror=s
 		var z:=zface(11,170)
 		if not sleeping:
+			joint="Eyes"
 			if simple:
 				oval(11,169,z,2.2,4.3,1.3,INK,0.,0.)
 			else:
@@ -158,9 +159,11 @@ func face(simple=false,glasses=false,sleeping=false):
 				oval(10.4,170.8,z+2.55,2.5,4.65,1.48,INK,0.,0.)
 				oval(10.4+1.18*s,173,z+3.83,1.39,1.53,.62,WHITE,0.,0.)
 				stroke([[6,175,z+1.4],[10,177,z+1.3],[15,176,z+.4],[17,177,z-.2]],INK,.76)
+				joint="Head"
 				stroke([[7,181,25.4],[11,182,23.7],[15,181,22.1]],dark,.71)
 		else:
 			stroke([[6,169,26.8],[11,167,25.5],[16,168,23.3],[18,169,21.6]],dark,1.06)
+		joint="Head"
 		oval(15,161,zface(15,161),3.7,1.48,1.55,"f29590" if tone!="894e38" else "bf6650",0.,.0)
 		if glasses:
 			loop(11.4,170,29.8,10.1,9.9,INK,1.07)
