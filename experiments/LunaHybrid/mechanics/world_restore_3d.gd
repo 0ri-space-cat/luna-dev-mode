@@ -235,6 +235,8 @@ func _max_fauna_tempo(rows:Dictionary)->float:
 func _has_tempo(rows:Dictionary)->bool:
 	return rows.values().any(func(row):return row.has("tempo"))
 func _quiet(portable_profile:=false)->bool:
+	for actor in g.foxes.values():
+		if is_instance_valid(actor) and actor.nine_lives.busy():return false
 	if (g.world_clock.superposition_active() and not portable_profile) or (is_instance_valid(w.temporal_realm) and w.temporal_realm.busy()):return false
 	if is_instance_valid(g.time_forward) and g.time_forward.active():return false
 	if is_instance_valid(g.luna_nap) and g.luna_nap.active():return false

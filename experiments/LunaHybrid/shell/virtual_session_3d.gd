@@ -68,7 +68,7 @@ func _ready():
 	_layout()
 	# Explicit developer launch switch. A staged profile always follows its own
 	# saved variant and ignores this live launch switch.
-	if not profile_staging and developer_demo and OS.get_cmdline_user_args().has("--meadow-cat"):meadow_cat_enabled=true
+	if not profile_staging and OS.get_cmdline_user_args().has("--meadow-cat"):meadow_cat_enabled=true
 	world=WorldScene.instantiate();world.shell_host=self;world.profile_staging=profile_staging;world.developer_demo=developer_demo;world.meadow_cat_enabled=meadow_cat_enabled;world.process_mode=Node.PROCESS_MODE_PAUSABLE
 	game_viewport.add_child(world)
 	frame_runtime.setup(self)

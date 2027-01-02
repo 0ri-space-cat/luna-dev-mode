@@ -29,6 +29,7 @@ var held:=false
 var hand_carried:=false
 var hand_yaw:=0.
 var mounted:=false
+var nine_lives:=preload("res://mechanics/nine_lives_3d.gd").new()
 var hp:=100
 var comic_nudge_grace:=0.
 var window_brace:=Vector3.ZERO
@@ -346,6 +347,7 @@ func heal_body(value:int)->bool:
 func damage(value:int):
 	if stored or portal_in_transit or not bool(record.get_parameter("alive")):return
 	if value>0:voluntary_nap_remaining=0.
+	if hp>0 and value>=hp and record.has_enabled_ability_instance("NINE_LIVES") and nine_lives.rescue(self):return
 	hp=maxi(0,hp-value)
 	if hp==0:
 		window_knockdown.clear();window_brace=Vector3.ZERO
@@ -356,6 +358,7 @@ func spell_contact(spell:int,axis:Vector3):
 	match spell:
 		0:
 			damage(8)
+			if nine_lives.recovering():return
 			if has_meta("alchemy_ice_active"):set_meta("alchemy_ice_thaw",true);return
 			# A single real thermal status, never two simultaneous fire ticks.
 			if has_meta("alchemy_wet_active"):return
@@ -483,6 +486,7 @@ func _physics_process(real_dt:float):
 		if is_instance_valid(model) and model.has_method("present_aggression"):model.present_aggression(false,"")
 		return
 	var dt:=real_dt*time_pace
+	if nine_lives.busy():nine_lives.tick(self,dt)
 	if life_suspended_remaining>0.:
 		if bool(record.get_parameter("alive")):life_suspended_remaining=0.
 		elif life_suspended_remaining<=dt:resume_suspended_life()
@@ -537,7 +541,8 @@ func _physics_process(real_dt:float):
 		var desired:=Vector3.ZERO
 		var speed:=drive_speed()
 		var angel:Node3D=pursuit.angel_target()
-		if is_instance_valid(angel) and not illusion_goal.is_finite() and not music_goal.is_finite():desired=pursuit.angel_follow(angel,speed)
+		if nine_lives.flee>0. and is_instance_valid(brain):desired=pursuit.pursuit("FLEE",dt,speed*1.6)
+		elif is_instance_valid(angel) and not illusion_goal.is_finite() and not music_goal.is_finite():desired=pursuit.angel_follow(angel,speed)
 		elif (has_meta("alchemy_wet_active") or pursuit.garden_calm()) and (social=="RAGE" or mode in ["CHASE","ATTACK"]):pursuit.clear()
 		elif social in ["CHARM","RAGE"] and not illusion_goal.is_finite() and not music_goal.is_finite():
 			desired=pursuit.alchemy_social(social,dt,speed)

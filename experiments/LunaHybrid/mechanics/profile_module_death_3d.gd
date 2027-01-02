@@ -48,7 +48,14 @@ static func valid(raw:Dictionary,data:Variant)->bool:
   if not row is Dictionary or not row.get("components") is Dictionary:return false
   for component in ["ABILITY_SET","ABILITY_BANK","STAMP_SLOT"]:
    var collection:Variant=row.components.get(component,{})
-   if not collection is Dictionary or not collection.get("instances",{}) is Dictionary or not collection.get("instances",{}).is_empty():return false
- if not raw.get("module_stock") is Dictionary or not raw.module_stock.is_empty() or not raw.get("module_phases") is Dictionary or not raw.module_phases.is_empty():return false
+   if not collection is Dictionary or not collection.get("instances",{}) is Dictionary or not _without_regeneration(collection.get("instances",{})):return false
+ if not raw.get("module_stock") is Dictionary or not _without_regeneration(raw.module_stock) or not raw.get("module_phases") is Dictionary or not raw.module_phases.is_empty():return false
  var stamp:Variant=raw.get("profile_stamp",{"slot":{},"marks":{}})
  return stamp is Dictionary and stamp.get("slot")=={} and stamp.get("marks")=={}
+
+# Only the AXO token was destroyed. The full authored partition is
+# independently verified by the bank on import.
+static func _without_regeneration(modules:Dictionary)->bool:
+ for key in modules:
+  if not key is String or not key.begins_with("NINE_LIVES_") or modules[key]!={"ability_id":"NINE_LIVES","enabled":true,"protected":false}:return false
+ return true

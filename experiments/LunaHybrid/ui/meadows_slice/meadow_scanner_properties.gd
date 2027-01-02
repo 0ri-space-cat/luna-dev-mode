@@ -46,11 +46,13 @@ const ROWS := {
 	"SWIM":["Плавание","Позволяет двигаться и нырять в настоящей толще воды."],
 	"BURROW":["Кроличья нора","Носитель сам уходит под поверхность и появляется в другом месте."],
 	"REGENERATION":["Регенерация","Постепенно восстанавливает здоровье самого носителя."],
+	"NINE_LIVES":["Девять жизней","При смертельном ударе носитель ускользает в облачке и постепенно восстанавливает здоровье."],
 }
 static var _textures := {}
 
 
 static func icon(id: String) -> Texture2D:
+	if id=="NINE_LIVES":return preload("res://assets/meadows_slice/ui/scanner/nine-lives.png")
 	if id=="REGENERATION":
 		return preload("res://assets/meadows_slice/ui/vitals/icons/health.webp")
 	if id=="BURROW":

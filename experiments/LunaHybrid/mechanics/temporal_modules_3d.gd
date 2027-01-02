@@ -38,7 +38,7 @@ static func _native(g:Node,b:RigidBody3D)->Array:
  if not is_instance_valid(b) or not is_instance_valid(b.model) or not is_instance_valid(b.collider) or b.is_queued_for_deletion() or b.model.is_queued_for_deletion() or b.collider.is_queued_for_deletion() or b.get_parent()!=g or b.model.get_parent()!=b or b.collider.get_parent()!=b:return []
  return [str(b.get_instance_id()),str(b.get_rid().get_id()),str(b.model.get_instance_id()),str(b.collider.get_instance_id())]
 static func _set_ok(set:Variant)->bool:
- return set is Dictionary and set.size()==2 and set.get("ids")==[] and set.get("instances") is Dictionary and (set.instances.is_empty() or set.instances==CANONICAL)
+ return set is Dictionary and set.size()==2 and set.get("ids")==[] and set.get("instances") is Dictionary and Components.validate("ABILITY_SET",set).ok
 # Issued only after the actual Catalog's native body registration and
 # authorized selected-token installation both succeeded.
 static func note_catalog_birth(g:Node,b:RigidBody3D,selected:Dictionary):
@@ -61,8 +61,7 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catal
  if trusted:
   if not verifies(raw,witness_value):return {}
  elif canon(target)!=canon(current) or canon(raw.module_stock)!=canon(g.module_bank.stock()) or canon(raw.module_phases)!=canon(g.module_bank.phases):return {}
- if not raw.module_stock.is_empty() and raw.module_stock!=CANONICAL:return {}
- var holder:="BANK" if raw.module_stock==CANONICAL else "";var assignments:Dictionary={};var changes:Dictionary={};var retiring:Dictionary={};var recovering:Dictionary={};var consume_death:=false
+ var holder:="BANK" if raw.module_stock.has(TOKEN) else "";var assignments:Dictionary={};var changes:Dictionary={};var retiring:Dictionary={};var recovering:Dictionary={};var consume_death:=false
  var death:Dictionary={}
  if current[1]=="DESTROYED" and target[1]!="DESTROYED":
   if not trusted or target[0]>=current[0]:return {}
@@ -92,7 +91,7 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catal
   var actual_set:Variant=actual.get("ABILITY_SET",null)
   if desired_set!=null:
    if not _set_ok(desired_set):return {}
-   if desired_set.instances==CANONICAL:
+   if desired_set.instances.has(TOKEN):
     if not holder.is_empty():return {}
     holder=id
   if canon(desired)!=canon(actual):
@@ -102,6 +101,7 @@ static func plan(g:Node,raw:Dictionary,historical:bool,witness_value:Array,catal
    if canon(old_other)!=canon(new_other):return {}
    changes[id]=true
   assignments[id]=desired
+ if not g.module_bank.valid_history_partition(raw.module_stock,assignments,target[1]=="DESTROYED"):return {}
  if target[1]=="DESTROYED" and holder.is_empty():holder="DESTROYED"
  if holder.is_empty() or holder!=target[1]:return {}
  for id:String in g.foxes:

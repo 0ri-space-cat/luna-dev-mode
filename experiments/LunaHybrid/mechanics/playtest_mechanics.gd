@@ -221,11 +221,14 @@ func setup(owner:Node3D):
 		for i in 12:
 			var angle:=PI*.12+TAU*float(i)/12.
 			var point:Vector3=world.start_pos+Vector3(cos(angle),0.,sin(angle))*1.15
-			if is_instance_valid(spawn_fox(point,{},FoxBody.COLOR_ORIGINAL,-1.,"cat")):break
+			var cat:=spawn_fox(point,{},FoxBody.COLOR_ORIGINAL,-1.,"cat")
+			if is_instance_valid(cat):
+				module_bank.seed_authored_cat(cat)
+				break
 	for id:String in foxes:
 		var actual:RigidBody3D=foxes[id]
 		profile_authored_fauna[id]=actual.species
-		if actual.record.get_components().is_empty():profile_authored_ordinary[id]=true
+		if actual.species=="cat" or actual.record.get_components().is_empty():profile_authored_ordinary[id]=true
 func _exit_tree():
 	world_clock.dispose()
 
@@ -625,6 +628,8 @@ func delete_entity(id:String):
 	var b:RigidBody3D=foxes.get(id)
 	if not direct_hack.authority() or not ordinary_hack_reachable(b) or b.hand_carried or b.mounted:return
 	if capsule==b:return
+	# The existing destruction receipt only covers a single AXO Catalog print.
+	if module_bank.has_permanent(b,module_bank.NINE_LIVES):return
 	if pull_target==b:release_pull()
 	# A successful actual editor deletion of an authored identity creates
 	# the only portable deletion witness for that fixed startup actor.

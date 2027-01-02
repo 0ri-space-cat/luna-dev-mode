@@ -176,7 +176,9 @@ func capture(game:Node)->Dictionary:
  var result:Dictionary={"contract":CONTRACT,"core":raw,"technical":game.script_recovery.snapshot(),"camera":camera}
  if not script_contract.state.is_empty():result["scripts"]=script_contract.state
  # Optional world variant; old no-cat profiles never need rewriting.
- if game.world.meadow_cat_enabled:result["authored_cat"]=true
+ if game.world.meadow_cat_enabled:
+  result["authored_cat"]=true
+  raw.profile_nine_lives=game.module_bank.cat_tokens()
  if game.direct_hack.discoveries.values().has(true):result["hack_discoveries"]=game.direct_hack.discoveries.duplicate(true)
  if not valid_payload(result):last_rejection="payload";return {}
  return result
