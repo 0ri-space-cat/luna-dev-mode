@@ -70,6 +70,8 @@ const Scenery=preload("res://world/level_scenery_3d.gd")
 var schematic:Node3D
 var physical_slice:=false
 var curtain:MeshInstance3D
+var curtain_material:StandardMaterial3D
+var curtain_grade:ShaderMaterial
 const UnderlayerArt=preload("res://art/meadow-underlayer-painted-v3-extended.webp")
 const Presentation=preload("res://world/underlayer_presentation_3d.gd")
 var underlayer_plate:MeshInstance3D
@@ -144,6 +146,8 @@ func setup(cam:Camera3D):
 		for body in collision_bodies:
 			if body.get_meta("structure_role","")=="terrace":terrace_faces.append_array(body.get_child(0).shape.get_faces())
 		curtain=StructureSample.curtain_view(self,CEL_ADAPTATION_3,layout.occluders[0])
+		curtain_material=curtain.material_override
+		curtain_grade=ShaderMaterial.new();curtain_grade.shader=preload("res://world/daylight_plate_3d.gdshader");curtain_grade.set_shader_parameter("plate",CEL_ADAPTATION_3)
 		schematic=Scenery.new();add_child(schematic);schematic.setup(self,layout,river_polys)
 	else:_make_collision()
 	_make_wet_contact()
@@ -314,7 +318,9 @@ func _update_art_visibility():
 	if is_instance_valid(alternative_plate):alternative_plate.visible=adapted_art and not underlayer_visible
 	if is_instance_valid(curtain):
 		curtain.visible=not underlayer_visible
-		curtain.material_override.albedo_texture=alternative_material.albedo_texture if adapted_art else SOURCE
+		var texture:Texture2D=alternative_material.albedo_texture if adapted_art else SOURCE
+		curtain_material.albedo_texture=texture
+		curtain_grade.set_shader_parameter("plate",texture)
 
 func set_daylight(night:float,warmth:float,ambient:Color):
 	var v:=Vector3(ambient.r,ambient.g,ambient.b)
@@ -325,6 +331,9 @@ func set_daylight(night:float,warmth:float,ambient:Color):
 	alternative_plate.material_override=alternative_material if daylight and not _local_glow_active else alternative_grade
 	get_node("CameraReserve").material_override=reserve_material if daylight and not _local_glow_active else reserve_grade
 	var materials:Array[ShaderMaterial]=[alternative_grade,reserve_grade,get_node("OriginalMeadow").material_override]
+	if is_instance_valid(curtain):
+		curtain.material_override=curtain_material if daylight and not _local_glow_active else curtain_grade
+		materials.append(curtain_grade)
 	materials.append_array(falls)
 	for mat in materials:
 		mat.set_shader_parameter("daylight_night",night);mat.set_shader_parameter("daylight_warmth",warmth);mat.set_shader_parameter("daylight_ambient",v)
@@ -335,5 +344,9 @@ func set_local_glow(values:PackedVector4Array,count:int):
 	_local_glow_values=values.duplicate();_local_glow_active=count>0
 	alternative_plate.material_override=alternative_material if _full_day and not _local_glow_active else alternative_grade
 	get_node("CameraReserve").material_override=reserve_material if _full_day and not _local_glow_active else reserve_grade
-	for mat:ShaderMaterial in [alternative_grade,reserve_grade,get_node("OriginalMeadow").material_override]:
+	var materials:Array[ShaderMaterial]=[alternative_grade,reserve_grade,get_node("OriginalMeadow").material_override]
+	if is_instance_valid(curtain):
+		curtain.material_override=curtain_material if _full_day and not _local_glow_active else curtain_grade
+		materials.append(curtain_grade)
+	for mat:ShaderMaterial in materials:
 		mat.set_shader_parameter("local_glow_count",count);mat.set_shader_parameter("local_glow_sources",values)

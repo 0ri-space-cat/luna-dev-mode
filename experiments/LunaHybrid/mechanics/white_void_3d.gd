@@ -145,7 +145,9 @@ func tick(dt:float):
  if w.window_slide.knockdown.active():w.girl.present_knockdown(w.window_slide.knockdown)
  update_camera()
  # Same approved shadow adapter with only Luna's real native floor receiver.
- if is_instance_valid(w.contact_shadow_renderer):w.contact_shadow_renderer._cast("luna",w.player.global_position,Vector2(.31,.24)*w.physical_size,w.contact_shadows_enabled)
+ if is_instance_valid(w.contact_shadow_renderer):
+  if w.contact_shadow_renderer.physical_profile>0:w.contact_shadow_renderer.update()
+  else:w.contact_shadow_renderer._cast("luna",w.player.global_position,Vector2(.31,.24)*w.physical_size,w.contact_shadows_enabled)
 func route(event:InputEvent)->bool:
  if not active:return false
  if g.hud.pause_menu.visible:return false

@@ -13,7 +13,9 @@ func test():
   w=Meadow.instantiate();w.meadow_cat_enabled=true;root.add_child(w);current_scene=w
  await frames(hz/2)
  g=w.gameplay
- assert(w.contact_shadows_enabled,"04 must appear on startup, not enabled by QA")
+ assert(w.contact_shadows_enabled and w.contact_shadow_renderer.physical_profile==4,"approved dynamic shadows are on at startup")
+ # Retain exact original 04 as the explicitly selected comparator.
+ w.contact_shadow_renderer.set_physical_profile(0);await frames(3)
  var origin:Vector3=Stage.ground_point(Vector2(640,455))
  var fox:RigidBody3D
  var positions:Dictionary={"fox":Vector3(-1.05,0,.3),"turtle":Vector3(1.,0,.35),"axolotl":Vector3(-1.55,0,-1.15),"cat":Vector3(1.7,0,-.8)}
@@ -123,5 +125,5 @@ func test():
  await screenshot("11-04-underlayer-unchanged")
  w.stage.set_underlayer(false);await frames(3)
  g.foxes.erase(fox.entity_id);fox.queue_free();await frames(3);assert(not renderer.entries.has(fox_key))
- print("PASS APPROVED CONTACT SHADOW 04: startup default, actual fox and Luna jumps fade fully at apex and return, resized fauna, clone, held/stored/despawn, normal lake/dry/water/underlayer, fps=",hz," shell=",is_instance_valid(host))
+ print("PASS LEGACY CONTACT SHADOW 04 comparator: dynamic startup default retained, actual fox and Luna jumps fade fully at apex and return, resized fauna, clone, held/stored/despawn, normal lake/dry/water/underlayer, fps=",hz," shell=",is_instance_valid(host))
  quit()

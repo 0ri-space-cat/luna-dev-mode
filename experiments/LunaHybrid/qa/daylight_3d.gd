@@ -24,6 +24,10 @@ func phase(minute:float,title:String):
 	assert(is_equal_approx(w.daylight.night_mix,s.night) and is_equal_approx(w.daylight.warmth,s.warmth))
 	assert(shade(w.girl.rig.get_node("body").material_override).is_equal_approx(v))
 	assert(shade(w.lake.meadow.alternative_grade).is_equal_approx(v))
+	if is_instance_valid(w.lake.meadow.curtain):
+		var m:ShaderMaterial=w.lake.meadow.curtain_grade
+		assert(shade(m).is_equal_approx(v) and is_equal_approx(m.get_shader_parameter("daylight_night"),s.night) and is_equal_approx(m.get_shader_parameter("daylight_warmth"),s.warmth))
+		assert(m.get_shader_parameter("plate")==w.lake.meadow.curtain_material.albedo_texture)
 	for m:ShaderMaterial in w.lake.meadow.falls:assert(is_equal_approx(m.get_shader_parameter("daylight_night"),s.night) and shade(m).is_equal_approx(v))
 	await shot(title)
 func _test():
@@ -32,6 +36,7 @@ func _test():
 	for b in g.foxes.values():b.apply_changes({"ai_enabled":false})
 	await frames(12)
 	assert(w.daylight.ambient==Color.WHITE and w.stage.alternative_plate.material_override==w.stage.alternative_material)
+	if is_instance_valid(w.stage.curtain):assert(w.stage.curtain.material_override==w.stage.curtain_material)
 	assert(shade(w.girl.rig.get_node("body").material_override)==Vector3.ONE)
 	await shot("01-day")
 	var texture:Texture2D=w.stage.alternative_material.albedo_texture
