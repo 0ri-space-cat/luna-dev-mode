@@ -1338,7 +1338,7 @@ func portal_e_context(screen:Vector2)->Dictionary:
 	var visible:bool=screen.is_finite() and world.get_viewport().get_visible_rect().has_point(screen)
 	if visible and hud.hud.hit(screen)=="WAND_SLOT":return {"kind":"CLEAR"}
 	if portals.player_transit.active():return {"kind":"BLOCK"}
-	var pointed:=visible and not hud.is_pointer_over_ui(screen)
+	var pointed:bool=visible and not hud.is_pointer_over_ui(screen)
 	if is_instance_valid(door_runtime) and door_runtime._valid():
 		# Explicitly pointed, physically reachable door beats an incidental
 		# nearest endpoint. No artificial proximity or new traversal route.

@@ -44,6 +44,7 @@ func test():
  var before:int=pair.shot_serial
  motion(Vector2(70.,80.));await frames(2);assert(ui.hud.hit(Vector2(70.,80.))!="WAND_SLOT");tap(KEY_E);await frames(3)
  assert(pair.pair_ready() and pair.shot_serial==before,"non-slot HUD E cannot clear or fire")
+ var rail:Vector2=ui.hud.portal_size_rect().get_center();assert(ui.hud.hit(rail)!="WAND_SLOT");motion(rail);tap(KEY_E);await frames(3);assert(pair.pair_ready() and pair.shot_serial==before)
  var blind_target:=_legal(1)
  key(KEY_V,true);await frames(hz);assert(not g.eyes_open())
  motion(blind_target);tap(KEY_E);tap(KEY_Q);await frames(3)
@@ -75,6 +76,8 @@ func test():
  # orange shot. An explicit projected threshold still travels normally.
  await _ground(_portal_anchor(Stage.ground_point(Vector2(1110.,345.))))
  assert(w.lake.near_gate() and w.stage.source_point(w.player.global_position).distance_to(w.stage.source_point(w.lake.gate_point()))>18.)
+ await _key_shot(_legal(1),1,KEY_E);assert(not w.lake.inside)
+ before=pair.shot_serial;motion(_slot());tap(KEY_E);await frames(3);assert(not w.lake.inside and pair.pair_mask()==0 and pair.shot_serial==before)
  await _key_shot(_legal(1),1,KEY_E);assert(not w.lake.inside)
  before=pair.shot_serial;var gate_screen:=_gate_aim()
  motion(gate_screen);tap(KEY_E);await frames(hz/2)
