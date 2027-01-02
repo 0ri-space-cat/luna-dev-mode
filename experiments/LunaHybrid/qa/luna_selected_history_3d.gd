@@ -155,7 +155,17 @@ func run():
  # tool custody, without materializing another original.
  key(KEY_HOME,true);key(KEY_HOME,false);await frames(3)
  assert(w.player==original and original.get_rid()==rid0)
+ # This test is intentionally the surviving-instance case. The first
+ # clone naturally has only a 1.25s autonomous linger; the dedicated
+ # retirement proof covers actual unobserved disappearance/reallocation.
+ # Keep its authored linger untouched; place this test actor far enough
+ # along the real dry shore that its autonomous run cannot reach the
+ # gate in the two-second observation window.
+ var safe_shore:=Lake.ground_point(Vector2(1020,680))
+ assert(w.stage.is_walkable(safe_shore) and not w.stage.in_water(safe_shore))
+ a.global_position=safe_shore+Vector3.UP*.08;a.velocity=Vector3.ZERO
  await frames(hz*2)
+ assert(is_instance_valid(a) and w.lake.clones.get(a.entity_id)==a)
  var choice:Dictionary=after.duplicate(true);choice.state={"forged":"ignored"}
  assert(history.restore_checkpoint(choice),history.last_restore_rejection)
  assert(w.player==a and w.canonical_luna==original and registry.active_id==a.entity_id and w.girl==a.girl and g.health==62. and original_state.health==91.)
