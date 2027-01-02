@@ -52,7 +52,7 @@ var spell:=Magic.EARTH
 var mana:=100.
 var _unbound_luna_state:=preload("res://mechanics/luna_body_runtime_3d.gd").new()
 func _luna_body_state()->RefCounted:
-	return world.canonical_luna_state if is_instance_valid(world) else _unbound_luna_state
+	return world.active_luna_state() if is_instance_valid(world) else _unbound_luna_state
 var health:float:
 	get:return _luna_body_state().health
 	set(value):_luna_body_state().health=value

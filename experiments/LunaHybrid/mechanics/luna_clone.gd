@@ -86,6 +86,8 @@ var color_strength:=0.
 func setup(id:String,at:Vector3,exit:Vector3,scale_value:float,palette:Dictionary):
 	entity_id=id;name=id;position=at;birth_exit=exit;body_size=scale_value
 	speed=float(palette.get("speed",1.25));gravity_scale_value=float(palette.get("gravity",1.))
+	body_state.max_health=float(palette.get("max_health",100.));body_state.health=float(palette.get("health",100.))
+	ai_enabled=bool(palette.get("ai",true));control_source=str(palette.get("control_source","NONE")) if not ai_enabled else "NONE"
 	var color:Variant=palette.get("color");visual_color=color if color is Color else Color.WHITE
 	var strength:Variant=palette.get("strength");color_strength=float(strength) if strength!=null else 0.
 	rng.seed=absi(id.hash())

@@ -42,57 +42,57 @@ var contact_shadow_renderer:Node3D
 var fox_shadows:Dictionary={}
 var clock:=0.
 var phase:float:
-	get:return canonical_luna_state.phase
-	set(value):canonical_luna_state.phase=value
+	get:return active_luna_state().phase
+	set(value):active_luna_state().phase=value
 var amount:float:
-	get:return canonical_luna_state.amount
-	set(value):canonical_luna_state.amount=value
+	get:return active_luna_state().amount
+	set(value):active_luna_state().amount=value
 var sprint:float:
-	get:return canonical_luna_state.sprint
-	set(value):canonical_luna_state.sprint=value
+	get:return active_luna_state().sprint
+	set(value):active_luna_state().sprint=value
 var air:float:
-	get:return canonical_luna_state.air
-	set(value):canonical_luna_state.air=value
+	get:return active_luna_state().air
+	set(value):active_luna_state().air=value
 var start_pos:Vector3
 var last_floor:float:
-	get:return canonical_luna_state.last_floor
-	set(value):canonical_luna_state.last_floor=value
+	get:return active_luna_state().last_floor
+	set(value):active_luna_state().last_floor=value
 var last_input:Vector2:
-	get:return canonical_luna_state.last_input
-	set(value):canonical_luna_state.last_input=value
+	get:return active_luna_state().last_input
+	set(value):active_luna_state().last_input=value
 var jump_queued:bool:
-	get:return canonical_luna_state.jump_queued
-	set(value):canonical_luna_state.jump_queued=value
+	get:return active_luna_state().jump_queued
+	set(value):active_luna_state().jump_queued=value
 # A history relocation cannot directly mutate CharacterBody floor cache.
 # Reconcile on the next real native sweep, without inventing contact.
 var history_contact_pending:int:
-	get:return canonical_luna_state.history_contact_pending
-	set(value):canonical_luna_state.history_contact_pending=value
+	get:return active_luna_state().history_contact_pending
+	set(value):active_luna_state().history_contact_pending=value
 var magic_jump_kind:int:
-	get:return canonical_luna_state.magic_jump_kind
-	set(value):canonical_luna_state.magic_jump_kind=value
+	get:return active_luna_state().magic_jump_kind
+	set(value):active_luna_state().magic_jump_kind=value
 var steps:int:
-	get:return canonical_luna_state.steps
-	set(value):canonical_luna_state.steps=value
+	get:return active_luna_state().steps
+	set(value):active_luna_state().steps=value
 var reset_count:=0
 var physical_size:float:
-	get:return canonical_luna_state.physical_size
-	set(value):canonical_luna_state.physical_size=value
+	get:return active_luna_state().physical_size
+	set(value):active_luna_state().physical_size=value
 var portal_flight:float:
-	get:return canonical_luna_state.portal_flight
-	set(value):canonical_luna_state.portal_flight=value
+	get:return active_luna_state().portal_flight
+	set(value):active_luna_state().portal_flight=value
 const BodyWindowSlide=preload("res://mechanics/window_slide_3d.gd")
 const BodyMagneticSlide=preload("res://mechanics/magnetic_slide_3d.gd")
 var window_slide:BodyWindowSlide:
-	get:return canonical_luna_state.window_slide
+	get:return active_luna_state().window_slide
 var magnetic_slide:BodyMagneticSlide:
-	get:return canonical_luna_state.magnetic_slide
+	get:return active_luna_state().magnetic_slide
 var size_goal:float:
-	get:return canonical_luna_state.size_goal
-	set(value):canonical_luna_state.size_goal=value
+	get:return active_luna_state().size_goal
+	set(value):active_luna_state().size_goal=value
 var size_velocity:float:
-	get:return canonical_luna_state.size_velocity
-	set(value):canonical_luna_state.size_velocity=value
+	get:return active_luna_state().size_velocity
+	set(value):active_luna_state().size_velocity=value
 var collider:CollisionShape3D
 var view_ratio:=.86
 var camera_ratio:=.86
@@ -110,7 +110,7 @@ func _refresh_underlayer_actors(dt:float,force:=false):
 	_underlayer_actor_refresh-=dt
 	if not force and not changed and (not enabled or _underlayer_actor_refresh>0.):return
 	_underlayer_actor_active=enabled;_underlayer_actor_refresh=.15
-	UnderlayerActorStyle.apply(girl,enabled)
+	UnderlayerActorStyle.apply(canonical_luna_state.model_for(canonical_luna),enabled)
 	if is_instance_valid(gameplay):
 		for body in gameplay.foxes.values():
 			if is_instance_valid(body):UnderlayerActorStyle.apply(body.model,enabled)
@@ -193,6 +193,19 @@ func _ready():
 	contact_shadow_renderer=preload("res://rendering/contact_shadows_3d.gd").new();add_child(contact_shadow_renderer);contact_shadow_renderer.setup(self)
 	temporal_realm=preload("res://mechanics/temporal_superposition_3d.gd").new();add_child(temporal_realm);temporal_realm.setup(self)
 
+func active_luna_state()->LunaBodyRuntime:
+	if is_instance_valid(player) and player!=canonical_luna and is_instance_valid(lake) and lake.control_foundation!=null and lake.control_foundation.selection_enabled:
+		var state:RefCounted=body_state_for(player)
+		if state!=null:return state as LunaBodyRuntime
+	return canonical_luna_state
+func rebind_private_control(subject:CharacterBody3D)->bool:
+	if not is_instance_valid(lake) or lake.control_foundation==null or not lake.control_foundation.selection_enabled:return false
+	var state:RefCounted=body_state_for(subject)
+	if state==null:return false
+	# The actual native body and its actual rig/capsule switch together.
+	player=subject;girl=state.model_for(subject);collider=state.collider_for(subject)
+	_forward_before=subject.global_position;_forward_region=stage
+	return true
 func body_state_for(subject:CharacterBody3D)->RefCounted:
 	if subject==canonical_luna and canonical_luna_state.owns(subject):return canonical_luna_state
 	if not is_instance_valid(subject) or not is_instance_valid(lake) or not "entity_id" in subject or lake.clones.get(subject.entity_id)!=subject or subject.get_parent()!=self:return null
@@ -235,7 +248,7 @@ func _can_fit_size(value:float)->bool:
 	var q:=PhysicsShapeQueryParameters3D.new()
 	q.shape=candidate
 	q.transform=Transform3D(Basis.IDENTITY,player.global_position+Vector3.UP*(candidate.height*.5+.053))
-	q.collision_mask=1|4|8
+	q.collision_mask=player.collision_mask
 	q.exclude=[player.get_rid()]
 	return player.get_world_3d().direct_space_state.intersect_shape(q,1).is_empty()
 
@@ -567,7 +580,7 @@ func _finish_frame(dt:float):
 	if is_instance_valid(daylight):daylight.present(dt)
 	if is_instance_valid(gameplay):
 		if is_instance_valid(gameplay.time_forward):gameplay.time_forward.finish_tick(dt,_forward_before,_forward_region)
-		gameplay.world_history.observe()
+		if not is_instance_valid(lake) or lake.control_foundation==null or not lake.control_foundation.selection_enabled:gameplay.world_history.observe()
 	_refresh_underlayer_actors(dt)
 	_update_camera(dt)
 

@@ -129,7 +129,7 @@ run 53221625480, four successful jobs:
   This confirms default behavior remains intact while foundation is
   disabled, not that control states can yet be persisted.
 
-## Dormant body-local state extraction (candidate, verification pending)
+## Dormant body-local state extraction (verified: e957d2125ebc23d1e2bb746aa90cd3642a9f1954, run 53226518624 all native 30 shell/60 direct and each three profile/portal checks success)
 
 The original scene still owns its canonical CharacterBody3D, model and
 collider. It now registers a `LunaBodyRuntime3D` with weak native
@@ -147,3 +147,26 @@ instances and model/collider ownership, canonical life API and distinct
 life/speed fields, and separate physical window-slide leases. This is
 structural groundwork, not a claim that clone damage/respawn, self-hack,
 tool transfer, group crossing or active-selected save/rewind exists.
+
+## M2 private local actual selection transaction (not shippable)
+
+Only the isolated native QA explicitly sets `selection_enabled` on an
+otherwise uninstalled control registry. Existing normal scenes still
+never instantiate it. This stage routes the actual selection to the
+native actor/rig/capsule/body-state input and life path, while the
+canonical original remains its own independent physical body and moves
+with passive real input only if it still has control membership. The
+old hand uses the physical custody floor-anchor and retained-item release
+transaction before selected identity is rebound. Self-hack mesh bounds
+are rebuilt on the actual new rig. Local Home returns canonical identity,
+not position. The original Lake copy source remains canonical even
+when a copy is selected; private deliberate clone control/life
+inheritance is initialized on the new actual copy.
+
+This milestone intentionally has no player-facing activation, group
+gate crossing or active-selected save/history. The private local
+selection demonstration requires same-region targets and no open
+portal routes; the old single-body gate reset is not invoked during it.
+These are private safety fences pending the full native group/portal
+and immutable profile/rewind ownership contract, not final game rules.
+Default scene behavior remains unchanged. M2 proof pending.

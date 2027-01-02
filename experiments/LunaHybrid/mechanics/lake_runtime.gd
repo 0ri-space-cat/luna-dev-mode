@@ -74,8 +74,20 @@ func _input(e:InputEvent):
 	if is_instance_valid(world) and is_instance_valid(world.gameplay.camera_runtime) and world.gameplay.camera_runtime.released_luna:return
 	if not is_instance_valid(world) or world.gameplay.modal() or world.gameplay.portals.player_transit.active():return
 	if is_instance_valid(world.gameplay.door_runtime) and world.gameplay.door_runtime.busy():get_viewport().set_input_as_handled();return
-	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode==KEY_E:
+	if e is InputEventKey and e.pressed and not e.echo:
+		if e.physical_keycode==KEY_HOME and control_foundation!=null and control_foundation.selection_enabled:
+			if control_foundation.select_local("LUNA",false,true):get_viewport().set_input_as_handled()
+			return
+		if e.physical_keycode!=KEY_E:return
 		if is_instance_valid(world.gameplay.stamp_runtime) and world.gameplay.stamp_runtime.route_key(e):get_viewport().set_input_as_handled();return
+		if control_foundation!=null and control_foundation.selection_enabled:
+			# Group gate travel is intentionally not exposed in the local
+			# proof milestone. Do not silently run the old single-body reset.
+			if near_gate():get_viewport().set_input_as_handled();return
+			var selected:String=control_foundation.candidate(world.gameplay.mouse_pos)
+			if not selected.is_empty():
+				control_foundation.select_local(selected,e.shift_pressed)
+				get_viewport().set_input_as_handled();return
 		if travel():get_viewport().set_input_as_handled();return
 func clone_spec(b:Node3D)->Dictionary:
 	var params:=Params.new();var fields:Array[Dictionary]=[]
@@ -188,8 +200,12 @@ func _copy_luna(source:Node3D,id:String,size_value:float)->bool:
 	if p.is_empty():return false
 	serial+=1
 	var clone_id:="LUNA_LAKE_COPY" if serial==1 else "LUNA_LAKE_COPY_%d"%serial
-	var mat:ShaderMaterial=(world.girl if id=="LUNA" else source.girl).rig.get_node("body").material_override
-	var props:Dictionary={"speed":world.gameplay.luna_speed if id=="LUNA" else source.speed,"gravity":world.gameplay.luna_gravity if id=="LUNA" else source.gravity_scale_value,"color":mat.get_shader_parameter("fabric_tint"),"strength":mat.get_shader_parameter("recolor_strength")}
+	var source_state:RefCounted=world.body_state_for(source)
+	var mat:ShaderMaterial=source_state.model_for(source).rig.get_node("body").material_override
+	var props:Dictionary={"speed":source_state.speed,"gravity":source_state.gravity_scale,"color":mat.get_shader_parameter("fabric_tint"),"strength":mat.get_shader_parameter("recolor_strength")}
+	if control_foundation!=null and control_foundation.selection_enabled:
+		props.health=source_state.health;props.max_health=source_state.max_health
+		if id!="LUNA":props.ai=source.ai_enabled;props.control_source=source.control_source if not source.ai_enabled else "NONE"
 	var b:=Clone.new();b.setup(clone_id,p.birth+Vector3.UP*.05,p.exit,size_value,props)
 	world.add_child(b);clones[clone_id]=b
 	births[clone_id]=true
@@ -226,12 +242,18 @@ func tick(real_dt:float,pace:=1.):
 	label.visible=near_gate() and not world.gameplay.modal()
 	label.position=gate_point()+Vector3.UP*2.15
 	label.text="Большие луга · E" if inside else "Озеро дубликатов · E"
-	cave.water_bodies((clones.values()+world.gameplay.foxes.values()).filter(func(b):return is_instance_valid(b) and b.visible))
+	var private_selected:bool=control_foundation!=null and control_foundation.selection_enabled
+	var water_bodies:Array=clones.values()+world.gameplay.foxes.values()
+	if private_selected and world.player!=world.canonical_luna:
+		water_bodies.erase(world.player);water_bodies.append(world.canonical_luna)
+	cave.water_bodies(water_bodies.filter(func(b):return is_instance_valid(b) and b.visible))
 	if pace<=0. or world.gameplay.modal():return
 	global_cooldown=maxf(0.,global_cooldown-dt)
 	for id in cooldowns.keys():cooldowns[id]=maxf(0.,float(cooldowns[id])-dt)
+	if private_selected:control_foundation.advance_passive_original(real_dt,pace)
 	for id in clones:
 		var b:Node3D=clones[id]
+		if private_selected and b==world.player:continue
 		# Cursor reservation holds the same actual CharacterBody and collider
 		# at its source until a checked drop. Its own AI and physics tick
 		# cannot move it out from under the preview.
@@ -255,8 +277,11 @@ func tick(real_dt:float,pace:=1.):
 			state.route=[];state.index=0;state.stall=0.;state.probe_due=0.;continue
 		if state.age>.85:Egress.drive(cave,state,b,dt)
 	if global_cooldown>0.:return
-	if inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active() and cave.copy_water(world.player.position) and world.player.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
-		if _copy_luna(world.player,"LUNA",world.physical_size):
+	var original:CharacterBody3D=world.canonical_luna
+	var original_active:bool=world.player==original
+	var original_available:bool=(inside and not world.player_outside and not (is_instance_valid(world.gameplay.ride) and world.gameplay.ride.busy()) and not world.gameplay.portals.player_transit.active()) if original_active else private_selected and original.position.x>20. and original.visible
+	if original_available and cave.copy_water(original.position) and original.is_on_floor() and float(cooldowns.get("LUNA",0.))<=0.:
+		if _copy_luna(original,"LUNA",world.canonical_luna_state.physical_size):
 			global_cooldown=GLOBAL_INTERVAL;cooldowns["LUNA"]=COPY_INTERVAL;return
 	for id in clones:
 		var b:Node3D=clones[id]

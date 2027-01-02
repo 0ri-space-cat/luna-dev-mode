@@ -28,8 +28,11 @@ func update():
 		metrics.clear()
 		return
 	var g:Node=world.gameplay
-	_cast("luna",world.player.global_position,Vector2(.31,.24)*world.physical_size,
-		not world.player_outside and world.girl.is_visible_in_tree() and not g.portals.player_transit.active())
+	var original:CharacterBody3D=world.canonical_luna
+	var state:RefCounted=world.canonical_luna_state
+	var model:Node3D=state.model_for(original)
+	_cast("luna",original.global_position,Vector2(.31,.24)*state.physical_size,
+		is_instance_valid(model) and model.is_visible_in_tree() and (original!=world.player or not world.player_outside and not g.portals.player_transit.active()))
 	for id in g.foxes:
 		var b:RigidBody3D=g.foxes[id]
 		if not is_instance_valid(b):continue
