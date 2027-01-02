@@ -1,0 +1,65 @@
+name: Native private local actual Luna selection with published portal E
+on:
+  push:
+    branches: [proof/luna-active-local-m2-portalbase-elio]
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        fps: [60]
+        shell: [1]
+    env:
+      LIBGL_ALWAYS_SOFTWARE: "1"
+      LUNA_MODULE_FPS: ${{ matrix.fps }}
+      LUNA_REST_SHELL: ${{ matrix.shell }}
+      LUNA_PROFILE_SHELL: ${{ matrix.shell }}
+      LUNA_HOOK_SHELL: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: experiments/LunaHybrid
+          persist-credentials: false
+          fetch-depth: 5
+      - name: Install checked Godot
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xauth libgl1-mesa-dri ffmpeg
+          curl -fsSL --retry 3 -o /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp
+          cd /tmp
+          echo '282e94c68452b889e85f8ce42bc08ddc3bab8fce0633c567ddd4856c02e1942a  Godot_v4.8-stable_linux.x86_64' | sha256sum -c
+          sudo install Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+      - name: Native gameplay and custody
+        working-directory: experiments/LunaHybrid
+        run: |
+          set -e
+          [[ "$(git rev-parse HEAD^)" == 5f4a31e9040a1666f30598275885e2e4ffa51ad3 ]]
+          [[ "$(git diff --name-only HEAD^ HEAD)" == ".github/workflows/native-luna-active-local-m2-portalbase-elio.yml" ]]
+          out="$GITHUB_WORKSPACE/shared-proof"
+          mkdir -p "$out"
+          godot --headless --import > "$out/import.log" 2>&1
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error:' "$out/import.log" || { cat "$out/import.log"; exit 1; }
+          godot --headless --check-only --script res://qa/luna_selected_local_3d.gd > "$out/check.log" 2>&1 || { cat "$out/check.log"; exit 1; }
+          ! grep -Eq 'SCRIPT ERROR|Parse Error:' "$out/check.log" || { cat "$out/check.log"; exit 1; }
+          export LUNA_SHARED_PROOF="$out/frames"
+          timeout 160 godot --headless --fixed-fps "$LUNA_MODULE_FPS" --script res://qa/luna_selected_local_3d.gd > "$out/rest.log" 2>&1 || { cat "$out/rest.log"; exit 1; }
+          cat "$out/rest.log"
+          grep -q 'PASS private actual E/Shift+E/Home local Luna body' "$out/rest.log"
+          ! grep -Eq 'SCRIPT ERROR|SHADER ERROR|Parse Error:' "$out/rest.log"
+          for test in portable_profile_clones_3d portal_context_e_3d portal_context_e_door_3d; do
+            timeout 180 godot --headless --fixed-fps "$LUNA_MODULE_FPS" --script "res://qa/$test.gd" > "$out/$test.log" 2>&1 || { cat "$out/$test.log"; exit 1; }
+            cat "$out/$test.log"
+            grep -q PASS "$out/$test.log"
+            ! grep -Eq 'SCRIPT ERROR|Parse Error:' "$out/$test.log"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: active-local-portalbase-${{ matrix.fps }}-${{ matrix.shell }}
+          path: shared-proof/
+          retention-days: 3
