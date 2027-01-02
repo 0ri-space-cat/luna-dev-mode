@@ -1,5 +1,5 @@
 extends Node3D
-## Shared actual authored F6 Meadow rift. Native camera/hourglass adapters.
+## Shared actual authored F6 Meadow rift. Native camera/hourglass/prism adapters.
 const Stage=preload("res://world/hybrid_stage.gd")
 const Profile=preload("res://mechanics/rift_camera_profile_3d.gd")
 const Tools=preload("res://tools3d/held_tools.gd")
@@ -199,12 +199,42 @@ func _pulse(id:String)->bool:
   c.affects_luna=true;seq.owned=float(phase.rate)
   if float(phase.minute)>=0.:c.set_time_of_day(float(phase.minute)+_rand(row)*25.)
   seq.step=int(seq.step)+1;row.sequence=seq;row.delay=float(phase.delay)
+ elif id==Spec.PRISM:
+  var seq:Dictionary=row.get("sequence",{"step":0,"base":game.prism.target_zoom,"owned":game.prism.target_zoom,"uv":[.50,.52]})
+  var phase:int=int(seq.step)
+  if phase==5:
+   _finish_scene(id);return true
+  var direction:Vector2=Spec.PRISM_DIRECTIONS[phase/2] if phase%2==0 else Vector2.ZERO
+  var center:Vector2=Spec.PRISM_REST+direction*Spec.PRISM_TWITCH*lerpf(.72,1.,_rand(row))
+  seq.uv=[center.x,center.y];seq.step=phase+1;row.sequence=seq
+  row.delay=Spec.PRISM_PULSE if phase%2==0 else lerpf(.55,.82,_rand(row))
  else:return false
  action_counts[id]=int(action_counts.get(id,0))+1
  var r:=_candidate(id)
  if r.carried:game.show_tool(w.player.global_position+w.girl.global_basis.z);game.tool_show=.62
- _glitch(id).start(r.model)
+ if id!=Spec.PRISM or r.carried or not prism_ground_pulse().is_empty():_glitch(id).start(r.model)
  return true
+# Read the original half-second optical scene directly from sim-time phase.
+# No camera/zoom lease, or fabricated source, even during a true busy retry.
+func prism_progress()->float:
+ var row:Dictionary=states.get(Spec.PRISM,{})
+ var seq:Dictionary=row.get("sequence",{})
+ if seq.is_empty() or int(seq.step)%2==0 or float(row.remaining)<=0. or float(row.delay)<=0. or float(row.delay)>Spec.PRISM_PULSE:return -1.
+ if not _scene_available(Spec.PRISM) or not lease.is_empty() or not game.inventory.dragging_id.is_empty():return -1.
+ var r:=_candidate(Spec.PRISM)
+ if not r.carried and not game.inventory._grounded(r):return -1.
+ return clampf(1.-float(row.delay)/Spec.PRISM_PULSE,0.,1.)
+func prism_scene_center()->Vector2:
+ var progress:=prism_progress()
+ if progress<0. or not game.inventory.carried(Spec.PRISM):return Vector2.INF
+ var seq:Dictionary=states[Spec.PRISM].sequence
+ return Spec.PRISM_REST+(Vector2(float(seq.uv[0]),float(seq.uv[1]))-Spec.PRISM_REST)*Spec.PRISM_BEATS[mini(7,floori(progress*8.))]
+func prism_ground_pulse()->Dictionary:
+ var progress:=prism_progress()
+ if progress<0. or game.inventory.carried(Spec.PRISM):return {}
+ var r:=_candidate(Spec.PRISM)
+ # Ground visibility and physical contact have already been verified above.
+ return {"body":r.body,"model":r.model,"progress":progress}
 func tick(dt:float):
  if not ready_geometry:ready_geometry=_geometry_clear()
  tear.visible=ready_geometry and w.stage==meadow
